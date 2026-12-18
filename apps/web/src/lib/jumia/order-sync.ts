@@ -5,6 +5,7 @@ import type { JumiaOrderSyncResult } from '@/lib/jumia/order-sync-result';
 import type { JumiaCredentialServiceClient } from '@/lib/supabase/service';
 import { syncJumiaOrderIntegrations } from './order-sync-engine';
 import { createJumiaOrderNotifier } from './order-sync-operations';
+import { createVpsOrderSend } from './vps-order-send';
 
 export async function syncJumiaOrdersForActiveIntegrations(
   supabase: SupabaseClient,
@@ -15,12 +16,11 @@ export async function syncJumiaOrdersForActiveIntegrations(
   const credentialClient = options?.credentialClient;
   const { result } = await syncJumiaOrderIntegrations(supabase, {
     notifySyncedJumiaOrder: createJumiaOrderNotifier(notifyMerchant),
-    createClient: (db, merchantId, integrationId) =>
-      credentialClient
-        ? JumiaClient.forIntegration(db, merchantId, integrationId, {
-            credentialClient,
-          })
-        : JumiaClient.forIntegration(db, merchantId, integrationId),
+    createClient: (db, merchantId, integrationId, row) =>
+      JumiaClient.forIntegration(db, merchantId, integrationId, {
+        credentialClient,
+        vpsOrderSend: createVpsOrderSend(db, row),
+      }),
   });
 
   return result;

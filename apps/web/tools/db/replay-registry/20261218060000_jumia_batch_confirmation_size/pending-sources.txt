@@ -1,0 +1,1 @@
+23875ce89624d0f67a6c39c1318a5b7fef747c8e5e2ad8d0b9d2dce242b1c8eb 20261218060000_jumia_batch_confirmation_size.sql

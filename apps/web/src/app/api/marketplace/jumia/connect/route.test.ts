@@ -722,6 +722,54 @@ describe('Connect GET', () => {
     );
   });
 
+  it.each([
+    '?merchantId=',
+    '?merchantId=bad',
+    `?merchantId=${MERCHANT_CTX.merchantId}&merchantId=${MERCHANT_CTX.merchantId}`,
+  ])('rejects malformed or ambiguous listing scope %s', async (query) => {
+    const response = await GET(makeGetRequest(query));
+    expect(response.status).toBe(400);
+    expect(mockGetMerchant).not.toHaveBeenCalled();
+  });
+
+  it('does not fall back to the default merchant for an inaccessible store', async () => {
+    const requestedMerchantId = '00000000-0000-4000-8000-000000000002';
+    mockGetMerchant.mockResolvedValueOnce(null);
+    const response = await GET(
+      makeGetRequest(`?merchantId=${requestedMerchantId}`)
+    );
+    expect(response.status).toBe(404);
+    expect(mockGetMerchant).toHaveBeenCalledExactlyOnceWith(
+      mockSupabase,
+      'u1',
+      { requestedMerchantId }
+    );
+  });
+
+  it('lists only integrations belonging to the authorized staff selection', async () => {
+    const requestedMerchantId = '00000000-0000-4000-8000-000000000002';
+    mockGetMerchant.mockResolvedValueOnce({
+      ...MERCHANT_CTX,
+      merchantId: requestedMerchantId,
+    });
+    const eq = vi.fn().mockReturnValue({
+      eq: vi
+        .fn()
+        .mockReturnValue({ eq: vi.fn().mockResolvedValue({ data: [] }) }),
+    });
+    mockSupabase.from.mockReturnValueOnce({
+      select: vi.fn().mockReturnValue({ eq }),
+    });
+    const response = await GET(
+      makeGetRequest(`?merchantId=${requestedMerchantId}`)
+    );
+    expect(response.status).toBe(200);
+    expect(mockGetMerchant).toHaveBeenCalledWith(mockSupabase, 'u1', {
+      requestedMerchantId,
+    });
+    expect(eq).toHaveBeenCalledWith('merchant_id', requestedMerchantId);
+  });
+
   it('returns connection status for bearer-authenticated mobile requests', async () => {
     mockSupabase.from.mockReturnValueOnce({
       select: vi.fn().mockReturnValue({

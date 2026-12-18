@@ -61,6 +61,8 @@ def seed(sql, name, with_destination=True):
         product_id,source_version,parent_sku,seller_sku,jumia_category_code,mapping_intent)
         SELECT '{batch}','{merchant}',id,id,private.jumia_product_export_source_version_v1(merchant_id,id),
           sku,sku,'1900','{{}}' FROM products WHERE merchant_id='{merchant}';
+          INSERT INTO private.jumia_verified_batch_handoffs_v1(batch_id,shop_id,confirmation)
+            SELECT id,jumia_shop_id,jumia_pf.expected_handoff(id) FROM jumia_product_export_batches WHERE id='{batch}';
     """)
     if with_destination:
         sql(f"INSERT INTO jumia_pf.destination(batch_id,environment,authorization_id)"
@@ -147,10 +149,34 @@ def test(sql, holder, proof_only=False, proof_check="all"):
                    "jumia_preflight_claim_scope"):
         migration, = (HERE.parent / "migrations").glob(f"*_{suffix}.sql")
         sql(migration.read_text())
+    # Load the real handoff and acquisition fences even for reduced concurrency fixtures.
+    sql("CREATE SCHEMA jumia_create_private;")
+    for version in ("20261203102000", "20261217150000", "20261217150001", "20261217150002",
+                    "20261218070000", "20261218070001", "20261218070002"):
+        migration, = (HERE.parent / "migrations").glob(version + "_*.sql")
+        sql(migration.read_text())
+    # This intentionally reduced schema can represent historical anchor-only
+    # families without disabling catalog triggers in a real database.
+    sql("""
+        BEGIN;
+        DO $fixture$
+        DECLARE p uuid:=gen_random_uuid(); a uuid:=gen_random_uuid(); v uuid:=gen_random_uuid();
+        BEGIN
+          INSERT INTO products(id,has_variants,inventory_anchor_variant_id) VALUES(p,true,a);
+          ASSERT NOT jumia_pf.family_matches(p,NULL),'missing anchor';
+          INSERT INTO product_variants(id,product_id,is_inventory_anchor) VALUES(a,p,true);
+          ASSERT jumia_pf.family_matches(p,NULL),'singleton anchor permits product SKU';
+          ASSERT NOT jumia_pf.family_matches(p,a),'inventory anchor is never sellable';
+          INSERT INTO product_variants(id,product_id,is_inventory_anchor) VALUES(v,p,false);
+          ASSERT NOT jumia_pf.family_matches(p,NULL),'sellable family cannot use product SKU';
+          ASSERT jumia_pf.family_matches(p,v),'actual sellable variant accepted';
+          UPDATE products SET inventory_anchor_variant_id=NULL WHERE id=p;
+          ASSERT NOT jumia_pf.family_matches(p,v),'orphan anchor blocks even a sellable variant';
+        END $fixture$;
+        ROLLBACK;
+    """)
     if proof_only:
         if proof_check in ("all", "scheduler-credential"):
-            migration, = (HERE.parent / "migrations").glob("*_jumia_preflight_scheduler_credential.sql")
-            sql(migration.read_text())
             sql(test_path=HERE / "jumia_preflight_scheduler_credential.sql")
             print("Scheduler credential: exact pending ticket and live claim, role and replay fences passed")
         if proof_check == "scheduler-credential":

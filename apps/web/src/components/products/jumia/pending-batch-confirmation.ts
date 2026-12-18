@@ -10,6 +10,9 @@ import {
 } from '@/schemas/jumia/verified-batch-handoff';
 import { requestDeadline } from './request-deadline';
 
+export const batchTooLargeMessage =
+  'This batch is too large. Create a smaller selection and review it again. Unchecking boxes on this page does not change the frozen selection.';
+
 type Scope = { actorId: string; merchantId: string };
 const storageEvent = 'jumia-pending-batch-change';
 const storageKey = ({ actorId, merchantId }: Scope) =>
@@ -119,6 +122,9 @@ function terminalRefusal(result: { status: number; body: unknown }) {
     !('code' in result.body)
   )
     return null;
+  if (result.status === 413 && result.body.code === 'JUMIA_BATCH_TOO_LARGE') {
+    return batchTooLargeMessage;
+  }
   if (
     result.status === 402 &&
     result.body.code === 'JUMIA_BATCH_PLAN_REQUIRED'

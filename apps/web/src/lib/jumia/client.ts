@@ -60,6 +60,7 @@ export class JumiaClient {
   private supabase: SupabaseClient | null;
   private credentialClient: JumiaCredentialServiceClient | null;
   private webRetained = false;
+  private vpsOrderSend?: (url: string, init: RequestInit) => Promise<Response>;
   private retainedTransport:
     | ReturnType<typeof createJumiaRetainedTransport>
     | undefined;
@@ -104,6 +105,7 @@ export class JumiaClient {
     integrationId: string,
     options?: {
       credentialClient?: JumiaCredentialServiceClient;
+      vpsOrderSend?: (url: string, init: RequestInit) => Promise<Response>;
     } & ({ retainedTransport?: undefined } | RetainedTransportConfig)
   ): Promise<JumiaClient> {
     const config = await loadJumiaIntegrationConfig(
@@ -112,7 +114,11 @@ export class JumiaClient {
       integrationId,
       options
     );
-    if (!options?.retainedTransport) return new JumiaClient(config);
+    if (!options?.retainedTransport) {
+      const client = new JumiaClient(config);
+      client.vpsOrderSend = options?.vpsOrderSend;
+      return client;
+    }
 
     return new JumiaClient({
       ...config,
@@ -239,6 +245,7 @@ export class JumiaClient {
     init: RequestInit
   ): Promise<Response> {
     await waitForJumiaRequestSlot(this.merchantId);
+    if (this.vpsOrderSend) return this.vpsOrderSend(url, init);
     return fetch(url, init);
   }
 

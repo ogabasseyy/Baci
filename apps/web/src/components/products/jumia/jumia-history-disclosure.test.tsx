@@ -30,7 +30,9 @@ describe('Channels Jumia submission history disclosure', () => {
     expect(
       screen.queryByRole('region', { name: regionName })
     ).not.toBeInTheDocument();
-    expect(fetcher).toHaveBeenCalledExactlyOnceWith(connectPath);
+    expect(fetcher).toHaveBeenCalledExactlyOnceWith(
+      `${connectPath}?merchantId=${firstMerchant}`
+    );
     expect(history).not.toHaveBeenCalled();
 
     screen.getByRole('button', { name: 'Connect' }).focus();

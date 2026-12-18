@@ -14,6 +14,11 @@ import { processJumiaIntegration } from './process-integration';
 
 function createSupabase() {
   const query = {
+    limit: vi.fn(async () => ({
+      data: [] as Record<string, unknown>[],
+      error: null,
+    })),
+    neq: vi.fn(() => query),
     select: vi.fn(() => query),
     eq: vi.fn(() => query),
     in: vi.fn(() => Promise.resolve({ data: [], error: null })),
@@ -109,8 +114,13 @@ describe('processJumiaIntegration', () => {
         apiBase: 'https://vendor-api.example',
         clientId: 'client-id',
         refreshBufferMs: 300000,
+        reserveSlot: async () => true,
       },
-      ordersConfig: { apiBase: 'https://vendor-api.example', maxPages: 100 },
+      ordersConfig: {
+        apiBase: 'https://vendor-api.example',
+        maxPages: 100,
+        reserveSlot: async () => true,
+      },
     });
 
     expect(result).toEqual({ synced: 1, newOrders: 1, errors: [] });
@@ -141,6 +151,39 @@ describe('processJumiaIntegration', () => {
     expect(getValidToken).toHaveBeenCalledTimes(1);
   });
 
+  it('does not advance even an empty listing past an unresolved send', async () => {
+    const db = createSupabase();
+    db.query.limit.mockResolvedValueOnce({
+      data: [
+        { state: 'sending', shop_id: 'shop-1', jumia_order_id: 'order-1' },
+      ],
+      error: null,
+    });
+    getValidToken.mockResolvedValue('access-token');
+    fetchOrders.mockResolvedValue([]);
+    const result = await processJumiaIntegration({
+      supabase: db as never,
+      integration: { ...integration, sync_config: { orders: true } },
+      tokenConfig: {
+        apiBase: 'https://vendor-api.example',
+        clientId: 'client-id',
+        refreshBufferMs: 300000,
+        reserveSlot: async () => true,
+      },
+      ordersConfig: {
+        apiBase: 'https://vendor-api.example',
+        maxPages: 100,
+        reserveSlot: async () => true,
+      },
+    });
+    expect(result.errors).toEqual([
+      'merchant-1: Order notification pending reconciliation',
+    ]);
+    expect(db.query.update.mock.calls).toEqual([
+      [{ sync_error: 'Order notification pending reconciliation' }],
+    ]);
+  });
+
   it('records a provider failure without throwing from the worker loop', async () => {
     getValidToken.mockRejectedValue(new Error('token unavailable'));
     const result = await processJumiaIntegration({
@@ -150,8 +193,13 @@ describe('processJumiaIntegration', () => {
         apiBase: 'https://vendor-api.example',
         clientId: 'client-id',
         refreshBufferMs: 300000,
+        reserveSlot: async () => true,
       },
-      ordersConfig: { apiBase: 'https://vendor-api.example', maxPages: 100 },
+      ordersConfig: {
+        apiBase: 'https://vendor-api.example',
+        maxPages: 100,
+        reserveSlot: async () => true,
+      },
     });
 
     expect(result).toEqual({

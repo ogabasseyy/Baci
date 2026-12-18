@@ -61,6 +61,24 @@ describe('useJumiaIntegrations', () => {
     expect(screen.getByText('Main Shop')).toBeInTheDocument();
   });
 
+  it('clears the selected shop immediately while switching merchants', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(
+        Response.json({ integrations: [{ id: 'one', shop_name: 'Old shop' }] })
+      )
+      .mockReturnValueOnce(new Promise<Response>(() => undefined));
+    const toast = vi.fn<HookToast>();
+    const { rerender } = render(<HookProbe toast={toast} />);
+    await screen.findByText('selected:one');
+    rerender(<HookProbe toast={toast} merchantId="merchant-2" />);
+    expect(screen.getByText('selected:none')).toBeInTheDocument();
+    expect(screen.queryByText('Old shop')).not.toBeInTheDocument();
+    expect(fetch).toHaveBeenLastCalledWith(
+      '/api/marketplace/jumia/connect?merchantId=merchant-2',
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+  });
+
   it('shows a destructive toast when the request fails', async () => {
     vi.mocked(fetch).mockResolvedValueOnce({
       ok: false,

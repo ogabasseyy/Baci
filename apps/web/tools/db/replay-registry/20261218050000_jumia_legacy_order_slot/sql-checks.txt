@@ -1,0 +1,1 @@
+supabase/tests/jumia_legacy_order_slot.sql

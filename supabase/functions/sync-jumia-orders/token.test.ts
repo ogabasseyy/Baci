@@ -9,12 +9,32 @@ const baseIntegration = {
 };
 
 describe('Jumia token helpers', () => {
+  it('holds refresh before transport when denied', async () => {
+    const send = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new Error('unexpected'));
+    try {
+      await expect(
+        refreshJumiaToken({} as never, baseIntegration as never, {
+          apiBase: 'https://vendor.invalid',
+          clientId: 'test',
+          refreshBufferMs: 10,
+          reserveSlot: async () => false,
+        })
+      ).rejects.toThrow('not admitted');
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      send.mockRestore();
+    }
+  });
+
   it('uses a buffered, unexpired access token without refreshing', async () => {
     const result = await getValidJumiaToken(
       {} as never,
       baseIntegration as never,
       {
         apiBase: 'https://vendor-api.example',
+        reserveSlot: async () => true,
         clientId: 'client-id',
         refreshBufferMs: 5 * 60 * 1000,
       }
@@ -46,6 +66,7 @@ describe('Jumia token helpers', () => {
 
     const result = await refreshJumiaToken(supabase as never, integration, {
       apiBase: 'https://vendor-api.example',
+      reserveSlot: async () => true,
       clientId: 'client-id',
       refreshBufferMs: 5 * 60 * 1000,
     });

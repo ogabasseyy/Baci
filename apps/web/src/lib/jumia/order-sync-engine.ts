@@ -33,7 +33,26 @@ async function discoverLegacyIntegrations(
     )
     .eq('platform', JUMIA_EXTERNAL_SOURCE)
     .eq('is_active', true);
-  return await (signal ? discovery.abortSignal(signal) : discovery);
+  const result = await (signal ? discovery.abortSignal(signal) : discovery);
+  if (result.error || signal?.aborted) return result;
+  const rows = result.data;
+  const edge = new Set<string>();
+  // Keep owner discovery bounded. The per-wire slot RPC rechecks ownership.
+  for (let start = 0; start < rows.length; start += 100) {
+    const ids = rows.slice(start, start + 100).map((row) => row.id);
+    const owners = supabase
+      .from('jumia_legacy_edge_owners')
+      .select('integration_id')
+      .in('integration_id', ids);
+    const { data, error } = await (signal
+      ? owners.abortSignal(signal)
+      : owners);
+    if (signal?.aborted) return result;
+    if (error || !Array.isArray(data))
+      throw new Error('Jumia scheduler ownership unavailable');
+    for (const owner of data) edge.add(owner.integration_id);
+  }
+  return { data: rows.filter((row) => !edge.has(row.id)), error: null };
 }
 
 /** Shared order-only engine. Each scheduler supplies provider and notification ports. */
@@ -87,7 +106,9 @@ export async function syncJumiaOrderIntegrations(
     upsertCanonicalOrder,
   } satisfies SyncJumiaOrderIntegrationDependencies;
 
-  for (const integration of selectJumiaOrderSyncIntegrations(integrations)) {
+  for (const integration of selectJumiaOrderSyncIntegrations(integrations, {
+    requireExplicitOptIn: !ports.selected,
+  })) {
     if (signal?.aborted) break;
     try {
       await syncJumiaOrderIntegration(

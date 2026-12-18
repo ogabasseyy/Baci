@@ -1,17 +1,13 @@
 import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2';
 import { formatJumiaOrderTimestamp } from '../_shared/jumia-order-timestamp.ts';
-import {
-  formatJumiaAmount,
-  getSuccessfullyNotifiedJumiaOrderIds,
-  sendJumiaPushNotification,
-} from './notifications.ts';
+import { enqueueNotifications, settleNotifications } from './delivery.ts';
 import { fetchAllJumiaOrders, type JumiaOrdersConfig } from './orders.ts';
 import {
   getValidJumiaToken,
   type JumiaTokenConfig,
   refreshJumiaToken,
 } from './token.ts';
-import type { JumiaOrder, MarketplaceIntegration } from './types.ts';
+import type { MarketplaceIntegration } from './types.ts';
 
 interface ExistingOrderRow {
   jumia_order_id: string;
@@ -56,6 +52,7 @@ export async function processJumiaIntegration(args: {
       `[Jumia Sync] Merchant ${integration.merchant_id}: ${orders.length} orders`
     );
     if (orders.length === 0) {
+      await settleNotifications(supabase, integration);
       const { error } = await supabase
         .from('marketplace_integrations')
         .update({ last_sync_at: syncStartedAt, sync_error: null })
@@ -129,13 +126,13 @@ export async function processJumiaIntegration(args: {
               ...baseRow,
               customer_phone: '',
               items: [],
-              notification_sent: false,
             }
           : baseRow
       );
       if (isNewOrder) newOrderIds.add(order.id);
     }
 
+    await enqueueNotifications(supabase, integration, newOrderIds);
     const { error: upsertError } = await supabase
       .from('jumia_orders')
       .upsert(upsertRows, { onConflict: 'jumia_order_id' });
@@ -149,65 +146,8 @@ export async function processJumiaIntegration(args: {
       totalNewOrders = newOrderIds.size;
     }
 
-    if (!upsertError && totalNewOrders > 0) {
-      const { data: pushTokens } = await supabase
-        .from('push_tokens')
-        .select('token')
-        .eq('merchant_id', integration.merchant_id)
-        .eq('is_active', true);
-      if (pushTokens && pushTokens.length > 0) {
-        const notifiedOrderIds: string[] = [];
-        const pushPromises: Promise<void>[] = [];
-        for (const order of orders as JumiaOrder[]) {
-          if (!newOrderIds.has(order.id)) continue;
-          const customerName = order.shippingAddress
-            ? `${order.shippingAddress.firstName || ''} ${order.shippingAddress.lastName || ''}`.trim()
-            : 'Unknown Customer';
-          const formattedAmount = formatJumiaAmount(
-            order.totalAmount.value,
-            order.totalAmount.currency
-          );
-          for (const { token } of pushTokens) {
-            pushPromises.push(
-              sendJumiaPushNotification(
-                token,
-                '🟠 Jumia Order',
-                `Order #${order.number} from ${customerName} - ${formattedAmount}`,
-                {
-                  type: 'jumia_order',
-                  jumia_order_number: String(order.number),
-                  amount: order.totalAmount.value,
-                  currency: order.totalAmount.currency,
-                }
-              )
-            );
-          }
-          notifiedOrderIds.push(order.id);
-        }
-        const pushResults = await Promise.allSettled(pushPromises);
-        const successfullyNotifiedOrderIds =
-          getSuccessfullyNotifiedJumiaOrderIds(
-            notifiedOrderIds,
-            pushResults,
-            pushTokens.length
-          );
-        if (successfullyNotifiedOrderIds.length > 0) {
-          const { error } = await supabase
-            .from('jumia_orders')
-            .update({ notification_sent: true })
-            .eq('merchant_id', integration.merchant_id)
-            .in('jumia_order_id', successfullyNotifiedOrderIds);
-          if (error) {
-            console.error(
-              `[Jumia Sync] Failed to mark orders as notified for merchant ${integration.merchant_id}:`,
-              error.message
-            );
-          }
-        }
-      }
-    }
-
     if (!upsertError) {
+      await settleNotifications(supabase, integration);
       const { error: syncUpdateError } = await supabase
         .from('marketplace_integrations')
         .update({ last_sync_at: syncStartedAt, sync_error: null })

@@ -54,7 +54,11 @@ function orderPage(integration, second = false) {
 
 export function createFixture(
   t,
-  { listOrders = (_window, page) => page, oauthStock = () => false } = {}
+  {
+    edge = false,
+    listOrders = (_window, page) => page,
+    oauthStock = () => false,
+  } = {}
 ) {
   const forbidden = [];
   const writes = [];
@@ -67,7 +71,19 @@ export function createFixture(
     throw Error(`Retirement boundary: ${action}`);
   };
   const integrations = structuredClone([oauth, selfAuthorization]);
+  if (edge) integrations[0].sync_config.order_owner = 'edge';
+  const owners = edge
+    ? [
+        {
+          integration_id: oauth.id,
+          merchant_id: oauth.merchant_id,
+          shop_id: oauth.shop_id,
+        },
+      ]
+    : [];
   const data = {
+    jumia_edge_expo_delivery: [],
+    jumia_legacy_edge_owners: owners,
     marketplace_integrations: integrations,
     orders: [],
     jumia_orders: [],
@@ -76,6 +92,7 @@ export function createFixture(
       {
         merchant_id: oauth.merchant_id,
         token: 'synthetic-device',
+        app_type: 'admin',
         is_active: true,
       },
     ],
@@ -115,13 +132,31 @@ export function createFixture(
             error: null,
           };
         }
-        if (operation === 'update' && table === 'jumia_orders') {
-          return { data: { jumia_order_id: 'marker-fixture' }, error: null };
+        if (['jumia_orders', 'jumia_edge_expo_delivery'].includes(table)) {
+          if (operation === 'update')
+            for (const row of rows) Object.assign(row, payload);
+          if (operation === 'upsert')
+            for (const row of [payload].flat()) {
+              const old = data[table].find(
+                (item) =>
+                  item.merchant_id === row.merchant_id &&
+                  item.jumia_order_id === row.jumia_order_id
+              );
+              if (!old)
+                data[table].push({
+                  state: 'ready',
+                  attempt_id: null,
+                  tickets: null,
+                  ...row,
+                });
+              else if (table === 'jumia_orders') Object.assign(old, row);
+            }
         }
         const selected = single ? (rows[0] ?? null) : rows;
         return { data: structuredClone(selected), error: null };
       };
       const query = {
+        limit: () => query,
         select: () => query,
         eq(column, value) {
           filters.push({
@@ -171,12 +206,28 @@ export function createFixture(
       return query;
     },
     rpc(name, payload) {
+      if (name === 'reserve_jumia_legacy_order_slot') {
+        assert.equal(payload.p_worker, 'edge');
+        fixture.reservations.push(payload);
+        return {
+          retry(enabled) {
+            assert.equal(enabled, false);
+            return this;
+          },
+          abortSignal() {
+            return Promise.resolve({ data: fixture.allowSlot, error: null });
+          },
+        };
+      }
       if (name !== 'replace_order_items') deny(`database RPC ${name}`);
       writes.push({ table: name, operation: 'rpc', payload });
       return Promise.resolve({ data: null, error: null });
     },
   };
   const fixture = {
+    integrations,
+    allowSlot: true,
+    reservations: [],
     db,
     credentials,
     deny,
@@ -276,6 +327,7 @@ export function createFixture(
         request.headers.get('authorization'),
         'Bearer synthetic-oauth'
       );
+      assert.equal(url.searchParams.get('shopId'), oauth.shop_id);
       reads.push([oauth.id, method, url.pathname]);
       const page = orderListing(oauth, url);
       return page
@@ -285,12 +337,24 @@ export function createFixture(
     if (
       url.hostname === 'exp.host' &&
       method === 'POST' &&
+      url.pathname === '/--/api/v2/push/getReceipts'
+    ) {
+      const { ids } = await request.json();
+      return Response.json({
+        data: Object.fromEntries(ids.map((id) => [id, { status: 'ok' }])),
+      });
+    }
+    if (
+      url.hostname === 'exp.host' &&
+      method === 'POST' &&
       url.pathname === '/--/api/v2/push/send'
     ) {
       const [{ to, data }] = await request.json();
       notifications.push([to, data.type, data.jumia_order_number]);
       return Response.json({
-        data: [{ status: 'ok', id: 'synthetic-ticket' }],
+        data: [
+          { status: 'ok', id: `synthetic-ticket-${notifications.length}` },
+        ],
       });
     }
     return deny(`HTTP ${method} ${url.pathname}`);

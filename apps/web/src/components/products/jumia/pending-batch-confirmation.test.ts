@@ -161,6 +161,7 @@ describe('confirmation cleanup', () => {
   });
 
   it.each([
+    [413, 'JUMIA_BATCH_TOO_LARGE', 'smaller selection'],
     [402, 'JUMIA_BATCH_PLAN_REQUIRED', 'requires Baci Pro'],
     [409, 'JUMIA_BATCH_KEY_CONFLICT', 'conflicts with an existing intent'],
     [409, 'JUMIA_BATCH_REVIEW_STALE', 'Refresh the Gaming preview'],
@@ -178,6 +179,7 @@ describe('confirmation cleanup', () => {
   });
 
   it.each([
+    [413, { error: 'Unknown upstream response' }],
     [409, { code: 'JUMIA_BATCH_BUSY' }],
     [403, { error: 'Forbidden' }],
     [200, { ...receipt, totalItems: 2 }],

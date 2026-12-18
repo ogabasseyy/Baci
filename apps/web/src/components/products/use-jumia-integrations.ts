@@ -49,7 +49,10 @@ export function useJumiaIntegrations(
 
     const controller = new AbortController();
 
-    fetch('/api/marketplace/jumia/connect', { signal: controller.signal })
+    fetch(
+      `/api/marketplace/jumia/connect?merchantId=${encodeURIComponent(merchantIdTrigger)}`,
+      { signal: controller.signal }
+    )
       .then(async (response) => {
         if (!response.ok) {
           const body = await response.text().catch(() => '');

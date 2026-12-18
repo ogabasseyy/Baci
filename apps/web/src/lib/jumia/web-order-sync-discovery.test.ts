@@ -49,6 +49,31 @@ it('preserves the legacy active Jumia query filters and propagates discovery can
   expect(job.unexpected).not.toHaveBeenCalled();
 });
 
+it.each([
+  false,
+  true,
+])('does not load Edge-owned rows or fall back on owner lookup error (%s)', async (failed) => {
+  const job = setup(async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith('/marketplace_integrations')) {
+      return Response.json([
+        { id: 'owned', merchant_id: 'merchant', sync_config: { orders: true } },
+      ]);
+    }
+    expect(url.pathname).toBe('/rest/v1/jumia_legacy_edge_owners');
+    expect(url.searchParams.get('integration_id')).toBe('in.(owned)');
+    return failed
+      ? Response.json({ message: 'blocked' }, { status: 403 })
+      : Response.json([{ integration_id: 'owned' }]);
+  });
+  if (failed)
+    await expect(job.run()).rejects.toThrow(
+      'Jumia scheduler ownership unavailable'
+    );
+  else await expect(job.run()).resolves.toMatchObject({ integrations: [] });
+  expect(job.unexpected).not.toHaveBeenCalled();
+});
+
 it('preserves a database discovery error for the legacy adapter', async () => {
   const fetch = vi.fn<typeof globalThis.fetch>(async () =>
     Response.json(

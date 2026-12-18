@@ -91,6 +91,9 @@ export function createSupabaseMock(
 
   return {
     from: vi.fn((table: string) => {
+      if (table === 'jumia_legacy_edge_owners' && !tableQueries[table]) {
+        return createQuery({ data: [], error: null }, { terminalIn: true });
+      }
       const index = tableQueryIndexes.get(table) ?? 0;
       const query = tableQueries[table]?.[index];
       if (!query) {

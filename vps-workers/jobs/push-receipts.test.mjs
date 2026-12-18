@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 
 test('only requests live receipts, rotating missing IDs without changing delivery status', async (t) => {
   const filters = [];
@@ -64,18 +67,22 @@ test('only requests live receipts, rotating missing IDs without changing deliver
       "export class Expo {chunkPushNotificationReceiptIds(ids){return [ids]} getPushNotificationReceiptsAsync(ids){return Object.fromEntries(ids.slice(1).map(id=>[id,{status:'ok'}]))}}",
     ],
   ]);
-  const hooks = registerHooks({
-    resolve(name, ctx, next) {
-      if (!modules.has(name)) return next(name, ctx);
-      return {
-        shortCircuit: true,
-        url: `data:text/javascript,${encodeURIComponent(modules.get(name))}`,
-      };
-    },
-  });
+  // Exercise the unchanged job with isolated dependencies on Node 20+.
+  const root = await mkdtemp(join(tmpdir(), 'push-receipts-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const job = join(root, 'push-receipts.mjs');
+  await copyFile(new URL('./push-receipts.mjs', import.meta.url), job);
+  for (const [name, source] of modules) {
+    const dir = join(root, 'node_modules', name);
+    await mkdir(dir, { recursive: true });
+    await writeFile(
+      join(dir, 'package.json'),
+      JSON.stringify({ exports: './index.mjs' })
+    );
+    await writeFile(join(dir, 'index.mjs'), source);
+  }
   globalThis.receiptClient = client;
   t.after(() => {
-    hooks.deregister();
     delete globalThis.receiptClient;
   });
   const env = process.env;
@@ -85,7 +92,7 @@ test('only requests live receipts, rotating missing IDs without changing deliver
     SUPABASE_SERVICE_ROLE_KEY: 'test',
   };
   try {
-    await import('./push-receipts.mjs');
+    await import(pathToFileURL(job).href);
   } finally {
     process.env = env;
   }

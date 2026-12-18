@@ -1,11 +1,12 @@
 'use client';
 
 // Owns the browser-only Pixel queue; keep window-backed tracking behind this client boundary.
+
 import { isAnalyticsAllowed } from '@/lib/analytics-consent';
 
 type PixelQueue = ((...args: unknown[]) => void) & { q?: unknown[][] };
 type PixelWindow = Window & { oaiq?: PixelQueue };
-function queue(): PixelQueue | undefined {
+export function chatgptQueue(): PixelQueue | undefined {
   if (typeof window === 'undefined') return undefined;
   const target = window as PixelWindow;
   if (!target.oaiq) {
@@ -20,7 +21,7 @@ function queue(): PixelQueue | undefined {
   return target.oaiq;
 }
 export function setChatgptMeasurementConsent(allowed: boolean): void {
-  queue()?.('consent', allowed);
+  chatgptQueue()?.('consent', allowed);
 }
 const CHATGPT_PIXEL_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -33,11 +34,13 @@ export function initializeChatgptPixel(
   allowed: boolean
 ): void {
   if (!isValidChatgptPixelId(pixelId)) return;
-  const pixel = queue();
+  const pixel = chatgptQueue();
   pixel?.('consent', allowed);
   pixel?.('init', { pixelId });
 }
 export function measureChatgptPage(pixelId: string): void {
   if (!isValidChatgptPixelId(pixelId) || !isAnalyticsAllowed()) return;
-  queue()?.('measureSingle', pixelId, 'page_viewed', { type: 'contents' });
+  chatgptQueue()?.('measureSingle', pixelId, 'page_viewed', {
+    type: 'contents',
+  });
 }

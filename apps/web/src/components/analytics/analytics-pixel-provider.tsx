@@ -5,6 +5,7 @@ import { GoogleAnalytics } from './google-analytics';
 import { useIsStorefrontShellAnalyticsOwned } from './storefront-shell-analytics-context';
 
 export interface MerchantWithAnalytics {
+  chatgptMerchantId?: string;
   chatgpt_pixel_id?: string | null;
   google_analytics_id?: string | null;
   facebook_pixel_id?: string | null;

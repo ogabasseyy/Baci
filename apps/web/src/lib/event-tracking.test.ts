@@ -49,7 +49,8 @@ describe('trackEvent', () => {
       2,
       'NGN',
       undefined,
-      eventId
+      eventId,
+      'merchant-1'
     );
   });
 
@@ -69,7 +70,8 @@ describe('trackEvent', () => {
     expect(mockAnalytics.viewItem).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'prod-1' }),
       'NGN',
-      mockSend.mock.calls[0][0].event_id
+      mockSend.mock.calls[0][0].event_id,
+      'merchant-1'
     );
   });
 

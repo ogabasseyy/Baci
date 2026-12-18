@@ -480,7 +480,7 @@ export async function POST(request: NextRequest) {
     const clientUserAgent = request.headers.get('user-agent') || undefined;
 
     // Detect privacy region for CCPA/GDPR compliance (LDU flag)
-    const geoPrivacy = await detectPrivacyRegion(clientIp, request);
+    const geoPrivacy = await detectPrivacyRegion(clientIp);
 
     const parseResult = orderCreateSchema.safeParse(json);
 

@@ -10,7 +10,6 @@
 
 import { isSupportedCountry } from 'libphonenumber-js/min';
 import { headers } from 'next/headers';
-import type { NextRequest } from 'next/server';
 import {
   isCloudflarePeer,
   platformPeerIp,
@@ -71,8 +70,10 @@ export interface GeoPrivacyInfo {
  * Detect user's geo location from Vercel headers
  * Vercel automatically adds these headers based on the request IP
  */
-export async function getGeoFromHeaders(): Promise<GeoPrivacyInfo> {
+export async function getGeoFromHeaders(ip?: string): Promise<GeoPrivacyInfo> {
   const headersList = await headers();
+  const visitor = cloudflareGeo(headersList, ip);
+  if (visitor) return visitor;
 
   // Vercel geo headers (available on Vercel deployments)
   const country = headersList.get('x-vercel-ip-country') || undefined;
@@ -166,9 +167,10 @@ function getDefaultGeoInfo(): GeoPrivacyInfo {
 // server. Use the same platform peer and visitor binding as the checkout IP.
 // Never combine geography from different hops or infer it from delivery data.
 function cloudflareGeo(
-  request: NextRequest,
+  headersList: Pick<Headers, 'get' | 'has'>,
   ip?: string
 ): GeoPrivacyInfo | undefined {
+  const request = { headers: headersList };
   const trusted =
     process.env.VERCEL === '1' ||
     process.env.CART_TRUST_PROXY_HEADERS?.trim() === 'true';
@@ -191,18 +193,11 @@ function cloudflareGeo(
 }
 
 export async function detectPrivacyRegion(
-  ip?: string,
-  request?: NextRequest
+  ip?: string
 ): Promise<GeoPrivacyInfo> {
-  if (request) {
-    const visitor = cloudflareGeo(request, ip);
-    if (visitor) return visitor;
-  }
-  const geoFromHeaders = await getGeoFromHeaders();
-
-  if (geoFromHeaders.country) {
+  const geoFromHeaders = await getGeoFromHeaders(ip);
+  if (geoFromHeaders.country || geoFromHeaders.shouldApplyLDU)
     return geoFromHeaders;
-  }
 
   // Fallback to IP lookup if we have an IP
   if (ip) {

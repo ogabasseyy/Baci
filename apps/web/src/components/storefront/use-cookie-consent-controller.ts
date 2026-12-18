@@ -20,7 +20,7 @@ const defaultPreferences: CookiePreferences = {
 };
 
 /** Owns consent persistence, prompt timing and preference actions. */
-export function useCookieConsentController() {
+export function useCookieConsentController(manualOnly = false) {
   const [isVisible, setIsVisible] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
@@ -30,6 +30,8 @@ export function useCookieConsentController() {
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    if (manualOnly) return;
+
     // Check if consent has already been given
     const savedConsent = parseCookiePreferences(getStoredConsent());
     if (savedConsent) {
@@ -95,7 +97,7 @@ export function useCookieConsentController() {
       }
       cleanupListeners();
     };
-  }, []);
+  }, [manualOnly]);
 
   // Clean up exit animation timer on unmount
   useEffect(() => {
@@ -139,6 +141,17 @@ export function useCookieConsentController() {
     );
   };
 
+  const openPreferences = () => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    setPreferences(
+      parseCookiePreferences(getStoredConsent()) ?? defaultPreferences
+    );
+    setHasStorageError(false);
+    setIsClosing(false);
+    setShowDetails(true);
+    setIsVisible(true);
+  };
+
   const acceptAll = () => {
     const allAccepted: CookiePreferences = {
       necessary: true,
@@ -162,7 +175,12 @@ export function useCookieConsentController() {
     isVisible,
     isClosing,
     showDetails,
-    setShowDetails,
+    setShowDetails: (show: boolean) => {
+      setShowDetails(show);
+      // A manually opened editor has no banner to return to.
+      if (manualOnly && !show) setIsVisible(false);
+    },
+    openPreferences,
     hasStorageError,
     preferences,
     setPreferences,

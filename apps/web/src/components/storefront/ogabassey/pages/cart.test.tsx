@@ -4,6 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // ── Mocks ────────────────────────────────────────────────────────────────────
 
+vi.mock('@/contexts/auth-context', () => ({
+  useAuthSafe: () => ({ user: null }),
+}));
+
 vi.mock('@/env', () => ({
   getSupabaseUrl: () => 'https://test.supabase.co',
   getSupabaseAnonKey: () => 'test-anon-key',
@@ -113,6 +117,7 @@ vi.mock('../components/empty-state', () => ({
 // ── Import after mocks ──────────────────────────────────────────────────────
 
 import { OgabasseyV2CartPage } from './cart';
+import { CartPage } from './cart-page';
 
 // ── Tests ────────────────────────────────────────────────────────────────────
 
@@ -148,6 +153,15 @@ describe('OgabasseyV2CartPage', () => {
     const coverage = screen.getByText('Screen & Liquid Damage');
     expect(coverage).toHaveClass('text-store-background-text');
     expect(coverage.className).not.toContain('text-gray-');
+  });
+
+  it.each([
+    ['current', <CartPage key="current" />],
+    ['legacy', <OgabasseyV2CartPage key="legacy" storeSlug="ogabassey" />],
+  ])('keeps sponsored placements out of the populated %s cart', (_, page) => {
+    render(page);
+    expect(screen.getByText('Test Product')).toBeInTheDocument();
+    expect(screen.queryByTestId('ad-unit')).not.toBeInTheDocument();
   });
 
   it('renders cart items', () => {

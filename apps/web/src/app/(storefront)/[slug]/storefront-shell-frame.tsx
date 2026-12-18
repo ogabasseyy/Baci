@@ -77,7 +77,6 @@ export function StorefrontShellFrame({
         ) : null}
         <StorefrontPixels settings={pixelSettings} />
         <DeferredPageViewTracker merchantId={merchant.id} />
-        <DeferredCookieConsent />
         {/*
           Global Layout Wrapper logic:
           - Keeps layout persistent across route changes (seamless navigation)
@@ -102,6 +101,7 @@ export function StorefrontShellFrame({
             </StorefrontShellAnalyticsProvider>
           </Layout>
         </ChatwootWidget>
+        <DeferredCookieConsent merchantSlug={merchantSlug} />
       </StorefrontCartProvider>
     </StorefrontMerchantProvider>
   );

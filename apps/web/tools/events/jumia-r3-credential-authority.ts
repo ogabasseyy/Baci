@@ -20,6 +20,8 @@ const reviewedWebWires = new Map(
       '8d8f7e10918d5175c189e8fd39dda743e541c3879016b341eb0a22ad9c2c9410',
     [`${root}jumia-create-read-once.ts`]:
       '2e74567e0aa611071239177b3bd528e3ca0002692734636395beb26d662af5da',
+    [`${root}vps-order-send.ts`]:
+      '5f4598631a7593895165c74443edc47e5354ce4a8afca54aadc6a389fd157c91',
     [`${root}web-order-expo-acceptance.ts`]:
       '26a65f835042e174d8be6e8d97dfa7d735c943851c7a6d530a06692f836476f8',
     [`${root}web-order-expo-receipts.ts`]:

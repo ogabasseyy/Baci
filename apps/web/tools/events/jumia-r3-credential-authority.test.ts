@@ -116,6 +116,7 @@ describe('Jumia credential read static scope', () => {
   it.each([
     'jumia-create-product-transport',
     'jumia-create-read-once',
+    'vps-order-send',
     'web-order-expo-acceptance',
     'web-order-expo-receipts',
     'web-operational-shops-transport',

@@ -47,7 +47,7 @@ export const trackEvent = {
     );
 
     // Also send to GA4/Facebook
-    analytics.viewItem(product, currency, eventId);
+    analytics.viewItem(product, currency, eventId, merchantId);
   },
 
   /**
@@ -71,7 +71,14 @@ export const trackEvent = {
       })
     );
 
-    analytics.addToCart(product, quantity, currency, undefined, eventId);
+    analytics.addToCart(
+      product,
+      quantity,
+      currency,
+      undefined,
+      eventId,
+      merchantId
+    );
   },
 
   /**
@@ -132,7 +139,7 @@ export const trackEvent = {
       })),
     } satisfies PurchaseEvent);
 
-    analytics.beginCheckout(products, currency, eventId);
+    analytics.beginCheckout(products, currency, eventId, merchantId);
   },
 
   /**

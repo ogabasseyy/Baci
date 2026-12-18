@@ -2,8 +2,8 @@
 import { usePathname } from 'next/navigation';
 import Script from 'next/script';
 import { useEffect, useLayoutEffect } from 'react';
-import { socialPixelContext } from '@/lib/analytics/social-pixel-context';
 import { isAnalyticsAllowed } from '@/lib/analytics-consent';
+import { activateChatgptFunnel } from '@/lib/chatgpt-ads/funnel';
 import {
   initializeChatgptPixel,
   isValidChatgptPixelId,
@@ -13,7 +13,13 @@ import {
 import { useConsentSnapshot } from './use-consent-snapshot';
 import { useDeferredMarketingPixelLoad } from './use-deferred-marketing-pixel-load';
 
-export function ChatgptPixel({ pixelId }: { pixelId: string }) {
+export function ChatgptPixel({
+  pixelId,
+  merchantId,
+}: {
+  pixelId: string;
+  merchantId?: string;
+}) {
   const allowed = useConsentSnapshot(isAnalyticsAllowed);
   const validPixelId = isValidChatgptPixelId(pixelId);
   const pathname = usePathname();
@@ -24,9 +30,9 @@ export function ChatgptPixel({ pixelId }: { pixelId: string }) {
   useLayoutEffect(() => {
     if (validPixelId) {
       initializeChatgptPixel(pixelId, isAnalyticsAllowed());
-      return socialPixelContext.activate('chatgpt', pixelId);
+      return activateChatgptFunnel(pixelId, merchantId);
     }
-  }, [pixelId, validPixelId]);
+  }, [merchantId, pixelId, validPixelId]);
   useEffect(() => {
     // The hydration snapshot is denied even when browser consent is saved.
     // Only the current browser choice may withdraw SDK consent and its cookies.

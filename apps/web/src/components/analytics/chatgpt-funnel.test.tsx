@@ -7,7 +7,21 @@ import { ChatgptPixel } from './chatgpt-pixel';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/phone' }));
 vi.mock('next/script', () => ({ default: () => null }));
-const product = { id: 'phone', name: 'Phone', price: 125.25 };
+const product: Product = {
+  status: 'active',
+  description: 'Phone',
+  manage_stock: false,
+  stock: 1,
+  image: '',
+  imageLarge: '',
+  imageHint: '',
+  brand: 'Example',
+  gtin: '',
+  mpn: '',
+  id: 'phone',
+  name: 'Phone',
+  price: 125.25,
+};
 function consent(analytics: boolean) {
   localStorage.setItem(
     'baci-cookie-consent',
@@ -30,7 +44,7 @@ it('sends scoped shopping actions with per-unit and total minor units, excluding
   vi.stubGlobal('oaiq', send);
   render(<ChatgptPixel pixelId="one" />);
   send.mockClear();
-  analytics.viewCart([{ product: product as Product, quantity: 1 }], 'NGN');
+  analytics.viewCart([{ product: product, quantity: 1 }], 'NGN');
   analytics.viewItem(product, 'NGN', 'view');
   analytics.addToCart(product, 2, 'NGN', undefined, 'add');
   analytics.beginCheckout([{ product, quantity: 2 }], 'NGN', 'checkout');
@@ -77,4 +91,27 @@ it('stops immediately on withdrawal and never sends through stale pixels or inva
   consent(true);
   analytics.viewItem(product, 'NGN');
   expect(send).not.toHaveBeenCalled();
+});
+
+it('replays cold product and checkout events exactly once on the matching store', () => {
+  consent(true);
+  const send = vi.fn();
+  vi.stubGlobal('oaiq', send);
+  analytics.viewItem(product, 'NGN', 'view', 'shop');
+  analytics.beginCheckout(
+    [{ product, quantity: 1 }],
+    'NGN',
+    'checkout',
+    'shop'
+  );
+  const owner = render(<ChatgptPixel pixelId="one" merchantId="shop" />);
+  owner.unmount();
+  render(<ChatgptPixel pixelId="one" merchantId="shop" />);
+  expect(
+    send.mock.calls
+      .filter(
+        (args) => args[0] === 'measureSingle' && args[2] !== 'page_viewed'
+      )
+      .map((args) => args[2])
+  ).toEqual(['contents_viewed', 'checkout_started']);
 });

@@ -79,7 +79,8 @@ export const analytics = {
   viewItem: (
     product: AnalyticsProduct,
     currency: string = 'USD',
-    eventId: string = crypto.randomUUID()
+    eventId: string = crypto.randomUUID(),
+    merchantId?: string
   ) => {
     measureXEvent('viewContent', {
       conversion_id: eventId,
@@ -105,7 +106,8 @@ export const analytics = {
         },
       ],
       currency,
-      eventId
+      eventId,
+      merchantId
     );
     const params: ViewItemParams = {
       currency,
@@ -138,7 +140,8 @@ export const analytics = {
     quantity: number = 1,
     currency: string = 'USD',
     variant?: string,
-    eventId: string = crypto.randomUUID()
+    eventId: string = crypto.randomUUID(),
+    merchantId?: string
   ) => {
     measureXEvent('addToCart', {
       conversion_id: eventId,
@@ -157,7 +160,8 @@ export const analytics = {
       'add_to_cart',
       [{ id: product.id, name: product.name, price: product.price, quantity }],
       currency,
-      eventId
+      eventId,
+      merchantId
     );
     const params: AddToCartParams = {
       currency,
@@ -200,7 +204,8 @@ export const analytics = {
   beginCheckout: (
     products: Array<{ product: AnalyticsProduct; quantity: number }>,
     currency: string = 'USD',
-    eventId: string = crypto.randomUUID()
+    eventId: string = crypto.randomUUID(),
+    merchantId?: string
   ) => {
     measureXEvent('initiateCheckout', {
       conversion_id: eventId,
@@ -225,7 +230,8 @@ export const analytics = {
         quantity,
       })),
       currency,
-      eventId
+      eventId,
+      merchantId
     );
     const value = products.reduce(
       (sum, { product, quantity }) => sum + product.price * quantity,

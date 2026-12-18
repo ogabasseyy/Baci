@@ -95,7 +95,14 @@ function reportCartAdd({
   );
   void loadPixels()
     .then(({ analytics }) => {
-      analytics.addToCart(tracked, quantity, currency, undefined, eventId);
+      analytics.addToCart(
+        tracked,
+        quantity,
+        currency,
+        undefined,
+        eventId,
+        merchantId
+      );
     })
     .catch(() => {
       // Analytics must never break the cart.

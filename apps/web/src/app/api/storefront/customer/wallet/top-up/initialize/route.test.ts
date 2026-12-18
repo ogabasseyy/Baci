@@ -237,6 +237,30 @@ describe('POST /api/storefront/customer/wallet/top-up/initialize', () => {
       vi.unstubAllEnvs();
     }
   });
+  it('charges the customer for shared Kora wallet fees and stores only the principal', async () => {
+    mockSupabaseTables({
+      settings: { ...defaultSettings, korapay_enabled: true },
+    });
+    const response = await POST(
+      makeRequest({ amount: 2500, gateway: 'korapay', merchantSlug: 'example' })
+    );
+    expect(response.status).toBe(200);
+    expect(mockInitializeKorapayPayment).toHaveBeenCalledWith(
+      expect.objectContaining({
+        amount: 2500,
+        merchant_bears_cost: false,
+        reference: expect.stringMatching(/^WAL-KC-/),
+      })
+    );
+    expect(mockTransactionInsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        amount: 2500,
+        platform_fee: 0,
+        gateway: 'korapay',
+        gateway_reference: expect.stringMatching(/^WAL-KC-/),
+      })
+    );
+  });
   it('returns 400 for deliberate gateway-selection failures', async () => {
     mockSupabaseTables({
       merchant: { ...defaultMerchant, paystack_subaccount_code: null },

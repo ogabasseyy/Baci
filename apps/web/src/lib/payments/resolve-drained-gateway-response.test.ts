@@ -209,8 +209,10 @@ describe('resolveDrainedGatewayResponse', () => {
     });
   });
 });
-it('requires a fresh check for direct Kora even with cached evidence', async () => {
-  const ref = 'BAC-OGK-ABCDEFGHIJKL-0bafe22156d2698c';
+it.each([
+  'BAC-OGK-ABCDEFGHIJKL-0bafe22156d2698c',
+  'BAC-ABCDEFGHIJKL',
+])('requires a fresh check for Kora %s even with cached evidence', async (ref) => {
   mocks.verifyGatewayCharge.mockResolvedValue({
     ok: false,
     reason: 'unavailable',
@@ -224,6 +226,29 @@ it('requires a fresh check for direct Kora even with cached evidence', async () 
       created_at: '2026-12-01',
       gateway_reference: ref,
       gateway_response: { status: 'success' },
+      id: 'txn-1',
+      metadata: null,
+    },
+  });
+  expect(result.ok).toBe(false);
+});
+it('holds a shared Kora retry when the verified gross is different', async () => {
+  mocks.verifyGatewayCharge.mockResolvedValue({
+    ok: true,
+    amount: 999.99,
+    currency: 'NGN',
+    response: { amount: 999.99, fee: 25 },
+  });
+  const result = await resolveDrainedGatewayResponse({
+    fileWedgeReview: vi.fn() as never,
+    gateway: 'korapay',
+    orderId: 'order-1',
+    supabase: {} as never,
+    txn: {
+      amount: '1000',
+      created_at: '2026-12-01',
+      gateway_reference: 'BAC-ABCDEFGHIJKL',
+      gateway_response: null,
       id: 'txn-1',
       metadata: null,
     },

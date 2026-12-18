@@ -168,11 +168,13 @@ export function buildSettlementExecutor(args: {
     const gatewayFee =
       validatedArgs.settlementGateway === 'juicyway'
         ? 0
-        : (validatedArgs.allocatedGatewayFeeNgn ??
-          extractVerifiedGatewayFeeNgn(
-            validatedArgs.settlementGateway,
-            ctx.gatewayResponse
-          ));
+        : validatedArgs.settlementGateway === 'paystack' &&
+            validatedArgs.allocatedGatewayFeeNgn !== undefined
+          ? validatedArgs.allocatedGatewayFeeNgn
+          : extractVerifiedGatewayFeeNgn(
+              validatedArgs.settlementGateway,
+              ctx.gatewayResponse
+            );
     if (!Number.isFinite(gatewayFee) || gatewayFee < 0) {
       throw new Error('Invalid gateway fee');
     }

@@ -37,13 +37,22 @@ describe('extractVerifiedGatewayFeeNgn', () => {
   });
 
   describe('korapay', () => {
-    // Korapay's payment-verification response (lib/korapay.ts:79) has no
-    // fee field. The PayoutResponseSchema's `fee` is for outbound payouts,
-    // not inbound payments. Return 0 honestly rather than reading a column
-    // that does not exist.
-    it('returns 0 because verify-payment response has no fee field', () => {
-      expect(extractVerifiedGatewayFeeNgn('korapay', { fee: 50 })).toBe(0);
-      expect(extractVerifiedGatewayFeeNgn('korapay', {})).toBe(0);
+    it('uses the Kora processing fee without a kobo conversion', () => {
+      expect(extractVerifiedGatewayFeeNgn('korapay', { fee: 50.25 })).toBe(
+        50.25
+      );
+      expect(extractVerifiedGatewayFeeNgn('korapay', { fee: 0 })).toBe(0);
+    });
+    it.each([
+      null,
+      undefined,
+      {},
+      { fee: Number.NaN },
+      { fee: -5 },
+      { fee: 1.001 },
+      { fee: '' },
+    ])('refuses to silently subsidize a missing or invalid fee %j', (payload) => {
+      expect(() => extractVerifiedGatewayFeeNgn('korapay', payload)).toThrow();
     });
   });
 

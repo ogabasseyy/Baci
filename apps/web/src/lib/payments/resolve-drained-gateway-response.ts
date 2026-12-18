@@ -4,7 +4,6 @@ import {
   certifyPaystackCheckoutCapture,
   lacksPaystackSplitEvidence,
 } from '@/lib/payments/certify-paystack-checkout-capture';
-import { ogabasseyKora } from '@/lib/payments/ogabassey-kora';
 import { readPaystackCheckoutCustomerFeeMinor } from '@/lib/payments/paystack-checkout-customer-fee';
 import { retireTerminalSideEffectDrain } from '@/lib/payments/retire-terminal-side-effect-drain';
 import type { retireWedgeWithReview } from '@/lib/payments/retire-wedge-with-review';
@@ -52,7 +51,8 @@ export async function resolveDrainedGatewayResponse({
   let gatewayResponse = txn.gateway_response;
   if (
     !gatewayResponse ||
-    (gateway === 'korapay' && ogabasseyKora.reserved(txn.gateway_reference)) ||
+    // Always refresh Kora fees. Cached responses may predate fee capture.
+    gateway === 'korapay' ||
     lacksPaystackSplitEvidence(gateway, gatewayResponse)
   ) {
     // Bound the in-flight provider read to the remaining pass share so
@@ -93,6 +93,16 @@ export async function resolveDrainedGatewayResponse({
               : undefined,
             verifySignal
           );
+    if (
+      verification.ok &&
+      gateway === 'korapay' &&
+      verification.amount !== Number(txn.amount)
+    ) {
+      return {
+        ok: false,
+        outcome: { action: 'skipped', reason: 'amount_mismatch' },
+      };
+    }
     if (!verification.ok) {
       if (isTerminalGatewayVerificationReason(verification.reason)) {
         await retireTerminalSideEffectDrain({

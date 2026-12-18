@@ -323,3 +323,24 @@ it('records direct Kora evidence without posting a wallet credit', async () => {
     })
   );
 });
+
+it('holds settlement if the verified Kora fee is unavailable', async () => {
+  extractVerifiedGatewayFeeNgn.mockImplementationOnce(() => {
+    throw new Error('invalid Kora fee');
+  });
+  const rpc = vi.fn();
+  await expect(
+    recordOrderUpdateFailureSettlement({
+      gateway: 'korapay',
+      gatewayReference: 'BAC-1',
+      gatewayResponse: {},
+      grossAmount: 5000,
+      merchantId: 'other',
+      orderId: 'order-1',
+      platformFee: 50,
+      reference: 'BAC-1',
+      supabase: { rpc } as never,
+    })
+  ).resolves.toMatchObject({ kind: 'settlement_failed' });
+  expect(rpc).not.toHaveBeenCalled();
+});

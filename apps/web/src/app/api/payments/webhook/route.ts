@@ -1537,7 +1537,11 @@ export async function POST(request: NextRequest) {
             verifiedAmount.amount)
           : verifiedAmount.amount;
 
-      if (Math.abs(receivedAmount - transactionAmount) > 0.01) {
+      if (
+        gateway === 'korapay'
+          ? receivedAmount !== transactionAmount
+          : Math.abs(receivedAmount - transactionAmount) > 0.01
+      ) {
         logger.error({
           message: 'Payment amount mismatch',
           reference,

@@ -53,10 +53,15 @@ export async function recordOrderUpdateFailureSettlement(
       return { kind: 'settlement_failed', error };
     }
   }
-  const gatewayFee = extractVerifiedGatewayFeeNgn(
-    args.gateway,
-    args.gatewayResponse
-  );
+  let gatewayFee: number;
+  try {
+    gatewayFee = extractVerifiedGatewayFeeNgn(
+      args.gateway,
+      args.gatewayResponse
+    );
+  } catch (error) {
+    return { kind: 'settlement_failed', error };
+  }
   const platformFee =
     Number(args.platformFee) ||
     calculatePlatformFee(args.grossAmount * 100).platformFee / 100;
@@ -86,6 +91,14 @@ export async function recordOrderUpdateFailureSettlement(
   // unprovable payload records nothing (fail closed).
   let routing: SettlementRpcRouting;
   try {
+    if (
+      args.gateway === 'korapay' &&
+      Math.round(gatewayFee * 100) +
+        Math.round(platformFee * 100) +
+        Math.round(settlement.retainedShippingAmount * 100) >
+        Math.round(args.grossAmount * 100)
+    )
+      throw new Error('Kora settlement fees exceed gross amount');
     routing =
       args.gateway === 'paystack'
         ? resolveSettlementRpcRouting({

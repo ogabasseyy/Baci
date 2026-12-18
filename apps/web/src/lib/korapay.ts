@@ -11,6 +11,10 @@
  */
 
 import z from 'zod';
+import {
+  KORA_CUSTOMER_FEE_WALLET_PREFIX,
+  koraMoney,
+} from '@/schemas/kora-money';
 import { logger } from './logger';
 import { calculatePlatformFee as computePlatformFee } from './payments/platform-fee';
 
@@ -20,7 +24,7 @@ import { calculatePlatformFee as computePlatformFee } from './payments/platform-
 
 const KORAPAY_BASE_URL =
   process.env.KORAPAY_BASE_URL || 'https://api.korapay.com/merchant/api/v1';
-const KORAPAY_SECRET_KEY = process.env.KORAPAY_SECRET_KEY || '';
+const KORAPAY_SECRET_KEY = process.env.KORAPAY_SECRET_KEY?.trim() || '';
 const KORAPAY_PUBLIC_KEY = process.env.KORAPAY_PUBLIC_KEY || '';
 
 // Platform fee percentage (2%) capped at ₦2,050
@@ -88,15 +92,12 @@ const PaymentInitResponseSchema = z
 
 const PaymentVerificationSchema = z.object({
   reference: z.string(),
-  amount: z.number(),
-  currency: z.string(),
+  amount: koraMoney,
+  amount_paid: koraMoney.optional(),
+  amount_accepted: koraMoney.optional(),
+  fee: koraMoney.optional(),
+  currency: z.string().min(1),
   status: z.enum(PAYMENT_STATUSES),
-  customer: z.object({
-    name: z.string(),
-    email: z.email(),
-  }),
-  paid_at: z.string(),
-  created_at: z.string(),
 });
 
 const ExchangeRateSchema = z.object({
@@ -213,7 +214,7 @@ async function korapayRequest<T>(
 ): Promise<KorapayResult<T>> {
   const url = `${KORAPAY_BASE_URL}${endpoint}`;
 
-  if (!KORAPAY_SECRET_KEY) {
+  if (!isKorapayConfigured()) {
     return {
       success: false,
       error: 'KORAPAY_SECRET_KEY is not configured',
@@ -296,11 +297,12 @@ export async function initializePayment(
   // Validate and normalize response: Korapay may omit authorization_url
   // while still returning a usable checkout_url.
   const parsed = PaymentInitResponseSchema.safeParse(result.data);
-  if (!parsed.success) {
+  if (
+    !parsed.success ||
+    (data.reference && parsed.data.reference !== data.reference)
+  ) {
     logger.error({
       message: 'Korapay payment init response validation failed',
-      issues: parsed.error.issues,
-      payload: result.data,
     });
     throw new Error('Invalid Korapay payment initialization response');
   }
@@ -312,7 +314,6 @@ export async function initializePayment(
   if (!authorizationUrl || !checkoutUrl) {
     logger.error({
       message: 'Korapay payment init response missing usable checkout URL',
-      payload: result.data,
     });
     throw new Error('Korapay checkout URL is missing');
   }
@@ -332,7 +333,11 @@ export async function verifyPayment(
   signal?: AbortSignal
 ): Promise<KorapayResult<PaymentVerificationResponse>> {
   // Validate reference format
-  if (!reference || !/^[A-Za-z0-9_-]{1,100}$/.test(reference)) {
+  if (
+    !reference ||
+    reference.startsWith('BAC-OGK-') ||
+    !/^[A-Za-z0-9_-]{1,100}$/.test(reference)
+  ) {
     return {
       success: false,
       error: 'Invalid reference format',
@@ -340,25 +345,48 @@ export async function verifyPayment(
     };
   }
 
-  const result = await korapayRequest<PaymentVerificationResponse>(
-    `/charges/${encodeURIComponent(reference)}/verify`,
-    { method: 'GET', signal }
+  const result = await korapayRequest<unknown>(
+    `/charges/${encodeURIComponent(reference)}`,
+    { method: 'GET', cache: 'no-store', signal }
   );
 
   if (!result.success) {
     return result;
   }
 
-  // Validate response
+  // Strip unrelated provider data. Successful charges need the actual
+  // processing fee before the merchant balance can be credited.
   const parsed = PaymentVerificationSchema.safeParse(result.data);
-  if (!parsed.success) {
-    logger.warn({
-      message: 'Korapay verification response validation warning',
-      issues: parsed.error.issues,
-    });
+  const invalid = {
+    success: false as const,
+    error: 'Invalid Kora payment evidence',
+    code: 'KORA_INVALID_EVIDENCE',
+  };
+  if (!parsed.success || parsed.data.reference !== reference) return invalid;
+  const charge = parsed.data;
+  if (charge.status === 'success') {
+    const { amount, amount_paid, amount_accepted, fee } = charge;
+    if (
+      amount <= 0 ||
+      fee === undefined ||
+      fee > amount ||
+      (amount_accepted !== undefined && amount_accepted !== amount)
+    )
+      return invalid;
+    if (reference.startsWith(KORA_CUSTOMER_FEE_WALLET_PREFIX)) {
+      // Kora's amount is the requested credit. The customer's actual debit
+      // must cover that credit plus the provider fee, exactly, in kobo.
+      if (
+        charge.currency !== 'NGN' ||
+        amount_paid === undefined ||
+        Math.round(amount_paid * 100) !==
+          Math.round(amount * 100) + Math.round(fee * 100)
+      )
+        return invalid;
+    } else if (amount_paid !== undefined && amount_paid !== amount)
+      return invalid;
   }
-
-  return { success: true, data: result.data };
+  return { success: true, data: parsed.data };
 }
 
 /**
@@ -684,7 +712,10 @@ export function isSupportedCurrency(currency: string): currency is Currency {
  * Check if Korapay is properly configured
  */
 export function isKorapayConfigured(): boolean {
-  return Boolean(KORAPAY_SECRET_KEY);
+  return Boolean(
+    KORAPAY_SECRET_KEY &&
+      KORAPAY_SECRET_KEY !== process.env.OGABASSEY_KORAPAY_SECRET_KEY?.trim()
+  );
 }
 
 export { PLATFORM_FEE_PERCENTAGE };

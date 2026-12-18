@@ -992,11 +992,12 @@ async function initializeKorapay(
     redirect_url: redirectUrl,
     notification_url: notificationUrl,
     merchant_bears_cost: true,
+    // Kora accepts hyphens but not underscores in checkout metadata keys.
     metadata: {
-      merchant_id: merchantId,
-      order_id: data.order_id,
-      platform_fee: fees.platformFee,
-      merchant_amount: fees.merchantAmount,
+      'merchant-id': merchantId,
+      'order-id': data.order_id,
+      'platform-fee': fees.platformFee,
+      'merchant-amount': fees.merchantAmount,
     },
   });
 

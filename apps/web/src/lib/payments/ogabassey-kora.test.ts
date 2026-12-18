@@ -71,6 +71,7 @@ describe('Ogabassey direct Kora checkout', () => {
     { amount: 4999.99 },
     { amount_paid: '4999.99' },
     { amount_paid: null },
+    { amount_accepted: '4999.99' },
     { fee: '' },
     { fee: '2e3' },
     { fee: -1 },
@@ -102,4 +103,12 @@ it('never routes a different merchant to Ogabassey or falls back to Baci while e
   vi.stubEnv('OGABASSEY_KORAPAY_SECRET_KEY', 'dedicated');
   expect(ogabasseyKora.ready()).toBe(true);
   expect(ogabasseyKora.selected('other')).toBe(false);
+});
+
+it('reserves Ogabassey even if both dedicated settings are missing', () => {
+  vi.stubEnv('OGABASSEY_KORAPAY_SECRET_KEY', undefined);
+  vi.stubEnv('OGABASSEY_KORAPAY_DIRECT_NO_PLATFORM_FEE', undefined);
+  vi.stubEnv('KORAPAY_SECRET_KEY', 'platform');
+  expect(ogabasseyKora.selected(order.merchantId)).toBe(true);
+  expect(ogabasseyKora.ready()).toBe(false);
 });

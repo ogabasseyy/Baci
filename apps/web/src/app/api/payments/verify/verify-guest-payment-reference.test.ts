@@ -282,3 +282,24 @@ it('passes the proof-bound order for Kora verification', async () => {
     }
   );
 });
+it('requires an exact shared Kora amount for a guest order', async () => {
+  const snapshot = {
+    ...baseSnapshot(),
+    gateway: 'korapay',
+    amount: 1000,
+    transactionStatus: 'pending',
+    orderPaymentStatus: 'pending',
+  };
+  mockedVerifyGatewayPayment.mockResolvedValueOnce({
+    success: true,
+    status: 'success',
+    gatewayResponse: { amount: 999.99, currency: 'NGN', fee: 15 },
+  });
+  verifyGatewayModuleMocks.getVerifiedAmount.mockReturnValueOnce({
+    amount: 999.99,
+    currency: 'NGN',
+  });
+  expect(
+    await (await verifyGuestPaymentReference(snapshot)).json()
+  ).toMatchObject({ code: 'amount_mismatch' });
+});

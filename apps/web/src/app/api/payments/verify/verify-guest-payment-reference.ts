@@ -191,7 +191,11 @@ export async function verifyGuestPaymentReference(
   );
 
   if (verifiedAmount) {
-    if (Math.abs(verifiedAmount.amount - snapshot.amount) > 0.01) {
+    if (
+      snapshot.gateway === 'korapay'
+        ? verifiedAmount.amount !== snapshot.amount
+        : Math.abs(verifiedAmount.amount - snapshot.amount) > 0.01
+    ) {
       logger.error({
         message: 'Guest payment verify route amount mismatch',
         reference: snapshot.gatewayReference,

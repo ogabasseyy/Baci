@@ -11,6 +11,10 @@ import { initializeTransaction as initializePaystackTransaction } from '@/lib/pa
 import { resolveWalletTopUpMerchant } from '@/lib/resolve-wallet-top-up-merchant';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { resolveVtuCustomer } from '@/lib/vtu-pending-transaction';
+import {
+  KORA_CUSTOMER_FEE_WALLET_PREFIX,
+  koraMoney,
+} from '@/schemas/kora-money';
 import { walletTopUpInitializeSchema } from '@/schemas/wallet-top-up';
 import {
   selectWalletTopUpGateway,
@@ -114,7 +118,14 @@ export async function POST(request: NextRequest) {
       'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
       12
     );
-    const paymentReference = `WAL-${nanoidUppercase()}`;
+    if (
+      gateway === 'korapay' &&
+      !koraMoney.safeParse(parsed.data.amount).success
+    )
+      return createErrorResponse('Invalid Kora top-up amount');
+    const prefix =
+      gateway === 'korapay' ? KORA_CUSTOMER_FEE_WALLET_PREFIX : 'WAL-';
+    const paymentReference = `${prefix}${nanoidUppercase()}`;
     const rootDomain = env.NEXT_PUBLIC_ROOT_DOMAIN;
     const protocol = env.NODE_ENV === 'production' ? 'https' : 'http';
     const callbackUrl = `${protocol}://${merchant.slug}.${rootDomain}/checkout/success?reference=${paymentReference}&kind=wallet`;
@@ -195,8 +206,8 @@ export async function POST(request: NextRequest) {
             email: customerEmail,
             name: customerName,
           },
-          merchant_bears_cost: true,
-          metadata: gatewayMetadata,
+          // Kora displays and collects its processing charge on top.
+          merchant_bears_cost: false,
           notification_url: notificationUrl,
           redirect_url: callbackUrl,
           reference: paymentReference,

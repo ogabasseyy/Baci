@@ -3,6 +3,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { OGABASSEY_MERCHANT_ID, OGABASSEY_URL } from '@/config/ogabassey';
+import { koraMoney as money } from '@/schemas/kora-money';
 
 const API = 'https://api.korapay.com/merchant/api/v1';
 const PREFIX = 'BAC-OGK-';
@@ -14,20 +15,11 @@ export interface DirectKoraOrder {
   amount: number;
 }
 
-// Kora verifies NGN amounts as either JSON numbers or decimal strings.
-const money = z
-  .union([
-    z.number(),
-    z
-      .string()
-      .regex(/^\d+(?:\.\d{1,2})?$/)
-      .transform(Number),
-  ])
-  .pipe(z.number().nonnegative().multipleOf(0.01));
 const chargeSchema = z.object({
   reference: z.string(),
   amount: money,
   amount_paid: money.optional(),
+  amount_accepted: money.optional(),
   fee: money,
   currency: z.literal(currency),
   status: z.literal('success'),
@@ -80,6 +72,8 @@ function evidence(
     charge.data.amount !== order.amount ||
     (charge.data.amount_paid !== undefined &&
       charge.data.amount_paid !== order.amount) ||
+    (charge.data.amount_accepted !== undefined &&
+      charge.data.amount_accepted !== order.amount) ||
     charge.data.fee > order.amount
   )
     throw new Error('Invalid direct Kora payment evidence');
@@ -153,11 +147,8 @@ export const ogabasseyKora = {
     };
   },
   selected(merchantId: string) {
-    return (
-      merchantId === OGABASSEY_MERCHANT_ID &&
-      (process.env.OGABASSEY_KORAPAY_DIRECT_NO_PLATFORM_FEE !== undefined ||
-        !!process.env.OGABASSEY_KORAPAY_SECRET_KEY?.trim())
-    );
+    // Removing the dedicated configuration must never switch the payee.
+    return merchantId === OGABASSEY_MERCHANT_ID;
   },
   ready() {
     return enabled() && !!secret();

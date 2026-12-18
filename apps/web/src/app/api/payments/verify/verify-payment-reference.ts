@@ -202,7 +202,11 @@ export async function verifyPaymentReference(
 
   if (verifiedAmount) {
     const transactionAmount = Number(transaction.amount) || 0;
-    if (Math.abs(verifiedAmount.amount - transactionAmount) > 0.01) {
+    if (
+      transaction.gateway === 'korapay'
+        ? verifiedAmount.amount !== transactionAmount
+        : Math.abs(verifiedAmount.amount - transactionAmount) > 0.01
+    ) {
       logger.error({
         message: 'Payment verify route amount mismatch',
         reference: parsedReference.data,

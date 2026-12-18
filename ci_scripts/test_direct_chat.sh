@@ -16,7 +16,7 @@ psql -X -U inbox_test -h "$socket" -p 55481 postgres -v ON_ERROR_STOP=1 -f - -f 
 create schema extensions;
 create extension pgcrypto schema extensions;
 create schema private;
-create role anon;
+create role anon login;
 create role authenticated;
 create table private.chat_event_server_secrets(secret text);
 insert into private.chat_event_server_secrets values(repeat('x',40));

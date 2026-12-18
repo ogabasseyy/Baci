@@ -1,6 +1,6 @@
 import { humanChat } from '@baci/shared/storefront';
 import { NextRequest } from 'next/server';
-import { Client } from 'pg';
+import { Pool } from 'pg';
 import { expect, it, vi } from 'vitest';
 import {
   inboxConversationsResponseSchema,
@@ -76,16 +76,14 @@ import { POST as chatPost } from './route';
 const socket = process.env.BACI_TEST_INBOX_SOCKET;
 it.skipIf(!socket)('round trip with Chatwoot offline', async () => {
   vi.stubEnv('EKAETTE_CHAT_EVENT_RPC_SECRET', 'x'.repeat(40));
-  const db = new Client({
+  const db = new Pool({
     host: socket,
     port: 55481,
     database: 'postgres',
-    user: 'inbox_test',
+    user: 'anon',
+    max: 6,
   });
-  await db.connect();
   try {
-    await db.query('BEGIN');
-    await db.query('SET LOCAL ROLE anon');
     m.rpc.mockImplementation(async (_, v) => ({
       data: (
         await db.query(
@@ -211,7 +209,6 @@ it.skipIf(!socket)('round trip with Chatwoot offline', async () => {
       ).toEqual([session.messages[0].content]);
     }
   } finally {
-    await db.query('ROLLBACK');
     await db.end();
     vi.unstubAllEnvs();
   }

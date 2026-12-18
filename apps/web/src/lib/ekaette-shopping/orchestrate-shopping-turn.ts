@@ -183,9 +183,16 @@ export async function orchestrateShoppingTurn(input: {
                 )
                   ? asked.colors
                   : retained?.colors,
-              conditions: asked?.conditions?.length
-                ? asked.conditions
-                : retained?.conditions,
+              conditions:
+                asked?.conditions?.length &&
+                asked.conditions.every(
+                  (condition) =>
+                    evidence.finish(condition.replace('_', ' ')) ||
+                    (!previous?.pendingAxes?.includes('conditions') &&
+                      retained?.conditions?.includes(condition))
+                )
+                  ? asked.conditions
+                  : retained?.conditions,
             }
           : retained;
       const priorLimit = previous ? (prior?.budget ?? null) : null;
@@ -205,7 +212,7 @@ export async function orchestrateShoppingTurn(input: {
           : priorLimit;
       const needsConfirmation = !plan.clearBudget && plan.budget && !validLimit;
       const pendingAxes = new Set(previous?.pendingAxes);
-      for (const axis of ['storage', 'colors'] as const) {
+      for (const axis of ['storage', 'colors', 'conditions'] as const) {
         if (!asked?.[axis]?.length) continue;
         if (asked[axis] === requirements?.[axis]) pendingAxes.delete(axis);
         else pendingAxes.add(axis);
@@ -213,7 +220,7 @@ export async function orchestrateShoppingTurn(input: {
       for (const axis of plan.clearRequirements ?? []) {
         if (asked?.[axis]?.length) continue;
         if (requirements) delete requirements[axis];
-        if (axis !== 'conditions') pendingAxes.delete(axis);
+        pendingAxes.delete(axis);
       }
       const coaching = {
         ...(pendingAxes.size ? { pendingAxes: [...pendingAxes] } : {}),

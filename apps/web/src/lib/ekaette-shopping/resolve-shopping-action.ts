@@ -201,6 +201,12 @@ export function resolveShoppingAction(
       item.availableOptions === 'conditions' &&
       item.excludeConditions?.length &&
       (!conditions.length || sameOptions(conditions, old?.conditions ?? []));
+    const clear = [
+      ...new Set([
+        ...(item.clear ?? []),
+        ...(action.continuesDecision ? (action.clearRequirements ?? []) : []),
+      ]),
+    ];
     const change = applyChoice({
       axes,
       previous: old
@@ -211,7 +217,7 @@ export function resolveShoppingAction(
         storage,
         conditions: listRemaining ? [] : conditions,
       },
-      clear: item.clear,
+      clear,
       exclude: { conditions: item.excludeConditions ?? [] },
       temporary: pick
         ? Object.fromEntries(Array.from(reuse, (key) => [key, pick[key]]))
@@ -262,11 +268,15 @@ export function resolveShoppingAction(
       (action.continuesDecision &&
         prior?.coaching?.pendingAxes?.some(
           (axis) =>
-            !item.clear?.includes(axis) &&
+            !clear.includes(axis) &&
             (!item[axis].length ||
               (axis === 'storage'
                 ? !item.storage.every(evidence.size)
-                : !item.colors.every(evidence.finish)))
+                : axis === 'colors'
+                  ? !item.colors.every(evidence.finish)
+                  : !item.conditions.every((condition) =>
+                      evidence.finish(condition.replace('_', ' '))
+                    )))
         )) ||
       item.unverifiedRequirements ||
       action.unverifiedRequirements ||

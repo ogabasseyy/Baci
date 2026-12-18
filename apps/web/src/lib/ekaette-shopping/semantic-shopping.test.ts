@@ -465,3 +465,19 @@ it('clears only explicitly withdrawn coaching requirements', async () => {
   expect(result?.state?.coaching?.requirements?.storage).toEqual([256]);
   expect(result?.state?.coaching?.requirements?.colors).toBeUndefined();
 });
+
+it('does not save a proposed condition the shopper never mentioned', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    missingDecisionInput: 'candidates',
+    requirements: { conditions: ['used'] },
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    messages: [user('Which phone for filming?')],
+  });
+  expect(result?.state?.coaching?.requirements?.conditions).toBeUndefined();
+  expect(result?.state?.coaching?.pendingAxes).toEqual(['conditions']);
+});

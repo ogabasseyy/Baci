@@ -242,6 +242,13 @@ it('retains a confirmed coaching limit for newly named candidates until explicit
     state
   );
   expect(separate?.plan.budget).toBeNull();
+  const flexible = resolveShoppingAction(
+    { ...request, continuesDecision: true, clearRequirements: ['colors'] },
+    'Any colour, iPhone 12 or iPhone 13?',
+    'NGN',
+    state
+  );
+  expect(flexible?.query[0]).toMatchObject({ storage: [256], colors: [] });
   const pending = resolveShoppingAction(
     {
       ...request,

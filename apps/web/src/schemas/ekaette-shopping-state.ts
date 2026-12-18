@@ -40,8 +40,8 @@ export const shoppingStateSchema = z.strictObject({
     })
     .extend({
       pendingAxes: z
-        .array(z.enum(['storage', 'colors']))
-        .max(2)
+        .array(z.enum(['storage', 'colors', 'conditions']))
+        .max(3)
         .optional(),
     })
     .optional(),

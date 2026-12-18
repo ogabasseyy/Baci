@@ -3,8 +3,6 @@ import {
   fetchMerchantPaymentSettings,
   merchantPaymentSettingsQueryKey,
 } from '@/hooks/useMerchantPaymentSettings';
-import { CHECKOUT_API_BASE_URL } from './checkout-screen.constants';
-import { fetchCheckoutShippingStates } from './checkout-shipping-requests';
 
 const CHECKOUT_PREFETCH_STALE_MS = 5 * 60 * 1000;
 
@@ -18,8 +16,4 @@ export function warmCheckoutEntry(
       staleTime: CHECKOUT_PREFETCH_STALE_MS,
     })
     .catch(() => undefined);
-
-  void fetchCheckoutShippingStates(CHECKOUT_API_BASE_URL).catch(
-    () => undefined
-  );
 }

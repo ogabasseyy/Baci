@@ -27,7 +27,7 @@ describe('warmCheckoutEntry', () => {
     jest.clearAllMocks();
   });
 
-  it('warms payment settings and shipping locations without blocking navigation', () => {
+  it('warms only payment settings without downloading location lists', () => {
     const queryClient = {
       prefetchQuery: jest.fn(() => Promise.resolve()),
     } as unknown as Pick<QueryClient, 'prefetchQuery'>;
@@ -40,12 +40,10 @@ describe('warmCheckoutEntry', () => {
       queryKey: ['merchant-payment-settings', 'merchant-test-id'],
       staleTime: 300_000,
     });
-    expect(mockFetchCheckoutShippingStates).toHaveBeenCalledWith(
-      'https://checkout.example'
-    );
+    expect(mockFetchCheckoutShippingStates).not.toHaveBeenCalled();
   });
 
-  it('swallows payment settings prefetch failures without blocking shipping warmup', async () => {
+  it('swallows payment settings prefetch failures without blocking navigation', async () => {
     const queryClient = {
       prefetchQuery: jest.fn(() =>
         Promise.reject(new Error('settings failed'))
@@ -61,29 +59,6 @@ describe('warmCheckoutEntry', () => {
       queryKey: ['merchant-payment-settings', 'merchant-test-id'],
       staleTime: 300_000,
     });
-    expect(mockFetchCheckoutShippingStates).toHaveBeenCalledWith(
-      'https://checkout.example'
-    );
-  });
-
-  it('swallows shipping state warmup failures without blocking payment settings prefetch', async () => {
-    const queryClient = {
-      prefetchQuery: jest.fn(() => Promise.resolve()),
-    } as unknown as Pick<QueryClient, 'prefetchQuery'>;
-    mockFetchCheckoutShippingStates.mockRejectedValue(
-      new Error('states failed') as never
-    );
-
-    expect(() => warmCheckoutEntry(queryClient)).not.toThrow();
-    await Promise.resolve();
-
-    expect(queryClient.prefetchQuery).toHaveBeenCalledWith({
-      queryFn: expect.any(Function),
-      queryKey: ['merchant-payment-settings', 'merchant-test-id'],
-      staleTime: 300_000,
-    });
-    expect(mockFetchCheckoutShippingStates).toHaveBeenCalledWith(
-      'https://checkout.example'
-    );
+    expect(mockFetchCheckoutShippingStates).not.toHaveBeenCalled();
   });
 });

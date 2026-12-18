@@ -88,70 +88,35 @@ describe('useCheckoutShipping Google city resolution', () => {
     mockFetchShippingQuotes.mockResolvedValue(undefined);
   });
 
-  it('keeps manual location pickers hidden until an address is entered', async () => {
-    const { rerender, result } = renderHook(
-      (props: ShippingParams) => useCheckoutShipping(props),
-      { initialProps: createParams() }
-    );
-
-    await waitFor(() =>
-      expect(result.current.shippingStates).toEqual(['Lagos'])
-    );
-    expect(result.current.showLocationPickers).toBe(false);
-
-    rerender(createParams({ watchedAddress: '12 Marina Road' }));
-
-    expect(result.current.showLocationPickers).toBe(true);
-  });
-
-  it('applies a Google-suggested city once the matching city list loads', async () => {
-    const updateAddress = jest.fn();
-    const { rerender, result } = renderHook(
-      (props: ShippingParams) => useCheckoutShipping(props),
-      { initialProps: createParams() }
-    );
-    await waitFor(() =>
-      expect(result.current.shippingStates).toEqual(['Lagos'])
-    );
-
-    act(() => {
-      result.current.handleDeliveryAddressSelect(createPlace(), updateAddress);
-    });
-    rerender(createParams({ watchedState: 'Lagos' }));
-
-    expect(updateAddress).toHaveBeenCalledWith('1 Test Way, Ikeja');
-    await waitFor(() =>
-      expect(mockSetValue).toHaveBeenCalledWith('city', 'Ikeja', {
-        shouldValidate: true,
-      })
-    );
-  });
-
-  it('hides manual location pickers after a complete Google location is selected', async () => {
-    const updateAddress = jest.fn();
-    const { rerender, result } = renderHook(
-      (props: ShippingParams) => useCheckoutShipping(props),
-      { initialProps: createParams() }
-    );
-    await waitFor(() =>
-      expect(result.current.shippingStates).toEqual(['Lagos'])
-    );
-
-    act(() => {
+  it('uses a Places locality without coordinates or a carrier list', () => {
+    const { result } = renderHook(() => useCheckoutShipping(createParams()));
+    act(() =>
       result.current.handleDeliveryAddressSelect(
-        createPlace({ latitude: 6.6018, longitude: 3.3515 }),
-        updateAddress
-      );
-    });
-    rerender(
-      createParams({
-        watchedAddress: '1 Test Way, Ikeja',
-        watchedCity: 'Ikeja',
-        watchedState: 'Lagos',
-      })
+        createPlace({ city: 'Magodo' }),
+        jest.fn()
+      )
     );
+    expect(mockSetValue).toHaveBeenCalledWith('city', 'Magodo', {
+      shouldValidate: true,
+    });
+    expect(mockFetchCities).not.toHaveBeenCalled();
+  });
 
-    expect(result.current.showLocationPickers).toBe(false);
+  it('uses a supplied LGA when the locality is missing', () => {
+    const { result } = renderHook(() => useCheckoutShipping(createParams()));
+    act(() =>
+      result.current.handleDeliveryAddressSelect(
+        createPlace({
+          city: '',
+          lga: 'Ikeja',
+          formattedAddress: '12 First St, Lagos',
+        }),
+        jest.fn()
+      )
+    );
+    expect(mockSetValue).toHaveBeenCalledWith('city', 'Ikeja', {
+      shouldValidate: true,
+    });
   });
 
   it('quotes a geocoded Lagos address without requesting the manual city list', async () => {
@@ -186,86 +151,36 @@ describe('useCheckoutShipping Google city resolution', () => {
       )
     );
     expect(mockFetchCities).not.toHaveBeenCalled();
-    expect(result.current.showCityPicker).toBe(false);
-    expect(result.current.showLocationPickers).toBe(false);
+    expect(mockFetchStates).not.toHaveBeenCalled();
   });
 
-  it('opens the city picker with a search seed when the suggested city has no match', async () => {
-    const { rerender, result } = renderHook(
-      (props: ShippingParams) => useCheckoutShipping(props),
-      { initialProps: createParams() }
-    );
+  it('refreshes a typed quote when Google supplies coordinates for the same text', async () => {
+    const address = '12 Allen Ave, Ikeja, Lagos';
+    const params = createParams({
+      watchedAddress: address,
+      watchedCity: 'Ikeja',
+      watchedState: 'Lagos',
+    });
+    mockFetchShippingQuotes.mockImplementationOnce(async (args) => {
+      args.setResolvedShippingQuoteContextKey(args.quoteContextKey);
+    });
+    const { result } = renderHook(() => useCheckoutShipping(params));
     await waitFor(() =>
-      expect(result.current.shippingStates).toEqual(['Lagos'])
+      expect(result.current.isCurrentQuoteContext).toBe(true)
     );
-
-    act(() => {
+    act(() =>
       result.current.handleDeliveryAddressSelect(
-        createPlace({ city: 'Magodo' }),
-        jest.fn()
-      );
-    });
-    rerender(createParams({ watchedState: 'Lagos' }));
-
-    await waitFor(() => expect(result.current.showCityPicker).toBe(true));
-    expect(result.current.citySearch).toBe('Magodo');
-    expect(mockSetValue).not.toHaveBeenCalledWith('city', 'Magodo', {
-      shouldValidate: true,
-    });
-  });
-
-  it('keeps the city fallback for a state-name city without coordinates', async () => {
-    const { result } = renderHook(
-      (props: ShippingParams) => useCheckoutShipping(props),
-      {
-        initialProps: createParams({
-          watchedCity: 'Ikeja',
-          watchedState: 'Lagos',
+        createPlace({
+          formattedAddress: address,
+          city: 'Ikeja',
+          latitude: 6.6,
+          longitude: 3.35,
         }),
-      }
-    );
-    await waitFor(() =>
-      expect(result.current.shippingCities).toEqual(['Ikeja', 'Yaba'])
-    );
-
-    act(() => {
-      result.current.handleDeliveryAddressSelect(
-        createPlace({ city: 'Lagos' }),
         jest.fn()
-      );
-    });
-
-    expect(result.current.showCityPicker).toBe(true);
-  });
-
-  it('opens the city picker when Google resolves the state without a city', async () => {
-    const { rerender, result } = renderHook(
-      (props: ShippingParams) => useCheckoutShipping(props),
-      {
-        initialProps: createParams({
-          watchedCity: 'Ikeja',
-          watchedState: 'Lagos',
-        }),
-      }
+      )
     );
-    await waitFor(() =>
-      expect(result.current.shippingCities).toEqual(['Ikeja', 'Yaba'])
+    expect(mockFetchShippingQuotes).toHaveBeenLastCalledWith(
+      expect.objectContaining({ latitude: 6.6, longitude: 3.35 })
     );
-
-    act(() => {
-      result.current.handleDeliveryAddressSelect(
-        createPlace({ city: '' }),
-        jest.fn()
-      );
-    });
-    rerender(
-      createParams({
-        watchedCity: 'Ikeja',
-        watchedState: 'Lagos',
-      })
-    );
-
-    await waitFor(() => expect(result.current.showCityPicker).toBe(true));
-    expect(result.current.citySearch).toBe('');
   });
 });

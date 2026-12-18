@@ -55,7 +55,7 @@ describe('useCheckoutShipping airport switching', () => {
     });
   });
 
-  it('keeps a geocoded city before and after the carrier city list fails', () => {
+  it('keeps a geocoded city without a carrier city list', () => {
     const setValue = jest.fn() as jest.MockedFunction<
       UseFormSetValue<ShippingAddressInput>
     >;
@@ -95,11 +95,8 @@ describe('useCheckoutShipping airport switching', () => {
     expect(setValue).toHaveBeenCalledWith('city', 'Lagos', {
       shouldValidate: true,
     });
-    const loadParams = mockedLoadShippingCities.mock.calls.at(-1)?.[0];
-    expect(loadParams).toBeDefined();
+    expect(mockedLoadShippingCities).not.toHaveBeenCalled();
     setValue.mockClear();
-    act(() => loadParams?.onCitiesUnavailable());
-    expect(setValue).not.toHaveBeenCalled();
 
     act(() => {
       result.current.handleDeliveryAddressSelect(

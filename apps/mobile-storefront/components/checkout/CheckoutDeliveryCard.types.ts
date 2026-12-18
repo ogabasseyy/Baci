@@ -24,10 +24,7 @@ export type CheckoutDeliveryCardProps = {
   isAuthenticated: boolean;
   isCollapsed: boolean;
   isDark: boolean;
-  isLoadingCities: boolean;
-  isLoadingLocations: boolean;
   isLoadingSavedAddresses: boolean;
-  showLocationPickers: boolean;
   onAddressSelected: (
     place: PlaceDetails,
     updateAddress: CheckoutDeliveryAddressUpdater
@@ -36,9 +33,7 @@ export type CheckoutDeliveryCardProps = {
     text: string,
     updateAddress: CheckoutDeliveryAddressUpdater
   ) => void;
-  onOpenCityPicker: () => void;
   onOpenNewAddressEditor: () => void;
-  onOpenStatePicker: () => void;
   onToggleCollapsed: () => void;
   onToggleSaveAsDefaultAddress: () => void;
   onUseSavedAddress: (

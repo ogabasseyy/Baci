@@ -1,7 +1,6 @@
 import { isAirportDeliveryEligible } from '@baci/shared';
 import type { RefObject } from 'react';
 import type { UseFormSetValue } from 'react-hook-form';
-import { normalizeStateName } from '@/components/checkout/checkout-shipping.helpers';
 import { getDefaultPickupQuoteId } from '@/components/checkout/checkout-station-pickup';
 import {
   AIRPORT_QUOTE_ID,
@@ -14,17 +13,16 @@ import type {
 } from '@/components/checkout/types';
 import type { PlaceDetails } from '@/components/ui/AddressAutocomplete';
 import type { ShippingAddressInput } from '@/lib/validation';
+import { readCheckoutLocation } from './checkout-address-location';
 import type { SavedDoorAddress } from './use-checkout-shipping.types';
 
 interface CreateCheckoutShippingHandlersParams {
-  committedAddress: string;
   currentShippingQuoteContextKey: string;
   deliveryCoordinates: { latitude: number; longitude: number } | null;
   deliveryMethod: DeliveryMethod;
   requestShippingQuotes: (shouldResetSelection: boolean) => void;
   resolvedShippingQuoteContextKey: string;
   savedDoorAddressRef: RefObject<SavedDoorAddress | null>;
-  setCitySearch: (value: string) => void;
   setCommittedAddress: (value: string) => void;
   setDeliveryCoordinates: (
     value: { latitude: number; longitude: number } | null
@@ -32,47 +30,33 @@ interface CreateCheckoutShippingHandlersParams {
   setDeliveryMethod: (value: DeliveryMethod) => void;
   setResolvedShippingQuoteContextKey: (value: string) => void;
   setSelectedQuoteId: (value: string) => void;
-  setShowCityPicker: (value: boolean) => void;
-  setShowStatePicker: (value: boolean) => void;
   setValue: UseFormSetValue<ShippingAddressInput>;
   quoteSelection: {
     selectedQuoteId?: string;
     shippingQuotes: ShippingQuote[];
   };
   shippingQuoteAbortRef: RefObject<AbortController | null>;
-  shippingStates: string[];
-  shippingCities?: string[];
-  shippingCitiesState?: string;
   watchedAddress: string;
   watchedCity: string;
   watchedState: string;
-  googleSuggestedCityRef: RefObject<string | null>;
   stationPickupQuote?: ShippingQuote;
 }
 
 export function createCheckoutShippingHandlers({
-  committedAddress,
   currentShippingQuoteContextKey,
   deliveryCoordinates,
   deliveryMethod,
-  googleSuggestedCityRef,
   requestShippingQuotes,
   resolvedShippingQuoteContextKey,
   savedDoorAddressRef,
-  setCitySearch,
   setCommittedAddress,
   setDeliveryCoordinates,
   setDeliveryMethod,
   setResolvedShippingQuoteContextKey,
   setSelectedQuoteId,
-  setShowCityPicker,
-  setShowStatePicker,
   setValue,
   quoteSelection: { selectedQuoteId, shippingQuotes },
   shippingQuoteAbortRef,
-  shippingStates,
-  shippingCities = [],
-  shippingCitiesState = '',
   watchedAddress,
   watchedCity,
   watchedState,
@@ -96,67 +80,25 @@ export function createCheckoutShippingHandlers({
             }
           : null
       );
-      const normalizedState = place.state
-        ? normalizeStateName(place.state, shippingStates)
-        : '';
-      const selectedCity = place.city?.trim() ?? '';
-      // GIGL can route by coordinates even when the city and state share
-      // a name (e.g. Lagos) and the manual list only contains districts.
-      const hasCompleteGoogleLocation = Boolean(
-        hasGoogleCoordinates && normalizedState && selectedCity
-      );
-      const isAmbiguousGoogleCity = Boolean(
-        !hasGoogleCoordinates &&
-          normalizedState &&
-          selectedCity &&
-          normalizedState.toLowerCase() === selectedCity.toLowerCase() &&
-          shippingCitiesState.toLowerCase() === normalizedState.toLowerCase() &&
-          shippingCities.length > 0 &&
-          !shippingCities.some(
-            (city) => city.toLowerCase() === selectedCity.toLowerCase()
-          )
-      );
-
-      if (hasCompleteGoogleLocation) {
-        googleSuggestedCityRef.current = null;
-      } else if (selectedCity) {
-        googleSuggestedCityRef.current = isAmbiguousGoogleCity
-          ? ''
-          : selectedCity;
-        if (isAmbiguousGoogleCity) {
-          setCitySearch('');
-          setShowCityPicker(true);
-        }
-      } else {
-        googleSuggestedCityRef.current = normalizedState ? '' : null;
-        if (normalizedState) {
-          setCitySearch('');
-          setShowCityPicker(true);
-        }
-      }
-
-      setValue('city', hasCompleteGoogleLocation ? selectedCity : '', {
-        shouldValidate: hasCompleteGoogleLocation,
-      });
-      setValue('state', normalizedState, {
-        shouldValidate: Boolean(normalizedState),
-      });
+      const { city, state } = readCheckoutLocation(selectedAddress, place);
+      setValue('city', city, { shouldValidate: Boolean(city) });
+      setValue('state', state, { shouldValidate: Boolean(state) });
     },
     handleDeliveryAddressTextChange: (
       text: string,
       updateAddress: (value: string) => void
     ) => {
       updateAddress(text);
-      googleSuggestedCityRef.current = null;
-      if (committedAddress) setResolvedShippingQuoteContextKey('');
-      // Keep manual corrections while typing, but never reuse a hidden
-      // Google destination or the location from a cleared street.
-      if (!text.trim() || (committedAddress && deliveryCoordinates)) {
-        setValue('city', '', { shouldValidate: false });
-        setValue('state', '', { shouldValidate: false });
-      }
+      if (deliveryCoordinates) setResolvedShippingQuoteContextKey('');
       setCommittedAddress('');
       setDeliveryCoordinates(null);
+      const { city, state } = readCheckoutLocation(text);
+      if (city !== watchedCity) {
+        setValue('city', city, { shouldValidate: Boolean(city) });
+      }
+      if (state !== watchedState) {
+        setValue('state', state, { shouldValidate: Boolean(state) });
+      }
     },
     handleRetryShippingQuotes: () => {
       if (!watchedState || !watchedCity) return;
@@ -164,12 +106,6 @@ export function createCheckoutShippingHandlers({
       requestShippingQuotes(
         resolvedShippingQuoteContextKey !== currentShippingQuoteContextKey
       );
-    },
-    handleSelectCity: (city: string) => {
-      setDeliveryCoordinates(null);
-      setValue('city', city, { shouldValidate: true });
-      setShowCityPicker(false);
-      setCitySearch('');
     },
     handleSelectDeliveryMethod: (method: DeliveryMethod) => {
       if (method === 'pickup_station' && deliveryMethod !== 'pickup_station') {
@@ -219,14 +155,6 @@ export function createCheckoutShippingHandlers({
         );
       }
       setDeliveryMethod(method);
-    },
-    handleSelectState: (state: string) => {
-      setDeliveryCoordinates(null);
-      setValue('state', state, { shouldValidate: true });
-      // Reset the city for the new state without validating it: the shopper
-      // has not touched the City picker yet, so an error here is premature.
-      setValue('city', '', { shouldValidate: false });
-      setShowStatePicker(false);
     },
   };
 }

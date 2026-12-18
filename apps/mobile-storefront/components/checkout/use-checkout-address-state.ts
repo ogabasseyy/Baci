@@ -6,6 +6,7 @@ import type { ShippingAddressInput } from '@/lib/validation';
 import { trackCheckoutRouteStarted } from '@/services/tiktok-checkout-route-tracking';
 import type { Customer } from '@/stores/auth-store';
 import type { CartItem } from '@/stores/cart-store';
+import { formatCheckoutAddress } from './checkout-address-location';
 import { isCheckoutContactComplete } from './checkout-contact-readiness';
 import { isCheckoutAddressComplete } from './checkout-continue-readiness';
 import {
@@ -238,9 +239,11 @@ export function useCheckoutAddressState({
   ]);
 
   const currentContactSummary = `${watchedFirstName} ${watchedLastName}`.trim();
-  const currentDeliverySummary = [watchedAddress, watchedCity, watchedState]
-    .filter(Boolean)
-    .join(', ');
+  const currentDeliverySummary = formatCheckoutAddress(
+    watchedAddress,
+    watchedCity,
+    watchedState
+  );
   const openNewAddressEditor = () => {
     if (savedAddresses.selectedSavedAddressId) {
       setValue('address', '', { shouldValidate: false });

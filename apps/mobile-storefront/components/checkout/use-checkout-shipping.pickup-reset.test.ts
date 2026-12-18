@@ -82,13 +82,8 @@ describe('useCheckoutShipping pickup station reset', () => {
       (props: ShippingParams) => useCheckoutShipping(props),
       { initialProps: createParams() }
     );
-    await waitFor(() =>
-      expect(result.current.shippingStates).toEqual(['Lagos'])
-    );
-    await waitFor(() =>
-      expect(result.current.shippingCities).toEqual(['Ikeja', 'Yaba'])
-    );
-
+    await waitFor(() => expect(mockFetchShippingQuotes).toHaveBeenCalled());
+    expect(mockFetchCities).not.toHaveBeenCalled();
     act(() => {
       result.current.handleSelectDeliveryMethod('pickup_station');
     });

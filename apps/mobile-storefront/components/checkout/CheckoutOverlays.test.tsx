@@ -13,8 +13,8 @@ jest.mock('./redvault/RedvaultOrderReview', () => ({
   },
 }));
 
-jest.mock('./CheckoutLocationPickerOverlays', () => ({
-  CheckoutLocationPickerOverlays: (props: Record<string, unknown>) => {
+jest.mock('./pickers/CheckoutLocationPickers', () => ({
+  CheckoutLocationPickers: (props: Record<string, unknown>) => {
     mockLocationProps(props);
     const { Text } = require('react-native');
     const { createElement } = require('react');
@@ -34,11 +34,10 @@ jest.mock('./CheckoutPaymentOverlays', () => ({
 import { CheckoutOverlays } from './CheckoutOverlays';
 
 describe('CheckoutOverlays', () => {
-  it('renders all three overlay groups with their props forwarded', () => {
+  it('renders payment and review without location picker overlays', () => {
     const closeRedvaultReview = jest.fn();
     const clearCart = jest.fn();
     const colors = { primary: '#000' };
-    const shipping = { state: 'Lagos' };
     const crypto = { enabled: true };
     const oxygenConflict = {
       openOrder: null,
@@ -52,35 +51,21 @@ describe('CheckoutOverlays', () => {
         redvaultReview={redvaultReview as never}
         closeRedvaultReview={closeRedvaultReview}
         colors={colors as never}
-        isDark={false}
-        shipping={shipping as never}
-        watchedCity="Ikeja"
-        watchedState="Lagos"
         crypto={crypto as never}
         oxygenConflict={oxygenConflict}
         clearCart={clearCart}
         isProcessing={false}
-        removeClippedSubviews={true}
       />
     );
 
     expect(screen.getByTestId('redvault-review')).toBeTruthy();
-    expect(screen.getByTestId('location-overlays')).toBeTruthy();
+    expect(screen.queryByTestId('location-overlays')).toBeNull();
     expect(screen.getByTestId('payment-overlays')).toBeTruthy();
     expect(mockRedvaultProps).toHaveBeenCalledWith({
       input: redvaultReview,
       onClose: closeRedvaultReview,
     });
-    expect(mockLocationProps).toHaveBeenCalledWith(
-      expect.objectContaining({
-        colors,
-        isDark: false,
-        removeClippedSubviews: true,
-        shipping,
-        watchedCity: 'Ikeja',
-        watchedState: 'Lagos',
-      })
-    );
+    expect(mockLocationProps).not.toHaveBeenCalled();
     expect(mockPaymentProps).toHaveBeenCalledWith(
       expect.objectContaining({
         crypto,

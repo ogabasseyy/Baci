@@ -5,6 +5,7 @@ import type { ShippingAddressInput } from '@/lib/validation';
 import { type CartItem, formatPrice } from '@/stores/cart-store';
 import { checkoutReviewStyles as styles } from './CheckoutReviewStep.styles';
 import { CheckoutReviewTotals } from './CheckoutReviewTotals';
+import { formatCheckoutAddress } from './checkout-address-location';
 import {
   getPickupStationAddressText,
   isProviderStationPickupQuote,
@@ -45,14 +46,12 @@ function getReviewAddressText(
       : merchantPickupLocation?.address || address.address;
   }
 
-  // Door and airport delivery both need the city and state on review, not
-  // just the street line.
-  return [
+  return formatCheckoutAddress(
     address.address,
-    [address.city, address.state].filter(Boolean).join(', '),
-  ]
-    .filter(Boolean)
-    .join('\n');
+    address.city,
+    address.state,
+    '\n'
+  );
 }
 
 type CheckoutReviewStepProps = {

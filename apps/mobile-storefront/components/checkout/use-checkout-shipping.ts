@@ -12,17 +12,13 @@ import {
   requiresQuote,
 } from '@/components/checkout/checkout-step-helpers';
 import { buildShippingQuoteContextKey } from '@/lib/shipping-quotes';
-import { applyCheckoutGoogleCitySuggestion } from './apply-checkout-google-city-suggestion';
 import { createCheckoutShippingHandlers } from './checkout-shipping-handlers';
-import { loadShippingStates } from './checkout-shipping-loaders';
-import { getCheckoutLocationPickerVisibility } from './get-checkout-location-picker-visibility';
 import type { DeliveryMethod, ShippingQuote } from './types';
 import { useApplyDeliveryFallback } from './use-apply-delivery-fallback';
 import type {
   SavedDoorAddress,
   UseCheckoutShippingParams,
 } from './use-checkout-shipping.types';
-import { useCheckoutShippingCitiesEffect } from './use-checkout-shipping-cities-effect';
 export function useCheckoutShipping({
   apiBaseUrl,
   customer,
@@ -37,29 +33,19 @@ export function useCheckoutShipping({
   watchedState,
 }: UseCheckoutShippingParams) {
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>('door');
-  const [shippingStates, setShippingStates] = useState<string[]>([]);
-  const [shippingCities, setShippingCities] = useState<string[]>([]);
-  const [shippingCitiesState, setShippingCitiesState] = useState('');
   const [shippingQuotes, setShippingQuotes] = useState<ShippingQuote[]>([]);
   const [selectedQuoteId, setSelectedQuoteId] = useState('');
   const [resolvedQuoteKey, setResolvedQuoteKey] = useState('');
   const [resolvedPreference, setResolvedPreference] = useState<
     '' | 'door' | 'pickup_station'
   >('');
-  const [isLoadingLocations, setIsLoadingLocations] = useState(false);
-  const [isLoadingCities, setIsLoadingCities] = useState(Boolean(watchedState));
   const [isLoadingQuotes, setIsLoadingQuotes] = useState(false);
-  const [showStatePicker, setShowStatePicker] = useState(false);
-  const [showCityPicker, setShowCityPicker] = useState(false);
-  const [citySearch, setCitySearch] = useState('');
-  const [citySearchFocused, setCitySearchFocused] = useState(false);
   const [committedAddress, setCommittedAddress] = useState('');
   const [deliveryCoordinates, setDeliveryCoordinates] =
     useState<SavedDoorAddress['coordinates']>(null);
   const savedDoorAddressRef = useRef<SavedDoorAddress | null>(null);
-  const googleSuggestedCityRef = useRef<string | null>(null);
   const shippingQuoteAbortRef = useRef<AbortController | null>(null);
-  const currentShippingQuoteContextKey = buildShippingQuoteContextKey(
+  const addressKey = buildShippingQuoteContextKey(
     watchedState,
     watchedCity,
     items,
@@ -67,6 +53,11 @@ export function useCheckoutShipping({
   );
   const activeDeliveryCoordinates =
     watchedAddress === committedAddress ? deliveryCoordinates : null;
+  // Selecting the same address from Places can change the nearest station.
+  const currentShippingQuoteContextKey =
+    addressKey && activeDeliveryCoordinates
+      ? `${addressKey}::${activeDeliveryCoordinates.latitude},${activeDeliveryCoordinates.longitude}`
+      : addressKey;
   const {
     canUsePickupStation,
     currentQuotePreference,
@@ -142,35 +133,6 @@ export function useCheckoutShipping({
     }).catch(() => setIsLoadingQuotes(false));
   };
   const requestShippingQuotesFromEffect = useEffectEvent(requestShippingQuotes);
-  const applyGoogleSuggestedCity = useEffectEvent((cities: string[]) => {
-    applyCheckoutGoogleCitySuggestion({
-      cities,
-      onClearSuggestion: () => {
-        googleSuggestedCityRef.current = null;
-      },
-      onOpenPicker: () => setShowCityPicker(true),
-      onSearchCity: setCitySearch,
-      onSelectCity: (city) => setValue('city', city, { shouldValidate: true }),
-      suggestedCity: googleSuggestedCityRef.current,
-    });
-  });
-  // A complete Places result already supplies the city used for quotes.
-  const cityLookupState =
-    activeDeliveryCoordinates && watchedCity ? '' : watchedState;
-  const [prevCityRequest, setPrevCityRequest] = useState(() => ({
-    apiBaseUrl,
-    cityLookupState,
-  }));
-  if (
-    prevCityRequest.apiBaseUrl !== apiBaseUrl ||
-    prevCityRequest.cityLookupState !== cityLookupState
-  ) {
-    setPrevCityRequest({ apiBaseUrl, cityLookupState });
-    setShippingCities([]);
-    setShippingCitiesState('');
-    setIsLoadingCities(Boolean(cityLookupState));
-    if (!watchedState) resetQuotes();
-  }
   const quotesSuspendReason = watchedState && watchedCity ? null : 'address';
   const [priorSuspend, setPriorSuspend] = useState(quotesSuspendReason);
   if (priorSuspend !== quotesSuspendReason) {
@@ -179,27 +141,6 @@ export function useCheckoutShipping({
       resetQuotes(); // Render-phase clears defer abort to effect cleanup.
     }
   }
-  useEffect(() => {
-    loadShippingStates({
-      apiBaseUrl,
-      setIsLoadingLocations,
-      setShippingStates,
-    });
-  }, [apiBaseUrl]);
-  useCheckoutShippingCitiesEffect({
-    apiBaseUrl,
-    onCitiesLoaded: (cities) => {
-      setShippingCitiesState(watchedState);
-      applyGoogleSuggestedCity(cities);
-    },
-    onCitiesUnavailable: () => {
-      setShippingCitiesState(watchedState);
-      applyGoogleSuggestedCity([]);
-    },
-    setIsLoadingCities,
-    setShippingCities,
-    state: cityLookupState,
-  });
   useEffect(() => {
     shippingQuoteAbortRef.current?.abort();
     if (
@@ -233,67 +174,40 @@ export function useCheckoutShipping({
     Boolean(currentShippingQuoteContextKey) &&
     requiresQuote(deliveryMethod, selectedQuote, usesProviderPickup);
   const handlers = createCheckoutShippingHandlers({
-    committedAddress,
     currentShippingQuoteContextKey,
     deliveryCoordinates,
     deliveryMethod,
-    googleSuggestedCityRef,
     requestShippingQuotes,
     resolvedShippingQuoteContextKey: resolvedQuoteKey,
     savedDoorAddressRef,
-    setCitySearch,
     setCommittedAddress,
     setDeliveryCoordinates,
     setDeliveryMethod,
     setResolvedShippingQuoteContextKey: setResolvedQuoteKey,
     setSelectedQuoteId,
-    setShowCityPicker,
-    setShowStatePicker,
     setValue,
     quoteSelection: { selectedQuoteId, shippingQuotes },
     shippingQuoteAbortRef,
-    shippingStates,
-    shippingCities,
-    shippingCitiesState,
     stationPickupQuote,
     watchedAddress,
     watchedCity,
     watchedState,
   });
   return {
-    citySearch,
-    citySearchFocused,
     currentShippingQuoteContextKey,
     deliveryFee,
     deliveryMethod,
     getShippingProvider: () => getProvider(deliveryMethod, selectedQuote),
     ...handlers,
     invalidateShippingQuote: () => resetQuotes(true),
-    isLoadingCities,
-    isLoadingLocations,
     isLoadingQuotes,
     isCurrentQuoteContext,
     resolvedShippingQuoteContextKey: resolvedQuoteKey,
     requiresShippingQuote,
     selectedQuote,
     selectedQuoteId,
-    setCitySearch,
-    setCitySearchFocused,
     setCommittedAddress,
     setSelectedQuoteId,
-    setShowCityPicker,
-    setShowStatePicker,
-    shippingCities,
     shippingQuotes,
-    shippingStates,
-    showLocationPickers: getCheckoutLocationPickerVisibility(
-      watchedAddress,
-      watchedCity,
-      Boolean(activeDeliveryCoordinates),
-      deliveryMethod === 'pickup_station',
-      watchedState
-    ),
-    showCityPicker,
-    showStatePicker,
   };
 }

@@ -95,11 +95,6 @@ export const checkoutDeliveryCardStyles = StyleSheet.create({
     fontWeight: '600',
     marginBottom: 8,
   },
-  manualEntry: {
-    alignSelf: 'flex-start',
-    justifyContent: 'center',
-    minHeight: 44,
-  },
   newAddressIntro: {
     alignItems: 'flex-start',
     borderRadius: 16,

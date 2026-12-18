@@ -12,28 +12,22 @@ type SavedDoorAddress = NonNullable<
 
 function createParams(overrides: Partial<HandlerParams> = {}): HandlerParams {
   return {
-    committedAddress: '1 Airport Road, Port Harcourt',
     currentShippingQuoteContextKey: 'quote-context',
     deliveryCoordinates: { latitude: 4.8156, longitude: 7.0498 },
     deliveryMethod: 'door',
-    googleSuggestedCityRef: { current: null },
     quoteSelection: { selectedQuoteId: '', shippingQuotes: [] },
     requestShippingQuotes: jest.fn(),
     resolvedShippingQuoteContextKey: 'quote-context',
     savedDoorAddressRef: { current: null },
-    setCitySearch: jest.fn(),
     setCommittedAddress: jest.fn(),
     setDeliveryCoordinates: jest.fn(),
     setDeliveryMethod: jest.fn(),
     setResolvedShippingQuoteContextKey: jest.fn(),
     setSelectedQuoteId: jest.fn(),
-    setShowCityPicker: jest.fn(),
-    setShowStatePicker: jest.fn(),
     setValue: jest.fn() as jest.MockedFunction<
       UseFormSetValue<ShippingAddressInput>
     >,
     shippingQuoteAbortRef: { current: null },
-    shippingStates: ['Rivers'],
     stationPickupQuote: undefined,
     watchedAddress: '1 Airport Road, Port Harcourt',
     watchedCity: 'Port Harcourt',
@@ -44,7 +38,6 @@ function createParams(overrides: Partial<HandlerParams> = {}): HandlerParams {
 
 describe('createCheckoutShippingHandlers', () => {
   it('trusts a complete Google location without routing its city through the fallback list', () => {
-    const googleSuggestedCityRef = { current: null as string | null };
     const setValue = jest.fn() as jest.MockedFunction<
       UseFormSetValue<ShippingAddressInput>
     >;
@@ -52,12 +45,8 @@ describe('createCheckoutShippingHandlers', () => {
 
     createCheckoutShippingHandlers(
       createParams({
-        googleSuggestedCityRef,
         setDeliveryCoordinates,
         setValue,
-        shippingCities: ['Ikeja'],
-        shippingCitiesState: 'Lagos',
-        shippingStates: ['Katsina'],
       })
     ).handleDeliveryAddressSelect(
       {
@@ -84,91 +73,25 @@ describe('createCheckoutShippingHandlers', () => {
       latitude: 6.6018,
       longitude: 3.3515,
     });
-    expect(googleSuggestedCityRef.current).toBeNull();
   });
 
-  it('replaces a stale Google city with the picker sentinel when state is known', () => {
-    const googleSuggestedCityRef = { current: 'Katsina' as string | null };
-
-    createCheckoutShippingHandlers(
-      createParams({ googleSuggestedCityRef })
-    ).handleDeliveryAddressSelect(
-      {
-        city: '',
-        country: 'Nigeria',
-        formattedAddress: 'Unnamed Road, Katsina, Nigeria',
-        latitude: 12.9908,
-        longitude: 7.6018,
-        route: 'Unnamed Road',
-        state: 'Katsina',
-        streetNumber: '',
-        zip: '',
-      },
+  it('fills the hidden destination from one typed address', () => {
+    const params = createParams({});
+    createCheckoutShippingHandlers(params).handleDeliveryAddressTextChange(
+      '3 Allen Ave, Ikeja, Lagos',
       jest.fn()
     );
-
-    expect(googleSuggestedCityRef.current).toBe('');
-  });
-
-  it('keeps a geocoded Lagos address even if the manual list only includes Ikeja', () => {
-    const googleSuggestedCityRef = { current: null as string | null };
-    const setCitySearch = jest.fn();
-    const setShowCityPicker = jest.fn();
-    const setValue = jest.fn() as jest.MockedFunction<
-      UseFormSetValue<ShippingAddressInput>
-    >;
-
-    createCheckoutShippingHandlers(
-      createParams({
-        googleSuggestedCityRef,
-        setCitySearch,
-        setShowCityPicker,
-        setValue,
-        shippingCities: ['Ikeja'],
-        shippingCitiesState: 'Lagos',
-        shippingStates: ['Lagos'],
-      })
-    ).handleDeliveryAddressSelect(
-      {
-        city: 'Lagos',
-        country: 'Nigeria',
-        formattedAddress: '2 Olaide Tomori St, Ikeja, Lagos, Nigeria',
-        latitude: 6.6018,
-        longitude: 3.3515,
-        route: 'Olaide Tomori St',
-        state: 'Lagos',
-        streetNumber: '2',
-        zip: '101233',
-      },
-      jest.fn()
+    expect(params.setValue).toHaveBeenCalledWith(
+      'city',
+      'Ikeja',
+      expect.anything()
     );
-
-    expect(googleSuggestedCityRef.current).toBeNull();
-    expect(setShowCityPicker).not.toHaveBeenCalledWith(true);
-    expect(setValue).toHaveBeenCalledWith('city', 'Lagos', {
-      shouldValidate: true,
-    });
-  });
-
-  it('clears a stale Google city when the selected place has no state or city', () => {
-    const googleSuggestedCityRef = { current: 'Katsina' as string | null };
-
-    createCheckoutShippingHandlers(
-      createParams({ googleSuggestedCityRef })
-    ).handleDeliveryAddressSelect(
-      {
-        city: '',
-        country: 'Nigeria',
-        formattedAddress: 'Unnamed Road, Nigeria',
-        route: 'Unnamed Road',
-        state: '',
-        streetNumber: '',
-        zip: '',
-      },
-      jest.fn()
+    expect(params.setValue).toHaveBeenCalledWith(
+      'state',
+      'Lagos',
+      expect.anything()
     );
-
-    expect(googleSuggestedCityRef.current).toBeNull();
+    expect(params.setDeliveryCoordinates).toHaveBeenCalledWith(null);
   });
 
   it('clears the old Google destination when the shopper edits the street', () => {
@@ -188,7 +111,6 @@ describe('createCheckoutShippingHandlers', () => {
 
   it('resets manual location values when the street is cleared', () => {
     const params = createParams({
-      committedAddress: '',
       deliveryCoordinates: null,
     });
     createCheckoutShippingHandlers(params).handleDeliveryAddressTextChange(

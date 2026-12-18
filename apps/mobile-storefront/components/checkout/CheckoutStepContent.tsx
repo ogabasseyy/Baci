@@ -62,8 +62,6 @@ export function CheckoutStepContent({
         isContactCollapsed={addressState.savedAddresses.isContactCollapsed}
         isDark={isDark}
         isDeliveryCollapsed={addressState.savedAddresses.isDeliveryCollapsed}
-        isLoadingCities={addressState.shipping.isLoadingCities}
-        isLoadingLocations={addressState.shipping.isLoadingLocations}
         isLoadingQuotes={addressState.shipping.isLoadingQuotes}
         isLoadingSavedAddresses={
           addressState.savedAddresses.isLoadingSavedAddresses
@@ -75,9 +73,7 @@ export function CheckoutStepContent({
         }
         onChangeAccountPassword={addressState.setAccountPassword}
         onContactEmailSettled={addressState.settleContactEmail}
-        onOpenCityPicker={() => addressState.shipping.setShowCityPicker(true)}
         onOpenNewAddressEditor={addressState.openNewAddressEditor}
-        onOpenStatePicker={() => addressState.shipping.setShowStatePicker(true)}
         onRetryQuotes={addressState.shipping.handleRetryShippingQuotes}
         onSelectDeliveryMethod={
           addressState.shipping.handleSelectDeliveryMethod
@@ -117,7 +113,6 @@ export function CheckoutStepContent({
           addressState.savedAddresses.selectedSavedAddressId
         }
         shippingQuotes={addressState.shipping.shippingQuotes}
-        showLocationPickers={addressState.shipping.showLocationPickers}
         watchedCity={addressState.watchedCity}
         watchedEmail={addressState.watchedEmail}
         watchedState={addressState.watchedState}

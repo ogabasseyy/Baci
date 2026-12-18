@@ -9,7 +9,8 @@ import { createTestBrowser, requireString } from './test-browser.ts';
 export async function exerciseBroker(
   isPilot: boolean,
   localClient = false,
-  museCallback?: string
+  partnerCallback?: string,
+  partner = { id: 'baci-muse-builder-v1', name: 'Muse' }
 ) {
   await withBrokerFixture(
     isPilot,
@@ -28,13 +29,10 @@ export async function exerciseBroker(
       upstreamState,
       changeOwnedTarget,
     }) => {
-      const clientId = museCallback
-        ? 'baci-muse-builder-v1'
-        : localClient
-          ? 'baci-codex-local-v1'
-          : primaryId;
+      const primary = localClient ? 'baci-codex-local-v1' : primaryId;
+      const clientId = partnerCallback ? partner.id : primary;
       const callback =
-        museCallback ??
+        partnerCallback ??
         (localClient ? 'http://127.0.0.1:31589/callback' : primaryCallback);
       const { jar, send } = createTestBrowser(issuer, transportOrigin);
       if (pilot) {
@@ -56,7 +54,7 @@ export async function exerciseBroker(
         assert(!metadata.scopes_supported.includes('storefront.publish'));
       }
       const verifier = randomBytes(32).toString('base64url');
-      const authPath = `/auth?${new URLSearchParams({ client_id: clientId, redirect_uri: callback, response_type: 'code', scope: localClient || museCallback ? 'storefront.read storefront.write' : 'openid offline_access storefront.read storefront.write', state: 'outer-state', ...(museCallback ? { prompt: 'login', login_hint: 'qa@example.com' } : localClient ? {} : { nonce: 'outer-nonce', prompt: 'consent' }), code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', resource })}`;
+      const authPath = `/auth?${new URLSearchParams({ client_id: clientId, redirect_uri: callback, response_type: 'code', scope: localClient || partnerCallback ? 'storefront.read storefront.write' : 'openid offline_access storefront.read storefront.write', state: 'outer-state', ...(partnerCallback ? { prompt: 'login', login_hint: 'qa@example.com' } : localClient ? {} : { nonce: 'outer-nonce', prompt: 'consent' }), code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', resource })}`;
       if (isPilot)
         await checkRedirectIsolation(
           send,
@@ -64,7 +62,7 @@ export async function exerciseBroker(
           primaryId,
           primaryCallback,
           localClient,
-          museCallback
+          partnerCallback
         );
       async function authorize(
         failure?: 'changed-target' | 'create' | 'deny' | 'upstream-state'
@@ -108,8 +106,8 @@ export async function exerciseBroker(
         const consent = await send(requireString(innerReturn.location));
         assert.equal(consent.status, 200);
         assert.equal(consent.referrerPolicy, 'strict-origin');
-        if (museCallback) {
-          assert.match(consent.text, /Connect Baci to Muse/);
+        if (partnerCallback) {
+          assert.ok(consent.text.includes(`Connect Baci to ${partner.name}`));
           assert.ok(
             consent.contentSecurityPolicy?.includes(
               `form-action 'self' ${new URL(callback).origin};`
@@ -197,7 +195,9 @@ export async function exerciseBroker(
         assert.equal(await authorize('deny'), null);
         assert.equal(await authorize('upstream-state'), null);
       }
-      const verifyOwner = museCallback ? await seedOtherOwner(jar) : undefined;
+      const verifyOwner = partnerCallback
+        ? await seedOtherOwner(jar)
+        : undefined;
       const tokens = await authorize();
       await verifyOwner?.();
       assert(tokens);
@@ -208,7 +208,7 @@ export async function exerciseBroker(
         typ: 'at+jwt',
       });
       const id = String(verified.payload.connectionId);
-      const lifetime = museCallback ? 3600 : 300;
+      const lifetime = clientId === 'baci-muse-builder-v1' ? 3600 : 300;
       assert.equal(
         Number(verified.payload.exp) - Number(verified.payload.iat),
         lifetime
@@ -276,7 +276,7 @@ export async function exerciseBroker(
         grant_type: 'refresh_token',
         refresh_token: second.refresh_token,
       });
-      assert.equal(noResource.status === 200, localClient || !!museCallback);
+      assert.equal(noResource.status === 200, localClient || !!partnerCallback);
       await db.storage.revoke(secondId);
       assert.equal(
         (await db.storage.readConnection(secondId))?.status,

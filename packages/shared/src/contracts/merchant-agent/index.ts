@@ -1,3 +1,4 @@
+export * from './capabilities';
 export * from './context';
 export * from './json-render-catalog';
 export * from './json-render-spec';

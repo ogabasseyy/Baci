@@ -12,7 +12,12 @@ export type MerchantAgentProofAction =
   | 'mark_reminder_dispatched'
   | 'complete_reminder'
   | 'create_order'
-  | 'create_product';
+  | 'create_product'
+  | 'gateway_reserve_spend'
+  | 'gateway_reconcile_spend'
+  | 'gateway_emit_outbox'
+  | 'gateway_claim_approval'
+  | 'gateway_finalize_approval';
 
 export interface MerchantAgentServerProof {
   version: typeof PROOF_VERSION;

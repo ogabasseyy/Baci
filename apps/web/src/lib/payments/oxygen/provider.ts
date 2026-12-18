@@ -157,8 +157,13 @@ export function createOxygenProvider(deps: {
         throwBudgetTimeout();
       }
       let receivedResponse = false;
+      let requestSignal: AbortSignal | null = null;
       try {
-        const requestSignal = createOxygenBudgetFetchSignal(budget);
+        requestSignal = createOxygenBudgetFetchSignal(
+          budget,
+          Date.now(),
+          operation
+        );
         if (!requestSignal) {
           throwBudgetTimeout();
         }
@@ -274,16 +279,18 @@ export function createOxygenProvider(deps: {
         );
       } catch (error) {
         if (error instanceof OxygenProviderFailure) throw error;
-        throw new OxygenProviderFailure(
+        const diagnostic = oxygenDiagnostic(
+          operation,
+          receivedResponse ? 'invalid_response' : 'transport',
           'indeterminate',
-          undefined,
-          oxygenDiagnostic(
-            operation,
-            receivedResponse ? 'invalid_response' : 'transport',
-            'indeterminate',
-            startedAt
-          )
+          startedAt
         );
+        if (
+          requestSignal?.aborted &&
+          requestSignal.reason?.name === 'TimeoutError'
+        )
+          diagnostic.providerCode = 'timeout';
+        throw new OxygenProviderFailure('indeterminate', undefined, diagnostic);
       }
     },
   };

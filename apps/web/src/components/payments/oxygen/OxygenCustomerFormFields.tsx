@@ -24,6 +24,7 @@ import {
 import { useOxygenCustomerTurns } from './use-oxygen-customer-turns';
 import { OXYGEN_SAVE_ERROR, useOxygenFormError } from './use-oxygen-form-error';
 import { useOxygenFormErrorFocus } from './use-oxygen-form-error-focus';
+import { useOxygenFormIdentity } from './use-oxygen-form-identity';
 export type CustomerFormProps = {
   prefill?: OxygenCustomerPrefill;
   conversational?: boolean;
@@ -64,6 +65,14 @@ export function CustomerFormFields({
   const [bankVerified, setBankVerified] = useState(false);
   const [bankResolving, setBankResolving] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const { identity, syncIdentity, updateName } = useOxygenFormIdentity(
+    formRef,
+    capture,
+    {
+      first_name: defaults.first_name ?? prefill.first_name ?? '',
+      last_name: defaults.last_name ?? prefill.last_name ?? '',
+    }
+  );
   const reportedResume = useRef(false);
   useEffect(() => {
     if (reportedResume.current) return;
@@ -109,6 +118,7 @@ export function CustomerFormFields({
       ref={formRef}
       onChange={(event) => {
         clearOxygenControlError(event.target);
+        syncIdentity(event.target);
         requestAnimationFrame(() => capture());
       }}
       onBlur={(event) => {
@@ -214,7 +224,14 @@ export function CustomerFormFields({
           <OxygenIdentityFields
             conversational={conversational}
             chatTurn={chatTurn}
-            prefill={prefill}
+            prefill={
+              conversational &&
+              prefill.first_name &&
+              prefill.last_name &&
+              prefill.email
+                ? { ...prefill, ...identity }
+                : prefill
+            }
             defaults={defaults}
             onCapture={() => requestAnimationFrame(() => capture())}
           />
@@ -225,6 +242,8 @@ export function CustomerFormFields({
           className={step === 1 ? styles.enter : undefined}
         >
           <OxygenBankFields
+            identity={identity}
+            onUpdateName={updateName}
             active={checkingAccount || step === 2}
             conversationTurn={conversational ? chatTurn : undefined}
             onVerifiedChange={setBankVerified}

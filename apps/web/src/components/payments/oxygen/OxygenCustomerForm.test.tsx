@@ -185,6 +185,16 @@ it('asks one bank or income question at a time in the chat application', async (
     target: { value: '0123456789' },
   });
   await waitFor(() => expect(verified).toBeEnabled());
+  const form = screen.getByRole('form', {
+    name: 'Oxygen customer details',
+  }) as HTMLFormElement;
+  expect(new FormData(form).get('first_name')).toBe('Ada');
+  fireEvent.click(screen.getByText('Update name to match bank'));
+  expect(new FormData(form).get('last_name')).toBe('CUSTOMER');
+  fireEvent.change(screen.getByLabelText('Review first name'), {
+    target: { value: 'Test' },
+  });
+  expect(new FormData(form).get('first_name')).toBe('Test');
   fireEvent.click(verified);
   expect(screen.getByLabelText('Employment status')).toBeVisible();
   expect(screen.getByLabelText('Employer')).not.toBeVisible();

@@ -2,11 +2,15 @@ import {
   isOxygenBankLinkingPending,
   isOxygenBankStatementAwaitingConfirmation,
   type OxygenRuntimeSnapshot,
+  oxygenBankStatementUnconfirmedDescription,
+  oxygenDifferentBankMessage,
   oxygenEligibilityProgressLabels,
+  oxygenNeedsDifferentBank,
   oxygenPendingBankLinkingCopy,
+  oxygenUnconfirmedBankRecovery,
 } from '@baci/shared/oxygen';
 import { View } from 'react-native';
-import { bankLinkingGuidance } from './bank-linking-guidance';
+
 import { OxygenStatusCard } from './OxygenStatusCard';
 import { OxygenVerificationProgress } from './OxygenVerificationProgress';
 import { OxygenAction } from './oxygen-presentation';
@@ -22,6 +26,7 @@ export function OxygenEligibilityState({
   delayed,
   disabled,
   hasError,
+  onChooseAnotherPaymentMethod,
   onRetry,
   onViewOrders,
 }: {
@@ -37,6 +42,7 @@ export function OxygenEligibilityState({
   delayed: boolean;
   disabled: boolean;
   hasError: boolean;
+  onChooseAnotherPaymentMethod?: () => void;
   onRetry: () => void;
   onViewOrders: () => void;
 }) {
@@ -63,6 +69,24 @@ export function OxygenEligibilityState({
   if (disabled || (status === 'pending' && !delayed && !awaitingBank)) {
     return <OxygenVerificationProgress operation="eligibility" title={title} />;
   }
+  if (status === 'failed' && oxygenNeedsDifferentBank(failureExplanation))
+    return (
+      <View style={{ gap: 16 }}>
+        <OxygenStatusCard
+          icon="card-outline"
+          eyebrow="Oxygen verification"
+          title="Try a different payment method"
+          description={oxygenDifferentBankMessage}
+        />
+        {onChooseAnotherPaymentMethod && (
+          <OxygenAction
+            label="Choose another payment method"
+            onPress={onChooseAnotherPaymentMethod}
+          />
+        )}
+        <OxygenAction secondary label="View my orders" onPress={onViewOrders} />
+      </View>
+    );
   const declined = status === 'completed' && eligible === false;
   if (
     !awaitingBank &&
@@ -92,7 +116,7 @@ export function OxygenEligibilityState({
           declined
             ? 'Oxygen couldn’t offer a payment plan'
             : unconfirmedBank
-              ? 'Finish linking your bank'
+              ? 'Bank confirmation is pending'
               : failed && !awaitingBank
                 ? 'We couldn’t complete the check'
                 : bankLinkingPending
@@ -104,10 +128,10 @@ export function OxygenEligibilityState({
             ? 'You can choose another payment method or contact support for help.'
             : showBankSteps
               ? unconfirmedBank
-                ? `Your bank account was not confirmed at the last check. ${bankLinkingGuidance}`
+                ? oxygenUnconfirmedBankRecovery
                 : bankStatementAwaitingConfirmation
-                  ? `Your bank statement is not confirmed yet. ${bankLinkingGuidance}`
-                  : bankLinkingGuidance
+                  ? oxygenBankStatementUnconfirmedDescription
+                  : oxygenPendingBankLinkingCopy.description
               : mismatch
                 ? 'Oxygen says your financial details do not match. Please contact your bank to check and update your details, or contact support for help. Then try again.'
                 : failed

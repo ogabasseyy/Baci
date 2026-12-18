@@ -1,3 +1,4 @@
+import { oxygenBankNameUpdate } from '@baci/shared/oxygen';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -34,6 +35,12 @@ export function OxygenBankStep({
   const colors = useOxygenColors();
   const [lookupAttempt, setLookupAttempt] = useState(0);
   const [name, setName] = useState('');
+  const suggestion = oxygenBankNameUpdate(
+    fields.first_name,
+    fields.last_name,
+    name
+  );
+  const [review, setReview] = useState(false);
   const [error, setError] = useState('');
   const [resolving, setResolving] = useState(false);
   const generation = useRef(0);
@@ -44,6 +51,7 @@ export function OxygenBankStep({
   // biome-ignore lint/correctness/useExhaustiveDependencies: lookupAttempt is an explicit retry of this read-only lookup.
   useEffect(() => {
     const revision = ++generation.current;
+    setReview(false);
     setName('');
     setError('');
     setResolving(false);
@@ -136,6 +144,40 @@ export function OxygenBankStep({
               </Text>
             </View>
           ) : null}
+        </View>
+      ) : null}
+      {review ? (
+        <View>
+          <Text style={{ color: colors.text }}>
+            Review your legal name before continuing.
+          </Text>
+          <OxygenField
+            label="First name"
+            value={fields.first_name}
+            onChange={(first_name) => onChange({ first_name })}
+            editable={!busy}
+          />
+          <OxygenField
+            label="Last name"
+            value={fields.last_name}
+            onChange={(last_name) => onChange({ last_name })}
+            editable={!busy}
+          />
+        </View>
+      ) : suggestion && active ? (
+        <View>
+          <Text accessibilityRole="alert" style={{ color: colors.text }}>
+            Your bank account name ({name}) doesn’t match the name you entered.
+            Oxygen requires your name to match your BVN and NIN.
+          </Text>
+          <OxygenButton
+            title="Update name to match bank"
+            disabled={busy}
+            onPress={() => {
+              onChange(suggestion);
+              setReview(true);
+            }}
+          />
         </View>
       ) : null}
       {error ? (

@@ -69,3 +69,16 @@ describe('Oxygen call budget', () => {
     expect(signal?.aborted).toBe(false);
   });
 });
+it('allows 40 seconds only for eligibility within the caller deadline', () => {
+  const spy = vi.spyOn(AbortSignal, 'timeout');
+  try {
+    createOxygenBudgetFetchSignal(undefined, 0, 'eligibility');
+    expect(spy).toHaveBeenLastCalledWith(40000);
+    createOxygenBudgetFetchSignal({ deadlineMs: 2000 }, 0, 'eligibility');
+    expect(spy).toHaveBeenLastCalledWith(2000);
+    createOxygenBudgetFetchSignal(undefined, 0);
+    expect(spy).toHaveBeenLastCalledWith(30000);
+  } finally {
+    spy.mockRestore();
+  }
+});

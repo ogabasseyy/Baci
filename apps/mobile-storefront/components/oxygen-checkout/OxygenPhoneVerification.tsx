@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import type { OxygenApplicationFlowProps } from './OxygenApplicationFlow';
-import { OxygenButton } from './OxygenFormPrimitives';
+import { OxygenButton, useOxygenColors } from './OxygenFormPrimitives';
 import { OxygenOtp } from './OxygenOtp';
 
 type Props = Pick<
@@ -20,6 +20,7 @@ type Props = Pick<
 > & { error?: string | null };
 
 export function OxygenPhoneVerification(props: Props) {
+  const colors = useOxygenColors();
   const [otp, setOtp] = useState('');
   const { snapshot, busy, onExecute, client, scopeKey } = props;
   return (
@@ -54,6 +55,13 @@ export function OxygenPhoneVerification(props: Props) {
         }}
         error={props.error}
       />
+      {/* The iOS browser sheet needs Done even after successful verification. */}
+      {Platform.OS === 'ios' && snapshot.state.kyc?.selfie_status !== 'DONE' ? (
+        <Text style={{ fontWeight: '600', color: colors.text }}>
+          After you see “Face Verification Successful”, tap Done at the top-left
+          to return to checkout.
+        </Text>
+      ) : null}
       {props.selfieRequired ? (
         <OxygenButton
           title={props.selfieLoading ? 'Preparing selfie…' : 'Start selfie'}

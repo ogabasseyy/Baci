@@ -112,3 +112,24 @@ it('shows a readable error and retries account lookup without submitting the app
   expect(resolve).toHaveBeenCalledTimes(2);
   expect(screen.getByText('Account verified')).toBeTruthy();
 });
+it('only changes identity after explicit confirmation', async () => {
+  const change = jest.fn();
+  render(
+    <OxygenBankStep
+      active
+      banks={[]}
+      fields={{
+        first_name: 'A',
+        last_name: 'Doe',
+        bank_code: '001',
+        account_number: '0123456789',
+      }}
+      onResolveAccount={async () => 'ADA DOE'}
+      onChange={change}
+    />
+  );
+  const button = await screen.findByText('Update name to match bank');
+  expect(change).not.toHaveBeenCalled();
+  fireEvent.press(button);
+  expect(change).toHaveBeenCalledWith({ first_name: 'ADA', last_name: 'DOE' });
+});

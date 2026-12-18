@@ -1,3 +1,4 @@
+import { oxygenLegalNameHint } from '@baci/shared/oxygen';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -78,6 +79,9 @@ export function OxygenIdentityFields({
           ))}
         </View>
       )}
+      <Text style={{ color: colors.textSecondary, marginBottom: 12 }}>
+        {oxygenLegalNameHint}
+      </Text>
       {(
         [
           [

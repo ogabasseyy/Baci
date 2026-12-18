@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { OxygenRuntimeSnapshot } from '@/schemas/oxygen-runtime-view';
 import { OxygenGuidedVerification } from './OxygenGuidedVerification';
@@ -26,7 +26,7 @@ const kyc = {
   address_status: 'NOT_DONE',
 } as const;
 
-it('guides the customer to check email and spam/junk for bank-statement linking when eligibility becomes pending with bank_status NOT_DONE', async () => {
+it('avoids assuming email delivery for bank-statement linking when eligibility becomes pending with bank_status NOT_DONE', async () => {
   vi.useFakeTimers();
   try {
     const submit = vi.fn().mockResolvedValue(true);
@@ -66,12 +66,12 @@ it('guides the customer to check email and spam/junk for bank-statement linking 
       />
     );
     expect(
-      screen.getByRole('heading', { name: 'Check your email from Oxygen' })
+      screen.getByRole('heading', { name: 'Bank confirmation is pending' })
     ).toBeVisible();
-    expect(screen.getByText(/spam or junk/i)).toBeVisible();
+    expect(screen.queryByText(/spam or junk/i)).toBeNull();
     expect(
-      screen.getByText(/bank-statement linking instructions/i)
-    ).toBeVisible();
+      screen.queryByText(/bank-statement linking instructions/i)
+    ).toBeNull();
     for (let i = 0; i < 2; i += 1) {
       await vi.advanceTimersByTimeAsync(20_000);
       view.rerender(
@@ -89,9 +89,9 @@ it('guides the customer to check email and spam/junk for bank-statement linking 
     }
     expect(submit).toHaveBeenCalledTimes(3);
     expect(
-      screen.getByRole('heading', { name: 'Check your email from Oxygen' })
+      screen.getByRole('heading', { name: 'Bank confirmation is pending' })
     ).toBeVisible();
-    expect(screen.getByText(/spam or junk/i)).toBeVisible();
+    expect(screen.queryByText(/spam or junk/i)).toBeNull();
     expect(
       screen.getByRole('button', { name: 'Check for an update' })
     ).toBeVisible();
@@ -142,7 +142,7 @@ it('preserves specific eligibilityProgress labels and shows unconfirmed statemen
   expect(
     screen.getByText(/bank statement is not confirmed yet/i)
   ).toBeVisible();
-  expect(screen.getByText(/spam or junk/i)).toBeVisible();
+  expect(screen.queryByText(/spam or junk/i)).toBeNull();
 });
 
 it('restores actionable guidance for a saved failed check with no decision or explanation', () => {
@@ -163,6 +163,54 @@ it('restores actionable guidance for a saved failed check with no decision or ex
     />
   );
   expect(screen.getByText(/bank account.*not.*confirmed/i)).toBeVisible();
-  expect(screen.getByText(/email/i)).toBeVisible();
+  expect(screen.queryByText(/email/i)).toBeNull();
   expect(submit).not.toHaveBeenCalled();
+});
+it('offers a payment exit instead of retrying a rejected bank', () => {
+  const change = vi.fn();
+  render(
+    <OxygenGuidedVerification
+      snapshot={{
+        ...base,
+        state: {
+          ...base.state,
+          eligibilityStatus: 'failed',
+          eligibilityFailureExplanation: 'Retry with another bank details',
+        },
+      }}
+      busy={false}
+      error=""
+      submit={vi.fn()}
+      onChooseAnotherPaymentMethod={change}
+    />
+  );
+  expect(screen.queryByText('Try again')).toBeNull();
+  screen.getByText('Choose another payment method').click();
+  expect(change).toHaveBeenCalledOnce();
+});
+it('keeps the eligibility retry in progress without a second manual action', async () => {
+  vi.useFakeTimers();
+  try {
+    render(
+      <OxygenGuidedVerification
+        snapshot={{
+          ...base,
+          state: {
+            ...base.state,
+            kyc: { ...kyc, selfie_status: 'DONE', bank_status: 'NOT_DONE' },
+          },
+        }}
+        busy
+        error=""
+        submit={vi.fn()}
+      />
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(40000);
+    });
+    expect(screen.getByText(/still checking your bank details/)).toBeVisible();
+    expect(screen.queryByText('Try again')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });

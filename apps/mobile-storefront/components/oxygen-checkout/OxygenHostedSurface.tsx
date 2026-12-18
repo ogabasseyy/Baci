@@ -1,7 +1,7 @@
 import { withTimeout } from '@baci/shared';
 import type { OxygenMobileCapabilities } from '@baci/shared/oxygen';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { AppState, Linking, Text, View } from 'react-native';
+import { AppState, Linking, Platform, Text, View } from 'react-native';
 import { openInAppBrowser } from '@/lib/open-in-app-browser';
 import { useOxygenColors } from './OxygenFormPrimitives';
 import { OxygenHostedHeader } from './OxygenHostedHeader';
@@ -211,7 +211,10 @@ function HostedSurface({
               }}
             >
               {kind === 'selfie'
-                ? 'Complete your selfie on Oxygen’s secure page, then return here.'
+                ? // Only the iOS browser sheet has a Done control.
+                  Platform.OS === 'ios'
+                  ? 'After you see “Face Verification Successful”, tap Done at the top-left to return to checkout.'
+                  : 'Complete your selfie on Oxygen’s secure page, then return here.'
                 : 'Complete this step on Oxygen’s secure page, then return here.'}
             </Text>
             <OxygenAction

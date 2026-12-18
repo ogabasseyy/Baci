@@ -88,7 +88,7 @@ export async function dispatchOxygenWorkflowAction({
   }
 
   const result = oxygenRuntimeSnapshotSchema.parse(
-    await decode(await sendOxygenWorkflowAction(body))
+    await decode(await sendOxygenWorkflowAction(body, command.action))
   );
   const confirmed =
     result.workflowId === snapshot.workflowId &&

@@ -117,3 +117,19 @@ describe('throwOxygenResponseError', () => {
     });
   });
 });
+it('recognizes an exhausted eligibility read without recording response text', async () => {
+  await expect(
+    throwOxygenResponseError(
+      jsonResponse(409, {
+        code: 'OXYGEN_ELIGIBILITY_TIMEOUT',
+        error: 'private',
+      }),
+      'POST',
+      'workflows/actions'
+    )
+  ).rejects.toMatchObject({
+    code: 'eligibility_timeout',
+    status: 409,
+    providerMessage: undefined,
+  });
+});

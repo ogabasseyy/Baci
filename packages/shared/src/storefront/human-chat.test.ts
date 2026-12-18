@@ -267,3 +267,35 @@ it('warns before resuming AI when a closed session cannot be replaced', async ()
   expect(ai).not.toHaveBeenCalled();
   expect(chat.active()).toBe(false);
 });
+it('preserves the first transfer when only the retry is refused', async () => {
+  let saved = '';
+  const send = vi
+    .fn()
+    .mockRejectedValueOnce(Error('lost'))
+    .mockResolvedValueOnce(new Response(null, { status: 429 }))
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          closed: false,
+          messages: [{ id: 5, text: 'Hello', sender: 'store' }],
+        },
+        { headers }
+      )
+    );
+  const chat = humanChat({
+    slug: 'shop',
+    load: () => saved,
+    save: (v) => {
+      saved = v;
+    },
+    uuid: () => crypto.randomUUID(),
+    send,
+  });
+  await chat.request(
+    async () => new Response('Contact store', { headers }),
+    latest
+  );
+  expect(saved).toHaveLength(72);
+  expect((await chat.poll())?.messages[0].text).toBe('Hello');
+  expect(send.mock.calls[2][0].token).toBe(send.mock.calls[0][0].token);
+});

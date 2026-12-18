@@ -65,11 +65,13 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
   }
   async function exchange(command: Command) {
     // Only writes retry, using the same conversation key and message ID.
+    let ambiguous = false;
     let reply: Awaited<ReturnType<typeof dispatch>>;
     try {
       reply = await dispatch(command);
     } catch (error) {
       if (command.op === 'poll') throw error;
+      ambiguous = true;
       reply = await dispatch(command);
     }
     const { response: res, data } = reply;
@@ -79,16 +81,17 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
       data?.missing === true
     )
       return { closed: true, messages: [], missing: true };
-    if (command.op === 'start' && res.status >= 400 && res.status < 500)
-      release();
+    // A rejected retry says nothing about the first dispatch. Reconcile
+    // via a tenant-attested poll before dropping any pending capability.
     if (
-      res.status === 503 &&
-      res.headers.get(tenantHeader) === slug &&
-      res.headers.get('x-baci-support-unavailable') === 'unconfigured'
-    ) {
-      if (command.op === 'start') release();
-      else return { closed: true, messages: [], missing: true };
-    }
+      !ambiguous &&
+      command.op === 'start' &&
+      ((res.status >= 400 && res.status < 500) ||
+        (res.status === 503 &&
+          res.headers.get(tenantHeader) === slug &&
+          res.headers.get('x-baci-support-unavailable') === 'unconfigured'))
+    )
+      release();
     if (!res.ok || res.headers.get(tenantHeader) !== slug)
       throw new Error('Support unavailable');
 

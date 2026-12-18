@@ -217,3 +217,27 @@ it('scopes recovery to the public question and never forwards a generated brief'
     vi.unstubAllEnvs();
   }
 });
+it.each([
+  'AutoCAD',
+  'Photoshop',
+])('preserves %s for primary ranking and isolates recovery', async (name) => {
+  const { shoppingProvider } = await import('./shopping-provider');
+  mocks.providers.mockReturnValue([{ name: 'openai:test' }]);
+  mocks.generate.mockResolvedValueOnce({ object: { preferred: 1 } });
+  await shoppingProvider.run(async () => {
+    shoppingProvider.setAdvice({
+      priority: 'performance',
+      models: [],
+      capacities: [],
+      evidence: 'I need a laptop for …',
+    });
+    await rankPhoneSpecs(evidence, new AbortController().signal, 2000, {
+      question: `I need a laptop for ${name}`,
+      mode: 'recommend',
+      offers: [],
+    });
+  });
+  const opts = mocks.generate.mock.lastCall?.[0];
+  expect(opts.promptForProvider('openai:test')).toContain(name);
+  expect(opts.promptForProvider('google:test')).not.toContain(name);
+});

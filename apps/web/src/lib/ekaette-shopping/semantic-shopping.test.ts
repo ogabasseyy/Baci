@@ -816,3 +816,30 @@ it('remembers an unresolved new axis without persisting its private value', asyn
   expect(result?.state?.coaching?.pendingAxes).toContain('storage');
   expect(result?.state?.coaching?.requirements?.storage).toBeUndefined();
 });
+it('preserves budget provenance across a second answer to the same prompt', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    budget: null,
+    targets: [],
+    intent: 'clarify',
+    continuesDecision: true,
+    missingDecisionInput: 'candidates',
+    requirements: { storage: [256] },
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    prior: {
+      version: 1,
+      budget: { amount: 500000, currency: 'NGN', exclusive: false },
+      targets: [],
+      coaching: { priority: 'battery', missingDecisionInput: 'candidates' },
+    },
+    messages: [
+      { role: 'assistant', content: 'How much would you like to spend?' },
+      user('500000'),
+      user('Actually I need 256GB'),
+    ],
+  });
+  expect(result?.state?.coaching?.requirements?.storage).toEqual([256]);
+  expect(result?.state?.budget?.amount).toBe(500000);
+});

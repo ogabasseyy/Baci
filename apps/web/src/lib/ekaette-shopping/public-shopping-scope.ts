@@ -6,6 +6,7 @@ import { hasCatalogProductCue } from '@/app/api/chat/fast-catalog-language';
 import {
   isPublicShoppingText,
   isUnambiguousProductText,
+  publicQuestionProjection,
 } from '@/app/api/chat/is-public-shopping-text';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { canonicalPhoneModel } from './canonical-phone-model';
@@ -49,6 +50,18 @@ function screenNumbers(normalized: string) {
 function screenedShoppingInput(text: string, pendingBudget = false) {
   // Keep declarations of private attributes local regardless of the
   // service name. Product budgets are already screened as amounts below.
+  // The authority of a product request stops at its boundary. A second
+  // request needs independent catalog evidence or a fully public refinement.
+  const [, ...additionalRequests] = text.split(/[?;!\n]+/u);
+  if (
+    additionalRequests.some(
+      (part) =>
+        part.trim() &&
+        !hasCatalogProductCue(part) &&
+        publicQuestionProjection(part).includes('…')
+    )
+  )
+    return false;
   const normalized = text.normalize('NFKC').replace(/\s+/gu, ' ');
   if (
     /\b(?:my|our) (?!(?:budget|priority|priorities|preference|preferences|choice|limit|(?:current |old |new )?(?:phone|device|laptop|tablet)) (?:is|are|was)\b)(?:[\p{L}\p{N}-]+ ){1,4}(?:is|are|was|number)\b/iu.test(

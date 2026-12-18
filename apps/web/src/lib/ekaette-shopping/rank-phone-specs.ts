@@ -81,24 +81,26 @@ export async function rankPhoneSpecs(
               goal: context.goal,
               previousPick: context.previousPick,
             }),
-            question: advice
-              ? adviceQuestion({
-                  ...advice,
-                  models: [],
-                  evidence: workload(advice.evidence),
-                })
-              : sanitizePromptInput(
-                  incomplete
-                    ? workload(
-                        restricted
-                          ? publicQuestionProjection(context.question)
-                          : context.need
-                      )
-                    : restricted
-                      ? publicQuestionProjection(context.question)
-                      : context.question,
-                  700
-                ).value,
+            ...(advice ? { suggestedPriority: advice.priority } : {}),
+            question:
+              restricted && advice
+                ? adviceQuestion({
+                    ...advice,
+                    models: [],
+                    evidence: workload(advice.evidence),
+                  })
+                : sanitizePromptInput(
+                    incomplete
+                      ? workload(
+                          restricted
+                            ? publicQuestionProjection(context.question)
+                            : context.need
+                        )
+                      : restricted
+                        ? publicQuestionProjection(context.question)
+                        : context.question,
+                    700
+                  ).value,
           }
         : {}),
     });

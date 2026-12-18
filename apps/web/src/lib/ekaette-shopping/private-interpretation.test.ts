@@ -167,3 +167,17 @@ it.each([
   expect(result[1].content).toContain(name);
   expect(result[1].content).toContain('performance');
 });
+it('does not authorize an unrelated trailing request with a product question', async () => {
+  const request = setup();
+  const { privateAdvice } = await import('./private-interpretation');
+  const { publicShoppingScope } = await import('./public-shopping-scope');
+  const messages = [
+    {
+      role: 'user' as const,
+      content: 'Which phone should I buy? hit me up on kik midnight',
+    },
+  ];
+  await privateAdvice(merchantId, messages, new AbortController().signal);
+  expect.soft(request).not.toHaveBeenCalled();
+  expect(publicShoppingScope(messages)).toBe(false);
+});

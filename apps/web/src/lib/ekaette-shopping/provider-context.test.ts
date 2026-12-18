@@ -26,12 +26,12 @@ it('keeps assistant context only in the primary prompt during public recovery', 
   });
   const options = run.mock.calls[0][0];
   expect(options.chain.map((p: { name: string }) => p.name)).toContain(
-    'google:gemini-2.5-flash'
+    'google:gemini-3.1-flash-lite'
   );
   expect(
     options.promptForProvider?.('openai:gpt-6-sol') ?? options.prompt
   ).toContain('battery life');
-  for (const name of ['qwen:model', 'google:gemini-2.5-flash'])
+  for (const name of ['qwen:model', 'google:gemini-3.1-flash-lite'])
     expect(options.promptForProvider?.(name) ?? options.prompt).not.toContain(
       'battery life'
     );
@@ -107,7 +107,7 @@ it('supplies a Google-compatible structured output contract only on recovery', a
   const schema = run.mock.lastCall?.[0].schemaForProvider;
   expect(schema('openai:model')).toBeUndefined();
   expect(schema('qwen:model')).toBeUndefined();
-  const wire = schema('google:gemini-2.5-flash-lite').jsonSchema;
+  const wire = schema('google:gemini-3.5-flash-lite').jsonSchema;
   expect(wire.properties.targets.items.required).toContain('anchor');
   expect(JSON.stringify(wire.properties.modelPreference)).not.toContain(
     'const'

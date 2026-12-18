@@ -1,6 +1,6 @@
 import 'server-only';
+import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
-import { ACTIVE_TEXT_MODEL_NAME, activeTextModel } from '@/ai/provider';
 import {
   classifyOgabasseyChatTurn,
   type OgabasseyChatTurn,
@@ -9,6 +9,20 @@ import { getOgabasseyPreferredProviders } from '@/app/api/chat/ogabassey-model-p
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { pendingContact } from './pending-contact';
 import { publicShoppingScope } from './public-shopping-scope';
+
+export const shoppingFlash = 'gemini-3.1-flash-lite';
+export const shoppingStandby = 'gemini-3.5-flash-lite';
+export function shoppingGoogle(
+  model: typeof shoppingFlash | typeof shoppingStandby
+) {
+  const google = createGoogleGenerativeAI({
+    apiKey:
+      process.env.GOOGLE_GENAI_API_KEY?.trim() ||
+      process.env.GEMINI_API_KEY?.trim() ||
+      process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim(),
+  });
+  return { name: `google:${model}`, model: google(model) };
+}
 
 const recoveryModel = 'alibaba/qwen3.5-flash';
 // This chain is exclusively for filtered public shopping. Checkout,
@@ -52,10 +66,7 @@ export function shoppingModels(
     process.env.GEMINI_API_KEY?.trim() ||
     process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim()
   ) {
-    chain.push({
-      name: `google:${ACTIVE_TEXT_MODEL_NAME}`,
-      model: activeTextModel,
-    });
+    chain.push(shoppingGoogle(shoppingFlash));
   }
   return [...chain, ...providers.filter((p) => !p.name.startsWith('openai:'))];
 }

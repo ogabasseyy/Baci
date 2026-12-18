@@ -16,14 +16,14 @@ const decision = {
   budget: null,
 };
 it.each([
-  503, 429, 400,
-])('uses remaining time for one Flash-Lite fallback on temporary overload only (%i)', async (statusCode) => {
+  503, 404, 429, 400,
+])('uses remaining time for one Flash-Lite fallback on overload or model retirement (%i)', async (statusCode) => {
   vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake-google');
   vi.stubEnv('OPENAI_API_KEY', 'fake-openai');
   generate
     .mockImplementationOnce(async (options) => {
       options.onProviderError?.(
-        'google:gemini-2.5-flash',
+        'google:gemini-3.1-flash-lite',
         { statusCode },
         true
       );
@@ -35,12 +35,12 @@ it.each([
     messages: [{ role: 'user', content: 'Which iPhone is better for video?' }],
     timeoutMs: 3600,
   });
-  if (statusCode === 503) {
+  if (statusCode === 503 || statusCode === 404) {
     expect(result).toEqual(decision);
     expect(generate).toHaveBeenCalledTimes(2);
     const second = generate.mock.calls[1][0];
     expect(second.chain.map((p: { name: string }) => p.name)).toEqual([
-      'google:gemini-2.5-flash-lite',
+      'google:gemini-3.5-flash-lite',
     ]);
     expect(second.overallTimeoutMs).toBeLessThanOrEqual(3600);
   } else {
@@ -78,5 +78,5 @@ it('reserves standby time for a stalled Flash without attempting another primary
   );
   expect(
     generate.mock.lastCall?.[0].chain.map((p: { name: string }) => p.name)
-  ).toEqual(['google:gemini-2.5-flash-lite']);
+  ).toEqual(['google:gemini-3.5-flash-lite']);
 });

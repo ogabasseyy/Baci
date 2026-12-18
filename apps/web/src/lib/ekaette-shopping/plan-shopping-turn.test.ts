@@ -293,3 +293,29 @@ it('does not spend the failover allowance on a lone provider', async () => {
     perProviderTimeoutMs: 4800,
   });
 });
+
+it('repairs an incomplete coaching answer within the existing deadline', async () => {
+  mock.generate.mockReset();
+  mock.providers.mockReturnValue([{ name: 'openai:test' }]);
+  const object = {
+    intent: 'clarify',
+    targets: [],
+    priority: 'battery',
+    budget: null,
+    missingDecisionInput: 'candidates',
+  };
+  const practicalAdvice =
+    'Compare runtime doing your usual tasks because a worn cell can shorten it considerably.';
+  mock.generate
+    .mockResolvedValueOnce({ object })
+    .mockResolvedValueOnce({ object: { ...object, practicalAdvice } });
+  const result = await planShoppingTurn({
+    currency: 'NGN',
+    messages: [
+      { role: 'user', content: 'Two phones for long days off grid. Which?' },
+    ],
+    timeoutMs: 4000,
+  });
+  expect(result?.practicalAdvice).toBe(practicalAdvice);
+  expect(mock.generate).toHaveBeenCalledTimes(2);
+});

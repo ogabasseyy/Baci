@@ -6,5 +6,5 @@ export const shoppingModelOptions = () => ({
     reasoning: { effort: 'none' },
     providerOptions: { gateway: { zeroDataRetention: true } },
   },
-  google: { thinkingConfig: { thinkingBudget: 0 } },
+  google: { thinkingConfig: { thinkingLevel: 'minimal' as const } },
 });

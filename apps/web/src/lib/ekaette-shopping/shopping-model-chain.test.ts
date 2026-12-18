@@ -12,7 +12,7 @@ it('orders both OpenAI credentials before public Gemini without changing checkou
     shoppingModels([
       { role: 'user', content: 'Compare an iPhone 12 with a 13' },
     ]).map((p) => p.name)
-  ).toEqual(['openai:gpt-6-sol', 'google:gemini-2.5-flash']);
+  ).toEqual(['openai:gpt-6-sol', 'google:gemini-3.1-flash-lite']);
   expect(getOgabasseyPreferredProviders().map((p) => p.name)).toEqual([
     'openai:gpt-6-sol',
   ]);
@@ -41,7 +41,7 @@ it('uses the temporary Qwen route only for admitted public decisions, after Sol 
   expect(models('How much is the iPhone 11?')).toEqual([
     'openai:gpt-6-sol',
     'qwen:alibaba/qwen3.5-flash',
-    'google:gemini-2.5-flash',
+    'google:gemini-3.1-flash-lite',
   ]);
   expect(models('My email is someone@example.org')).toEqual([
     'openai:gpt-6-sol',

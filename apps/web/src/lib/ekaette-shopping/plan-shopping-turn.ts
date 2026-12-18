@@ -3,12 +3,7 @@ import 'server-only';
 
 import { retainStorefrontShoppingRationale } from '@baci/shared/storefront';
 import { generateObjectWithChain } from '@/ai/generate-object-with-chain';
-import {
-  ACTIVE_TEXT_MODEL_NAME,
-  FALLBACK_TEXT_MODEL_NAME,
-  fallbackTextModel,
-  sanitizePromptInput,
-} from '@/ai/provider';
+import { sanitizePromptInput } from '@/ai/provider';
 import { selectAttemptableProviders } from '@/ai/select-attemptable-providers';
 import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shopping-history';
@@ -20,7 +15,12 @@ import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { asShoppingOperation } from './as-shopping-operation';
 import { readShoppingAmounts } from './read-shopping-amounts';
 import { santaLetterBrief } from './santa-letter-brief';
-import { shoppingModels } from './shopping-model-chain';
+import {
+  shoppingFlash,
+  shoppingGoogle,
+  shoppingModels,
+  shoppingStandby,
+} from './shopping-model-chain';
 import { shoppingModelOptions } from './shopping-model-options';
 import { suggestedPhoneTarget } from './suggested-phone-target';
 
@@ -145,7 +145,7 @@ export async function planShoppingTurn(input: {
     JSON.stringify({
       ...(restricted
         ? {
-            task: 'Decide the result the buyer wants, then verify all explicit requirements across the affected targets. For help choosing without identifiable candidates return clarify with practicalAdvice and missingDecisionInput. For known candidates return intent recommend, buyingGoal, practicalAdvice and modelPreference. Use compare for a neutral comparison. For technical differences set technicalDiscussion true. A fully unchanged read needs unchangedSelection true. Never volunteer options the shopper did not request.',
+            task: 'Decide the result the buyer wants, then verify all explicit requirements across the affected targets. When the models are unknown, choose clarify. Use missingDecisionInput candidates ONLY if the shopper already has specific models in mind, otherwise ask for budget or use. The server asks that question. In practicalAdvice give one concrete test or trade-off only. Do not ask for details, repeat their question or offer help. For known candidates return intent recommend, buyingGoal, practicalAdvice and modelPreference. Use compare for a neutral comparison. For technical differences set technicalDiscussion true. A fully unchanged read needs unchangedSelection true. Never volunteer options the shopper did not request.',
             ...(pick
               ? {
                   referenceRule:
@@ -181,7 +181,7 @@ export async function planShoppingTurn(input: {
       question: turns.at(-1)?.content,
       ...(amountsMentioned.length ? { amountsMentioned } : {}),
     });
-  const flashProvider = `google:${ACTIVE_TEXT_MODEL_NAME}`;
+  const flashProvider = `google:${shoppingFlash}`;
   // Reserve two seconds for Flash-Lite in the 4.8s single-provider budget.
   const flashAttemptMs = 2800;
   let overloaded: string | undefined;
@@ -196,7 +196,8 @@ export async function planShoppingTurn(input: {
           name === flashProvider &&
           typeof error === 'object' &&
           error &&
-          (('statusCode' in error && error.statusCode === 503) ||
+          (('statusCode' in error &&
+            (error.statusCode === 503 || error.statusCode === 404)) ||
             ('name' in error && error.name === 'TimeoutError'))
         )
           overloaded = name;
@@ -256,10 +257,7 @@ export async function planShoppingTurn(input: {
       const fallback = providers.find((p) => p.name === overloaded);
       if (!fallback || remaining < 1200 || input.signal?.aborted) throw error;
       return generate(instructions, remaining, [
-        {
-          name: `google:${FALLBACK_TEXT_MODEL_NAME}`,
-          model: fallbackTextModel,
-        },
+        shoppingGoogle(shoppingStandby),
       ]);
     });
     if (
@@ -275,6 +273,36 @@ export async function planShoppingTurn(input: {
     // One bounded consistency check. A single active item is already identified,
     // even when the shopper has not chosen its options yet.
     const left = deadline - Date.now();
+    if (
+      object.intent === 'clarify' &&
+      object.missingDecisionInput &&
+      !object.practicalAdvice &&
+      left >= 1200 &&
+      !input.signal?.aborted
+    ) {
+      // Retry only the provider that answered. Never replay the whole chain
+      // or substitute a new action when repairing missing coaching.
+      const source =
+        providers.find((p) => p.name === providerName) ??
+        (providers.length === 1 && !providerName ? providers[0] : undefined);
+      if (source) {
+        const repair = await generate(
+          instructions +
+            '\nKeep clarify and the same missingDecisionInput. Include practicalAdvice: one short sentence under one hundred and sixty characters giving the shopper a useful comparison test and why it matters. No digits, model names, punctuation except commas and a final period, or request for details.',
+          Math.min(left, 2500),
+          [source]
+        ).catch(() => null);
+        if (
+          repair?.object.intent === 'clarify' &&
+          repair.object.practicalAdvice &&
+          repair.object.missingDecisionInput === object.missingDecisionInput
+        )
+          return asShoppingOperation(
+            { ...object, practicalAdvice: repair.object.practicalAdvice },
+            input.prior
+          );
+      }
+    }
     if (
       previous?.targets.length === 1 &&
       object.intent === 'clarify' &&

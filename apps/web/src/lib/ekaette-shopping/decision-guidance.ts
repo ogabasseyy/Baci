@@ -38,6 +38,21 @@ const criteria = {
   specs:
     'Start with the task that slows you down most. That’s where an upgrade should make a noticeable difference.',
 };
+const questions = {
+  candidates: 'Which models are you deciding between?',
+  budget: budgetQuestion,
+  use: 'What will you use it for most often?',
+  priority: 'What would you least want to compromise on?',
+};
+const renderedQuestions = new Set(
+  Object.values(questions).flatMap((q) => [
+    q,
+    ...Object.values(criteria).map((advice) => `${advice} ${q}`),
+  ])
+);
+export function isRenderedGuidance(content: string) {
+  return renderedQuestions.has(content.trim());
+}
 const budgetPrompts = new Set([
   budgetQuestion,
   ...Object.values(criteria).map((advice) => `${advice} ${budgetQuestion}`),
@@ -54,12 +69,7 @@ export function decisionGuidance(
   plan: ShoppingPlan,
   missing: NonNullable<ShoppingPlan['missingDecisionInput']>
 ) {
-  const question = {
-    candidates: 'Which models are you deciding between?',
-    budget: budgetQuestion,
-    use: 'What will you use it for most often?',
-    priority: 'What would you least want to compromise on?',
-  }[missing];
+  const question = questions[missing];
   const criterion = plan.researchFocus ?? plan.priority;
   const advice = criterion && criteria[criterion];
   return [advice, question].filter(Boolean).join(' ');

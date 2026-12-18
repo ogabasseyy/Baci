@@ -6,7 +6,10 @@ import { hasCatalogProductCue } from '@/app/api/chat/fast-catalog-language';
 import { isPublicShoppingText } from '@/app/api/chat/is-public-shopping-text';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { canonicalPhoneModel } from './canonical-phone-model';
-import { isRenderedBudgetPrompt } from './decision-guidance';
+import {
+  isRenderedBudgetPrompt,
+  isRenderedGuidance,
+} from './decision-guidance';
 
 // Keep address and contact details on the primary path even when the
 // message also contains a public product reference.
@@ -156,7 +159,8 @@ export function safeShoppingConversation(
     messages.some(
       (t) =>
         t.role === 'assistant' &&
-        /\b(?:debit|deposit|withdraw|paid|pay|send|sent|owe|debt|charge|remit|recei|transfer|invoice|refund|payable|balance|transaction|charged|repay|order|account|contact|verification|password|otp)\w*\b/iu.test(
+        !isRenderedGuidance(t.content) &&
+        /\b(?:debit|deposit|withdraw|paid|pay|send|sent|owe|debt|charged|remit|recei|transfer|invoice|refund|payable|balance|transaction|repay|order|account|contact|verification|password|otp|handle|username|address|social|email|identifier|phone number|mobile number|instagram|twitter|telegram|whatsapp|location|credentials|verification|security code|pin)\w*\b/iu.test(
           t.content
         )
     )

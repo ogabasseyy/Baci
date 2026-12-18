@@ -538,6 +538,7 @@ it('does not carry an incidental identifier as a budget and accepts a condition 
     targets: [],
     intent: 'clarify',
     missingDecisionInput: 'candidates',
+    requirements: { storage: [4922] },
     budget: { currency: 'NGN', amount: 4922, exclusive: false },
   });
   const result = await orchestrateShoppingTurn({
@@ -545,6 +546,7 @@ it('does not carry an incidental identifier as a budget and accepts a condition 
     messages: [user('QA 4922. I am comparing two phones for battery life.')],
   });
   expect(result?.state?.budget?.amount).not.toBe(4922);
+  expect(result?.state?.coaching?.requirements?.storage).toBeUndefined();
   mock.plan.mockResolvedValue({
     ...plan,
     targets: [],

@@ -187,7 +187,7 @@ export async function orchestrateShoppingTurn(input: {
       const previous = plan.continuesDecision ? prior?.coaching : undefined;
       const asked = plan.requirements;
       const retained = previous?.requirements;
-      const evidence = identifiers(last.content, []);
+      const evidence = identifiers(publicQuestionProjection(last.content), []);
       const requirements =
         asked || plan.clearRequirements?.length
           ? {

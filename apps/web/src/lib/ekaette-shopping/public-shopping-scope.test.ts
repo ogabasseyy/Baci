@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { decisionGuidance } from './decision-guidance';
 import { publicShoppingScope } from './public-shopping-scope';
 
 const user = (content: string) => ({ role: 'user' as const, content });
@@ -169,5 +170,36 @@ it('excludes amounts with a suffix after a deposit question', () => {
         coaching: { priority: null, missingDecisionInput: 'budget' },
       }
     )
+  ).toBe(false);
+});
+
+it('recognizes the actual rendered battery question across the transcript', () => {
+  const guidance = decisionGuidance(
+    { intent: 'clarify', targets: [], priority: 'battery', budget: null },
+    'budget'
+  );
+  expect(
+    publicShoppingScope(
+      [
+        user('Which phone has good battery life?'),
+        { role: 'assistant', content: guidance },
+        user('₦400k'),
+      ],
+      {
+        version: 1,
+        targets: [],
+        budget: null,
+        coaching: { priority: 'battery', missingDecisionInput: 'budget' },
+      }
+    )
+  ).toBe(true);
+});
+it('does not forward answers to contact prompts', () => {
+  expect(
+    publicShoppingScope([
+      user('Which phone should I buy?'),
+      { role: 'assistant', content: 'What is your Instagram handle?' },
+      user('blue-camera'),
+    ])
   ).toBe(false);
 });

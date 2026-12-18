@@ -18,7 +18,7 @@ function screened(text: string) {
   // service name. Product budgets are already screened as amounts below.
   const normalized = text.normalize('NFKC').replace(/\s+/gu, ' ');
   if (
-    /\b(?:my|our) (?!budget\b)(?:[\p{L}-]+ ){1,4}(?:is|are|was|number)\b/iu.test(
+    /\b(?:my|our) (?!(?:budget|priority|priorities|preference|preferences|choice|limit|(?:current |old |new )?(?:phone|device|laptop|tablet)) (?:is|are|was)\b)(?:[\p{L}-]+ ){1,4}(?:is|are|was|number)\b/iu.test(
       normalized
     ) ||
     /\b(?:visa|amex|mastercard|verve|expir\w*|ending|valid (?:thru|through)|cvc|cvv|cid|security code|id|identifier|ig|socials?|login|secret|pin|otp|password|passcode|contact)\b/iu.test(
@@ -30,6 +30,9 @@ function screened(text: string) {
   const scope = classifyOgabasseyChatTurn({ role: 'user', content: text });
   if (
     /\b\d{2}[-.]\d{2,4}\b/u.test(normalized) ||
+    /\b(?:(?:debit|credit|transfer|deposit|refund|withdraw|deduct|revers|transaction|paym|instalment|installment|repaid|repay|settle|remit|reimburse|purchased|borrow|resend|dispatch|dispute)\w*|charged|sent|paid|pay|bought|billed|financed|receipt|invoice|declined|pending)\b/iu.test(
+      normalized
+    ) ||
     privateContact.test(normalized) ||
     scope.currentCommerce ||
     scope.currentPersonal ||
@@ -48,7 +51,7 @@ function screened(text: string) {
     /\b(?:user\s*(?:name|id)|handle|profile|social media|(?:message|find|follow|ping|add|chat|connect|write|dm|reach|call|meet|locate) (?:with |to )?(?:me|us)|instagram|facebook|twitter|tiktok|snapchat|linkedin|wechat|signal|discord|messenger|skype|facetime|gmail|hotmail|yahoo|outlook|icloud|e-mail|mailbox|mailing)\b/iu.test(
       visible
     ) ||
-    /\b(?:auth\w*|login|log in|sign in|pass\w*|verification|code|token|transactions?|reference|ref|transfers?|deposits?|balance|statement|payments?|paid|credentials?|accounts?|wallet|bank\w*|cards?|charged?|pay|bnpl|loans?|credit|debit|password|pin|otp|bvn|nin|address|email|contact|recipient|delivery|orders?|invoice|tracking|refund|checkout|cvv|phone number)\b|\d(?:[\s.-]*\d){4}/iu.test(
+    /\b(?:auth\w*|login|log in|sign in|pass\w*|verification|code|token|reference|ref|balance|statement|credentials?|accounts?|wallet|bank\w*|cards?|bnpl|loans?|password|pin|otp|bvn|nin|address|email|contact|recipient|delivery|orders?|invoice|tracking|refund|checkout|cvv|phone number)\b|\d(?:[\s.-]*\d){4}/iu.test(
       visible
     )
   )

@@ -188,6 +188,8 @@ it('supplies the initial candidate contract before there is a recommendation to 
 
 it.each([
   'My CVC is 123.',
+  'I was debited ₦50000 twice for this phone.',
+  'I transferred 500k for the phone yesterday.',
   'Visa ending in 4242 expires 09-28.',
   'Amex ending 1212.',
   'valid thru 09-28',

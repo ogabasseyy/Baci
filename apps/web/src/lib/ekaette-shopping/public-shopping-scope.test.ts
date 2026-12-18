@@ -123,3 +123,35 @@ it('excludes payments and opaque checkpoint values even during coaching', () => 
     })
   ).toBe(false);
 });
+
+it('requires the corresponding shopping question for money in a transcript', () => {
+  const prior = {
+    version: 1 as const,
+    targets: [],
+    budget: null,
+    coaching: { priority: null, missingDecisionInput: 'budget' as const },
+  };
+  expect(
+    publicShoppingScope(
+      [
+        { role: 'assistant', content: 'How much did you deposit?' },
+        user('₦400k'),
+      ],
+      prior
+    )
+  ).toBe(false);
+  expect(
+    publicShoppingScope(
+      [
+        { role: 'assistant', content: 'How much would you like to spend?' },
+        user('₦400k'),
+        user('Any colour is fine.'),
+      ],
+      {
+        ...prior,
+        budget: { amount: 400000, currency: 'NGN', exclusive: false },
+        coaching: { priority: null, missingDecisionInput: 'candidates' },
+      }
+    )
+  ).toBe(true);
+});

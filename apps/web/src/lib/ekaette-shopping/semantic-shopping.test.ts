@@ -453,14 +453,20 @@ it('clears only explicitly withdrawn coaching requirements', async () => {
     prior: {
       version: 1,
       targets: [],
-      budget: null,
+      budget: { amount: 400000, currency: 'NGN', exclusive: false },
       coaching: {
         priority: 'battery',
         requirements: { storage: [256], colors: ['blue'] },
         missingDecisionInput: 'candidates',
       },
     },
-    messages: [user('Any colour is fine.')],
+    messages: [
+      user('Which blue phone should I buy?'),
+      { role: 'assistant', content: 'How much would you like to spend?' },
+      user('₦400k'),
+      { role: 'assistant', content: 'Which models are you deciding between?' },
+      user('Any colour is fine.'),
+    ],
   });
   expect(result?.state?.coaching?.requirements?.storage).toEqual([256]);
   expect(result?.state?.coaching?.requirements?.colors).toBeUndefined();
@@ -498,6 +504,7 @@ it('keeps private input out of coaching checkpoints', async () => {
 });
 
 it.each([
+  ['How much did you deposit?', '₦400k', null],
   ['How much was debited?', '₦400k', null],
   ['How much would you like to spend?', '500000', 500000],
 ] as const)('validates the conversation behind %s', async (question, answer, amount) => {

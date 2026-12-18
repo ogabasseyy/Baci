@@ -6,6 +6,7 @@ import { hasCatalogProductCue } from '@/app/api/chat/fast-catalog-language';
 import { isPublicShoppingText } from '@/app/api/chat/is-public-shopping-text';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { canonicalPhoneModel } from './canonical-phone-model';
+import { isRenderedBudgetPrompt } from './decision-guidance';
 
 // Keep address and contact details on the primary path even when the
 // message also contains a public product reference.
@@ -128,23 +129,29 @@ export function safeShoppingConversation(
   local = false
 ) {
   const users = messages.filter((t) => t.role === 'user');
-  if (
-    !users.length ||
-    users.some(
-      (t) =>
-        !screenedShoppingInput(
-          local &&
-            t === users.at(-1) &&
-            prior?.coaching?.missingDecisionInput === 'budget' &&
-            /^[1-9]\d{4,7}$/u.test(t.content.trim())
-            ? `₦${t.content.trim()}`
-            : t.content,
-          t === users.at(-1) &&
-            prior?.coaching?.missingDecisionInput === 'budget'
-        )
+  if (!users.length) return false;
+  for (const [index, turn] of messages.entries()) {
+    if (turn.role !== 'user') continue;
+    const before = messages[index - 1];
+    const answering = turn === users.at(-1);
+    const budgetContext = answering
+      ? prior?.coaching?.missingDecisionInput === 'budget'
+      : Boolean(prior?.budget);
+    const pending =
+      budgetContext &&
+      (!before
+        ? answering && messages.length === 1
+        : before.role === 'assistant' &&
+          isRenderedBudgetPrompt(before.content));
+    const text = turn.content.trim();
+    if (
+      !screenedShoppingInput(
+        local && pending && /^[1-9]\d{4,7}$/u.test(text) ? `₦${text}` : text,
+        pending
+      )
     )
-  )
-    return false;
+      return false;
+  }
   if (
     messages.some(
       (t) =>

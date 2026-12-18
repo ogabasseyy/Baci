@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { compileResolvedAction } from './compile-resolved-action';
 import { rememberCheckedChoice } from './remember-checked-choice';
 import { resolveShoppingAction } from './resolve-shopping-action';
 
@@ -221,7 +222,11 @@ it('retains a confirmed coaching limit for newly named candidates until explicit
     version: 1,
     targets: [{ ...phone, budget: { ...budget, amount: 500000 } }],
     budget,
-    coaching: { priority: 'battery', missingDecisionInput: 'candidates' },
+    coaching: {
+      priority: 'battery',
+      researchFocus: 'endurance',
+      missingDecisionInput: 'candidates',
+    },
   };
   const request = {
     ...lookup,
@@ -243,11 +248,18 @@ it('retains a confirmed coaching limit for newly named candidates until explicit
       state
     );
   const continuation = resolveShoppingAction(
-    { ...request, continuesDecision: true },
+    { ...request, priority: null, continuesDecision: true },
     'iPhone 12 or iPhone 13?',
     'NGN',
     state
   );
+  expect(
+    continuation &&
+      compileResolvedAction(continuation, state, 'iPhone 12 or iPhone 13?')
+  ).toMatchObject({
+    topic: 'battery and charging specifications',
+    researchFocus: 'endurance',
+  });
   expect(continuation?.plan.budget).toEqual(budget);
   expect(resolve(false)?.plan.budget).toEqual(budget);
   expect(resolve(true)?.plan.budget).toBeNull();

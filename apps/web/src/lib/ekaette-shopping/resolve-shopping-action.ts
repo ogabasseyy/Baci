@@ -33,6 +33,28 @@ function attributes(item: Pick<Target, 'colors' | 'storage' | 'conditions'>) {
   };
 }
 
+export function decisionCriteria(
+  plan: Pick<
+    ShoppingPlan,
+    'priority' | 'researchFocus' | 'continuesDecision' | 'intent'
+  >,
+  prior?: ShoppingState
+) {
+  const previous =
+    plan.continuesDecision &&
+    ['recommend', 'compare', 'clarify'].includes(plan.intent)
+      ? prior?.coaching
+      : undefined;
+  return {
+    priority: plan.priority ?? previous?.priority ?? null,
+    researchFocus:
+      plan.researchFocus ??
+      (!plan.priority || plan.priority === previous?.priority
+        ? previous?.researchFocus
+        : undefined),
+  };
+}
+
 export function resolveShoppingAction(
   raw: unknown,
   text: string,
@@ -281,7 +303,12 @@ export function resolveShoppingAction(
   if (checks.size > 1 || (sharedHealth && !checks.has(sharedHealth)))
     return null;
   const [unitHealth] = checks;
-  const plan = shoppingPlanSchema.safeParse({ ...rest, budget, targets }).data;
+  const plan = shoppingPlanSchema.safeParse({
+    ...rest,
+    ...decisionCriteria(action, prior),
+    budget,
+    targets,
+  }).data;
   return plan
     ? {
         plan,

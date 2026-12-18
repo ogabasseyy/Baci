@@ -282,3 +282,21 @@ it('excludes unknown identifiers from public prompts while retaining the shoppin
     expect(prompt).toContain("don't want a used iPhone");
   }
 });
+
+it('screens the complete conversation for fragmented contact numbers', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'fake');
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
+  run.mockResolvedValue({
+    object: { intent: 'other', targets: [], priority: null, budget: null },
+  });
+  await planShoppingTurn({
+    currency: 'NGN',
+    messages: [
+      'Which iPhone should I buy? My mobile starts with 08 03',
+      '12 34',
+      '56 78',
+    ].map((content) => ({ role: 'user' as const, content })),
+    timeoutMs: 4000,
+  });
+  expect(run.mock.lastCall?.[0].promptForProvider).toBeUndefined();
+});

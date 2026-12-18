@@ -1,4 +1,5 @@
 import { executeShoppingAction } from './execute-shopping-action';
+import { decisionCriteria } from './resolve-shopping-action';
 import 'server-only';
 import { getSantaHolidayState } from '@baci/shared/lib/santa-holiday';
 import { isStorefrontShoppingAcknowledgement } from '@baci/shared/storefront';
@@ -155,12 +156,7 @@ export async function orchestrateShoppingTurn(input: {
     ) {
       const previous = plan.continuesDecision ? prior?.coaching : undefined;
       const coaching = {
-        priority: plan.priority ?? previous?.priority ?? null,
-        researchFocus:
-          plan.researchFocus ??
-          (!plan.priority || plan.priority === previous?.priority
-            ? previous?.researchFocus
-            : undefined),
+        ...decisionCriteria(plan, prior),
         missingDecisionInput: plan.missingDecisionInput,
       };
       const state: ShoppingState = {
@@ -327,11 +323,12 @@ export async function orchestrateShoppingTurn(input: {
     next.targets.every(
       (target, index) => prior.targets[index].model === target.model
     );
+  const chosenPriority = decisionCriteria(plan, prior).priority;
   const priority =
     accepted &&
     plan.targets.length === result.state.targets.length &&
-    plan.priority
-      ? plan.priority
+    chosenPriority
+      ? chosenPriority
       : sameSelection
         ? prior?.priority
         : undefined;

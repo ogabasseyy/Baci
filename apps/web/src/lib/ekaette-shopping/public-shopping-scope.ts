@@ -13,6 +13,20 @@ const privateContact =
   /\b(?:avenue|ave|street|st|road|rd|lane|crescent|estate|boulevard|(?:flat|block|house)\s+\w{1,4}|apartment|compound|junction|plot|postcode|zip|reside|residence|located|live at|deliver\w*|ship\w*|dispatch|courier|send (?:it |this )?to|whatsapp|telegram|sms|call me|reach me|text me|dm me|mobile number|surname|full name|my name|house number|landmark|\d+[a-z]?\s+(?:[a-z]+\s+){0,4}(?:drive|close))\b/iu;
 // Screen all shopper turns before public recovery. Product context is
 // required for disclosure, never used to select an intent or an answer.
+function screenNumbers(normalized: string) {
+  // Check the complete number before discounting labelled capacities.
+  const digits = normalized
+    .replace(
+      /\b(?:double|triple|quadruple)\s+(?=zero|oh|one|two|three|four|five|six|seven|eight|nine|\d)/giu,
+      '00 '
+    )
+    .replace(
+      /\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\b/giu,
+      '0'
+    );
+  if (/\d(?:[\s.,?!'()₦-]*\d){8}/u.test(digits)) return null;
+  return digits;
+}
 function screened(text: string) {
   // Keep declarations of private attributes local regardless of the
   // service name. Product budgets are already screened as amounts below.
@@ -43,19 +57,8 @@ function screened(text: string) {
     scope.isolatesShoppingHistory
   )
     return false;
-  // Normalize explicit currency tokens and formatted large prices only for
-  // the privacy check. The decision sees the original question.
-  // Check the complete number before discounting labelled capacities.
-  const digits = normalized
-    .replace(
-      /\b(?:double|triple|quadruple)\s+(?=zero|oh|one|two|three|four|five|six|seven|eight|nine|\d)/giu,
-      '00 '
-    )
-    .replace(
-      /\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\b/giu,
-      '0'
-    );
-  if (/\d(?:[\s.,?!'()₦-]*\d){8}/u.test(digits)) return false;
+  const digits = screenNumbers(normalized);
+  if (!digits) return false;
   // Only disclose monetary values with budget context or as a direct
   // answer. An unexplained amount could describe a private transaction.
   const monetary =
@@ -100,6 +103,16 @@ export function publicShoppingScope(
 ) {
   const users = messages.filter((t) => t.role === 'user');
   if (!users.length || users.some((t) => !screened(t.content))) return false;
+  if (
+    users.length > 1 &&
+    !screenNumbers(
+      users
+        .map((t) => t.content)
+        .join(' ')
+        .normalize('NFKC')
+    )
+  )
+    return false;
   if (
     prior?.targets.some(
       (t) =>

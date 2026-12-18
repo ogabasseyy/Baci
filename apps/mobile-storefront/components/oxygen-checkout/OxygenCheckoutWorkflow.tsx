@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { OxygenClientError } from '@/services/oxygen/errors';
 import type { oxygenNativeSession } from '@/services/oxygen/native-session';
+import { trackCheckoutPaymentStarted } from '@/services/track-checkout-payment-started';
 import { OxygenFooterVisibility } from './OxygenActionFooter';
 import { OxygenActivatedOrderStep } from './OxygenActivatedOrderStep';
 import { OxygenApplicationLoading } from './OxygenApplicationLoading';
@@ -75,6 +76,30 @@ export function OxygenCheckoutWorkflow({
   const orderPaymentConfirmed = ['paid', 'bnpl_approved'].includes(
     context.orderPaymentStatus
   );
+  const startedOrder = useRef<string | null>(null);
+  useEffect(() => {
+    if (
+      !focused ||
+      !workflow.snapshot ||
+      activated ||
+      orderPaymentConfirmed ||
+      startedOrder.current === orderId
+    )
+      return;
+    startedOrder.current = orderId;
+    void trackCheckoutPaymentStarted({
+      orderId,
+      paymentMethod: 'oxygen',
+      value: context.total,
+    }).catch(() => undefined);
+  }, [
+    focused,
+    workflow.snapshot,
+    activated,
+    orderPaymentConfirmed,
+    orderId,
+    context.total,
+  ]);
   const refresh = async () => {
     if (!focused || refreshing || workflow.busy) return;
     const previousError = workflow.error;

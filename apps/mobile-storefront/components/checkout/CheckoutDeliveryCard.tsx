@@ -1,6 +1,8 @@
+import { useRef } from 'react';
 import { Controller } from 'react-hook-form';
 import { View } from 'react-native';
 import { AddressAutocomplete } from '@/components/ui/AddressAutocomplete';
+import { trackCheckoutProgress } from '@/services/checkout-progress';
 import { checkoutDeliveryCardStyles as styles } from './CheckoutDeliveryCard.styles';
 import type { CheckoutDeliveryCardProps } from './CheckoutDeliveryCard.types';
 import { CheckoutDeliveryDefaultCheckbox } from './CheckoutDeliveryDefaultCheckbox';
@@ -38,6 +40,7 @@ export function CheckoutDeliveryCard({
   selectedSavedAddressId,
   showLocationPickers,
 }: CheckoutDeliveryCardProps) {
+  const editing = useRef(false);
   const showCollapseAction =
     hasSavedAddresses || Boolean(currentDeliverySummary);
 
@@ -67,7 +70,10 @@ export function CheckoutDeliveryCard({
           isDark={isDark}
           isLoadingSavedAddresses={isLoadingSavedAddresses}
           onOpenNewAddressEditor={onOpenNewAddressEditor}
-          onUseSavedAddress={onUseSavedAddress}
+          onUseSavedAddress={(address, options) => {
+            trackCheckoutProgress('saved_address_selected');
+            onUseSavedAddress(address, options);
+          }}
           savedAddresses={savedAddresses}
           selectedSavedAddress={selectedSavedAddress}
           selectedSavedAddressId={selectedSavedAddressId}
@@ -99,8 +105,17 @@ export function CheckoutDeliveryCard({
               render={({ field: { onChange, value } }) => (
                 <AddressAutocomplete
                   label="Street Address"
-                  onChangeText={(text) => onAddressTextChanged(text, onChange)}
-                  onSelect={(place) => onAddressSelected(place, onChange)}
+                  onChangeText={(text) => {
+                    if (text.trim() && !editing.current)
+                      trackCheckoutProgress('address_input_started');
+                    editing.current = Boolean(text.trim());
+                    onAddressTextChanged(text, onChange);
+                  }}
+                  onSelect={(place) => {
+                    trackCheckoutProgress('place_selected');
+                    editing.current = false;
+                    onAddressSelected(place, onChange);
+                  }}
                   placeholder="Start typing your address…"
                   value={value}
                 />

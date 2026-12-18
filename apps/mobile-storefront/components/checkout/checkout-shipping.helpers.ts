@@ -12,6 +12,7 @@ import {
   getPreferredShippingQuoteId,
   normalizeShippingQuotes,
 } from '@/lib/shipping-quotes';
+import { trackCheckoutProgress } from '@/services/checkout-progress';
 import type { CartItem } from '@/stores/cart-store';
 import { CHECKOUT_MERCHANT_ID } from './checkout-screen.constants';
 import type { ShippingQuote, ShippingQuoteDeliveryPreference } from './types';
@@ -172,6 +173,7 @@ export const fetchShippingQuotes = async ({
 
   try {
     const merchantId = getQuoteMerchantId();
+    trackCheckoutProgress('quote_requested');
     const response = await fetch(`${apiUrl}/api/shipping/quotes`, {
       // Mobile checkout always requests fresh POST quotes; the cached GET
       // continuation is not used to restore this checkout's selected quote.
@@ -248,6 +250,9 @@ export const fetchShippingQuotes = async ({
               ...merchantPickupQuotes,
             ]
           : stationPickupQuotes;
+      trackCheckoutProgress(
+        selectableQuotes.length ? 'quote_received' : 'quote_empty'
+      );
       const quotedState =
         typeof data.receiverState === 'string' && data.receiverState.trim()
           ? data.receiverState.trim()
@@ -271,13 +276,16 @@ export const fetchShippingQuotes = async ({
           previousSelectedQuoteId
         )
       );
-    } else if (shouldResetSelection) {
+    } else {
+      trackCheckoutProgress('quote_failed', { reason: 'http' });
+      if (!shouldResetSelection) return;
       setShippingQuotes([]);
       setSelectedQuoteId('');
       setResolvedShippingQuoteContextKey('');
     }
   } catch (_error) {
     if (signal?.aborted) return;
+    trackCheckoutProgress('quote_failed', { reason: 'request' });
     if (shouldResetSelection) {
       setShippingQuotes([]);
       setSelectedQuoteId('');

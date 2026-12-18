@@ -4,6 +4,14 @@ import { AccessibilityInfo, StyleSheet } from 'react-native';
 import { BRAND } from '@/constants/Colors';
 import { ShippingQuotesCard } from './ShippingQuotesCard';
 
+const mockCapture = jest.fn();
+jest.mock('@/services/analytics-core', () => ({
+  trackEvent: (...args: unknown[]) => mockCapture(...args),
+}));
+let mockFocused = true;
+jest.mock('expo-router/react-navigation', () => ({
+  useIsFocused: () => mockFocused,
+}));
 const mockColors = {
   card: '#ffffff',
   text: '#111827',
@@ -236,4 +244,23 @@ describe('ShippingQuotesCard', () => {
     );
     expect(baseProps.onSelectQuote).toHaveBeenCalledWith('q1');
   });
+});
+
+it('only measures the visible fee after focus and once per displayed price', () => {
+  mockCapture.mockClear();
+  const props = {
+    ...baseProps,
+    shippingQuotes: [{ id: 'q', displayName: 'Road', price: 4500 }],
+  };
+  mockFocused = false;
+  const { rerender } = render(<ShippingQuotesCard {...props} />);
+  expect(mockCapture).not.toHaveBeenCalled();
+  mockFocused = true;
+  rerender(<ShippingQuotesCard {...props} />);
+  rerender(<ShippingQuotesCard {...props} />);
+  expect(mockCapture).toHaveBeenCalledTimes(1);
+  expect(mockCapture).toHaveBeenCalledWith(
+    'checkout_progress',
+    expect.objectContaining({ checkout_step: 'fee_shown', shipping: 4500 })
+  );
 });

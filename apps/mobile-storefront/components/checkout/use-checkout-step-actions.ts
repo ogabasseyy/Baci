@@ -10,10 +10,8 @@ import { humanizeCheckoutFieldName } from '@/components/checkout/checkout-form-f
 import { isProviderStationPickupQuote } from '@/components/checkout/checkout-station-pickup';
 import type { MerchantPickupLocation } from '@/components/checkout/merchant-pickup-location';
 import type { ShippingAddressInput } from '@/lib/validation';
-import {
-  trackCheckoutPaymentMethodSelected,
-  trackCheckoutStep,
-} from '@/services/analytics';
+import { trackCheckoutStep } from '@/services/analytics';
+import { trackCheckoutProgress } from '@/services/checkout-progress';
 import { trackCheckoutRoutePaymentInfo } from '@/services/tiktok-checkout-route-tracking';
 import {
   type UseCheckoutSubmitParams,
@@ -136,12 +134,9 @@ export function useCheckoutStepActions({
     setStep,
     promptOpenOxygenChoice: oxygenConflict.requestChoice,
   });
-  const onAddressSubmit = (data: ShippingAddressInput) => {
+  const onAddressSubmit = (_data: ShippingAddressInput) => {
     if (!isPrizeSimulation) {
-      trackCheckoutStep('shipping_info', {
-        state: data.state,
-        city: data.city,
-      });
+      trackCheckoutStep('shipping_info');
     }
     resetPaymentSelection();
     setStep(isPrizeSimulation ? 'review' : 'payment');
@@ -152,6 +147,8 @@ export function useCheckoutStepActions({
     const hasContactErrors = Boolean(
       errors.firstName || errors.lastName || errors.phone || errors.email
     );
+    if (hasContactErrors && !isPrizeSimulation)
+      trackCheckoutProgress('contact_invalid');
     const hasDeliveryErrors = Boolean(
       errors.address || errors.city || errors.state
     );
@@ -228,7 +225,6 @@ export function useCheckoutStepActions({
       trackCheckoutStep('payment_method', {
         payment_method: selectedPayment,
       });
-      trackCheckoutPaymentMethodSelected(selectedPayment);
       void trackCheckoutRoutePaymentInfo(selectedPayment);
       setStep('review');
     }
@@ -242,6 +238,7 @@ export function useCheckoutStepActions({
         onPrizeSimulationComplete();
       }
     : handleSubmit(onCheckoutSubmit, () => {
+        trackCheckoutProgress('order_submit_blocked', { reason: 'validation' });
         Alert.alert(
           'Incomplete Details',
           'Please fill in all required fields (Address, City, Phone) to place your order.',
@@ -252,7 +249,10 @@ export function useCheckoutStepActions({
   return {
     handleAddressValidationError,
     handleContinue,
-    handlePlaceOrder,
+    handlePlaceOrder: () => {
+      if (!isPrizeSimulation) trackCheckoutProgress('order_submit_pressed');
+      return handlePlaceOrder();
+    },
     onAddressSubmit,
     oxygenConflict,
   };

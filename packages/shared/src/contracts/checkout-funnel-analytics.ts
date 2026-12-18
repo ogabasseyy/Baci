@@ -8,6 +8,7 @@ import {
  * and immutable so the same funnel can be used across web and mobile.
  */
 export const CHECKOUT_FUNNEL_EVENTS = {
+  progress: 'checkout_progress',
   checkoutStarted: 'checkout_started',
   checkoutStepCompleted: 'checkout_step_completed',
   paymentMethodSelected: 'checkout_payment_method_selected',
@@ -236,6 +237,7 @@ export function getCheckoutPaymentIntent(
   paymentMethod: string
 ): CheckoutPaymentIntent | undefined {
   switch (paymentMethod.trim().toLowerCase()) {
+    case 'oxygen':
     case 'credpal':
     case 'credit_direct':
     case 'klump':

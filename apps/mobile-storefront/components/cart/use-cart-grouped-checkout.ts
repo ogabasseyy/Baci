@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import { useLayoutEffect, useRef, useState } from 'react';
+import { trackCheckoutProgress } from '@/services/checkout-progress';
 import { useCartCheckoutRecovery } from './use-cart-checkout-recovery';
 
 export type CartCheckoutGroupTarget = 'pod' | 'prepaid' | 'all';
@@ -42,6 +43,7 @@ export function useCartGroupedCheckout({
   const handleCheckoutGroup = (group: CartCheckoutGroupTarget) => {
     // A second tap must not retarget a checkout already being prepared.
     if (isPending() || blockedRef.current) return;
+    trackCheckoutProgress('checkout_pressed');
     pendingCheckoutGroupRef.current = group;
     setCheckoutGroupTarget(group);
     triggerHaptic();

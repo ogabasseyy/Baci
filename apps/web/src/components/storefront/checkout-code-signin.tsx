@@ -7,12 +7,14 @@ import {
   useCustomerAuth,
   useOptionalCustomerAuth,
 } from '@/contexts/customer-auth-context';
+import type { trackCheckoutProgress } from '@/lib/posthog/checkout-progress';
 import { AppleMark, GoogleMark } from './social-provider-icons';
 
 interface Props {
   merchantSlug: string;
   onSuccess: () => void;
   socialReturnTo?: string;
+  onProgress?: typeof trackCheckoutProgress;
 }
 
 /** Reuse customer OTP authentication, including its merchant-scoped session. */
@@ -27,7 +29,7 @@ export function CheckoutCodeSignin(props: Props) {
   );
 }
 
-function CodeForm({ onSuccess, socialReturnTo }: Props) {
+function CodeForm({ onSuccess, socialReturnTo, onProgress }: Props) {
   const inputId = useId();
   const { sendOtp, verifyOtp, signInWithGoogle, signInWithApple } =
     useCustomerAuth();
@@ -43,15 +45,23 @@ function CodeForm({ onSuccess, socialReturnTo }: Props) {
     setBusy(true);
     setError('');
     try {
+      onProgress?.(sent ? 'code_verification_started' : 'code_requested');
       const result = sent ? await verifyOtp(code) : await sendOtp(email.trim());
-      if (!result.success)
+      if (!result.success) {
+        onProgress?.('sign_in_failed', {
+          reason: sent ? 'verify' : 'send',
+        });
         setError(result.error || 'Unable to sign in. Please try again.');
-      else if (sent) onSuccess();
+      } else if (sent) onSuccess();
       else {
+        onProgress?.('code_sent');
         setSent(true);
         setSentAt(Date.now());
       }
     } catch {
+      onProgress?.('sign_in_failed', {
+        reason: sent ? 'verify' : 'send',
+      });
       setError('Unable to sign in. Please try again.');
     } finally {
       setBusy(false);
@@ -151,16 +161,25 @@ function CodeForm({ onSuccess, socialReturnTo }: Props) {
                   setBusy(true);
                   setError('');
                   try {
+                    onProgress?.(
+                      provider === 'Google' ? 'google_started' : 'apple_started'
+                    );
                     const result = await (provider === 'Google'
                       ? signInWithGoogle(socialReturnTo)
                       : signInWithApple(socialReturnTo));
                     if (!result.success) {
+                      onProgress?.('sign_in_failed', {
+                        reason: 'social',
+                      });
                       setError(
                         result.error || `Unable to continue with ${provider}.`
                       );
                       setBusy(false);
                     }
                   } catch {
+                    onProgress?.('sign_in_failed', {
+                      reason: 'social',
+                    });
                     setError(`Unable to continue with ${provider}.`);
                     setBusy(false);
                   }

@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { checkoutIdentityEmailSchema } from '@/schemas/checkout-identity-email';
+import { trackCheckoutProgress } from '@/services/checkout-progress';
 import { useAuthStore } from '@/stores/auth-store';
 import type { CheckoutIdentityTheme } from '../colors';
 import { styles } from './CheckoutCodeForm.styles';
@@ -151,6 +152,9 @@ export function CheckoutCodeForm({
     setBusy(true);
     onBusyChange(true);
     const verifying = Boolean(sentTo && !resend);
+    trackCheckoutProgress(
+      verifying ? 'code_verification_started' : 'code_requested'
+    );
     if (verifying) onVerificationBusyChange(true);
     setError(null);
     try {
@@ -163,7 +167,12 @@ export function CheckoutCodeForm({
         const outcome = await checkoutOtpState.sendOnce(sentEmail, sendCode);
         result = outcome.result;
         successfulSendCooldown = outcome.cooldownUntil;
+        if (result.success) trackCheckoutProgress('code_sent');
       }
+      if (!result.success)
+        trackCheckoutProgress('sign_in_failed', {
+          reason: verifying ? 'verify' : 'send',
+        });
       if (result.success && sentTo && !resend) {
         checkoutOtpState.clear(sentTo);
       }
@@ -183,6 +192,9 @@ export function CheckoutCodeForm({
         }));
       }
     } catch {
+      trackCheckoutProgress('sign_in_failed', {
+        reason: verifying ? 'verify' : 'send',
+      });
       if (active.current) setError('Unable to sign in. Please try again.');
     } finally {
       pending.current = false;
@@ -243,8 +255,6 @@ export function CheckoutCodeForm({
             {
               color: theme.text,
               backgroundColor: theme.input,
-              // Primary red marks the focused email path; validation errors are shown
-              // separately, and incomplete addresses keep the button disabled.
               borderColor: sentTo ? theme.border : theme.primary,
               borderWidth: sentTo ? 1 : 1.5,
             },

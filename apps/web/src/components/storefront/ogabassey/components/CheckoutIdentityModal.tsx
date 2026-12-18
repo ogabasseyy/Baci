@@ -1,5 +1,7 @@
 'use client';
 
+import { trackCheckoutProgress } from '@/lib/posthog/checkout-progress';
+import { useEffect, useRef } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { ArrowRight, ShieldCheck, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -41,14 +43,25 @@ export function CheckoutIdentityModal({
   const { checkoutUrl: normalizedCheckoutUrl } =
     buildCheckoutIdentityRoutes(checkoutUrl);
 
-  const handleGuestCheckout = () => {
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (isOpen && !wasOpen.current) trackCheckoutProgress('identity_opened');
+    wasOpen.current = isOpen;
+  }, [isOpen]);
+
+  const dismiss = () => {
+    trackCheckoutProgress('identity_dismissed');
+    onClose();
+  };
+  const proceed = (step: 'guest_selected' | 'sign_in_succeeded') => {
+    trackCheckoutProgress(step);
     router.push(normalizedCheckoutUrl);
     onProceed?.();
     onClose();
   };
 
   return (
-    <Dialog.Root open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog.Root open={isOpen} onOpenChange={(open) => { if (!open) dismiss(); }}>
       <Dialog.Portal>
     <div className={`fixed inset-0 z-100 flex justify-center ${styles.overlay}`}>
       <Dialog.Overlay
@@ -63,7 +76,7 @@ export function CheckoutIdentityModal({
               <Dialog.Title className="text-2xl font-bold tracking-tight text-store-background-text">Let’s get you started</Dialog.Title>
               <Dialog.Description className="mt-2 text-sm leading-6 text-store-background-text/65">Sign in or create an account for a faster checkout.</Dialog.Description>
             </div>
-            <button type="button" onClick={onClose} className="flex size-10 shrink-0 items-center justify-center rounded-full text-store-background-text/60 transition-colors hover:bg-store-background-text/5 hover:text-store-background-text" aria-label="Close">
+            <button type="button" onClick={dismiss} className="flex size-10 shrink-0 items-center justify-center rounded-full text-store-background-text/60 transition-colors hover:bg-store-background-text/5 hover:text-store-background-text" aria-label="Close">
               <X size={20} />
             </button>
           </div>
@@ -73,7 +86,8 @@ export function CheckoutIdentityModal({
           {merchant?.slug ? (
             <CheckoutCodeSignin
               merchantSlug={merchant.slug}
-              onSuccess={handleGuestCheckout}
+              onProgress={trackCheckoutProgress}
+              onSuccess={() => proceed('sign_in_succeeded')}
               socialReturnTo={socialAvailable ? String(normalizedCheckoutUrl) : undefined}
             />
           ) : (
@@ -81,7 +95,7 @@ export function CheckoutIdentityModal({
           )}
           <button
             type="button"
-            onClick={handleGuestCheckout}
+            onClick={() => proceed('guest_selected')}
             className="group flex min-h-11 w-full items-center justify-center gap-2 text-sm font-semibold text-store-background-text/70 transition-colors hover:text-store-primary"
           >
             Continue as Guest

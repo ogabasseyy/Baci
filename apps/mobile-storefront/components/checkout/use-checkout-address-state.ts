@@ -1,8 +1,10 @@
 import type { User } from '@supabase/supabase-js';
+import { useIsFocused } from 'expo-router/react-navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { deriveCheckoutIdentity } from '@/lib/checkout-identity';
 import type { ShippingAddressInput } from '@/lib/validation';
+import { trackCheckoutProgress } from '@/services/checkout-progress';
 import { trackCheckoutRouteStarted } from '@/services/tiktok-checkout-route-tracking';
 import type { Customer } from '@/stores/auth-store';
 import type { CartItem } from '@/stores/cart-store';
@@ -72,6 +74,8 @@ export function useCheckoutAddressState({
   subtotal,
   user,
 }: UseCheckoutAddressStateParams) {
+  const focused = useIsFocused();
+  const contactTracked = useRef(false);
   const hasTrackedStart = useRef(false);
   const wasContactComplete = useRef(false);
   const [saveDetails, setSaveDetails] = useState(false);
@@ -204,13 +208,18 @@ export function useCheckoutAddressState({
   ]);
 
   useEffect(() => {
-    if (analyticsEnabled && !hasTrackedStart.current && items.length > 0) {
+    if (!analyticsEnabled || !focused || !items.length) return;
+    if (!hasTrackedStart.current) {
       void trackCheckoutRouteStarted({ items, subtotal }).catch(() => {
         // Checkout analytics must not interrupt checkout entry.
       });
       hasTrackedStart.current = true;
     }
-  }, [analyticsEnabled, items, subtotal]);
+    if (isContactComplete && !contactTracked.current) {
+      contactTracked.current = true;
+      trackCheckoutProgress('contact_ready');
+    }
+  }, [analyticsEnabled, focused, isContactComplete, items, subtotal]);
 
   useEffect(() => {
     if (!isAuthenticated) return;

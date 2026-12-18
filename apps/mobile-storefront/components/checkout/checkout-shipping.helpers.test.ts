@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type { CartItem } from '@/stores/cart-store';
 
+const mockTrack = jest.fn();
+jest.mock('@/services/analytics-core', () => ({
+  trackEvent: (...args: unknown[]) => mockTrack(...args),
+}));
 let mockMerchantId = 'merchant-1';
 
 jest.mock('@/lib/config', () => ({
@@ -419,6 +423,14 @@ describe('checkout-shipping.helpers', () => {
       watchedPhone: '08031234567',
     });
 
+    expect(mockTrack).toHaveBeenCalledWith(
+      'checkout_progress',
+      expect.objectContaining({
+        checkout_step: 'quote_failed',
+        reason: 'http',
+        channel: 'mobile_app',
+      })
+    );
     expect(setShippingQuotes).toHaveBeenCalledWith([]);
     expect(setSelectedQuoteId).toHaveBeenCalledWith('');
     expect(setResolvedShippingQuoteContextKey).toHaveBeenCalledWith('');

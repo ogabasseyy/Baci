@@ -13,12 +13,13 @@ both the web storefront and mobile storefront.
 
 | Event | Meaning | Required distinguishing properties |
 | --- | --- | --- |
+| `checkout_progress` | A shopper action, a visible checkout milestone or a quote result | `checkout_step`, optional categorical `reason` or numeric `shipping` |
 | `checkout_started` | The customer enters checkout with items | `item_count`, `value`, `currency` |
 | `checkout_step_completed` | A validated checkout step is completed | `checkout_step` |
 | `checkout_payment_method_selected` | A payment instrument or intent is selected | `payment_method`, `payment_intent` |
 | `order_created` | The server creates the order | `order_id`, `payment_status`, `payment_method`, `payment_intent`, `value` |
 | `invoice_generated` | The proforma invoice path completes | `order_id`, `payment_intent=proforma_invoice`, `payment_status=unpaid` |
-| `payment_started` | A provider or bank-transfer flow is opened | `order_id`, `payment_method`, `value` |
+| `payment_started` | A provider or bank-transfer flow is opened | `order_id`, `payment_method`, `value` when available |
 | `payment_completed` | A provider/server confirmation is received | `order_id`, `payment_status=paid`, `payment_method` |
 | `payment_failed` | A payment attempt fails after an order exists, or a checkout payment error is reported | `payment_method`, `reason` |
 
@@ -27,6 +28,39 @@ Every event carries `checkout_flow=storefront`, `event_version=1`, `source`, and
 `mobile-storefront`), release version, and the normal PostHog identity context.
 Customer email, phone, address, payment credentials, and provider payloads are
 not funnel properties.
+
+## Finding where shoppers stop
+
+Compare unique people over a 24-hour ordered funnel, separately for web
+(`$host=ogabassey.com`) and the shopping app (`merchant_slug=ogabassey`,
+`app_surface=mobile-storefront`). Apply those filters to storefront steps.
+For server confirmations use `merchant_id`, `app_surface` and the order ID.
+Use releases with the new instrumentation and allow the final cohort 24 hours
+to finish. Historical mobile starts can include prefetched screens.
+
+Use `checkout_progress` with the indicated `checkout_step` value for each
+short name below. Keep optional paths in separate funnels.
+
+| Question | Ordered steps |
+| --- | --- |
+| Did shoppers enter checkout? | checkout_pressed → `checkout_started` |
+| Did the popup interrupt checkout? | identity_opened → guest_selected → `checkout_started`. Separately count identity_dismissed and later returns. Signed-in customers can bypass the popup. |
+| Where did sign-in stop? | identity_opened → code_requested → code_sent → code_verification_started → sign_in_succeeded. For google_started and apple_started use `checkout_started` as the return step since web OAuth navigates away. Check sign_in_failed by reason and mobile sign_in_cancelled. |
+| Did contact or delivery stop progress? | `checkout_started` → contact_ready → `checkout_step_completed` filtered to `shipping_info`. Inspect contact_invalid separately. Saved details can satisfy contact without typing. |
+| Did shoppers find an address? | address_input_started → place_selected. Compare saved_address_selected and manual entry separately. A place selection is optional. |
+| Did shipping prices appear? | quote_requested → quote_received → fee_shown. Check quote_empty and quote_failed by reason. Requests can be superseded or run in the background. Fee shown measures a rendered road quote (also app air quotes), selected or first listed, in major currency units. Pickup and manually entered addresses can follow other paths. |
+| Did a payment choice lead to an order? | `checkout_payment_method_selected` → order_submit_pressed → `order_created`. Check order_submit_blocked for validation failures. App selection now fires on choice. Continuing to review still emits `checkout_step_completed` with `payment_method`. |
+
+A dismissal or a failed attempt can precede a successful retry. Count a
+drop-off only when the next step is absent by the end of the conversion window.
+The person funnel can span retries. For order-level reconciliation, join and
+deduplicate on `order_id`. A verified server event has `capture_source=server`
+and `verified_payment_status` of `paid` or `bnpl_approved`. Use that field to
+distinguish actual paid status from financing approval. The original
+`payment_status=paid` is retained for existing reports. Oxygen uses
+`payment_intent=installments`. Opening an application is a payment start.
+Inspect [Oxygen stages](../partners/oxygen/CHECKOUT-FUNNEL.md) independently
+of payment confirmation.
 
 ## Recommended PostHog funnels
 

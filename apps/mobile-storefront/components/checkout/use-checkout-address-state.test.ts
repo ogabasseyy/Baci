@@ -2,10 +2,19 @@ import { jest } from '@jest/globals';
 import { act, renderHook } from '@testing-library/react-native';
 import { useCheckoutAddressState } from './use-checkout-address-state';
 
+let mockFocused = false;
+jest.mock('expo-router/react-navigation', () => ({
+  useIsFocused: () => mockFocused,
+}));
+const mockStart = jest.fn(async () => undefined);
+const mockProgress = jest.fn();
+jest.mock('@/services/analytics-core', () => ({
+  trackEvent: (...args: unknown[]) => mockProgress(...args),
+}));
 const mockSetIsContactCollapsed = jest.fn();
 
 jest.mock('@/services/tiktok-checkout-route-tracking', () => ({
-  trackCheckoutRouteStarted: jest.fn(),
+  trackCheckoutRouteStarted: () => mockStart(),
 }));
 jest.mock('@/components/checkout/use-checkout-shipping', () => ({
   useCheckoutShipping: () => ({
@@ -104,4 +113,30 @@ it('hydrates authenticated initial identity into the form', () => {
   );
 
   expect(result.current.form.getValues('email')).toBe('ada@example.com');
+});
+
+it('ignores prefetch, starts once on focus and reports contact readiness once', () => {
+  mockFocused = false;
+  const props = { ...baseProps, items: [{ id: 'line' } as never] };
+  const { result, rerender } = renderHook(() => useCheckoutAddressState(props));
+  expect(mockStart).not.toHaveBeenCalled();
+  mockFocused = true;
+  rerender({});
+  act(() => {
+    result.current.form.setValue('email', 'guest@example.com');
+    result.current.form.setValue('firstName', 'Ada');
+    result.current.form.setValue('lastName', 'Lovelace');
+    result.current.form.setValue('phone', '08012345678');
+    result.current.settleContactEmail();
+  });
+  mockFocused = false;
+  rerender({});
+  mockFocused = true;
+  rerender({});
+  expect(mockStart).toHaveBeenCalledTimes(1);
+  expect(mockProgress).toHaveBeenCalledTimes(1);
+  expect(mockProgress).toHaveBeenCalledWith(
+    'checkout_progress',
+    expect.objectContaining({ checkout_step: 'contact_ready' })
+  );
 });

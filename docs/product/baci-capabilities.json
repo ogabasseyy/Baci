@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-18T06:07:16Z",
-  "source_revision": "fa6f9b392319a7a55035971bef0ddeafcfe6ae9d",
-  "evidence_digest": "4c064700e0c9f26613e41c416703490c3b9aafb076731fac2c91064c56e5b817",
-  "claims_digest": "bd84f730e74c88b4608786e82641ddbb904fb5d47e6f1c8bd51787de1a20d28b",
+  "reviewed_at": "2026-12-18T09:09:17Z",
+  "source_revision": "4f56ccf8f30cb75b9eb0174b4ae0c9476451e4aa",
+  "evidence_digest": "43264bdd3ef48089dc3ee4e0988bb0ae1386b6f11a27391f9dbb7630aab70d0a",
+  "claims_digest": "44fb7ca6472dd825400d82af544ccbc86debd7f4eb4e2c1fa3a8fbe5745f123d",
   "review_scope": "Antigravity OAuth and private MCP tested locally. Reviewed Muse authorization, initial and refreshed token lifetimes, and browser account switching. Existing ChatGPT grant isolation is covered by synthetic broker tests. Hosted verification remains pending. Business Hub search eligibility includes Ogabassey in Nigeria with NGN pricing. Saved preview links keep search disabled. Other Nigerian merchants remain preview-only. Import success and product visibility are unverified. Reviewed Jumia order sync, catalog wizard shop selection, exact-shop Gaming batch staging, retirement of legacy catalog routes, saved submission history and recovery, and the private builder’s separate Muse PKCE client and signed onboarding. Live Muse validation and listing approval remain unverified. Legacy Jumia feed status is observational; provider history refresh, protected reconciliation and manual price dispatch remain disabled. No production activation or provider acceptance verified.",
   "capabilities": [
     {
@@ -354,11 +354,11 @@
       "title": "Antigravity private storefront builder",
       "status": "code_evidenced",
       "claim": "The builder supports an opt-in Antigravity public client with a fixed callback and a private storefront plugin.",
-      "limitations": "Disabled by default. Native AI generation, production interoperability and Marketplace acceptance remain unverified.",
+      "limitations": "Synthetic pilot owner only. Disabled by default. Merchant self-service disconnect and native generation remain unverified.",
       "source_refs": [
         "apps/web/src/lib/builder-connector/directory-clients.ts",
         "apps/web/tools/builder-auth/provider.ts",
-        "apps/web/src/app/auth/builder-oauth/onboarding-intent.ts"
+        "apps/web/tools/builder-auth/interactions.ts"
       ]
     },
     {

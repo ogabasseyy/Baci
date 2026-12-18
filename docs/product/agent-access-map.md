@@ -1,8 +1,8 @@
 # Baci capabilities and agent access
 
 Reviewed 18 December 2026 against source revision
-`fa6f9b392319a7a55035971bef0ddeafcfe6ae9d`. The Antigravity plugin uses the private builder tools.
-Its OAuth registration defaults off. Native generation and listing remain unverified.
+`4f56ccf8f30cb75b9eb0174b4ae0c9476451e4aa`. The Antigravity plugin uses the private builder tools.
+Only the configured synthetic owner can connect. Native generation and listing remain unverified.
 
 Previously reviewed 17 December 2026 against source revision
 `79702694d0a788916cdb7d58d050b638aabd4ac9`. Muse pilot access tokens last

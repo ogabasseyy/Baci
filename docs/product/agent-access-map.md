@@ -1,6 +1,10 @@
 # Baci capabilities and agent access
 
-Reviewed 17 December 2026 against source revision
+Reviewed 18 December 2026 against source revision
+`4f56ccf8f30cb75b9eb0174b4ae0c9476451e4aa`. The Antigravity plugin uses the private builder tools.
+Only the configured synthetic owner can connect. Native generation and listing remain unverified.
+
+Previously reviewed 17 December 2026 against source revision
 `79702694d0a788916cdb7d58d050b638aabd4ac9`. Muse pilot access tokens last
 one hour. The broker keeps Muse sign-in separate from the previous owner's
 browser session. Live portal validation remains pending.

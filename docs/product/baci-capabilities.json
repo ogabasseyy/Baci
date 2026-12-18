@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-17T20:48:22Z",
-  "source_revision": "79702694d0a788916cdb7d58d050b638aabd4ac9",
-  "evidence_digest": "444b51b93b4afaee3ae82100eafdd5ac227d0979546bc9d1b12a5032e958149e",
-  "claims_digest": "1ed6ea06ec4f4c685e72f1dc7eec77fe13a2ff80350084e9558d0768d15fdb57",
-  "review_scope": "Reviewed Muse authorization, initial and refreshed token lifetimes, and browser account switching. Existing ChatGPT grant isolation is covered by synthetic broker tests. Hosted verification remains pending. Business Hub search eligibility includes Ogabassey in Nigeria with NGN pricing. Saved preview links keep search disabled. Other Nigerian merchants remain preview-only. Import success and product visibility are unverified. Reviewed Jumia order sync, catalog wizard shop selection, exact-shop Gaming batch staging, retirement of legacy catalog routes, saved submission history and recovery, and the private builder’s separate Muse PKCE client and signed onboarding. Live Muse validation and listing approval remain unverified. Legacy Jumia feed status is observational; provider history refresh, protected reconciliation and manual price dispatch remain disabled. No production activation or provider acceptance verified.",
+  "reviewed_at": "2026-12-18T09:09:17Z",
+  "source_revision": "4f56ccf8f30cb75b9eb0174b4ae0c9476451e4aa",
+  "evidence_digest": "43264bdd3ef48089dc3ee4e0988bb0ae1386b6f11a27391f9dbb7630aab70d0a",
+  "claims_digest": "44fb7ca6472dd825400d82af544ccbc86debd7f4eb4e2c1fa3a8fbe5745f123d",
+  "review_scope": "Antigravity OAuth and private MCP tested locally. Reviewed Muse authorization, initial and refreshed token lifetimes, and browser account switching. Existing ChatGPT grant isolation is covered by synthetic broker tests. Hosted verification remains pending. Business Hub search eligibility includes Ogabassey in Nigeria with NGN pricing. Saved preview links keep search disabled. Other Nigerian merchants remain preview-only. Import success and product visibility are unverified. Reviewed Jumia order sync, catalog wizard shop selection, exact-shop Gaming batch staging, retirement of legacy catalog routes, saved submission history and recovery, and the private builder’s separate Muse PKCE client and signed onboarding. Live Muse validation and listing approval remain unverified. Legacy Jumia feed status is observational; provider history refresh, protected reconciliation and manual price dispatch remain disabled. No production activation or provider acceptance verified.",
   "capabilities": [
     {
       "id": "payments",
@@ -347,6 +347,18 @@
         "apps/web/src/app/auth/builder-oauth/onboarding-intent.ts",
         "apps/web/src/app/auth/builder-oauth/start/page.tsx",
         "apps/web/tools/builder-auth/muse-session.ts"
+      ]
+    },
+    {
+      "id": "antigravity-storefront-oauth",
+      "title": "Antigravity private storefront builder",
+      "status": "code_evidenced",
+      "claim": "The builder supports an opt-in Antigravity public client with a fixed callback and a private storefront plugin.",
+      "limitations": "Synthetic pilot owner only. Disabled by default. Merchant self-service disconnect and native generation remain unverified.",
+      "source_refs": [
+        "apps/web/src/lib/builder-connector/directory-clients.ts",
+        "apps/web/tools/builder-auth/provider.ts",
+        "apps/web/tools/builder-auth/interactions.ts"
       ]
     },
     {

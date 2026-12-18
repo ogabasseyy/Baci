@@ -45,6 +45,21 @@ it('retains the position and identity of configured titles, never their options'
   expect(
     discoveryChoices({ ...reply, searchBudget: undefined }, prior, true)
   ).toMatchObject({ budget: prior.budget, coaching: prior.coaching });
+  const relaxed = discoveryChoices(
+    reply,
+    {
+      ...prior,
+      coaching: {
+        ...prior.coaching,
+        requirements: { storage: [256], colors: ['blue'] },
+        pendingAxes: ['colors'],
+      },
+    },
+    true,
+    ['colors']
+  );
+  expect(relaxed?.coaching?.requirements).toEqual({ storage: [256] });
+  expect(relaxed?.coaching?.pendingAxes ?? []).not.toContain('colors');
   expect(state?.displayed).toEqual([
     null,
     { productId: id, model: 'iphone 15' },

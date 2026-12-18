@@ -160,9 +160,10 @@ export function safeShoppingConversation(
       (t) =>
         t.role === 'assistant' &&
         !isRenderedGuidance(t.content) &&
-        /\b(?:debit|deposit|withdraw|paid|pay|send|sent|owe|debt|charged|remit|recei|transfer|invoice|refund|payable|balance|transaction|repay|order|account|contact|verification|password|otp|handle|username|address|social|email|identifier|phone number|mobile number|instagram|twitter|telegram|whatsapp|location|credentials|verification|security code|pin)\w*\b/iu.test(
-          t.content
-        )
+        (t.content.includes('?') ||
+          /\b(?:provide|share|tell me|what is your|enter|confirm your|give me|reply with|send|supply|type your|debit|deposit|withdraw|paid|pay|send|sent|owe|debt|charged|remit|recei|transfer|invoice|refund|payable|balance|transaction|repay|order|account|contact|verification|password|otp|handle|username|address|social|email|identifier|phone number|mobile number|instagram|twitter|telegram|whatsapp|location|credentials|verification|security code|pin)\w*\b/iu.test(
+            t.content
+          ))
     )
   )
     return false;

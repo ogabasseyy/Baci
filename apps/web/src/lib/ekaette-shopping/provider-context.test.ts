@@ -313,6 +313,7 @@ it('screens the complete conversation for fragmented contact numbers', async () 
 });
 
 it.each([
+  '400000 naira',
   '400 thousand naira',
   'NGN400k',
   'NGN400000',
@@ -377,4 +378,22 @@ it('normalizes a budget-only answer to a continuing buying decision', async () =
     budget,
     continuesDecision: true,
   });
+});
+
+it('keeps a reply to an external identifier question off public chains', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'fake');
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
+  run.mockResolvedValue({
+    object: { intent: 'other', priority: null, targets: [], budget: null },
+  });
+  await planShoppingTurn({
+    currency: 'NGN',
+    messages: [
+      { role: 'user', content: 'Which phone should I buy?' },
+      { role: 'assistant', content: 'What is your Discord tag?' },
+      { role: 'user', content: 'skits' },
+    ],
+    timeoutMs: 4000,
+  });
+  expect(run.mock.lastCall?.[0].promptForProvider).toBeUndefined();
 });

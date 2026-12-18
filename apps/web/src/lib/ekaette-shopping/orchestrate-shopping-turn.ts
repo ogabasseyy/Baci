@@ -351,7 +351,8 @@ export async function orchestrateShoppingTurn(input: {
     const state = discoveryChoices(
       reply,
       prior && plan.clearBudget ? { ...prior, budget: null } : prior,
-      plan.continuesDecision
+      plan.continuesDecision,
+      plan.clearRequirements
     );
     if (!state) return { reply };
     return { reply, state, checkpoint: await store.write(state) };

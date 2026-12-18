@@ -8,7 +8,8 @@ import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 export function discoveryChoices(
   reply: FastCatalogReply,
   prior?: ShoppingState,
-  continuing = false
+  continuing = false,
+  clear: ('storage' | 'colors' | 'conditions')[] = []
 ): ShoppingState | undefined {
   const displayed = reply.events
     .flatMap((event) => event.products)
@@ -19,12 +20,22 @@ export function discoveryChoices(
         : undefined;
       return target ? { model: target.model, productId: id } : null;
     });
+  const coaching =
+    continuing && prior?.coaching ? { ...prior.coaching } : undefined;
+  if (coaching && clear.length) {
+    const requirements = { ...coaching.requirements };
+    for (const axis of clear) delete requirements[axis];
+    coaching.requirements = requirements;
+    coaching.pendingAxes = coaching.pendingAxes?.filter(
+      (axis) => !clear.includes(axis)
+    );
+  }
   const cards = displayed.some(Boolean);
   if (!cards && !prior?.journey && !(continuing && prior?.coaching)) return;
   return {
     version: 1,
     budget: reply.searchBudget ?? (continuing ? (prior?.budget ?? null) : null),
-    ...(continuing && prior?.coaching ? { coaching: prior.coaching } : {}),
+    ...(coaching ? { coaching } : {}),
     targets: [],
     ...(cards ? { displayed } : {}),
     ...(prior?.journey ? { journey: prior.journey } : {}),

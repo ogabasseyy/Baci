@@ -44,6 +44,8 @@ describe('mergeRefreshedFirstPage', () => {
       mergeRefreshedFirstPage(
         { pages: [first], pageParams: [undefined] },
         page(ids, {
+          hasOlder: true,
+          nextBefore: ids[0],
           conversation,
           messages: ids.map((id) => ({ ...msg(id), sender: 'store' as const })),
         }),

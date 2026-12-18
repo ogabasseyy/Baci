@@ -55,7 +55,7 @@ export function useOgabasseyChat({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const { choose, takeHistory } = useDirectChatChoices(setMessages);
   const [input, setInput] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [sending, setIsLoading] = useState(false);
   const [proactiveMsg, setProactiveMsg] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const pendingSantaActions = useRef(new Set<string>());
@@ -71,11 +71,14 @@ export function useOgabasseyChat({
       save: (value) => sessionStorage.setItem(key, value),
     });
   });
+  const [restoring,setRestoring]=useState(()=>!!channel?.active());
+  const isLoading=sending||restoring;
   useEffect(() => {
     if (!isOpen || !channel || isSanta) return;
     const poll = () => {
       void channel.poll().then((batch) => {
-        if (!batch || (!batch.messages.length && !batch.closed)) return;
+        setRestoring(false);
+          if (!batch || (!batch.messages.length && !batch.closed)) return;
         setMessages((old) => [
           ...old,
           ...batch.messages.map((message) => ({

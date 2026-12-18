@@ -65,6 +65,14 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
       return { closed: true, messages: [], missing: true };
     if (command.op === 'start' && res.status >= 400 && res.status < 500)
       release();
+    if (
+      res.status === 503 &&
+      res.headers.get(tenantHeader) === slug &&
+      res.headers.get('x-baci-support-unavailable') === 'unconfigured'
+    ) {
+      if (command.op === 'start') release();
+      else return { closed: true, messages: [], missing: true };
+    }
     if (!res.ok || res.headers.get(tenantHeader) !== slug)
       throw new Error('Support unavailable');
     const data: Batch = await res.json();
@@ -180,6 +188,7 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
       polling = true;
       return serialize(async () => {
         if (!queued.length) await drainPage();
+        while (restore && active()) await drainPage();
         return { messages: queued.splice(0), closed: !active() };
       }).finally(() => {
         polling = false;

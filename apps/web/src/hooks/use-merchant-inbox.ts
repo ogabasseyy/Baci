@@ -144,6 +144,14 @@ export function useMerchantInbox() {
   return {
     conversations,
     partial,
+    markDone: (id: number) => {
+      setConversations((old) =>
+        old.map((row) =>
+          row.id === id ? { ...row, status: 'resolved', unreadCount: 0 } : row
+        )
+      );
+      reloadListRef.current?.();
+    },
     hasMoreConversations,
     hasOlderMessages: thread.hasOlderMessages,
     listState,

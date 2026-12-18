@@ -1,9 +1,11 @@
 'use client';
 
 import { ArrowLeft } from 'lucide-react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useMerchantInbox } from '@/hooks/use-merchant-inbox';
+import { closeDirectConversation } from '@/lib/merchant-inbox-api';
 import { cn } from '@/lib/utils';
 import { ConversationList } from './conversation-list';
 import { ConversationThread } from './conversation-thread';
@@ -19,6 +21,33 @@ const STATE_MESSAGES = {
     'Messages are temporarily unavailable. This page will retry automatically.',
 } as const;
 
+function EndSupport({
+  id,
+  onDone,
+}: {
+  id: number;
+  onDone: (id: number) => void;
+}) {
+  const [state, setState] = useState<'idle' | 'saving' | 'failed'>('idle');
+  async function finish() {
+    setState('saving');
+    if (await closeDirectConversation(id)) {
+      onDone(id);
+      return;
+    }
+    setState('failed');
+  }
+  return (
+    <div>
+      <Button variant="outline" disabled={state === 'saving'} onClick={finish}>
+        End support and return to AI
+      </Button>
+      {state === 'failed' && (
+        <p role="alert">Could not close this conversation. Please retry.</p>
+      )}
+    </div>
+  );
+}
 export default function MessagesPage() {
   const inbox = useMerchantInbox();
   const hasSelection = inbox.selectedId !== null;
@@ -114,6 +143,15 @@ export default function MessagesPage() {
                       void inbox.loadEarlierMessages();
                     }}
                   />
+                  {inbox.selectedId !== null &&
+                    inbox.selectedId >= 4_000_000_000_000 &&
+                    inbox.selectedConversation?.status === 'open' && (
+                      <EndSupport
+                        key={inbox.selectedId}
+                        id={inbox.selectedId}
+                        onDone={inbox.markDone}
+                      />
+                    )}
                   {/* Keyed so a draft never carries into another conversation. */}
                   {(inbox.selectedId ?? 0) >= 4_000_000_000_000 &&
                   inbox.selectedConversation?.status === 'resolved' ? (

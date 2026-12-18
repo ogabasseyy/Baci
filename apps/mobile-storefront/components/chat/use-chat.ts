@@ -53,7 +53,7 @@ export function useChat(
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [sending, setIsLoading] = useState(false);
 
   const [channel] = useState(() => {
     const slug = CONFIG.MERCHANT_SLUG.trim();
@@ -67,12 +67,15 @@ export function useChat(
     });
   });
   const support = santaMode ? undefined : channel;
+  const [restoring, setRestoring] = useState(() => !!support?.active());
+  const isLoading = sending || restoring;
   useEffect(() => {
     if (!isChatOpen || !support) return;
     const poll = () => {
       void support
         .poll()
         .then((batch) => {
+          setRestoring(false);
           if (!batch || (!batch.messages.length && !batch.closed)) return;
           setMessages((old) => [
             ...old,

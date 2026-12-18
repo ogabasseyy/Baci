@@ -7,7 +7,7 @@ import {
 } from '@/lib/chatwoot/chat-event-intake';
 import { sendChatEventPush } from '@/lib/chatwoot/chat-event-push';
 import { alertMerchantOfHandover } from '@/lib/chatwoot/chat-handover-alert';
-import { directInbox } from '@/lib/chatwoot/direct-inbox';
+import { directConfigured, directInbox } from '@/lib/chatwoot/direct-inbox';
 import { scheduleMerchantInboxRealtimeNotify } from '@/lib/chatwoot/merchant-inbox-realtime';
 import { resolveCatalogTenant } from '@/lib/ekaette-shopping/catalog-tenant';
 import { withChatTenantHeader } from './chat-tenant';
@@ -53,6 +53,17 @@ export async function humanRequest(req: Request, raw: unknown) {
     tenant.merchantSlug !== req.headers.get('x-baci-storefront-slug')
   )
     return new Response(null, { status: 403 });
+  if (!directConfigured())
+    return withChatTenantHeader(
+      new Response(null, {
+        status: 503,
+        headers: {
+          'x-baci-support-unavailable': 'unconfigured',
+          'cache-control': 'private,no-store',
+        },
+      }),
+      tenant.merchantSlug
+    );
   const { token: secret, ...command } = parsed.data;
   const result = await directInbox(tenant.merchantId, {
     ...command,

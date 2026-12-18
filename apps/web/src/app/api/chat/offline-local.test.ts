@@ -202,6 +202,12 @@ it.skipIf(!socket)('round trip with Chatwoot offline', async () => {
     expect((await thread()).length).toBe(5);
     expect((await POST(req({ content: 'Welcome' }), ctx)).status).toBe(200);
     expect((await PATCH(req({ status: 'resolved' }), ctx)).status).toBe(200);
+    const duplicate = await send(
+      send.mock.calls.find(([cmd]) => cmd.op === 'send')?.[0] ?? {
+        op: 'invalid',
+      }
+    );
+    expect((await duplicate.json()).closed).toBe(false);
     expect((await resume.poll())?.messages.map((x) => x.text)).toEqual([
       'Welcome',
     ]);

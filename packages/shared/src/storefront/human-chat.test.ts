@@ -175,3 +175,62 @@ it('recovers an unacknowledged transfer with one poll at a time', async () => {
   expect(send.mock.calls.filter(([cmd]) => cmd.op === 'poll')).toHaveLength(1);
   expect(saved).toBe('');
 });
+it('releases a definitive unconfigured response and accepts recovered AI', async () => {
+  const chat = humanChat({
+    slug: 'shop',
+    load: () => '',
+    save: vi.fn(),
+    uuid: () => crypto.randomUUID(),
+    send: async () =>
+      new Response(null, {
+        status: 503,
+        headers: { ...headers, 'x-baci-support-unavailable': 'unconfigured' },
+      }),
+  });
+  await chat.request(
+    async () => new Response('Contact store', { headers }),
+    latest
+  );
+  expect(chat.active()).toBe(false);
+  expect(
+    await (
+      await chat.request(async () => new Response('AI recovered'), latest)
+    ).text()
+  ).toBe('AI recovered');
+});
+it('restores all pages before closing the support session', async () => {
+  const send = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          closed: true,
+          messages: Array.from({ length: 100 }, (_, id) => ({
+            id: id + 1,
+            sender: 'customer',
+            text: 'prior',
+          })),
+        },
+        { headers }
+      )
+    )
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          closed: true,
+          messages: [{ id: 101, sender: 'store', text: 'Final' }],
+        },
+        { headers }
+      )
+    );
+  const chat = humanChat({
+    slug: 'shop',
+    load: () => 'saved',
+    save: vi.fn(),
+    uuid: () => crypto.randomUUID(),
+    send,
+  });
+  const batch = await chat.poll();
+  expect(batch?.messages).toHaveLength(101);
+  expect(batch?.closed).toBe(true);
+});

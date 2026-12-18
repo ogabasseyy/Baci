@@ -1,4 +1,4 @@
-import type { z } from 'zod';
+import { z } from 'zod';
 import { buildCsrfHeaders } from '@/lib/csrf';
 import {
   type MerchantInboxConversation,
@@ -177,6 +177,23 @@ export async function fetchMerchantInboxThread(
   };
 }
 
+export async function closeDirectConversation(id: number) {
+  const result = await request(
+    `${BASE_PATH}/${id}`,
+    z.object({
+      conversation: z.object({
+        id: z.literal(id),
+        status: z.literal('resolved'),
+      }),
+    }),
+    {
+      method: 'PATCH',
+      headers: buildCsrfHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify({ status: 'resolved' }),
+    }
+  );
+  return result.ok;
+}
 export async function sendMerchantInboxReply(
   conversationId: number,
   content: string,

@@ -1,7 +1,7 @@
 {
   "name": "baci",
   "displayName": "Baci Storefront Builder",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "Build a custom storefront with your Baci catalog, edit an existing draft and open a private preview.",
   "author": { "name": "Baci", "url": "https://usebaci.com" },
   "logo": "assets/baci-icon.png",

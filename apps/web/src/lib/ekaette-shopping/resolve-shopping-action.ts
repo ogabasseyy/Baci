@@ -261,7 +261,12 @@ export function resolveShoppingAction(
       action.unitHealth === 'requirement' ||
       (action.continuesDecision &&
         prior?.coaching?.pendingAxes?.some(
-          (axis) => !item[axis].length && !item.clear?.includes(axis)
+          (axis) =>
+            !item.clear?.includes(axis) &&
+            (!item[axis].length ||
+              (axis === 'storage'
+                ? !item.storage.every(evidence.size)
+                : !item.colors.every(evidence.finish)))
         )) ||
       item.unverifiedRequirements ||
       action.unverifiedRequirements ||

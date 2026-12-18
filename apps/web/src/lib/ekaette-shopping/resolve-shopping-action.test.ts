@@ -242,6 +242,25 @@ it('retains a confirmed coaching limit for newly named candidates until explicit
     state
   );
   expect(separate?.plan.budget).toBeNull();
+  const pending = resolveShoppingAction(
+    {
+      ...request,
+      continuesDecision: true,
+      targets: request.targets.map((t) => ({ ...t, storage: [256] })),
+    },
+    'iPhone 12 or iPhone 13?',
+    'NGN',
+    {
+      ...state,
+      coaching: {
+        priority: 'battery',
+        requirements: { storage: [256] },
+        unverifiedRequirements: false,
+        pendingAxes: ['storage'],
+      },
+    }
+  );
+  expect(pending?.query[0].unverifiedRequirements).toBe(true);
   const resolve = (clearBudget: boolean) =>
     resolveShoppingAction(
       { ...request, clearBudget, needsBudget: !clearBudget },

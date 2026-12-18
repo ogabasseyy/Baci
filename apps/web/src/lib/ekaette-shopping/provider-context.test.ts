@@ -196,6 +196,7 @@ it('supplies the initial candidate contract before there is a recommendation to 
 });
 
 it.each([
+  'Which phone should I buy? zoom handle blue-camera.',
   'Which phone should I buy? Use my zoom handle blue-camera.',
   'Which phone should I buy? I live on 12 the green.',
   'Which phone should I buy? my PO box 128',

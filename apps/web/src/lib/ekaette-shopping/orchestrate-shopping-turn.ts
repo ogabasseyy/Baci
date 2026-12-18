@@ -162,13 +162,18 @@ export async function orchestrateShoppingTurn(input: {
       const requirements = asked
         ? {
             storage: asked.storage?.every(
-              (size) => evidence.size(size) || retained?.storage?.includes(size)
+              (size) =>
+                evidence.size(size) ||
+                (!previous?.pendingAxes?.includes('storage') &&
+                  retained?.storage?.includes(size))
             )
               ? asked.storage
               : retained?.storage,
             colors: asked.colors?.every(
               (color) =>
-                evidence.finish(color) || retained?.colors?.includes(color)
+                evidence.finish(color) ||
+                (!previous?.pendingAxes?.includes('colors') &&
+                  retained?.colors?.includes(color))
             )
               ? asked.colors
               : retained?.colors,

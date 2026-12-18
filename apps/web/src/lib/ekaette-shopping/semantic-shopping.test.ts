@@ -918,3 +918,40 @@ it('never reinterprets a foreign ceiling after projection', async () => {
   });
   expect(result?.state?.budget).toBeNull();
 });
+it('does not treat foreign account activity as a budget', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    priority: 'camera',
+    missingDecisionInput: 'candidates',
+    budget: { amount: 500, currency: 'USD', exclusive: true },
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    tenant: { ...options().tenant, currencyCode: 'USD' },
+    messages: [user('Which phone should I buy? I was overcharged USD 500.')],
+  });
+  expect(result?.state?.budget?.amount).not.toBe(500);
+});
+it('binds a subsequent budget answer to the actual clarification', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    continuesDecision: true,
+    missingDecisionInput: 'budget',
+    requirements: { storage: [512] },
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    prior: {
+      version: 1,
+      budget: null,
+      targets: [],
+      coaching: { priority: 'camera', missingDecisionInput: 'candidates' },
+    },
+    messages: [user('Actually I need 512GB 😊')],
+  });
+  expect(result?.state?.coaching?.missingDecisionInput).toBe('budget');
+});

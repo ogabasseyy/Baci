@@ -573,3 +573,25 @@ it('preserves a verified USD amount for both recovery models', async () => {
       amountsMentioned: [500],
     });
 });
+it('never restores payment amounts or mixed identifiers into recovery', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'fake');
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
+  for (const note of ['I was overcharged USD 500.', "My kik's midnight."]) {
+    run.mockClear().mockResolvedValue({
+      object: { intent: 'other', targets: [], priority: null, budget: null },
+    });
+    await planShoppingTurn({
+      currency: 'USD',
+      messages: [
+        { role: 'user', content: `Which phone should I buy? ${note}` },
+      ],
+      timeoutMs: 4800,
+    });
+    const opts = run.mock.lastCall?.[0];
+    for (const provider of ['qwen:test', 'google:test'])
+      if (opts?.promptForProvider)
+        expect
+          .soft(opts.promptForProvider(provider))
+          .not.toMatch(/500|midnight/);
+  }
+});

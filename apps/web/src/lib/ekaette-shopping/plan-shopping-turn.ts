@@ -15,7 +15,10 @@ import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { asShoppingOperation } from './as-shopping-operation';
 import { adviceQuestion } from './private-interpretation';
 import { publicShoppingScope } from './public-shopping-scope';
-import { readShoppingAmounts } from './read-shopping-amounts';
+import {
+  readShoppingAmounts,
+  verifiedBudgetAmounts,
+} from './read-shopping-amounts';
 import { santaLetterBrief } from './santa-letter-brief';
 import {
   shoppingFlash,
@@ -146,6 +149,11 @@ export async function planShoppingTurn(input: {
   const amountsMentioned = [
     ...readShoppingAmounts(safeHistory.at(-1)?.content ?? '', input.currency),
   ];
+  const recoveryLimits = verifiedBudgetAmounts(
+    safeHistory.at(-1)?.content ?? '',
+    input.currency,
+    input.prior?.coaching?.missingDecisionInput === 'budget'
+  );
   const instructions = input.santaPhase
     ? seasonalSystem + santaLetterBrief(input.santaPhase)
     : shoppingSystem;
@@ -200,9 +208,13 @@ export async function planShoppingTurn(input: {
         : restricted
           ? publicQuestionProjection(turns.at(-1)?.content ?? '')
           : turns.at(-1)?.content,
-      ...((!restricted || input.currency !== 'NGN') && amountsMentioned.length
-        ? { amountsMentioned }
-        : {}),
+      ...(restricted
+        ? recoveryLimits.length
+          ? { amountsMentioned: recoveryLimits }
+          : {}
+        : amountsMentioned.length
+          ? { amountsMentioned }
+          : {}),
     });
   };
   const flashProvider = `google:${shoppingFlash}`;

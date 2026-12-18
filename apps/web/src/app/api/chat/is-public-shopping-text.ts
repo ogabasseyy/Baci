@@ -142,10 +142,24 @@ cannot hardly barely unlikely unsuitable unacceptable unable refuse refuse disli
 pick earlier original former latter first last recommendation recommended useful difference
 `
     .toLowerCase()
+    .replace(/[’‘]/gu, "'")
     .trim()
     .split(/\s+/u)
 );
+// A redacted identifier can leave other tokens with a different meaning.
+// Keep complete statements, or independently validated product references.
 export function publicQuestionProjection(question: string) {
+  return question
+    .split(/(?<=[?!;]|\.(?!\d))\s+|\n+/u)
+    .map((sentence) => {
+      const projection = projectTokens(sentence);
+      if (!projection.includes('…')) return projection;
+      const models = matchOgabasseyPhoneModels(expandVerifiedFamily(sentence));
+      return models.length ? models.map((m) => m.model).join(' ') : '…';
+    })
+    .join(' ');
+}
+function projectTokens(question: string) {
   // Numeric tokens require their own provenance. A plausible capacity or
   // model number alone is never evidence of a product attribute.
   const normalized = expandVerifiedFamily(question).replace(/[’‘]/gu, "'");

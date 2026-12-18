@@ -27,7 +27,7 @@ import { merchantJourney } from './merchant-journey';
 import { paymentPreference } from './payment-preference';
 import { pendingContact } from './pending-contact';
 import { phoneInspectionAdvice } from './phone-inspection-advice';
-import { readShoppingAmounts } from './read-shopping-amounts';
+import { verifiedBudgetAmounts } from './read-shopping-amounts';
 import { recheckShoppingSelection } from './recheck-shopping-selection';
 import { requestShoppingDecision } from './request-shopping-decision';
 import { resolveFocusedPhone } from './resolve-focused-phone';
@@ -196,6 +196,7 @@ export async function orchestrateShoppingTurn(input: {
             );
           });
           if (
+            previous.missingDecisionInput !== plan.missingDecisionInput ||
             changedRequirement ||
             confirmBudget ||
             plan.clearBudget ||
@@ -218,9 +219,12 @@ export async function orchestrateShoppingTurn(input: {
             const state: ShoppingState = {
               ...prior,
               budget: confirmBudget || plan.clearBudget ? null : prior.budget,
-              coaching: confirmBudget
-                ? { ...coaching, missingDecisionInput: 'budget' }
-                : coaching,
+              coaching: {
+                ...coaching,
+                missingDecisionInput: confirmBudget
+                  ? 'budget'
+                  : plan.missingDecisionInput,
+              },
             };
             return {
               state,
@@ -287,18 +291,11 @@ export async function orchestrateShoppingTurn(input: {
         plan.budget &&
         plan.budget.currency === tenant.currencyCode &&
         (sameBudget(plan.budget, priorLimit) ||
-          // The currency parser verifies local evidence. A provider-facing
-          // projection has no authority over the merchant's currency.
-          (readShoppingAmounts(last.content, tenant.currencyCode).has(
-            plan.budget.amount
-          ) &&
-            (tenant.currencyCode !== 'NGN' ||
-              (prior?.coaching?.missingDecisionInput === 'budget' &&
-                /^[1-9]\d{4,7}$/u.test(last.content.trim())) ||
-              readShoppingAmounts(
-                publicQuestionProjection(last.content),
-                tenant.currencyCode
-              ).has(plan.budget.amount))));
+          verifiedBudgetAmounts(
+            last.content,
+            tenant.currencyCode,
+            prior?.coaching?.missingDecisionInput === 'budget'
+          ).includes(plan.budget.amount));
       const budget = plan.clearBudget
         ? null
         : plan.budget

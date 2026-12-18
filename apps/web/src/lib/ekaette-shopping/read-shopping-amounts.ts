@@ -88,3 +88,35 @@ export function readShoppingAmounts(text: string, currency: string) {
   }
   return amounts;
 }
+
+// A currency marker proves the unit but not the purpose of a number.
+// Bind a proposed limit to the same validated search used by the catalog.
+export function verifiedBudgetAmounts(
+  text: string,
+  currency: string,
+  pending = false
+) {
+  const candidates = readShoppingAmounts(text, currency);
+  const limit = analyzeFastCatalogBudget(text, currency);
+  if (
+    !limit.invalid &&
+    !limit.ambiguousCurrency &&
+    !limit.unsupportedCurrency &&
+    limit.price &&
+    candidates.has(limit.price.amount)
+  )
+    return [limit.price.amount];
+  if (pending && candidates.size === 1) {
+    const tokens = text.trim().split(/\s+/u);
+    if (
+      tokens.length <= 2 &&
+      tokens.every(
+        (token) =>
+          token.toUpperCase() === currency ||
+          /^[₦]?\d[\d,.]*[km]?$/iu.test(token)
+      )
+    )
+      return Array.from(candidates);
+  }
+  return [];
+}

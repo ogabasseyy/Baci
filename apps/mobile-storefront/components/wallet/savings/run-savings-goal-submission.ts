@@ -187,8 +187,7 @@ export async function runSavingsGoalSubmission(
     // setup, the reminder or the hand-off for a plan that already exists.
     if (input.startGoalWalletSetup && typeof input.interestChoice === 'boolean')
       void rememberPlanInterestAnswer(result.goalId, input.interestChoice);
-    // Started now but waited for only after the reminder is scheduled, so a
-    // slow start can never leave a created plan without its reminder.
+    // Schedule reminders without waiting for the provider.
     const setupStart = input.startGoalWalletSetup
       ? startSetupBriefly(input.startGoalWalletSetup, result.goalId)
       : Promise.resolve();
@@ -259,6 +258,8 @@ export async function runSavingsGoalSubmission(
     input.setShowPreviewModal(false);
     input.setShowTransferModal(false);
     input.setFormError(null);
+    if (input.primaryRail && input.sourceMode === 'manual')
+      input.setCreatedGoalId?.(result.goalId);
     input.setShowSuccessModal(true);
     try {
       await input.refetch();

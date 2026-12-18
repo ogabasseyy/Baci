@@ -110,14 +110,9 @@ export function useStartSavingsSubmit(input: UseStartSavingsSubmitInput) {
     const generation = accountGenerationRef.current;
     const stillCurrent = () =>
       context.active && accountGenerationRef.current === generation;
-    // A plan already exists for this account but its head start never moved:
-    // only the unchanged wallet hand-off may continue it. Any edit, a dropped
-    // head start or another funding choice must not create a second plan or
-    // fund that plan with different details.
+    // Only an unchanged hand-off may resume a created plan.
     const accountKey = submittingUserId ?? '';
     const pending = pendingPlansRef.current.get(accountKey) ?? null;
-    // A plan created here whose flow was cut short blocks every further
-    // submit from this account, edited or not, until the screen is left.
     const handOffRetry =
       pending?.handOff &&
       options?.continueInWallet &&
@@ -266,7 +261,12 @@ export function useStartSavingsSubmit(input: UseStartSavingsSubmitInput) {
     goToWallet: () =>
       router.replace({
         pathname: '/wallet',
-        params: { action: 'savings' },
+        params: {
+          action: 'savings',
+          ...(input.createdGoalId
+            ? { savingsGoalId: input.createdGoalId }
+            : {}),
+        },
       }),
     handleAuthorizeSavingsCard,
     handleCopyFundingAccount,

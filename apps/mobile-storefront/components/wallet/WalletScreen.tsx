@@ -246,6 +246,7 @@ export function WalletScreen({
           isRefetching,
           loyaltyPoints: data.wallet.loyalty_points,
           needsPhone,
+          primarySetupRequired: data.wallet.primary_pending === true,
           primaryReady: display?.primaryReady ?? false,
           ...walletPurchaseProps(display),
           onAddSavingsContribution: handleAddSavingsContribution,

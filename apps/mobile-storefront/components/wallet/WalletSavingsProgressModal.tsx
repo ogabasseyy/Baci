@@ -9,6 +9,7 @@ import { WalletFundPromptCard } from './fund/WalletFundPromptCard';
 import { PiggyvestSlowdownNotice } from './PiggyvestSlowdownNotice';
 import { SavingsBottomSheet } from './SavingsBottomSheet';
 import { SavingsGoalSummary } from './SavingsGoalSummary';
+import { SavingsWalletSetupPrompt } from './SavingsWalletSetupPrompt';
 import { clearSavingsNotice } from './savings/clear-savings-notice';
 import { GoalCancelStep } from './savings/GoalCancelStep';
 import { GoalCompleteStep } from './savings/GoalCompleteStep';
@@ -48,6 +49,7 @@ export function WalletSavingsProgressModal({
   onCheckContribution,
   onClose,
   onFundWallet,
+  onSetupWallet,
   onRefreshWallet,
   onResolveVariant,
   overlay,
@@ -57,7 +59,6 @@ export function WalletSavingsProgressModal({
   walletUpdatedAt,
 }: WalletSavingsProgressModalProps) {
   const colors = withSavingsBrand(themeColors);
-  // Matches the wallet card: "View plan" there means not "Add to savings" here.
   const settingUp = usePlanStillSettingUp(goal);
   const cancel = useInSheetGoalCancel(goal, onRefreshWallet, visible);
   // Every close drops an unsent cancel/complete review, declines a waiting
@@ -67,12 +68,10 @@ export function WalletSavingsProgressModal({
     answerWalletFundPrompt(false);
     onClose();
   };
-  // The sheet is sized to what it shows, so it never ends in empty space.
   const cancelSheet = useGoalCancelSheetHeight(cancel);
   const swapSheet = useStepSheetHeight(phoneSwapStep ? 'swap' : null, false);
   const [headerHeight, setHeaderHeight] = useState(0);
   const [bodyHeight, setBodyHeight] = useState(0);
-  // An add in flight hides a few links: keep the height under the PIN step.
   const mainHeight = useHeldWhileAdding(
     isAdding,
     headerHeight > 0 && bodyHeight > 0
@@ -158,7 +157,7 @@ export function WalletSavingsProgressModal({
   const canAddToSavings =
     (goal.source_mode === 'manual' || usesPlanFunding) &&
     goal.status !== 'completed';
-  const addTitle = canAddToSavings && !settingUp;
+  const addTitle = canAddToSavings && !settingUp && !onSetupWallet;
   const canChangeDevice =
     canAddToSavings ||
     (goal.selection_unresolved &&
@@ -179,8 +178,6 @@ export function WalletSavingsProgressModal({
     <SavingsBottomSheet
       visible={visible}
       colors={colors}
-      // Nothing saved yet means no progress card: open shorter so the sheet
-      // does not end in empty space. It still expands on drag.
       snapPoints={goal.current_amount > 0 ? undefined : COMPACT_SNAP_POINTS}
       contentHeight={mainHeight}
       onClose={closeSheet}
@@ -241,8 +238,6 @@ export function WalletSavingsProgressModal({
             <SavingsGoalSummary
               colors={colors}
               goal={goal}
-              // Not while an add is in flight: the Change phone step would
-              // replace the sheet and drop the add's PIN prompt.
               onChangeDevice={
                 canChangeDevice && !isAdding ? changeDevice : undefined
               }
@@ -254,6 +249,11 @@ export function WalletSavingsProgressModal({
                 isChecking={isCheckingContribution || isAdding}
                 onCheck={onCheckContribution}
                 retry={isContributionRetry}
+              />
+            ) : onSetupWallet && canAddToSavings && !isAdding ? (
+              <SavingsWalletSetupPrompt
+                colors={colors}
+                onSetup={onSetupWallet}
               />
             ) : canAddToSavings ? (
               <WalletSavingsFundingSection

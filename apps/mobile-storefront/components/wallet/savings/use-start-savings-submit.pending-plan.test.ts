@@ -183,6 +183,31 @@ describe('a created plan whose head start has not moved yet', () => {
     );
   });
 
+  it('pins a newly created manual Santa plan even when the wallet contains other goals', async () => {
+    const setCreatedGoalId = jest.fn<(id: string | null) => void>();
+    const input = createInput({
+      setCreatedGoalId,
+      primaryRail: true,
+      santaTargetPercent: 80,
+      effectiveInitialContribution: 0,
+    });
+    const { result, rerender } = renderHook(
+      (props: Parameters<typeof useStartSavingsSubmit>[0]) =>
+        useStartSavingsSubmit(props),
+      { initialProps: input }
+    );
+    await act(async () => {
+      await result.current.submitSavingsGoal();
+    });
+    expect(setCreatedGoalId).toHaveBeenCalledWith('goal-1');
+    rerender({ ...input, createdGoalId: 'goal-1' });
+    act(() => result.current.goToWallet());
+    expect(router.replace).toHaveBeenCalledWith({
+      pathname: '/wallet',
+      params: { action: 'savings', savingsGoalId: 'goal-1' },
+    });
+  });
+
   it('creates nothing when no account is signed in', async () => {
     useAuthStore.setState({ user: null } as never);
     const input = createInput();

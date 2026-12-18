@@ -22,11 +22,12 @@ export type WalletSavingsProgressModalProps = {
   onChangeDevice: () => void;
   onClose: () => void;
   onFundWallet: () => void;
+  onSetupWallet?: () => void;
   onRefreshWallet?: () => Promise<unknown>;
   onResolveVariant?: () => void;
   /** Rendered inside the sheet's modal so it can appear above it on iOS. */
   overlay?: ReactNode;
-  /** Change phone, shown in this same sheet in place of the savings view. */
+  /** Verification, variant or phone change, shown in this same sheet in place of the savings view. */
   phoneSwapStep?: ReactNode;
   visible: boolean;
   walletBalance: number;

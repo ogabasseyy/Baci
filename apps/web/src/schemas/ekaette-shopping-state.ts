@@ -32,6 +32,7 @@ export const shoppingStateSchema = z.strictObject({
     .optional(),
   coaching: shoppingPlanSchema
     .pick({
+      unverifiedRequirements: true,
       requirements: true,
       priority: true,
       researchFocus: true,

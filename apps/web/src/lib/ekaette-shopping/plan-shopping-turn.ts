@@ -147,7 +147,7 @@ export async function planShoppingTurn(input: {
     JSON.stringify({
       ...(restricted
         ? {
-            task: 'Decide the result the buyer wants, then verify all explicit requirements across the affected targets. When the models are unknown, choose clarify. Use missingDecisionInput candidates ONLY if the shopper already has specific models in mind, otherwise ask for budget or use. The server asks that question. Choose priority and researchFocus to explain the trade-off. Omit practicalAdvice for clarify. For known candidates return intent recommend, buyingGoal, practicalAdvice and modelPreference. Use compare for a neutral comparison. For technical differences set technicalDiscussion true. A fully unchanged read needs unchangedSelection true. Never volunteer options the shopper did not request.',
+            task: 'If previous.coaching exists, explicitly set continuesDecision true for the same purchase or false for a new one. Always supply missingDecisionInput when clarifying a buying decision. Decide the result the buyer wants, then verify all explicit requirements across the affected targets. When the models are unknown, choose clarify. Use missingDecisionInput candidates ONLY if the shopper already has specific models in mind, otherwise ask for budget or use. The server asks that question. Choose priority and researchFocus to explain the trade-off. Omit practicalAdvice for clarify. For known candidates return intent recommend, buyingGoal, practicalAdvice and modelPreference. Use compare for a neutral comparison. For technical differences set technicalDiscussion true. A fully unchanged read needs unchangedSelection true. Never volunteer options the shopper did not request.',
             ...(pick
               ? {
                   referenceRule:
@@ -282,7 +282,11 @@ export async function planShoppingTurn(input: {
       });
     }
     const object =
-      decision.intent === 'recommend' &&
+      (decision.intent === 'recommend' ||
+        (decision.intent === 'clarify' &&
+          (decision.priority ||
+            decision.requirements ||
+            decision.researchFocus))) &&
       !decision.targets.length &&
       !decision.buyingGoal?.explain
         ? {
@@ -292,7 +296,9 @@ export async function planShoppingTurn(input: {
               decision.missingDecisionInput ??
               (decision.budget ||
               (decision.continuesDecision && previous?.budget)
-                ? ('priority' as const)
+                ? decision.priority
+                  ? ('candidates' as const)
+                  : ('priority' as const)
                 : ('budget' as const)),
           }
         : decision;

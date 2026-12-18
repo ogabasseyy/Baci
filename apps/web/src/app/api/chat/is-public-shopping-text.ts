@@ -140,7 +140,7 @@ export function publicQuestionProjection(question: string) {
   return question
     .replace(/[’‘]/gu, "'")
     .replace(
-      /((?:₦|\bNGN)\s*\d{5,8}\b|\b\d{1,6}(?:\.\d{1,2})?[kmKM]\b|\b\d{1,3}(?:,\d{3}){1,2}\b)|[\p{L}\p{N}]+(?:['’][\p{L}]+)?/giu,
+      /((?:₦|\bNGN)\s*(?:\d{1,6}(?:\.\d{1,2})?[km]|\d{1,3}(?:,\d{3}){1,2}|\d{5,8})\b|\b\d{1,6}(?:\.\d{1,2})?[kmKM]\b|\b\d{1,3}(?:,\d{3}){1,2}\b)|[\p{L}\p{N}]+(?:['’][\p{L}]+)?/giu,
       (part, amount: string | undefined) => {
         if (amount) return part;
         const word = part.toLowerCase();

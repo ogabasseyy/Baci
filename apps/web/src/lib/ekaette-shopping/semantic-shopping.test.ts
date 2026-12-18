@@ -232,6 +232,7 @@ it('keeps an earlier savings preference while coaching a fresh buying decision',
     intent: 'clarify',
     targets: [],
     missingDecisionInput: 'budget',
+    unverifiedRequirements: true,
     requirements: { storage: [256], colors: ['blue'], conditions: ['used'] },
     researchFocus: 'video',
     practicalAdvice: 'Try recording outside to see how quickly it heats up.',
@@ -272,6 +273,7 @@ it('keeps an earlier savings preference while coaching a fresh buying decision',
     colors: ['blue'],
     conditions: ['used'],
   });
+  expect(second?.state?.coaching?.unverifiedRequirements).toBe(true);
   expect(second?.state?.budget?.amount).toBe(400000);
   await orchestrateShoppingTurn({
     ...options(),

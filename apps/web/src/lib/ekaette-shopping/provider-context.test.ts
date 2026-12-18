@@ -196,6 +196,7 @@ it('supplies the initial candidate contract before there is a recommendation to 
 });
 
 it.each([
+  'Which iPhone should I buy? My mobile starts with 08 03',
   "Which phone should I buy? I'm on X under midnight.",
   'Which phone should I buy? Follow midnight on X.',
   'Which phone should I buy? I just wired ₦300,000 to you.',
@@ -299,4 +300,26 @@ it('screens the complete conversation for fragmented contact numbers', async () 
     timeoutMs: 4000,
   });
   expect(run.mock.lastCall?.[0].promptForProvider).toBeUndefined();
+});
+
+it('projects compact NGN amounts and completes a partial coaching decision', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'fake');
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
+  run.mockResolvedValue({
+    object: {
+      intent: 'clarify',
+      targets: [],
+      priority: 'battery',
+      budget: { currency: 'NGN', amount: 400000, exclusive: true },
+    },
+  });
+  const result = await planShoppingTurn({
+    currency: 'NGN',
+    messages: [{ role: 'user', content: 'Which phone under NGN400k?' }],
+    timeoutMs: 4000,
+  });
+  expect(run.mock.lastCall?.[0].promptForProvider('google:test')).toContain(
+    'NGN400k'
+  );
+  expect(result?.missingDecisionInput).toBe('candidates');
 });

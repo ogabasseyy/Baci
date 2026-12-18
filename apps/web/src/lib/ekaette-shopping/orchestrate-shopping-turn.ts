@@ -176,6 +176,11 @@ export async function orchestrateShoppingTurn(input: {
           }
         : retained;
       const coaching = {
+        unverifiedRequirements:
+          plan.unitHealth === 'requirement' ||
+          (plan.unverifiedRequirements ??
+            previous?.unverifiedRequirements ??
+            false),
         ...(requirements ? { requirements } : {}),
         ...decisionCriteria(plan, prior),
         missingDecisionInput: plan.missingDecisionInput,

@@ -263,7 +263,9 @@ export function resolveShoppingAction(
       action.unverifiedRequirements ||
       (item.unverifiedRequirements === undefined &&
         action.unverifiedRequirements === undefined &&
-        old?.unverifiedRequirements)
+        (old?.unverifiedRequirements ||
+          (action.continuesDecision &&
+            prior?.coaching?.unverifiedRequirements)))
         ? { unverifiedRequirements: true }
         : {}),
     };

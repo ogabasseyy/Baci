@@ -224,6 +224,7 @@ it('retains a confirmed coaching limit for newly named candidates until explicit
     budget,
     coaching: {
       priority: 'battery',
+      unverifiedRequirements: true,
       requirements: { storage: [256], colors: ['blue'], conditions: ['used'] },
       researchFocus: 'endurance',
       missingDecisionInput: 'candidates',
@@ -266,6 +267,7 @@ it('retains a confirmed coaching limit for newly named candidates until explicit
     colors: ['blue'],
     conditions: ['used'],
   });
+  expect(continuation?.query[0].unverifiedRequirements).toBe(true);
   expect(continuation?.plan.budget).toEqual(budget);
   expect(resolve(false)?.plan.budget).toEqual(budget);
   expect(resolve(true)?.plan.budget).toBeNull();

@@ -9,7 +9,7 @@ import type { WalletCreditWatch } from '@/hooks/use-wallet-credit-watch';
 import { isPiggyvestCardOnlyMerchant } from '@/lib/is-piggyvest-card-only-merchant';
 import { isWalletPurchaseReturnHref } from '@/lib/is-wallet-purchase-return-href';
 import { usePiggyvestPrimaryCapability } from '@/lib/piggyvest-primary-capability';
-import { wasPiggyvestLastRuledOut } from '@/lib/piggyvest-primary-capability-cache';
+import { isPiggyvestSetupBlocked } from '@/lib/piggyvest-primary-capability-cache';
 import { isWalletSavingsReturnHref } from '@/lib/sanitize-wallet-return-to';
 import { answerWalletFundPrompt } from './fund/answer-wallet-fund-prompt';
 import { WalletFundPromptCard } from './fund/WalletFundPromptCard';
@@ -143,7 +143,7 @@ export function WalletFundModal({
     !storeCreditTopUp &&
     !!merchantId &&
     piggyvestMerchant &&
-    !(verdictNow === null && wasPiggyvestLastRuledOut(merchantId)) &&
+    !isPiggyvestSetupBlocked(merchantId, verdictNow) &&
     fundingAccount?.provider !== 'piggyvest';
   // Keep the panel rendered while the card slides down on close, so the
   // exit animation shows the sheet instead of an empty card; it unmounts

@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { usePiggyvestCapabilityNow } from '@/hooks/use-piggyvest-capability-now';
+import { isPiggyvestSetupBlocked } from '@/lib/piggyvest-primary-capability-cache';
 import { PiggyvestWalletSetupPanel } from './PiggyvestWalletSetupPanel';
 import type { WalletContentProps } from './wallet-content-props.types';
 
@@ -9,11 +11,13 @@ export function useSavingsWalletVerification(
   primaryUnknown = false
 ) {
   const { activeSavingsGoal: goal, merchantId, customerId } = props;
+  const verdict = usePiggyvestCapabilityNow(merchantId);
   const required =
     props.primarySetupRequired &&
     props.savingsPrimary &&
     !props.primaryUnreadable;
   const eligible =
+    !isPiggyvestSetupBlocked(merchantId, verdict) &&
     !props.primaryReady &&
     props.fundingAccount?.provider !== 'piggyvest' &&
     !props.isAddingSavingsContribution &&

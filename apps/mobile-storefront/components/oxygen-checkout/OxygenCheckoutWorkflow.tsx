@@ -89,7 +89,9 @@ export function OxygenCheckoutWorkflow({
             workflow.error.dispatchState === 'unknown')) &&
         capabilities &&
         workflow.snapshot &&
-        oxygenPrebookingStep(workflow.snapshot) === 'eligibility' &&
+        ((statementLinkSent &&
+          workflow.snapshot.stage === 'eligibility_required') ||
+          oxygenPrebookingStep(workflow.snapshot) === 'eligibility') &&
         !workflow.snapshot.state.bookingReference &&
         workflow.snapshot.state.eligible === undefined &&
         workflow.snapshot.executionEnabled &&

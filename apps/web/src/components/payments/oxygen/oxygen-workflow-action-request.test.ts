@@ -33,11 +33,11 @@ it('advertises support for safe eligibility reasons, progress, and selfieBlock w
     timeoutSpy.mockRestore();
   }
 });
-it('keeps the request open across two 40-second eligibility reads', () => {
+it('allows cold authentication on both eligibility attempts and time to save', () => {
   const timeout = vi.spyOn(AbortSignal, 'timeout');
   try {
     sendOxygenWorkflowAction('{}', 'refresh_eligibility');
-    expect(timeout).toHaveBeenLastCalledWith(100_000);
+    expect(timeout).toHaveBeenLastCalledWith(2 * (30_000 + 40_000) + 20_000);
     sendOxygenWorkflowAction('{}', 'book');
     expect(timeout).toHaveBeenLastCalledWith(65_000);
   } finally {

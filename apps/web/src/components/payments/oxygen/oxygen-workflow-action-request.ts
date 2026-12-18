@@ -4,6 +4,7 @@ import {
   oxygenPhoneHandoffHeader,
   oxygenSelfieBlockHeader,
 } from '@baci/shared/oxygen';
+import { oxygenEligibilityActionTimeoutMs } from '@/constants/oxygen-timeouts';
 import { fetchWithCsrf } from '@/lib/api-client';
 import { oxygenEligibilityReasonHeader } from '@/lib/payments/oxygen/eligibility-reason-contract';
 import type { OxygenRuntimeAction } from '@/schemas/oxygen-runtime';
@@ -20,7 +21,7 @@ export function sendOxygenWorkflowAction(
     cache: 'no-store',
     signal: AbortSignal.timeout(
       action === 'refresh_eligibility'
-        ? 100_000
+        ? oxygenEligibilityActionTimeoutMs
         : OXYGEN_WORKFLOW_ACTION_TIMEOUT_MS
     ),
     headers: {

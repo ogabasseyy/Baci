@@ -9,6 +9,7 @@ import { getOgabasseyPreferredProviders } from '@/app/api/chat/ogabassey-model-p
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { pendingContact } from './pending-contact';
 import { publicShoppingScope } from './public-shopping-scope';
+import { shoppingProvider } from './shopping-provider';
 
 export const shoppingFlash = 'gemini-3.1-flash-lite';
 export const shoppingStandby = 'gemini-3.5-flash-lite';
@@ -33,7 +34,9 @@ export function shoppingModels(
 ) {
   const providers = getOgabasseyPreferredProviders();
   if (
-    !publicShoppingScope(messages, prior) ||
+    !(shoppingProvider.advice()
+      ? publicShoppingScope([], prior, true)
+      : publicShoppingScope(messages, prior)) ||
     pendingContact(messages) ||
     messages.some((turn) => {
       const scope = classifyOgabasseyChatTurn(turn);

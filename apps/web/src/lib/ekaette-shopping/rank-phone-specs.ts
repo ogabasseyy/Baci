@@ -8,8 +8,10 @@ import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-
 import { ekaettePhoneRankingSchema } from '@/schemas/ekaette-phone-ranking';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import { ekaetteTechnicalSchema } from '@/schemas/ekaette-technical';
+import { adviceQuestion } from './private-interpretation';
 import { shoppingModels } from './shopping-model-chain';
 import { shoppingModelOptions } from './shopping-model-options';
+import { shoppingProvider } from './shopping-provider';
 
 export type DecisionEvidence = {
   productName: string;
@@ -56,6 +58,7 @@ export async function rankPhoneSpecs(
   const incomplete = evidence.some((item) => !item.summary?.trim());
   // Only the independently screened shopper question can reach public
   // recovery. The planner's free-form brief can contain earlier context.
+  const advice = shoppingProvider.advice();
   const makePrompt = (restricted: boolean) =>
     JSON.stringify({
       ...(technical && incomplete
@@ -78,18 +81,20 @@ export async function rankPhoneSpecs(
               goal: context.goal,
               previousPick: context.previousPick,
             }),
-            question: sanitizePromptInput(
-              incomplete
-                ? workload(
-                    restricted
+            question: advice
+              ? adviceQuestion({ ...advice, models: [] })
+              : sanitizePromptInput(
+                  incomplete
+                    ? workload(
+                        restricted
+                          ? publicQuestionProjection(context.question)
+                          : context.need
+                      )
+                    : restricted
                       ? publicQuestionProjection(context.question)
-                      : context.need
-                  )
-                : restricted
-                  ? publicQuestionProjection(context.question)
-                  : context.question,
-              700
-            ).value,
+                      : context.question,
+                  700
+                ).value,
           }
         : {}),
     });

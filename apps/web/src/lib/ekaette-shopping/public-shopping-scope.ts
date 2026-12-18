@@ -174,9 +174,10 @@ export function safeShoppingConversation(
 }
 export function publicShoppingScope(
   messages: readonly OgabasseyChatTurn[],
-  prior?: ShoppingState
+  prior?: ShoppingState,
+  typedAdvice = false
 ) {
-  if (!safeShoppingConversation(messages, prior)) return false;
+  if (!typedAdvice && !safeShoppingConversation(messages, prior)) return false;
   const users = messages.filter((t) => t.role === 'user');
   const capacity = (n: number) =>
     [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384].includes(n);
@@ -211,6 +212,7 @@ export function publicShoppingScope(
   if (prior?.displayed?.some((t) => t && !canonicalPhoneModel(t.model)))
     return false;
   return (
+    typedAdvice ||
     !!prior?.coaching?.missingDecisionInput ||
     !!prior?.targets.length ||
     !!prior?.displayed?.length ||

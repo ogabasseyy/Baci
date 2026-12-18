@@ -443,3 +443,56 @@ it('builds recovery requests only from current input and structured state', asyn
     expect(JSON.parse(prompt).turns).toEqual([]);
   }
 });
+it('cannot disclose a credential because its digits coincide with storage', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'fake');
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
+  run.mockClear().mockResolvedValue({
+    object: { intent: 'other', targets: [], priority: null, budget: null },
+  });
+  await planShoppingTurn({
+    currency: 'NGN',
+    messages: [
+      { role: 'user', content: 'Which phone should I buy? mPIN 1024.' },
+    ],
+    timeoutMs: 4800,
+  });
+  const opts = run.mock.lastCall?.[0];
+  if (opts?.chain.some((p: { name: string }) => p.name.startsWith('google:')))
+    expect(opts.promptForProvider('google:gemini')).not.toContain('1024');
+});
+
+it('uses one private decision across the model chain without the original wording', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'fake');
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
+  run.mockClear().mockResolvedValue({
+    object: { intent: 'other', targets: [], priority: null, budget: null },
+  });
+  const { shoppingProvider } = await import('./shopping-provider');
+  await shoppingProvider.run(async () => {
+    shoppingProvider.setAdvice({
+      priority: 'battery',
+      models: [],
+      capacities: [],
+    });
+    await planShoppingTurn({
+      currency: 'NGN',
+      messages: [
+        {
+          role: 'user',
+          content: 'A long shift at Riverside without electricity.',
+        },
+      ],
+      timeoutMs: 4800,
+    });
+  });
+  const opts = run.mock.lastCall?.[0];
+  expect(opts.chain.map((p: { name: string }) => p.name)).toContain(
+    'google:gemini-3.1-flash-lite'
+  );
+  for (const provider of opts.chain) {
+    const prompt = opts.promptForProvider(provider.name);
+    expect(prompt).toContain('battery');
+    expect(prompt).not.toContain('Riverside');
+  }
+  expect(shoppingProvider.advice()).toBeUndefined();
+});

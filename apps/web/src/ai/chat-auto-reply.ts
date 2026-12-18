@@ -1,3 +1,7 @@
+import {
+  adviceQuestion,
+  privateAdvice,
+} from '@/lib/ekaette-shopping/private-interpretation';
 import 'server-only';
 
 import { stripSantaActions } from '@baci/shared/lib';
@@ -152,8 +156,16 @@ export async function generateChatAutoReply(input: {
       currency?.currency ?? '',
       shoppingEnabled
     ).trim();
+    const advice =
+      support || santa
+        ? undefined
+        : await privateAdvice(
+            tenant.merchantId,
+            [...history, { role: 'user', content: shoppingQuestion }],
+            AbortSignal.timeout(Math.max(1, budget.generationTime()))
+          );
     const question = sanitizePromptInput(
-      shoppingQuestion,
+      advice ? adviceQuestion(advice) : shoppingQuestion,
       CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH
     ).value;
     const namedProduct = shoppingEnabled
@@ -191,7 +203,7 @@ export async function generateChatAutoReply(input: {
         canGuidePaySmallSmall,
       }),
       messages: buildChatAutoReplyMessages({
-        history,
+        history: advice ? [] : history,
         question,
         products,
       }),

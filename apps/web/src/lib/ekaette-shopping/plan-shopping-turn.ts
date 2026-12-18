@@ -13,6 +13,7 @@ import { proposedActionSchema as shoppingPlanSchema } from '@/schemas/ekaette-pr
 import { seasonalActionSchema as seasonalShoppingPlanSchema } from '@/schemas/ekaette-seasonal-action';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { asShoppingOperation } from './as-shopping-operation';
+import { adviceQuestion } from './private-interpretation';
 import { readShoppingAmounts } from './read-shopping-amounts';
 import { santaLetterBrief } from './santa-letter-brief';
 import {
@@ -22,6 +23,7 @@ import {
   shoppingStandby,
 } from './shopping-model-chain';
 import { shoppingModelOptions } from './shopping-model-options';
+import { shoppingProvider } from './shopping-provider';
 import { shoppingTurnContext } from './shopping-turn-context';
 import { suggestedPhoneTarget } from './suggested-phone-target';
 
@@ -146,8 +148,10 @@ export async function planShoppingTurn(input: {
   const instructions = input.santaPhase
     ? seasonalSystem + santaLetterBrief(input.santaPhase)
     : shoppingSystem;
-  const makePrompt = (restricted: boolean) =>
-    JSON.stringify({
+  const advice = shoppingProvider.advice();
+  const makePrompt = (filtered: boolean) => {
+    const restricted = filtered || !!advice;
+    return JSON.stringify({
       ...(restricted
         ? {
             task: 'If previous.coaching exists, explicitly set continuesDecision true for the same purchase or false for a new one. Always supply missingDecisionInput when clarifying a buying decision. Decide the result the buyer wants, then verify all explicit requirements across the affected targets. When the models are unknown, choose clarify. Use missingDecisionInput candidates ONLY if the shopper already has specific models in mind, otherwise ask for budget or use. The server asks that question. Choose priority and researchFocus to explain the trade-off. Omit practicalAdvice for clarify. For known candidates return intent recommend, buyingGoal, practicalAdvice and modelPreference. Use compare for a neutral comparison. For technical differences set technicalDiscussion true. A fully unchanged read needs unchangedSelection true. Never volunteer options the shopper did not request.',
@@ -182,11 +186,14 @@ export async function planShoppingTurn(input: {
         colors: pick.colors,
         reference,
       },
-      question: restricted
-        ? publicQuestionProjection(turns.at(-1)?.content ?? '')
-        : turns.at(-1)?.content,
+      question: advice
+        ? adviceQuestion(advice)
+        : restricted
+          ? publicQuestionProjection(turns.at(-1)?.content ?? '')
+          : turns.at(-1)?.content,
       ...(!restricted && amountsMentioned.length ? { amountsMentioned } : {}),
     });
+  };
   const flashProvider = `google:${shoppingFlash}`;
   // Reserve two seconds for Flash-Lite in the 4.8s single-provider budget.
   const flashAttemptMs = 2800;

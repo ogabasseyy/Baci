@@ -738,3 +738,18 @@ it('keeps consecutive payment fragments outside recovery and coaching', async ()
     .toBe(false);
   expect(result?.state?.budget).toBeNull();
 });
+it('cannot turn a private numeric fragment into persistent capacity', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    continuesDecision: true,
+    missingDecisionInput: 'candidates',
+    requirements: { storage: [128] },
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    messages: [user('My CVV is'), user('128')],
+  });
+  expect(result?.state?.coaching?.requirements?.storage).toBeUndefined();
+});

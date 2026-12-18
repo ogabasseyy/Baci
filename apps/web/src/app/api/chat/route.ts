@@ -1,3 +1,7 @@
+import {
+  adviceQuestion,
+  privateAdvice,
+} from '@/lib/ekaette-shopping/private-interpretation';
 /**
  * Agentic Chat API Route
  *
@@ -159,6 +163,14 @@ export async function POST(req: Request) {
     );
     if (fastResponse)
       return withChatTenantHeader(fastResponse, tenant.merchantSlug);
+    const advice = await privateAdvice(
+      tenant.merchantId,
+      sanitizedMessages,
+      req.signal
+    );
+    const providerMessages = advice
+      ? [{ role: 'user' as const, content: adviceQuestion(advice) }]
+      : sanitizedMessages;
     const shouldTryLlm = chatProvider === 'auto' || chatProvider === 'llm';
     const shouldTryOllama =
       chatProvider === 'auto' || chatProvider === 'ollama';
@@ -180,7 +192,7 @@ export async function POST(req: Request) {
           baseUrl: llmServerUrl,
           bearer,
           model: chatModel,
-          messages: buildChatMessages(sanitizedMessages, chatModel, {
+          messages: buildChatMessages(providerMessages, chatModel, {
             checkoutEnabled: tenant.agenticCheckoutEnabled,
             cartCardsEnabled,
             currency: getCurrencyConfig(undefined, tenant.currencyCode),
@@ -213,7 +225,7 @@ export async function POST(req: Request) {
     if (!triedLlmServer && shouldTryOllama) {
       const ollamaBaseUrl = getOllamaBaseUrl();
       if (ollamaBaseUrl) {
-        const response = await runOllamaChat(req, sanitizedMessages, {
+        const response = await runOllamaChat(req, providerMessages, {
           agenticCheckoutEnabled: tenant.agenticCheckoutEnabled,
           cartCardsEnabled,
           baseUrl: ollamaBaseUrl,
@@ -239,7 +251,7 @@ export async function POST(req: Request) {
     let result: Awaited<ReturnType<typeof runChatProviderChain>> | null = null;
     try {
       result = await runChatProviderChain({
-        messages: sanitizedMessages,
+        messages: providerMessages,
         abortSignal: req.signal,
         agenticCheckoutEnabled: tenant.agenticCheckoutEnabled,
         cartCardsEnabled,

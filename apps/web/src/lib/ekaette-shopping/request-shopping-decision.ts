@@ -3,8 +3,9 @@ import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { admitPaidPhoneShopping } from './admit-paid-phone-shopping';
 import { planShoppingTurn } from './plan-shopping-turn';
-
 import { preparePhoneSearch } from './prepare-phone-search';
+import { privateAdvice } from './private-interpretation';
+import { shoppingProvider } from './shopping-provider';
 export async function requestShoppingDecision(input: {
   prefetchPublicModels?: boolean;
   santaPhase?: 'coming' | 'wishes';
@@ -30,6 +31,14 @@ export async function requestShoppingDecision(input: {
     messages.length === 1
       ? preparePhoneSearch(tenant, signal, latest.content)
       : undefined;
+  if (admitted && !signal.aborted && !input.santaPhase) {
+    const advice = await privateAdvice(
+      tenant.merchantId,
+      input.admissionMessages ?? messages,
+      signal
+    );
+    if (advice) shoppingProvider.setAdvice(advice);
+  }
   const plan =
     admitted && !signal.aborted
       ? await planShoppingTurn({

@@ -37,6 +37,7 @@ import { computeOrderNegotiationDiscount } from '@/lib/checkout/order-negotiatio
 import { persistReplayedDeliveryMetadata } from '@/lib/checkout/persist-replayed-delivery-metadata';
 import { prepareCheckoutQuoteDestination } from '@/lib/checkout/prepare-checkout-quote-destination';
 import { prepareLoyaltyCheckout } from '@/lib/checkout/prepare-loyalty-checkout';
+import { prepareShareGift } from '@/lib/checkout/prepare-share-gift';
 import { prepareStorefrontOrderCheckoutContext } from '@/lib/checkout/prepare-storefront-order-checkout-context';
 import { recomputeOfferAssuranceFees } from '@/lib/checkout/recompute-offer-assurance-fees';
 import { rejectDisallowedRedvaultLivePilotOrder } from '@/lib/checkout/redvault-live-pilot-order-gate';
@@ -90,7 +91,6 @@ import { getClientIdentifier } from '@/lib/rate-limit';
 import { resolveImmediateOrderEmail } from '@/lib/resolve-immediate-order-email';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { sanitizeLikePattern, sanitizeSearchQuery } from '@/lib/sanitize-core';
-import { giftHandle } from '@/lib/share-earn';
 import {
   getMerchantShippingRates,
   MerchantShippingRatesLoadError,
@@ -1755,58 +1755,23 @@ export async function POST(request: NextRequest) {
     let discountCodeId: string | null = null;
     let loyaltyRedemptionId: string | null = null;
     let discountCodeAmount = 0;
-    if (notes?.startsWith('Share & Earn @')) {
-      return NextResponse.json(
-        { error: 'Use the gift code field.' },
-        { status: 400 }
-      );
-    }
-    const handle =
-      merchant.slug === 'ogabassey' ? giftHandle(requestedDiscountCode) : null;
-    if (
-      handle &&
-      (hasVoucherItem ||
-        requestedSavingsRedemption ||
-        bankCardOfferRequested ||
-        notes ||
-        source !== 'online_store' ||
-        (negotiationDiscount?.totalDiscount ?? 0) > 0)
-    ) {
-      return NextResponse.json(
-        {
-          code: 'discount_code_not_eligible',
-          error: 'Gift code cannot be combined with this order.',
-        },
-        { status: 400 }
-      );
-    }
-    if (handle && payOnDelivery) {
-      const { data: eligible, error } = await supabase.rpc(
-        'share_gift_pod_eligible',
-        {
-          p_merchant: merchant_id,
-          p_products: orderItemsPayload.map((item) => item.product_id),
-          p_subtotal: roundCurrency(
-            orderItemsPayload.reduce(
-              (sum, item) => sum + item.price * item.quantity,
-              0
-            )
-          ),
-          p_currency: merchantResolvedCurrency,
-        }
-      );
-      if (error || eligible !== true) {
-        return NextResponse.json(
-          {
-            code: 'discount_code_not_eligible',
-            error: error
-              ? 'Unable to verify pay on delivery. Try again.'
-              : 'Choose another payment method or remove the gift code to pay on delivery.',
-          },
-          { status: error ? 503 : 400 }
-        );
-      }
-    }
+    const gift = await prepareShareGift({
+      supabase,
+      merchantSlug: merchant.slug,
+      merchantId: merchant_id,
+      requestedDiscountCode,
+      notes,
+      source,
+      hasVoucherItem,
+      requestedSavingsRedemption: Boolean(requestedSavingsRedemption),
+      bankCardOfferRequested,
+      negotiatedDiscount: negotiationDiscount?.totalDiscount ?? 0,
+      payOnDelivery,
+      items: orderItemsPayload,
+      currency: merchantResolvedCurrency,
+    });
+    if (gift.response) return gift.response;
+    const { handle } = gift;
     if (requestedDiscountCode && !handle) {
       const preparedCheckout = await prepareLoyaltyCheckout({
         supabase,

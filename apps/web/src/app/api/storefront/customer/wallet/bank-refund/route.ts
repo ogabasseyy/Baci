@@ -11,7 +11,10 @@ import {
 import { verifyGoalPin } from '@/lib/piggyvest/goal-pin-verify';
 import { createPrimaryWalletExecutor } from '@/lib/piggyvest/primary-wallet-executor';
 import { resolvePrimaryWalletIdentity } from '@/lib/piggyvest/primary-wallet-identity';
-import { readPrimaryWalletRuntime } from '@/lib/piggyvest/primary-wallet-runtime';
+import {
+  readPrimaryWalletRuntime,
+  readPrimaryWalletRuntimeDrain,
+} from '@/lib/piggyvest/primary-wallet-runtime';
 import { PRIMARY_WALLET_STATEMENTS } from '@/lib/piggyvest/primary-wallet-statements';
 import { refundConfig } from '@/lib/piggyvest/refund-account';
 import { checkRateLimit } from '@/lib/rate-limit';
@@ -25,18 +28,21 @@ function reply(body: object, status = 200) {
 }
 async function handle(request: NextRequest, submit: boolean) {
   try {
-    const runtime = readPrimaryWalletRuntime();
+    const active = readPrimaryWalletRuntime();
+    const runtime = active ?? readPrimaryWalletRuntimeDrain();
     const config = runtime?.onboarding;
-    const key = config && refundConfig(config.environment);
     if (
       !runtime ||
       !config ||
-      !key ||
       config.environment !== 'staging' ||
-      process.env.PIGGYVEST_BANK_REFUNDS !== 'test' ||
       config.merchantId !== OGABASSEY_MERCHANT_ID
     )
       return reply({ state: 'disabled' }, submit ? 403 : 200);
+    const canDispatch = Boolean(
+      active &&
+        process.env.PIGGYVEST_BANK_REFUNDS === 'test' &&
+        refundConfig(config.environment)
+    );
     const auth = await authenticateApiRequest(request);
     if (auth.error || !auth.user || !auth.supabase)
       return reply({ state: 'disabled' }, 401);
@@ -69,12 +75,22 @@ async function handle(request: NextRequest, submit: boolean) {
       ]);
       return z.object({ result: z.unknown() }).parse(rows[0]).result;
     }
-    if (!submit)
-      return reply(refundList.parse(await store({ action: 'list' })));
+    if (!submit) {
+      const { items } = refundList.parse(await store({ action: 'list' }));
+      return reply({
+        items: canDispatch
+          ? items
+          : items.filter((item) =>
+              ['processing', 'paid', 'failed'].includes(item.state)
+            ),
+      });
+    }
     const parsed = refundInput.safeParse(
       await request.json().catch(() => null)
     );
     if (!parsed.success) return reply({ state: 'invalid' }, 400);
+    if (!canDispatch && parsed.data.action !== 'check')
+      return reply({ state: 'disabled' }, 403);
     const supabase = auth.supabase;
     return reply(
       await processRefund(

@@ -10,7 +10,10 @@ import {
 } from '@/lib/piggyvest/commission-payout';
 import { createPrimaryWalletExecutor } from '@/lib/piggyvest/primary-wallet-executor';
 import { resolvePrimaryWalletIdentity } from '@/lib/piggyvest/primary-wallet-identity';
-import { readPrimaryWalletRuntime } from '@/lib/piggyvest/primary-wallet-runtime';
+import {
+  readPrimaryWalletRuntime,
+  readPrimaryWalletRuntimeDrain,
+} from '@/lib/piggyvest/primary-wallet-runtime';
 import { PRIMARY_WALLET_STATEMENTS } from '@/lib/piggyvest/primary-wallet-statements';
 import {
   lookupRefundIdentity,
@@ -45,13 +48,16 @@ function reply(body: object, status = 200) {
 }
 async function handle(request: NextRequest, submit: boolean) {
   try {
-    const runtime = readPrimaryWalletRuntime();
+    const active = readPrimaryWalletRuntime();
+    const runtime = active ?? readPrimaryWalletRuntimeDrain();
     const config = runtime?.onboarding;
-    const key = config && refundConfig(config.environment);
+    const key = active && refundConfig(active.onboarding.environment);
+    // The verified account hosts the status controls for in-flight refunds.
+    const recoveryRead = !submit && config?.environment === 'staging';
     if (
       !runtime ||
       !config ||
-      !key ||
+      (!key && !recoveryRead) ||
       config.merchantId !== OGABASSEY_MERCHANT_ID
     )
       return reply({ state: 'disabled' }, submit ? 403 : 200);
@@ -101,6 +107,10 @@ async function handle(request: NextRequest, submit: boolean) {
     }
     if (!submit) {
       const status = await store({ action: 'read' });
+      if (!key)
+        return reply(
+          status.state === 'verified' ? status : { state: 'disabled' }
+        );
       if (status.state === 'verified' && payoutKey) {
         const { ready } = await destination({});
         return reply({ ...status, payoutReady: ready });
@@ -112,6 +122,7 @@ async function handle(request: NextRequest, submit: boolean) {
       }));
       return reply({ ...status, banks });
     }
+    if (!key) return reply({ state: 'disabled' }, 403);
     const body = await request.json().catch(() => null);
     const payout = z
       .strictObject({

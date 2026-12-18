@@ -39,6 +39,18 @@ begin
  update orders set delivered_at=now()-interval '14 days' where id=o;
  update orders set shipping_status='delivered' where id=o;
  assert (public.share_account(m)->>'available')::numeric=6500;
+ begin
+   delete from products where id=g;
+   assert not exists(select from private.share_gifts where merchant_id=m);
+   assert exists(select from private.share_commissions where order_id=o and gift_id is null);
+   assert (public.share_account(m)->>'available')::numeric=6500;
+   insert into products values(g,m,'Case',5000,2000,'active',false,false);
+   insert into private.share_gifts(merchant_id,product_id,gift_id,direct_cost) values(m,p,g,3000);
+   delete from products where id=p;
+   assert not exists(select from private.share_gifts where merchant_id=m);
+   raise exception sqlstate 'P1234' using message='restore catalog for remaining tests';
+ exception when sqlstate 'P1234' then null;
+ end;
  assert not public.request_order_refund(m,'test','other');
  perform set_config('request.jwt.claim.sub',(select user_id::text from customers where email='bob@example.test'),true);
  assert public.request_order_refund(m,'test','other');

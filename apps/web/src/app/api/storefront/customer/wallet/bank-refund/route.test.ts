@@ -11,6 +11,10 @@ const mocks = vi.hoisted(() => ({
   limit: vi.fn(),
   identity: vi.fn(),
   runtime: vi.fn(),
+  drain: vi.fn(),
+  config: vi.fn(),
+  lookup: vi.fn(),
+  send: vi.fn(),
   execute: vi.fn(),
   verify: vi.fn(),
   digest: vi.fn(),
@@ -21,6 +25,7 @@ vi.mock('@/lib/csrf', () => ({ checkCsrfProtection: mocks.csrf }));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: mocks.limit }));
 vi.mock('@/lib/piggyvest/primary-wallet-runtime', () => ({
   readPrimaryWalletRuntime: mocks.runtime,
+  readPrimaryWalletRuntimeDrain: mocks.drain,
 }));
 vi.mock('@/lib/piggyvest/primary-wallet-identity', () => ({
   resolvePrimaryWalletIdentity: mocks.identity,
@@ -28,7 +33,14 @@ vi.mock('@/lib/piggyvest/primary-wallet-identity', () => ({
 vi.mock('@/lib/piggyvest/primary-wallet-executor', () => ({
   createPrimaryWalletExecutor: () => mocks.execute,
 }));
-vi.mock('@/lib/piggyvest/refund-account', () => ({ refundConfig: () => true }));
+vi.mock('@/lib/piggyvest/refund-account', () => ({
+  refundConfig: mocks.config,
+  refundAccountDigest: () => 'match',
+}));
+vi.mock('@/lib/piggyvest/transfers', () => ({
+  queryTransactionStatus: mocks.lookup,
+  transferToBank: mocks.send,
+}));
 vi.mock('@/lib/piggyvest/goal-pin-verify', () => ({
   verifyGoalPin: mocks.verify,
 }));
@@ -58,6 +70,7 @@ function submit(body: object = { action: 'request', id }) {
 beforeEach(() => {
   vi.stubEnv('PIGGYVEST_BANK_REFUNDS', 'test');
   mocks.runtime.mockReturnValue({ onboarding });
+  mocks.config.mockReturnValue('test');
   mocks.auth.mockResolvedValue({ user: { id: 'user' }, supabase: {} });
   mocks.identity.mockResolvedValue(identity);
   mocks.csrf.mockResolvedValue({ valid: true });
@@ -67,12 +80,12 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.resetAllMocks();
 });
-it('refuses live environments and disabled refunds before authentication', async () => {
+it('refuses live environments and missing runtimes before authentication', async () => {
   mocks.runtime.mockReturnValueOnce({
     onboarding: { ...onboarding, environment: 'production' },
   });
   expect((await submit()).status).toBe(403);
-  vi.stubEnv('PIGGYVEST_BANK_REFUNDS', undefined);
+  mocks.runtime.mockReturnValue(null);
   expect(await (await GET(new NextRequest(url))).json()).toEqual({
     state: 'disabled',
   });
@@ -166,4 +179,78 @@ it('checks an in-flight refund without requiring onboarding contact fields', asy
   });
   const response = await submit({ action: 'check', id });
   expect(await response.json()).toEqual({ state: 'paid' });
+});
+it.each([
+  'flag off',
+  'verification drain',
+  'wallet off',
+])('only reconciles existing transfers with %s', async (mode) => {
+  if (mode === 'flag off') vi.stubEnv('PIGGYVEST_BANK_REFUNDS', undefined);
+  if (mode === 'verification drain') mocks.config.mockReturnValue(null);
+  if (mode === 'wallet off') mocks.runtime.mockReturnValue(null);
+  mocks.drain.mockReturnValue({ onboarding });
+  const item = { id, amount: 650000, date: '2026-12-17', state: 'processing' };
+  mocks.execute
+    .mockResolvedValueOnce({
+      rows: [
+        {
+          result: {
+            items: [
+              item,
+              { ...item, state: 'available' },
+              { ...item, state: 'approved' },
+            ],
+          },
+        },
+      ],
+    })
+    .mockResolvedValueOnce({
+      rows: [
+        {
+          result: {
+            ...item,
+            bank: '007',
+            bankCode: '123',
+            bankName: 'Bank',
+            digest: 'match',
+            customer: 'c',
+            wallet: 'wallet',
+          },
+        },
+      ],
+    })
+    .mockResolvedValueOnce({ rows: [{ result: { state: 'paid' } }] });
+  mocks.lookup.mockResolvedValue({
+    reference: `refund-${id}`,
+    recipient: '0123456789',
+    bank: 'Bank',
+    amount: item.amount,
+    status: 'success',
+  });
+  expect(await (await GET(new NextRequest(url))).json()).toEqual({
+    items: [item],
+  });
+  expect((await submit()).status).toBe(403);
+  expect(
+    (
+      await submit({
+        action: 'confirm',
+        id,
+        account: '0123456789',
+        pin: '1234',
+      })
+    ).status
+  ).toBe(403);
+  expect(await (await submit({ action: 'check', id })).json()).toEqual({
+    state: 'paid',
+  });
+  expect(mocks.lookup).toHaveBeenCalledWith(expect.anything(), {
+    reference: `refund-${id}`,
+    walletId: 'wallet',
+  });
+  expect(
+    mocks.execute.mock.calls.map(([, args]) => JSON.parse(args[1]).action)
+  ).toEqual(['list', 'read', 'paid']);
+  expect(mocks.send).not.toHaveBeenCalled();
+  expect(mocks.verify).not.toHaveBeenCalled();
 });

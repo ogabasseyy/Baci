@@ -8,6 +8,7 @@ import { GET, POST } from './route';
 
 const mocks = vi.hoisted(() => ({
   runtime: vi.fn(),
+  drain: vi.fn(),
   auth: vi.fn(),
   csrf: vi.fn(),
   limit: vi.fn(),
@@ -18,6 +19,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/piggyvest/primary-wallet-runtime', () => ({
   readPrimaryWalletRuntime: mocks.runtime,
+  readPrimaryWalletRuntimeDrain: mocks.drain,
 }));
 vi.mock('@/lib/api-auth', () => ({ authenticateApiRequest: mocks.auth }));
 vi.mock('@/lib/csrf', () => ({ checkCsrfProtection: mocks.csrf }));
@@ -255,4 +257,21 @@ it('returns a safe failure when the provider is unavailable', async () => {
   const response = await submit(input);
   expect(response.status).toBe(503);
   expect(await response.json()).toEqual({ state: 'unconfirmed' });
+});
+it('keeps the verified staging account visible for refund checks during drain without enabling enrollment', async () => {
+  mocks.runtime.mockReturnValue(null);
+  mocks.drain.mockReturnValue({ onboarding: { ...scope, fingerprintKey } });
+  vi.stubEnv('REFUND_ACCOUNT_VERIFICATION', 'drain');
+  results({ state: 'verified', tail: '789' }, { state: 'available' });
+  expect(await (await GET(new NextRequest(url))).json()).toEqual({
+    state: 'verified',
+    tail: '789',
+  });
+  expect(await (await GET(new NextRequest(url))).json()).toEqual({
+    state: 'disabled',
+  });
+  expect((await submit(payout)).status).toBe(403);
+  expect((await submit(input)).status).toBe(403);
+  expect(mocks.execute).toHaveBeenCalledTimes(2);
+  expect(mocks.fetch).not.toHaveBeenCalled();
 });

@@ -8,3 +8,7 @@ This pilot uses Ogabassey's existing primary wallet, Paystack test verification 
 4. Check status in Wallet, then confirm with the original verified account number and PIN. PiggyVest debits the customer's main wallet. The app checks the reference refund-<receipt UUID> when the customer presses Check status. A timeout, rejection without a status record, missing transaction or mismatch stays in processing. Reconcile those cases with PiggyVest by reference. Never reset a submitted row or resend it.
 
 Before release, confirm merchant eligibility, outbound pricing and fee payer with PiggyVest. Prove bank settlement and failure handling in staging. Manual review and a fresh balance check do not reserve the original principal across concurrent spending. Resolve that gap before enabling real payments.
+
+### Reconcile after pausing new refunds
+
+Keep staging credentials and the wallet fingerprint key available. With the refund flag off, verification draining, or the primary wallet paused, a verified customer can still check a processing refund from Wallet. The list only shows submitted transfers and their outcomes. New requests and confirmations are blocked. Status checks use the original reference and cannot send another transfer.

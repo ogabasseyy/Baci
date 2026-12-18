@@ -86,6 +86,8 @@ export function useMerchantInbox() {
     let active = true;
     let inFlight = false;
     let lastPage = 1;
+    let incompletePage = 0;
+    let partialFirstPage = false;
     async function load(page = 1) {
       if (inFlight) return;
       inFlight = true;
@@ -102,17 +104,33 @@ export function useMerchantInbox() {
       if (result.ok) {
         // Both sources have independent page sizes. Sort the full loaded
         // union on append and keep older pages across first-page refreshes.
-        if (page > 1 || lastPage > 1) {
-          lastPage = Math.max(page, lastPage);
+        if (page === 1) partialFirstPage = !!result.partial;
+        if (page > 1 || lastPage > 1 || incompletePage) {
+          if (page > 1) {
+            incompletePage = result.partial ? page : 0;
+            if (!result.partial) lastPage = Math.max(page, lastPage);
+          }
           setConversations((old) => {
             const rows = new Map(old.map((row) => [row.id, row]));
-            for (const row of result.conversations) rows.set(row.id, row);
+            for (const row of result.conversations) {
+              // Direct conversations never reopen. A stale list response must
+              // not override closure observed by the selected thread.
+              if (
+                row.id >= 4_000_000_000_000 &&
+                rows.get(row.id)?.status === 'resolved'
+              )
+                continue;
+              rows.set(row.id, row);
+            }
             return [...rows.values()].sort((a, b) =>
               (b.lastActivityAt ?? '').localeCompare(a.lastActivityAt ?? '')
             );
           });
-          if (page > 1) setHasMoreConversations(page < 500 && result.hasMore);
-          setPartial(!!result.partial);
+          if (page > 1)
+            setHasMoreConversations(
+              !!incompletePage || (page < 500 && result.hasMore)
+            );
+          setPartial(partialFirstPage || !!incompletePage);
           return;
         }
         setPartial(!!result.partial);
@@ -138,7 +156,7 @@ export function useMerchantInbox() {
         current === 'ready' && next === 'unavailable' ? current : next
       );
     }
-    loadMoreRef.current = () => void load(lastPage + 1);
+    loadMoreRef.current = () => void load(incompletePage || lastPage + 1);
     reloadListRef.current = () => void load();
     void load();
     const onVisibilityChange = () => {

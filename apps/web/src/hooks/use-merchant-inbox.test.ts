@@ -204,3 +204,40 @@ describe('useMerchantInbox list and thread polling', () => {
     expect(api.fetchMerchantInboxConversations).toHaveBeenCalledTimes(1);
   });
 });
+it('retries a partial older page and updates its closed direct thread from the server', async () => {
+  const id = 4000000000009;
+  const direct = conversation(id);
+  api.fetchMerchantInboxConversations
+    .mockResolvedValueOnce({
+      ok: true,
+      conversations: [conversation(7)],
+      hasMore: true,
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      conversations: [direct],
+      partial: 'chatwoot',
+      hasMore: false,
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      conversations: [direct, conversation(8)],
+      hasMore: false,
+    });
+  const { result } = renderHook(() => useMerchantInbox());
+  await waitFor(() => expect(result.current.listState).toBe('ready'));
+  await act(async () => result.current.loadMore());
+  expect(result.current.hasMoreConversations).toBe(true);
+  await act(async () => result.current.loadMore());
+  expect(api.fetchMerchantInboxConversations).toHaveBeenLastCalledWith(2);
+  expect(result.current.conversations).toHaveLength(3);
+  api.fetchMerchantInboxThread.mockResolvedValue({
+    ok: true,
+    conversation: { ...direct, status: 'resolved' },
+    messages: [],
+  });
+  act(() => result.current.selectConversation(id));
+  await waitFor(() =>
+    expect(result.current.selectedConversation?.status).toBe('resolved')
+  );
+});

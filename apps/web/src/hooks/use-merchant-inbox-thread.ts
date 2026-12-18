@@ -122,6 +122,18 @@ export function useMerchantInboxThread({
         ownershipTokensRef.current.set(conversationId, result.ownershipToken);
       }
 
+      if (
+        conversationId >= 4_000_000_000_000 &&
+        result.conversation?.status === 'resolved'
+      ) {
+        setConversations((old) =>
+          old.map((row) =>
+            row.id === conversationId && row.status !== 'resolved'
+              ? { ...row, status: 'resolved', unreadCount: 0 }
+              : row
+          )
+        );
+      }
       const pageInput = {
         messages: result.messages,
         hasOlder: Boolean(result.hasOlder),

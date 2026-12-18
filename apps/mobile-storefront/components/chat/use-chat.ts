@@ -83,6 +83,8 @@ export function useChat(
         .poll()
         .then((batch) => {
           if (!batch) return;
+          // A draft addressed to the team must never cross into the AI channel.
+          if (batch.closed) setInput('');
           setSupportOffline(false);
           setRestoring(false);
           if (!batch.messages.length && !batch.closed) return;

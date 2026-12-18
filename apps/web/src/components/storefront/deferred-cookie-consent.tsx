@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { OGABASSEY_DOMAIN } from '@/config/ogabassey';
+import { OGABASSEY_DOMAIN, OGABASSEY_SLUG } from '@/config/ogabassey';
 import { logger } from '@/lib/logger';
 import { isOgabasseyPurchasePath } from './ogabassey/is-ogabassey-purchase-path';
 import { useCookieConsentController } from './use-cookie-consent-controller';
@@ -59,7 +59,7 @@ export function DeferredCookieConsent({
 }: {
   merchantSlug?: string;
 }) {
-  if (merchantSlug !== 'ogabassey' && merchantSlug !== OGABASSEY_DOMAIN) {
+  if (merchantSlug !== OGABASSEY_SLUG && merchantSlug !== OGABASSEY_DOMAIN) {
     return <ConsentPrompt />;
   }
 

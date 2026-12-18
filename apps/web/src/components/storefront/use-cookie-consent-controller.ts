@@ -5,12 +5,12 @@ import { getStoredConsent, updateConsentMode } from '@/lib/consent-mode';
 import { waitForLcpWindowEnd } from '@/lib/posthog/wait-for-lcp';
 
 import {
+  CONSENT_CLOSE_ANIMATION_MS,
   COOKIE_CONSENT_KEY,
   type CookiePreferences,
+  POST_LCP_CONSENT_DELAY_MS,
 } from './cookie-consent-types';
 import { parseCookiePreferences } from './parse-cookie-preferences';
-
-const POST_LCP_CONSENT_DELAY_MS = 6000;
 
 const defaultPreferences: CookiePreferences = {
   necessary: true,
@@ -24,7 +24,10 @@ export function useCookieConsentController(manualOnly = false) {
   const [isVisible, setIsVisible] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
-  const [hasStorageError, setHasStorageError] = useState(false);
+  const [saveError, setSaveError] = useState<'storage' | 'conflict' | null>(
+    null
+  );
+  const openedChoice = useRef<CookiePreferences | null>(null);
   const [preferences, setPreferences] =
     useState<CookiePreferences>(defaultPreferences);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -107,6 +110,22 @@ export function useCookieConsentController(manualOnly = false) {
   }, []);
 
   const saveConsent = (prefs: CookiePreferences) => {
+    // Reload an externally changed choice instead of silently overwriting a
+    // withdrawal from another tab with the editor's older draft.
+    if (manualOnly) {
+      const current = parseCookiePreferences(getStoredConsent());
+      const opened = openedChoice.current;
+      if (
+        current?.analytics !== opened?.analytics ||
+        current?.marketing !== opened?.marketing ||
+        current?.functional !== opened?.functional
+      ) {
+        openedChoice.current = current;
+        setPreferences(current ?? defaultPreferences);
+        setSaveError('conflict');
+        return;
+      }
+    }
     try {
       localStorage.setItem(
         COOKIE_CONSENT_KEY,
@@ -117,14 +136,17 @@ export function useCookieConsentController(manualOnly = false) {
       );
     } catch {
       // Do not grant tracking consent until the choice is persisted.
-      setHasStorageError(true);
+      setSaveError('storage');
       return;
     }
-    setHasStorageError(false);
+    setSaveError(null);
 
     // Trigger exit animation, then unmount after it completes
     setIsClosing(true);
-    closeTimerRef.current = setTimeout(() => setIsVisible(false), 200);
+    closeTimerRef.current = setTimeout(
+      () => setIsVisible(false),
+      CONSENT_CLOSE_ANIMATION_MS
+    );
 
     // Update Google Consent Mode v2
     updateConsentMode({
@@ -143,10 +165,9 @@ export function useCookieConsentController(manualOnly = false) {
 
   const openPreferences = () => {
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
-    setPreferences(
-      parseCookiePreferences(getStoredConsent()) ?? defaultPreferences
-    );
-    setHasStorageError(false);
+    openedChoice.current = parseCookiePreferences(getStoredConsent());
+    setPreferences(openedChoice.current ?? defaultPreferences);
+    setSaveError(null);
     setIsClosing(false);
     setShowDetails(true);
     setIsVisible(true);
@@ -181,7 +202,8 @@ export function useCookieConsentController(manualOnly = false) {
       if (manualOnly && !show) setIsVisible(false);
     },
     openPreferences,
-    hasStorageError,
+    hasStorageError: saveError === 'storage',
+    hasConsentConflict: saveError === 'conflict',
     preferences,
     setPreferences,
     acceptAll,

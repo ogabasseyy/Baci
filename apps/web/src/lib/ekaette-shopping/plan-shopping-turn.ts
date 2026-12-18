@@ -7,7 +7,6 @@ import { generateObjectWithChain } from '@/ai/generate-object-with-chain';
 import { sanitizePromptInput } from '@/ai/provider';
 import { selectAttemptableProviders } from '@/ai/select-attemptable-providers';
 import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
-import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shopping-history';
 import { readOgabasseyChatCardContext } from '@/app/api/chat/read-ogabassey-chat-card-context';
 import { logger } from '@/lib/logger';
 import { proposedActionSchema as shoppingPlanSchema } from '@/schemas/ekaette-proposed-action';
@@ -23,6 +22,7 @@ import {
   shoppingStandby,
 } from './shopping-model-chain';
 import { shoppingModelOptions } from './shopping-model-options';
+import { shoppingTurnContext } from './shopping-turn-context';
 import { suggestedPhoneTarget } from './suggested-phone-target';
 
 const SYSTEM = `Decide the next customer service or shopping action for this conversation. No action has been executed. Return JSON only. Always return {intent, targets, budget, priority}. A lookup or new recommendation requires one or two targets. Compare requires exactly two. Expand abbreviated model names using the family provided. For clarify only, capture explicit shared configuration requirements as requirements with storage (GB numbers), colors and conditions (new, used, open_box) arrays. Omitted and empty arrays preserve existing requirements. Only when a shopper explicitly drops a constraint list the removed axes in clearRequirements (storage, colors, conditions). Do not treat a mention as a selection. Set continuesDecision true only when answering or refining previous.coaching for the same purchase. Never inherit constraints for a different purchase. When someone wants help deciding but the candidates cannot be identified from the conversation, use clarify with empty targets, priority, optional researchFocus and missingDecisionInput. Choose the most useful comparison criterion based on their situation. Select only the next missing input: candidates if they mention specific options without naming them, budget if the use is known but spending limit is missing, use if their workload is unclear, priority if trade-offs need resolving. Do not invent targets. When they supply the missing information, use previous.coaching to resume their decision with its priority and researchFocus. A new goal replaces the previous one. Use the whole utterance, including negation, idioms, code switching and informal Nigerian English. A mention is not necessarily a preference.
@@ -64,7 +64,9 @@ export async function planShoppingTurn(input: {
   signal?: AbortSignal;
 }) {
   if (input.timeoutMs <= 0 || input.signal?.aborted) return null;
-  const safeHistory = getOgabasseyShoppingHistory(input.messages);
+  const safeHistory = input.admissionMessages
+    ? input.messages
+    : shoppingTurnContext(input.messages).messages;
   const current = safeHistory.at(-1);
   if (
     current?.role === 'user' &&
@@ -163,17 +165,9 @@ export async function planShoppingTurn(input: {
       currency: input.currency,
       previous:
         restricted && previous ? { ...previous, journey: undefined } : previous,
-      turns:
-        restricted && previous?.journey
-          ? []
-          : turns
-              .slice(0, -1)
-              .filter((t) => !restricted || t.role === 'user')
-              .map((t) =>
-                restricted
-                  ? { ...t, content: publicQuestionProjection(t.content) }
-                  : t
-              ),
+      // Recovery receives the current screened question and structured
+      // choices only. Never reconstruct prior shopper text for disclosure.
+      turns: restricted ? [] : turns.slice(0, -1),
       recommendation: pick && {
         ...(restricted
           ? {

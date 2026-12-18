@@ -422,3 +422,24 @@ it('does not disclose payment replies when the trimmed prompt contains only an a
   });
   expect(run.mock.lastCall?.[0].promptForProvider).toBeUndefined();
 });
+it('builds recovery requests only from current input and structured state', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'fake');
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
+  run.mockResolvedValue({
+    object: { intent: 'other', priority: null, targets: [], budget: null },
+  });
+  await planShoppingTurn({
+    currency: 'NGN',
+    messages: [
+      { role: 'user', content: 'skits' },
+      { role: 'assistant', content: 'Thanks.' },
+      { role: 'user', content: 'Which phone should I buy?' },
+    ],
+    timeoutMs: 4000,
+  });
+  for (const name of ['google:test', 'qwen:test']) {
+    const prompt = run.mock.lastCall?.[0].promptForProvider(name);
+    expect(prompt).not.toContain('skits');
+    expect(JSON.parse(prompt).turns).toEqual([]);
+  }
+});

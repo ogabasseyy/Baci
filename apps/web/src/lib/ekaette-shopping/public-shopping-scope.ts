@@ -139,7 +139,7 @@ export function safeShoppingConversation(
     const answering = turn === users.at(-1);
     const budgetContext = answering
       ? prior?.coaching?.missingDecisionInput === 'budget'
-      : Boolean(prior?.budget);
+      : true; // The original rendered prompt, never today's ceiling, binds history.
     const pending =
       budgetContext &&
       (!before

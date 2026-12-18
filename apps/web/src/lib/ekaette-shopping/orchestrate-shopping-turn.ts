@@ -12,7 +12,6 @@ import {
 } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { tryFastCatalogChat } from '@/app/api/chat/fast-catalog-flow';
 import type { FastCatalogReply } from '@/app/api/chat/fast-catalog-reply';
-import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shopping-history';
 import { publicQuestionProjection } from '@/app/api/chat/is-public-shopping-text';
 import { resolveOgabasseyCommerceContext } from '@/app/api/chat/ogabassey-commerce-context';
 import { OGABASSEY_NEGOTIATION } from '@/app/api/chat/ogabassey-model-providers';
@@ -34,6 +33,7 @@ import { resolveFocusedPhone } from './resolve-focused-phone';
 import { santaLetterReply } from './santa-letter-reply';
 import { serviceGuidance } from './service-guidance';
 import { shoppingCheckpoint } from './shopping-checkpoint';
+import { shoppingTurnContext } from './shopping-turn-context';
 export type ServiceIntent = keyof typeof serviceGuidance;
 type ShoppingReply = {
   showWriter?: boolean;
@@ -56,7 +56,8 @@ export async function orchestrateShoppingTurn(input: {
   const { tenant, signal, deadlineMs } = input;
   const previous = input.messages.at(-2);
   if (pendingContact(input.messages)) return null;
-  const messages = getOgabasseyShoppingHistory(input.messages);
+  const { messages, admissionMessages, exchange, isolated } =
+    shoppingTurnContext(input.messages);
   const last = messages.at(-1);
   if (
     last?.role !== 'user' ||
@@ -67,7 +68,7 @@ export async function orchestrateShoppingTurn(input: {
   )
     return null;
   const store = shoppingCheckpoint(tenant.merchantId, input.conversationId);
-  const isolated = messages.length !== input.messages.length;
+
   const legacy = input.prior?.checkpoint ? undefined : input.prior;
   // Keep the checkout transcript isolated. Only a server snapshot scoped to
   // this storefront/conversation can carry product preferences across it.
@@ -106,12 +107,6 @@ export async function orchestrateShoppingTurn(input: {
     input.santaLetters && tenant.merchantSlug === 'ogabassey'
       ? getSantaHolidayState().phase
       : 'off';
-  const start = messages.findIndex((turn) => turn.role === 'user');
-  const shoppingMessages = isolated ? messages.slice(start) : messages;
-  const admissionMessages =
-    isolated && shoppingMessages.length === 1 && previous?.role === 'assistant'
-      ? input.messages.slice(-2)
-      : shoppingMessages;
   const { admitted, plan, search } = await requestShoppingDecision({
     // Only a fresh, public storefront conversation may speculate on catalogue identifiers.
     prefetchPublicModels: !isolated && !input.checkpoint && !input.prior,
@@ -121,7 +116,7 @@ export async function orchestrateShoppingTurn(input: {
     deadlineMs,
     // Preserve the shopping discussion alongside the saved choices. After a
     // privacy boundary, skip any trailing acknowledgement of the private turn.
-    messages: shoppingMessages,
+    messages,
     admissionMessages,
     prior,
   });
@@ -163,7 +158,7 @@ export async function orchestrateShoppingTurn(input: {
       plan.missingDecisionInput &&
       !plan.targets.length
     ) {
-      if (!safeShoppingConversation(admissionMessages, prior, true)) {
+      if (!safeShoppingConversation(exchange, prior, true)) {
         if (
           plan.continuesDecision &&
           prior?.coaching &&

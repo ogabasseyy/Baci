@@ -630,3 +630,50 @@ it('clears a confirmed bare limit after subsequent corrections', async () => {
   expect(result?.state?.budget).toBeNull();
   expect(result?.state?.coaching?.requirements?.colors).toEqual(['blue']);
 });
+it('does not orphan checkout replies after the private question is omitted', async () => {
+  mock.plan.mockResolvedValue(null);
+  await orchestrateShoppingTurn({
+    ...options(),
+    messages: [
+      { role: 'assistant', content: 'What is your checkout username?' },
+      user('skits'),
+      { role: 'assistant', content: 'Thanks.' },
+      user('Which phone should I buy?'),
+    ],
+  });
+  expect(mock.plan.mock.lastCall?.[0].messages).toEqual([
+    user('Which phone should I buy?'),
+  ]);
+});
+it('edits constraints even after removing a once-confirmed budget', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    continuesDecision: true,
+    clearRequirements: ['colors'],
+    budget: null,
+    missingDecisionInput: 'candidates',
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    prior: {
+      version: 1,
+      targets: [],
+      budget: null,
+      coaching: {
+        priority: 'battery',
+        requirements: { colors: ['blue'] },
+        missingDecisionInput: 'candidates',
+      },
+    },
+    messages: [
+      user('Which phone?'),
+      { role: 'assistant', content: 'How much would you like to spend?' },
+      user('₦400k'),
+      user('Remove my spending limit'),
+      user('Any colour is fine'),
+    ],
+  });
+  expect(result?.state?.coaching?.requirements?.colors).toBeUndefined();
+});

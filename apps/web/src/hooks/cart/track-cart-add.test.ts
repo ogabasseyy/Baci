@@ -45,7 +45,8 @@ describe('trackCartAdd', () => {
       2,
       'NGN',
       undefined,
-      eventId
+      eventId,
+      'merchant-1'
     );
   });
 

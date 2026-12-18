@@ -81,7 +81,7 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
     queued.push(
       ...data.messages.filter((m) => restore || m.sender === 'store')
     );
-    cursor = data.messages.at(-1)?.id ?? cursor;
+    cursor = data.messages[data.messages.length - 1]?.id ?? cursor;
     if (data.messages.length < 100) {
       restore = false;
       if (data.closed) release();

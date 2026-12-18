@@ -238,10 +238,10 @@ async function korapayRequest<T>(
       message: 'Korapay API Response',
       endpoint,
       status: response.status,
-      success: data.status,
+      success: data.status === true,
     });
 
-    if (!response.ok || !data.status) {
+    if (!response.ok || data.status !== true) {
       logger.error({
         message: 'Korapay API Error',
         status: response.status,

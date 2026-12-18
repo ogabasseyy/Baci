@@ -118,3 +118,11 @@ it('rejects checkout URLs for a different charge reference', async () => {
     })
   ).rejects.toThrow();
 });
+
+it('requires an explicit boolean success from Kora before accepting charge evidence', async () => {
+  const { verifyPayment } = await import('./korapay');
+  fetchMock.mockResolvedValue(
+    Response.json({ status: 'false', data: success })
+  );
+  expect((await verifyPayment(reference)).success).toBe(false);
+});

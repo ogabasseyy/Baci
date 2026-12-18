@@ -52,3 +52,15 @@ it('supports other markets and international calling codes without guessing a lo
     chatgptCustomerMatch({ phone: '+14155552671', email: 'test@example.org' })
   ).toEqual({});
 });
+it('omits contact fields under limited use or contradictory consent', () => {
+  const user = {
+    measurement_consent: true,
+    obref: 'browser',
+    email: 'person@example.org',
+    external_id: 'customer',
+  };
+  expect(chatgptCustomerMatch({ ...user, analytics_consent: false })).toEqual(
+    {}
+  );
+  expect(chatgptCustomerMatch(user, true)).toEqual({ obref: 'browser' });
+});

@@ -24,7 +24,8 @@ function transport(
   paymentStatus = 'paid',
   consent = true,
   configured = true,
-  hasKey = true
+  hasKey = true,
+  analyticsConsent = consent
 ) {
   return vi.fn<typeof globalThis.fetch>(async (input) => {
     const url = String(input);
@@ -52,7 +53,7 @@ function transport(
         shipping_address: { country: 'Nigeria' },
         ad_tracking: {
           chatgptConsent: consent,
-          analyticsConsent: consent,
+          analyticsConsent,
           oppref: 'click',
         },
         order_items: [],
@@ -273,5 +274,22 @@ it('rejects untrusted submissions and skips withdrawn consent', async () => {
       })
     ).terminalOutcome
   ).toBe('skipped');
+  expect(provider).not.toHaveBeenCalled();
+});
+
+it.each([
+  [false, true],
+  [true, false],
+])('requires both stored flags for a submission (%s, %s)', async (measurement, analytics) => {
+  const provider = vi.fn();
+  vi.stubGlobal('fetch', provider);
+  const result = await deliverDomainEvent({
+    supabase: createEventPipelineServiceRoleTestClient(
+      transport('pending', measurement, true, true, analytics)
+    ),
+    destination: 'chatgpt',
+    event: submission,
+  });
+  expect(result.providerResponseId).toBe('measurement_consent_denied');
   expect(provider).not.toHaveBeenCalled();
 });

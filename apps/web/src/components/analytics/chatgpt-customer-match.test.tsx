@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
+
 import { createHash } from 'node:crypto';
 import { act, render, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { publishCustomerIdentity } from '@/contexts/customer-live-identity';
 import { activateChatgptFunnel } from '@/lib/chatgpt-ads/funnel';
+import { measureChatgptPage } from '@/lib/chatgpt-ads/pixel-client';
 import { ChatgptCustomerMatch } from './chatgpt-customer-match';
 
 const session = vi.hoisted(() => ({
@@ -75,4 +77,57 @@ it('clears on sign-out and never applies stale identities to another owner', asy
   root.unmount();
   next();
   expect(send).toHaveBeenCalledTimes(2);
+});
+it('blocks page views on failed identity removal and retries before measuring', async () => {
+  consent(true);
+  const dispose = activateChatgptFunnel('p', 'm');
+  const root = start();
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  const fail = () => {
+    throw new Error('SDK unavailable');
+  };
+  send.mockImplementationOnce(fail).mockImplementationOnce(fail);
+  act(() => publishCustomerIdentity(null, null, 'shop'));
+  measureChatgptPage('p');
+  expect(send.mock.calls.map((c) => c[0])).toEqual(['init', 'init', 'init']);
+  measureChatgptPage('p');
+  expect(send.mock.calls.slice(-2).map((c) => c[0])).toEqual([
+    'init',
+    'measureSingle',
+  ]);
+  root.unmount();
+  dispose();
+});
+it('requires fresh local session publication after a cross-tab notice', async () => {
+  consent(true);
+  const dispose = activateChatgptFunnel('p', 'm');
+  const root = start();
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  act(() =>
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: 'baci:customer-identity-changed',
+        newValue: JSON.stringify({
+          type: 'invalidate',
+          source: 'other',
+          sequence: 1,
+          merchantSlug: 'shop',
+        }),
+      })
+    )
+  );
+  expect(send).toHaveBeenLastCalledWith('init', { pixelId: 'p', user: {} });
+  act(() => publishCustomerIdentity(session.user, session.customer, 'shop'));
+  await waitFor(() =>
+    expect(send).toHaveBeenLastCalledWith(
+      'init',
+      expect.objectContaining({
+        user: expect.objectContaining({
+          external_id_sha256: expect.any(String),
+        }),
+      })
+    )
+  );
+  root.unmount();
+  dispose();
 });

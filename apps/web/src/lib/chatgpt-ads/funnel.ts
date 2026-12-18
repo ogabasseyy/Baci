@@ -1,7 +1,7 @@
 'use client';
 import { isAnalyticsAllowed } from '@/lib/analytics-consent';
 import { toChatgptMinorUnits } from './minor-units';
-import { chatgptQueue } from './pixel-client';
+import { measurementQueue } from './pixel-client';
 
 let owner: { pixelId: string; merchantId?: string } | undefined;
 const observers = new Set<() => void>();
@@ -91,7 +91,7 @@ export function measureChatgptFunnel(
     );
     if (!Number.isSafeInteger(amount)) return;
     const deliver = (pixelId: string) =>
-      chatgptQueue()?.(
+      measurementQueue(pixelId)?.(
         'measureSingle',
         pixelId,
         shoppingEvents[event],

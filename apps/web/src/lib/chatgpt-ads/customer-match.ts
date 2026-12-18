@@ -10,15 +10,18 @@ function digest(value: string) {
   return [createHash('sha256').update(value).digest('hex')];
 }
 
+const PHONE_INPUT = /^[+0-9().\s-]{8,42}$/;
+const INTERNATIONAL_NUMBER = /^\+[1-9]\d{7,14}$/;
+
 function callingNumber(value?: string, country?: CountryCode) {
-  if (!value || !/^[+0-9().\s-]{8,42}$/.test(value)) return;
+  if (!value || !PHONE_INPUT.test(value)) return;
   const compact = value.replace(/[().\s-]/g, '').replace(/^00/, '+');
   if (!country && !compact.startsWith('+')) return;
   const phone = parsePhoneNumberFromString(compact, {
     defaultCountry: country,
     extract: false,
   });
-  if (phone?.isPossible() && /^\+[1-9]\d{7,14}$/.test(phone.number))
+  if (phone?.isPossible() && INTERNATIONAL_NUMBER.test(phone.number))
     return phone.number.slice(1);
 }
 

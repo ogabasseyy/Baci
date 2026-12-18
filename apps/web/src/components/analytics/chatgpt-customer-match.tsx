@@ -1,5 +1,5 @@
 'use client';
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { useCustomerAuth } from '@/contexts/customer-auth-context';
 import { subscribeCustomerIdentityInvalidation } from '@/contexts/customer-identity-invalidation';
 import {
@@ -8,7 +8,10 @@ import {
 } from '@/contexts/customer-live-identity';
 import { isAnalyticsAllowed } from '@/lib/analytics-consent';
 import { observeChatgptOwner } from '@/lib/chatgpt-ads/funnel';
-import { chatgptQueue } from '@/lib/chatgpt-ads/pixel-client';
+import {
+  clearChatgptIdentity,
+  measurementQueue,
+} from '@/lib/chatgpt-ads/pixel-client';
 import { isMarketingAllowed } from '@/lib/marketing-consent';
 import { useConsentSnapshot } from './use-consent-snapshot';
 
@@ -27,7 +30,7 @@ async function digest(value: string) {
 
 function update(pixelId: string, user: Record<string, string>) {
   try {
-    chatgptQueue()?.('init', { pixelId, user });
+    measurementQueue(pixelId)?.('init', { pixelId, user });
   } catch {
     /* SDK failures must not affect sign-in. */
   }
@@ -44,6 +47,12 @@ export function ChatgptCustomerMatch({
 }) {
   const { customer, user, isLoading, isAuthenticated } = useCustomerAuth();
   const allowed = useConsentSnapshot(permitted);
+  const identity = useSyncExternalStore(
+    subscribeCustomerIdentityChange,
+    getLiveCustomerIdentity,
+    () => null
+  );
+  const retired = useRef<typeof identity>(null);
   useLayoutEffect(() => {
     if (
       !allowed ||
@@ -56,6 +65,8 @@ export function ChatgptCustomerMatch({
       return;
     const live = getLiveCustomerIdentity();
     if (
+      identity !== live ||
+      retired.current === live ||
       live.merchantSlug !== merchantSlug ||
       live.customerId !== customer.id ||
       live.userId !== user.id
@@ -66,16 +77,20 @@ export function ChatgptCustomerMatch({
     let applied: string | undefined;
     function clear() {
       generation++;
-      if (applied) update(applied, {});
+      if (applied) clearChatgptIdentity(applied);
       applied = undefined;
     }
     function invalidate() {
       active = false;
       clear();
     }
-    const removeIdentity = subscribeCustomerIdentityChange(invalidate);
+    function retire() {
+      retired.current = live;
+      invalidate();
+    }
+    const removeIdentity = subscribeCustomerIdentityChange(retire);
     const crossTab = subscribeCustomerIdentityInvalidation((source) => {
-      if (source === 'notice') invalidate();
+      if (source === 'notice') retire();
     });
     const removeOwner = observeChatgptOwner((owner) => {
       clear();
@@ -117,6 +132,7 @@ export function ChatgptCustomerMatch({
       crossTab.unsubscribe();
     };
   }, [
+    identity,
     allowed,
     customer,
     user,

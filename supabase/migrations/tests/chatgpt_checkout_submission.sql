@@ -13,9 +13,12 @@ BEGIN
  IF $1 <> 'database' OR $2 <> 'database' OR $4 <> 'checkout:'||$7 OR $6 <> 'order'
    OR $9->>'operation' <> 'INSERT' OR $10 <> jsonb_build_object('order_id',$7)
    OR $11->>'environment' <> 'database' THEN RAISE EXCEPTION 'bad envelope'; END IF;
+ IF current_setting('fixture.simulate_timeout',true)='yes' THEN RAISE query_canceled; END IF;
  INSERT INTO public.queue_fixture VALUES ($5,$3,$10);
 END $$;
+BEGIN;
 \ir ../20261218091500_chatgpt_checkout_submission.sql
+COMMIT;
 INSERT INTO public.merchant_feature_settings VALUES ('00000000-0000-4000-8000-000000000001','test');
 INSERT INTO public.merchant_chatgpt_ads_credentials SELECT merchant_id FROM public.merchant_feature_settings;
 DO $$
@@ -38,6 +41,9 @@ BEGIN
  ) THEN RAISE EXCEPTION 'submission routing failed'; END IF;
  IF has_function_privilege('authenticated','eventing.chatgpt_checkout_submission_v1()','EXECUTE')
  THEN RAISE EXCEPTION 'trigger exposed'; END IF;
+ PERFORM set_config('fixture.simulate_timeout','yes',true);
+ INSERT INTO public.orders VALUES (gen_random_uuid(),merchant,'online_store',consent);
+ PERFORM set_config('fixture.simulate_timeout','no',true);
  DROP TABLE public.queue_fixture;
  INSERT INTO public.orders VALUES (gen_random_uuid(),merchant,'online_store',consent);
 END $$;

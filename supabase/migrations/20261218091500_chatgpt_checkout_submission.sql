@@ -1,4 +1,3 @@
-BEGIN;
 SET LOCAL lock_timeout = '3s';
 
 -- Order insertion records a checkout submission, never payment. Deliveries
@@ -24,7 +23,7 @@ BEGIN
    );
  END IF;
  RETURN NEW;
-EXCEPTION WHEN OTHERS THEN
+EXCEPTION WHEN query_canceled OR OTHERS THEN
  -- Analytics outages must not abort a purchase. Never log the row or error body.
  RAISE WARNING 'chatgpt_checkout_enqueue_failed (%)', SQLSTATE;
  RETURN NEW;
@@ -35,4 +34,3 @@ CREATE TRIGGER chatgpt_checkout_submission_after_insert
  AFTER INSERT ON public.orders FOR EACH ROW
  WHEN (NEW.source='online_store' AND NEW.ad_tracking @> '{"chatgptConsent":true,"analyticsConsent":true}'::jsonb)
  EXECUTE FUNCTION eventing.chatgpt_checkout_submission_v1();
-COMMIT;

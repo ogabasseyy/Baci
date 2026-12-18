@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => ({
   shouldFail: false,
 }));
 
+vi.mock('next/navigation', () => ({ usePathname: () => '/cart' }));
+
 vi.mock('@/lib/posthog/wait-for-lcp', () => ({
   waitForLcpWindowEnd: mocks.waitForLcp,
 }));
@@ -135,4 +137,23 @@ it('persists essential-only consent when Essential Only is clicked in the fallba
     },
     { timeout: 1000 }
   );
+});
+
+it('allows cancelling a failed manual load without changing existing preferences', async () => {
+  vi.spyOn(logger, 'warn').mockImplementation(() => {});
+  mocks.shouldFail = true;
+  const saved = JSON.stringify({
+    necessary: true,
+    analytics: true,
+    marketing: false,
+    functional: false,
+  });
+  localStorage.setItem(COOKIE_CONSENT_KEY, saved);
+  render(<DeferredCookieConsent merchantSlug="ogabassey" />);
+  const trigger = screen.getByRole('button', { name: 'Cookie settings' });
+  fireEvent.click(trigger);
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(trigger).toHaveFocus();
+  expect(localStorage.getItem(COOKIE_CONSENT_KEY)).toBe(saved);
 });

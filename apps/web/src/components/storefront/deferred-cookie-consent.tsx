@@ -1,7 +1,16 @@
 'use client';
 
-import { type ComponentType, useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import {
+  type ComponentType,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import { OGABASSEY_DOMAIN, OGABASSEY_SLUG } from '@/config/ogabassey';
 import { logger } from '@/lib/logger';
+import { isOgabasseyPurchasePath } from './ogabassey/is-ogabassey-purchase-path';
 import { useCookieConsentController } from './use-cookie-consent-controller';
 
 type CookieConsentDialogProps = ReturnType<typeof useCookieConsentController>;
@@ -45,8 +54,36 @@ export function loadCookieConsentDialog(): Promise<CookieConsentDialogComponent 
 }
 
 /** Listen for prompt activation without fetching the dialog during startup. */
-export function DeferredCookieConsent() {
-  const controller = useCookieConsentController();
+export function DeferredCookieConsent({
+  merchantSlug,
+}: {
+  merchantSlug?: string;
+}) {
+  if (merchantSlug !== OGABASSEY_SLUG && merchantSlug !== OGABASSEY_DOMAIN) {
+    return <ConsentPrompt />;
+  }
+
+  return (
+    <Suspense fallback={null}>
+      <OgabasseyConsent />
+    </Suspense>
+  );
+}
+
+function OgabasseyConsent() {
+  const pathname = usePathname();
+  // Remount on entry to cancel any scheduled prompt or visible dialog. Keep
+  // one prompt across browsing pages so navigation cannot reset its timer.
+  return isOgabasseyPurchasePath(pathname) ? (
+    <ConsentPrompt key={pathname} manualOnly />
+  ) : (
+    <ConsentPrompt key="browse" />
+  );
+}
+
+function ConsentPrompt({ manualOnly = false }: { manualOnly?: boolean }) {
+  const controller = useCookieConsentController(manualOnly);
+  const trigger = useRef<HTMLButtonElement>(null);
   const [Dialog, setDialog] = useState<CookieConsentDialogComponent | null>(
     () => (controller.isVisible ? cachedDialog : null)
   );
@@ -86,22 +123,37 @@ export function DeferredCookieConsent() {
     };
   }, [Dialog, controller.isVisible, loadFailed]);
 
-  if (!controller.isVisible) return null;
+  useEffect(() => {
+    if (!manualOnly || !controller.isVisible) return;
+    const button = trigger.current;
+    return () => button?.focus({ preventScroll: true });
+  }, [manualOnly, controller.isVisible]);
 
-  if (Dialog) {
-    return <Dialog {...controller} />;
-  }
+  const settings = manualOnly ? (
+    <div className="text-center pb-24 md:pb-2">
+      <button
+        type="button"
+        ref={trigger}
+        aria-haspopup="dialog"
+        aria-expanded={controller.isVisible}
+        className="min-h-11 px-3 text-xs underline underline-offset-4"
+        onClick={controller.openPreferences}
+      >
+        Cookie settings
+      </button>
+    </div>
+  ) : null;
 
-  if (!loadFailed) return null;
-
-  return (
+  const fallback = loadFailed && (
     <div
       role="dialog"
       aria-label="Cookie preferences"
       className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-md rounded-2xl border border-store-border bg-store-background p-4 text-store-background-text shadow-lg"
     >
       <p className="text-sm leading-relaxed">
-        Optional tracking stays off until cookie preferences finish loading.
+        {manualOnly
+          ? 'Could not load cookie settings. Your preferences have not changed.'
+          : 'Optional tracking stays off until cookie preferences finish loading.'}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button
@@ -113,12 +165,23 @@ export function DeferredCookieConsent() {
         </button>
         <button
           type="button"
-          onClick={controller.acceptNecessary}
+          onClick={
+            manualOnly
+              ? () => controller.setShowDetails(false)
+              : controller.acceptNecessary
+          }
           className="min-h-11 rounded-lg border border-store-border px-4 py-2 text-sm font-medium text-store-background-text"
         >
-          Essential Only
+          {manualOnly ? 'Cancel' : 'Essential Only'}
         </button>
       </div>
     </div>
+  );
+
+  return (
+    <>
+      {settings}
+      {controller.isVisible && (Dialog ? <Dialog {...controller} /> : fallback)}
+    </>
   );
 }

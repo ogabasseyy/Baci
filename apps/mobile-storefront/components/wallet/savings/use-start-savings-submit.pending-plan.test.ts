@@ -17,7 +17,10 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'op-uuid-1' }));
 jest.mock('@/lib/customer-savings', () => ({
-  addSavingsContribution: jest.fn(),
+  addSavingsContribution: jest.fn(async () => ({
+    success: true,
+    goalStatus: 'active',
+  })),
   createSavingsGoal: jest.fn(async () => ({
     success: true,
     goalId: 'goal-1',
@@ -34,6 +37,22 @@ jest.mock('@/services/savings-reminder-notifications', () => ({
   scheduleSavingsReminderNotification: jest.fn(async () => 'reminder-1'),
 }));
 
+function testUser(id: string) {
+  return {
+    id,
+    aud: 'authenticated',
+    app_metadata: {},
+    user_metadata: {},
+    created_at: '2026-12-01T00:00:00Z',
+  };
+}
+
+function renderSubmit(
+  initialProps: Parameters<typeof useStartSavingsSubmit>[0]
+) {
+  return renderHook(useStartSavingsSubmit, { initialProps });
+}
+
 const readBalance = jest.mocked(readFreshPrimaryBalanceKobo);
 const primaryOptions = {
   deferInitialContribution: true,
@@ -48,23 +67,19 @@ const loaded = {
 
 describe('a created plan whose head start has not moved yet', () => {
   beforeEach(() => {
-    useAuthStore.setState({ user: { id: 'user-a' } } as never);
+    useAuthStore.setState({ user: testUser('user-a') });
     jest.clearAllMocks();
     jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     readBalance.mockResolvedValue(2_000_000);
   });
 
-  /** Submits once with a reload that never holds the new plan. */
   async function createStalledPlan(overrides = {}) {
     const refetch = jest
       .fn<() => Promise<unknown>>()
       .mockResolvedValueOnce({ isError: true, data: undefined })
       .mockResolvedValue(loaded);
     const input = createInput({ refetch, ...overrides });
-    const view = renderHook(
-      (props: ReturnType<typeof createInput>) => useStartSavingsSubmit(props),
-      { initialProps: input }
-    );
+    const view = renderSubmit(input);
     await act(async () => {
       await view.result.current.submitSavingsGoal(primaryOptions);
     });
@@ -83,13 +98,12 @@ describe('a created plan whose head start has not moved yet', () => {
         data: { wallet: { savings_goals: [{ id: 'goal-1' }] } },
       });
     const input = createInput({ refetch });
-    const { result } = renderHook(() => useStartSavingsSubmit(input));
+    const { result } = renderSubmit(input);
     await act(async () => {
       await result.current.submitSavingsGoal(primaryOptions);
     });
     expect(createSavingsGoal).toHaveBeenCalledTimes(1);
     expect(router.replace).not.toHaveBeenCalled();
-    // The customer submits again: the same plan is handed over.
     await act(async () => {
       await result.current.submitSavingsGoal(primaryOptions);
     });
@@ -111,10 +125,7 @@ describe('a created plan whose head start has not moved yet', () => {
         })
     );
     const input = createInput({ refetch });
-    const { result, rerender } = renderHook(
-      (props: ReturnType<typeof createInput>) => useStartSavingsSubmit(props),
-      { initialProps: input }
-    );
+    const { result, rerender } = renderSubmit(input);
     let pending: Promise<void> = Promise.resolve();
     await act(async () => {
       pending = result.current.submitSavingsGoal(primaryOptions);
@@ -194,16 +205,12 @@ describe('a created plan whose head start has not moved yet', () => {
       santaTargetPercent: 80,
       effectiveInitialContribution: 0,
     });
-    const { result, rerender } = renderHook(
-      (props: Parameters<typeof useStartSavingsSubmit>[0]) =>
-        useStartSavingsSubmit(props),
-      { initialProps: input }
-    );
+    const { result, rerender } = renderSubmit(input);
     await act(async () => {
       await result.current.submitSavingsGoal();
     });
-    expect(setCreatedGoalId).toHaveBeenCalledWith('goal-1');
-    rerender({ ...input, createdGoalId: 'goal-1' });
+    expect(setCreatedGoalId).not.toHaveBeenCalled();
+    rerender({ ...input, createdGoalId: null });
     act(() => result.current.goToWallet());
     expect(router.replace).toHaveBeenCalledWith({
       pathname: '/wallet',
@@ -211,10 +218,71 @@ describe('a created plan whose head start has not moved yet', () => {
     });
   });
 
+  it('retains the destination after a confirmed bank transfer clears the funding state', async () => {
+    const setCreatedGoalId = jest.fn<(id: string | null) => void>();
+    const input = createInput({
+      setCreatedGoalId,
+      primaryRail: false,
+      santaTargetPercent: 80,
+      refetch: jest.fn(async () => {
+        throw new Error('offline');
+      }),
+    });
+    const { result, rerender } = renderSubmit(input);
+    await act(async () => {
+      await result.current.submitSavingsGoal({
+        deferInitialContribution: true,
+      });
+    });
+    expect(setCreatedGoalId).toHaveBeenCalledWith('goal-1');
+    rerender({ ...input, createdGoalId: 'goal-1' });
+    await act(async () => {
+      await result.current.submitBankTransferContribution();
+    });
+    expect(input.setShowSuccessModal).toHaveBeenCalledWith(true);
+    expect(setCreatedGoalId).toHaveBeenLastCalledWith(null);
+    rerender({ ...input, createdGoalId: null });
+    act(() => result.current.goToWallet());
+    expect(router.replace).toHaveBeenCalledWith({
+      pathname: '/wallet',
+      params: { action: 'savings', savingsGoalId: 'goal-1' },
+    });
+    act(() => useAuthStore.setState({ user: testUser('user-b') }));
+    act(() => result.current.goToWallet());
+    expect(router.replace).toHaveBeenLastCalledWith({
+      pathname: '/wallet',
+      params: { action: 'savings' },
+    });
+  });
+
+  it('only opens the created manual plan for the original slug when merchant ID is absent', async () => {
+    const input = {
+      ...createInput(),
+      primaryRail: false,
+      activeMerchantId: undefined,
+      effectiveInitialContribution: 0,
+    };
+    const { result, rerender } = renderSubmit(input);
+    await act(async () => {
+      await result.current.submitSavingsGoal();
+    });
+    act(() => result.current.goToWallet());
+    expect(router.replace).toHaveBeenLastCalledWith({
+      pathname: '/wallet',
+      params: { action: 'savings', savingsGoalId: 'goal-1' },
+    });
+    rerender({ ...input, activeMerchantSlug: 'another-store' });
+    act(() => result.current.goToWallet());
+    expect(router.replace).toHaveBeenLastCalledWith({
+      pathname: '/wallet',
+      params: { action: 'savings' },
+    });
+  });
+
   it('creates nothing when no account is signed in', async () => {
-    useAuthStore.setState({ user: null } as never);
+    useAuthStore.setState({ user: null });
     const input = createInput();
-    const { result } = renderHook(() => useStartSavingsSubmit(input));
+    const { result } = renderSubmit(input);
     await act(async () => {
       await result.current.submitSavingsGoal(primaryOptions);
     });

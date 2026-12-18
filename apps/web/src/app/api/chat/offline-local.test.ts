@@ -145,7 +145,8 @@ it.skipIf(!socket)('round trip with Chatwoot offline', async () => {
     expect(await (await shop.request(ai, history)).text()).toContain('team');
     expect(m.alert).toHaveBeenCalledOnce();
     await send(send.mock.calls[0][0]);
-    expect(m.alert).toHaveBeenCalledOnce();
+    expect(m.alert).toHaveBeenCalledTimes(2);
+    expect(m.alert.mock.calls[1][0]).toEqual(m.alert.mock.calls[0][0]);
     const foreign = await humanRequest(req(), {
       op: 'poll',
       token: 'a'.repeat(72),

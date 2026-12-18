@@ -65,10 +65,14 @@ export async function humanRequest(req: Request, raw: unknown) {
       tenant.merchantSlug
     );
   const { token: secret, ...command } = parsed.data;
-  const result = await directInbox(tenant.merchantId, {
-    ...command,
-    hash: sha256Hex(secret),
-  });
+  const execute = () =>
+    directInbox(tenant.merchantId, {
+      ...command,
+      hash: sha256Hex(secret),
+    });
+  // Replay an ambiguous write once under the same capability and message ID.
+  const result =
+    (await execute()) ?? (command.op === 'poll' ? null : await execute());
   if (!result) return new Response(null, { status: 503 });
   if (result.missing)
     return withChatTenantHeader(
@@ -99,7 +103,9 @@ export async function humanRequest(req: Request, raw: unknown) {
           await sendChatEventPush(event);
       });
     }
-    if (command.op === 'start' && result.fresh)
+    // The idempotent notification intake owns deduplication. The original
+    // transaction may have committed without returning to this handler.
+    if (command.op === 'start')
       after(async () => {
         await alertMerchantOfHandover({
           ...chat,

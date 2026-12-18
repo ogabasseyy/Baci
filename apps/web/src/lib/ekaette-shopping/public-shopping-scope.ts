@@ -146,7 +146,22 @@ export function safeShoppingConversation(
   const users = messages.filter((t) => t.role === 'user');
   if (
     !users.length ||
-    hasUnboundAttribute(users.map((t) => t.content).join(' '))
+    hasUnboundAttribute(
+      messages
+        .map((turn, i) => {
+          if (turn.role !== 'user') return '';
+          const prompt = messages[i - 1];
+          // A validated numeric answer is bound to its own prompt.
+          if (
+            prompt?.role === 'assistant' &&
+            isRenderedBudgetPrompt(prompt.content) &&
+            /^\d{5,8}$/u.test(turn.content.trim())
+          )
+            return '';
+          return turn.content;
+        })
+        .join('\n')
+    )
   )
     return false;
   if (

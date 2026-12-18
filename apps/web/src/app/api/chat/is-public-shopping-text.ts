@@ -152,12 +152,15 @@ pick earlier original former latter first last recommendation recommended useful
 export function hasUnboundAttribute(text: string) {
   return text.split(/(?<=[?!;]|\.(?!\d))\s*|\n+/u).some((statement) => {
     const projection = projectTokens(statement);
-    if (!projection.includes('…')) return false;
-    // Public shopping fields never use an unknown personal attribute as a key.
+    // Never combine an unknown label and an unbound public value, even
+    // when the value is a real product option. Fully masked metadata
+    // contributes no eligible value.
     return (
-      /\b(?:my|our|your)\s+…/iu.test(projection) ||
-      (!hasCatalogProductCue(statement) &&
-        /\b(?:my|our|i['’]m|i am)\b/iu.test(statement))
+      projection.includes('…') &&
+      /[\p{L}\p{N}]/u.test(projection) &&
+      !hasCatalogProductCue(statement) &&
+      !/\b(?:colou?rs?|storage|condition|capacity)\b/iu.test(statement) &&
+      !matchOgabasseyPhoneModels(statement).length
     );
   });
 }

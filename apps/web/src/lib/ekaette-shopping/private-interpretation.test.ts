@@ -230,3 +230,17 @@ it('keeps identity fragments private across separate messages', async () => {
   expect.soft(request).not.toHaveBeenCalled();
   expect(publicShoppingScope(messages)).toBe(false);
 });
+it('rejects unbound identifiers independently of the speaker and service', async () => {
+  const request = setup();
+  const { privateAdvice } = await import('./private-interpretation');
+  const { publicShoppingScope } = await import('./public-shopping-scope');
+  const messages = [
+    {
+      role: 'user' as const,
+      content: 'Which phone should I buy? kik user is midnight.',
+    },
+  ];
+  await privateAdvice(merchantId, messages, new AbortController().signal);
+  expect.soft(request).not.toHaveBeenCalled();
+  expect(publicShoppingScope(messages)).toBe(false);
+});

@@ -159,7 +159,10 @@ export async function planShoppingTurn(input: {
   // supplemental and cannot authorize forwarding private text to recovery.
   const primaryContext =
     advice &&
-    publicShoppingScope(input.admissionMessages ?? input.messages, input.prior);
+    publicShoppingScope(
+      shoppingTurnContext(input.admissionMessages ?? input.messages).exchange,
+      input.prior
+    );
   const makePrompt = (filtered: boolean) => {
     const restricted = filtered || (!!advice && !primaryContext);
     return JSON.stringify({

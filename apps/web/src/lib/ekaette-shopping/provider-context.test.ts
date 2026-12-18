@@ -617,3 +617,32 @@ it('preserves shopping constraints around an unfamiliar workload for the recover
       'new blue phone'
     );
 });
+it('keeps the approved workload even if an earlier exchange was excluded from recovery', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'fake');
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
+  run.mockClear().mockResolvedValue({
+    object: { intent: 'other', targets: [], priority: null, budget: null },
+  });
+  const { shoppingProvider } = await import('./shopping-provider');
+  await shoppingProvider.run(async () => {
+    shoppingProvider.setAdvice({
+      priority: 'performance',
+      models: [],
+      capacities: [],
+      evidence: 'I need a laptop for …',
+    });
+    await planShoppingTurn({
+      currency: 'NGN',
+      messages: [
+        { role: 'user', content: 'Which laptop should I buy? 😊' },
+        { role: 'assistant', content: 'What will you use it for most often?' },
+        { role: 'user', content: 'I need a laptop for AutoCAD' },
+      ],
+      timeoutMs: 4800,
+    });
+  });
+  const opts = run.mock.lastCall?.[0];
+  expect(opts.promptForProvider?.('openai:test') ?? opts.prompt).toContain(
+    'AutoCAD'
+  );
+});

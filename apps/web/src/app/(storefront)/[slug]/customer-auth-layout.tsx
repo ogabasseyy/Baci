@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { ChatgptCustomerMatch } from '@/components/analytics/chatgpt-customer-match';
 import { CustomerAuthProvider } from '@/contexts/customer-auth-context';
 import {
   getCachedMerchant,
@@ -26,6 +27,10 @@ export default async function CustomerAuthLayout({
 
   return (
     <CustomerAuthProvider merchantSlug={merchant.slug}>
+      <ChatgptCustomerMatch
+        merchantId={merchant.id}
+        merchantSlug={merchant.slug}
+      />
       {children}
     </CustomerAuthProvider>
   );

@@ -1,3 +1,4 @@
+import { useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { z } from 'zod';
@@ -14,6 +15,14 @@ const statusSchema = z.object({
   banks: z.array(z.object({ name: z.string(), code: z.string() })).optional(),
 });
 const empty = { first: '', last: '', bank: '', account: '', bvn: '' };
+async function readStatus(userId: string) {
+  const data = await createStorefrontCustomerApiClient().fetchJson({
+    path,
+    expectedUserId: userId,
+  });
+  return statusSchema.parse(data);
+}
+
 export function RefundAccount({
   userId,
   colors,
@@ -21,6 +30,7 @@ export function RefundAccount({
   userId: string;
   colors: WalletContentProps['colors'];
 }) {
+  const navigation = useNavigation();
   const [status, setStatus] = useState<z.infer<typeof statusSchema>>({
     state: 'disabled',
   });
@@ -32,16 +42,31 @@ export function RefundAccount({
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let active = true;
-    createStorefrontCustomerApiClient()
-      .fetchJson({ path, expectedUserId: userId })
+    readStatus(userId)
       .then((data) => {
-        if (active) setStatus(statusSchema.parse(data));
+        if (active) setStatus(data);
       })
       .catch(() => undefined);
     return () => {
       active = false;
     };
   }, [userId]);
+  useEffect(() => {
+    if (status.state !== 'pending') return;
+    let revision = 0;
+    const unsubscribe = navigation.addListener('focus', () => {
+      const request = ++revision;
+      readStatus(userId)
+        .then((next) => {
+          if (request === revision) setStatus(next);
+        })
+        .catch(() => undefined);
+    });
+    return () => {
+      revision++;
+      unsubscribe();
+    };
+  }, [navigation, status.state, userId]);
   if (status.state === 'disabled') return null;
   const ready =
     agreed &&

@@ -1,11 +1,11 @@
 'use client';
 import {
+  type BankRefundItem,
   bankRefundInfo,
   bankRefundItems,
   bankRefundPath,
   bankRefundStatus,
   bankRefundView,
-  type BankRefundItem,
 } from '@baci/shared/schemas';
 import { useEffect, useState } from 'react';
 import { buildCsrfHeaders } from '@/lib/csrf';
@@ -15,7 +15,10 @@ export function BankRefunds() {
   useEffect(() => {
     const controller = new AbortController();
     fetch(bankRefundPath, { cache: 'no-store', signal: controller.signal })
-      .then((r) => r.json())
+      .then((response) => {
+        if (!response.ok) throw new Error('Refund list unavailable');
+        return response.json();
+      })
       .then((data) => {
         if (!controller.signal.aborted)
           setItems(bankRefundItems.parse(data).items);

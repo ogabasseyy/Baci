@@ -1,7 +1,17 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import Colors from '@/constants/Colors';
 import { RefundAccount } from './RefundAccount';
 
+const mockFocus = new Set<() => void>();
+const mockNavigation = {
+  addListener: (event: string, listener: () => void) => {
+    if (event === 'focus') mockFocus.add(listener);
+    return () => {
+      mockFocus.delete(listener);
+    };
+  },
+};
+jest.mock('expo-router', () => ({ useNavigation: () => mockNavigation }));
 const mockFetch = jest.fn();
 jest.mock('@/lib/storefront-customer-api-client', () => ({
   createStorefrontCustomerApiClient: () => ({ fetchJson: mockFetch }),
@@ -100,4 +110,49 @@ it('binds commission payout consent to the verified account owner', async () => 
       body: { action: 'payout', account: '1234567890' },
     })
   );
+});
+it('refreshes a pending account on Wallet focus and shows enrollment without another submission', async () => {
+  mockFetch.mockClear();
+  mockFetch
+    .mockResolvedValueOnce({ state: 'pending' })
+    .mockRejectedValueOnce(new Error('Offline'))
+    .mockResolvedValueOnce({
+      state: 'verified',
+      tail: '890',
+      payoutReady: false,
+    })
+    .mockResolvedValueOnce({
+      items: [
+        {
+          id: 'deposit',
+          amount: 150000,
+          date: '2026-12-17',
+          state: 'available',
+        },
+      ],
+    });
+  const view = render(
+    <RefundAccount userId="customer" colors={Colors.light} />
+  );
+  expect(await screen.findByText(/Verification pending/)).toBeTruthy();
+  const focus = async () => {
+    await act(async () => {
+      for (const listener of mockFocus) listener();
+    });
+  };
+  await focus();
+  expect(screen.getByText(/Verification pending/)).toBeTruthy();
+  await focus();
+  expect(await screen.findByText('Use for payouts')).toBeTruthy();
+  expect(await screen.findByText('Request refund')).toBeTruthy();
+  expect(mockFetch.mock.calls.slice(0, 3)).toEqual(
+    Array(3).fill([
+      {
+        path: '/api/storefront/customer/wallet/refund-account',
+        expectedUserId: 'customer',
+      },
+    ])
+  );
+  view.unmount();
+  expect(mockFocus.size).toBe(0);
 });

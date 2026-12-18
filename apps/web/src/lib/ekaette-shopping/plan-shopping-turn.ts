@@ -14,6 +14,7 @@ import { seasonalActionSchema as seasonalShoppingPlanSchema } from '@/schemas/ek
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { asShoppingOperation } from './as-shopping-operation';
 import { adviceQuestion } from './private-interpretation';
+import { publicShoppingScope } from './public-shopping-scope';
 import { readShoppingAmounts } from './read-shopping-amounts';
 import { santaLetterBrief } from './santa-letter-brief';
 import {
@@ -149,8 +150,13 @@ export async function planShoppingTurn(input: {
     ? seasonalSystem + santaLetterBrief(input.santaPhase)
     : shoppingSystem;
   const advice = shoppingProvider.advice();
+  // The existing primary keeps its approved context. Interpretation is
+  // supplemental and cannot authorize forwarding private text to recovery.
+  const primaryContext =
+    advice &&
+    publicShoppingScope(input.admissionMessages ?? input.messages, input.prior);
   const makePrompt = (filtered: boolean) => {
-    const restricted = filtered || !!advice;
+    const restricted = filtered || (!!advice && !primaryContext);
     return JSON.stringify({
       ...(restricted
         ? {
@@ -186,6 +192,9 @@ export async function planShoppingTurn(input: {
         colors: pick.colors,
         reference,
       },
+      ...(!restricted && advice
+        ? { screenedRequest: turns.at(-1)?.content }
+        : {}),
       question: advice
         ? adviceQuestion(advice)
         : restricted

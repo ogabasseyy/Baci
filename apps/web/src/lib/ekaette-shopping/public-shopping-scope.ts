@@ -3,7 +3,10 @@ import {
   type OgabasseyChatTurn,
 } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { hasCatalogProductCue } from '@/app/api/chat/fast-catalog-language';
-import { isPublicShoppingText } from '@/app/api/chat/is-public-shopping-text';
+import {
+  isPublicShoppingText,
+  isUnambiguousProductText,
+} from '@/app/api/chat/is-public-shopping-text';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { canonicalPhoneModel } from './canonical-phone-model';
 import {
@@ -49,6 +52,9 @@ function screenedShoppingInput(text: string, pendingBudget = false) {
   const normalized = text.normalize('NFKC').replace(/\s+/gu, ' ');
   if (
     /\b(?:my|our) (?!(?:budget|priority|priorities|preference|preferences|choice|limit|(?:current |old |new )?(?:phone|device|laptop|tablet)) (?:is|are|was)\b)(?:[\p{L}\p{N}-]+ ){1,4}(?:is|are|was|number)\b/iu.test(
+      normalized
+    ) ||
+    /\b(?:seed|recovery|mnemonic|backup)\s+(?:phrase|words?|keys?|codes?)\b/iu.test(
       normalized
     ) ||
     /[\p{L}\p{N}]\.[\p{L}]|\p{L}\.\p{N}/u.test(normalized) ||
@@ -124,7 +130,7 @@ function screenedShoppingInput(text: string, pendingBudget = false) {
     )
   )
     return false;
-  return isPublicShoppingText(visible, undefined, 'screened');
+  return isUnambiguousProductText(visible);
 }
 export function safeShoppingConversation(
   messages: readonly OgabasseyChatTurn[],

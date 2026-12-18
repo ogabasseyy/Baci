@@ -113,3 +113,19 @@ it('preserves the shoppers explicit limits when a label is returned', async () =
   const question = adviceQuestion(advice);
   expect(question).toContain('new blue phone under ₦300k');
 });
+it('keeps a recovery phrase private even when every word is a product finish', async () => {
+  const request = setup();
+  const { privateAdvice } = await import('./private-interpretation');
+  await privateAdvice(
+    merchantId,
+    [
+      {
+        role: 'user',
+        content:
+          'Which phone should I buy? My seed phrase contains apple orange green blue silver gold midnight coral mint pink white black.',
+      },
+    ],
+    new AbortController().signal
+  );
+  expect(request).not.toHaveBeenCalled();
+});

@@ -178,8 +178,32 @@ export async function orchestrateShoppingTurn(input: {
             !plan.clearBudget &&
             plan.budget &&
             !sameBudget(plan.budget, prior.budget);
-          if (confirmBudget || plan.clearBudget || clear?.length) {
-            const coaching = withdrawRequirements(prior.coaching, clear);
+          const previous = prior.coaching;
+          const replaced = (
+            ['storage', 'conditions', 'colors'] as const
+          ).filter((axis) => {
+            const values = plan.requirements?.[axis];
+            const saved = previous.requirements?.[axis];
+            return (
+              values?.length &&
+              saved?.length &&
+              JSON.stringify(values) !== JSON.stringify(saved)
+            );
+          });
+          if (
+            confirmBudget ||
+            plan.clearBudget ||
+            clear?.length ||
+            replaced.length
+          ) {
+            const coaching = withdrawRequirements(previous, [
+              ...(clear ?? []),
+              ...replaced,
+            ]);
+            if (replaced.length)
+              coaching.pendingAxes = [
+                ...new Set([...(coaching.pendingAxes ?? []), ...replaced]),
+              ];
             const state: ShoppingState = {
               ...prior,
               budget: confirmBudget || plan.clearBudget ? null : prior.budget,

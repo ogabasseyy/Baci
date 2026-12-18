@@ -36,11 +36,9 @@ const catalogueNames = new Set(
     ' '
   )
 );
-export function isPublicShoppingText(
-  text: string,
-  additional?: ReadonlySet<string>,
-  mode: 'pilot' | 'screened' = 'pilot'
-): boolean {
+// This check concerns ambiguous product names only. The recovery
+// path already validates numeric context and never uses pilot vocabulary.
+export function isUnambiguousProductText(text: string) {
   // Exempt known brand pairs, never a lone brand next to an unknown
   // capitalised word. Lookahead checks overlapping pairs in longer names.
   // Protect recognised model phrases as a unit before checking for names.
@@ -53,40 +51,8 @@ export function isPublicShoppingText(
   for (const [, first, second] of pairs) {
     if (!catalogueNames.has(first) || !catalogueNames.has(second)) return false;
   }
-  const value = text
-    .toLowerCase()
-    .trim()
-    .replace(/[’]/g, "'")
-    .replace(/\bi'm\b/g, 'i am')
-    .replace(/\b(don't|doesn't|can't|isn't|aren't)\b/g, 'not')
-    .replace(/\b(what|it|that|how|which|there)'s\b/g, '$1 is')
-    .replace(/\b(i|we|you|they)'(?:d|ll|ve|re)\b/g, '$1');
-  if (
-    !value ||
-    (mode === 'pilot' &&
-      (/\bwill\b(?!\s+(?:i|it|you|they|this|that|the|a|an)\b)/u.test(value) ||
-        // An introduction can contain a name even if typed entirely in lowercase.
-        /\bi[\s.,?!'-]+am\b(?!\s+looking\s+for\b)/u.test(value) ||
-        // Keep possible recipients local, including names made up of common
-        // words. Only forward explicit catalogue use cases after "for".
-        Array.from(value.matchAll(/\bfor[\s.,?!'-]+([a-z]+)/gu)).some(
-          ([, subject]) =>
-            !/^(?:photos?|gaming|videos?|an?|the|iphone|phones?|laptops?)$/.test(
-              subject
-            ) && !additional?.has(subject)
-        ) ||
-        /\b(?:to|at|from|by)[\s.,?!'-]+(?!(?:buy|choose|pick|avoid|look|check|get|see|the|an?)\b)[a-z]/u.test(
-          value
-        ))) ||
-    /[^a-z0-9\s.,?!'-]/.test(value) ||
-    // Check the complete digit run before discounting labelled capacities.
-    // Never hide a split phone number behind a trailing storage unit.
-    /\d(?:[\s.,?!'-]*\d){8}/u.test(value) ||
-    value
-      .replace(/\b(?:16|32|64|128|256|512|1024)\s*gb\b|\b[1248]\s*tb\b/gu, '')
-      .replace(/\D/g, '').length > 8
-  )
-    return false;
+  const value = text.toLowerCase().trim();
+  if (!value || /[^a-z0-9\s.,?!'’-]/u.test(value)) return false;
   // A model suffix outside a model reference can be a personal name.
   // Keep ambiguous fragments local even if their component terms are public.
   const tokens = value.split(/[\s.,?!'-]+/).filter(Boolean);
@@ -97,7 +63,46 @@ export function isPublicShoppingText(
     )
   )
     return false;
-  if (mode === 'screened') return true;
+  return true;
+}
+export function isPublicShoppingText(
+  text: string,
+  additional?: ReadonlySet<string>
+): boolean {
+  if (!isUnambiguousProductText(text)) return false;
+  const value = text
+    .toLowerCase()
+    .trim()
+    .replace(/[’]/g, "'")
+    .replace(/\bi'm\b/g, 'i am')
+    .replace(/\b(don't|doesn't|can't|isn't|aren't)\b/g, 'not')
+    .replace(/\b(what|it|that|how|which|there)'s\b/g, '$1 is')
+    .replace(/\b(i|we|you|they)'(?:d|ll|ve|re)\b/g, '$1');
+  if (
+    !value ||
+    /\bwill\b(?!\s+(?:i|it|you|they|this|that|the|a|an)\b)/u.test(value) ||
+    // An introduction can contain a name even if typed entirely in lowercase.
+    /\bi[\s.,?!'-]+am\b(?!\s+looking\s+for\b)/u.test(value) ||
+    // Keep possible recipients local, including names made up of common
+    // words. Only forward explicit catalogue use cases after "for".
+    Array.from(value.matchAll(/\bfor[\s.,?!'-]+([a-z]+)/gu)).some(
+      ([, subject]) =>
+        !/^(?:photos?|gaming|videos?|an?|the|iphone|phones?|laptops?)$/.test(
+          subject
+        ) && !additional?.has(subject)
+    ) ||
+    /\b(?:to|at|from|by)[\s.,?!'-]+(?!(?:buy|choose|pick|avoid|look|check|get|see|the|an?)\b)[a-z]/u.test(
+      value
+    ) ||
+    // Check the complete digit run before discounting labelled capacities.
+    // Never hide a split phone number behind a trailing storage unit.
+    /\d(?:[\s.,?!'-]*\d){8}/u.test(value) ||
+    value
+      .replace(/\b(?:16|32|64|128|256|512|1024)\s*gb\b|\b[1248]\s*tb\b/gu, '')
+      .replace(/\D/g, '').length > 8
+  )
+    return false;
+  const tokens = value.split(/[\s.,?!'-]+/).filter(Boolean);
   const galaxy = /\b(?:samsung|galaxy)\b/u.test(value);
   return tokens.every(
     (token) =>

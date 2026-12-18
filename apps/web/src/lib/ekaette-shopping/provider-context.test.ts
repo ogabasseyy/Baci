@@ -527,3 +527,29 @@ it('keeps both verified models in an abbreviated comparison on every provider', 
       /iphone 12 and iphone 13/i
     );
 });
+it('distinguishes software workloads with the same suggested priority on the primary', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'fake');
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
+  run.mockClear().mockResolvedValue({
+    object: { intent: 'other', targets: [], priority: null, budget: null },
+  });
+  const { shoppingProvider } = await import('./shopping-provider');
+  for (const name of ['AutoCAD', 'Photoshop']) {
+    await shoppingProvider.run(async () => {
+      shoppingProvider.setAdvice({
+        priority: 'performance',
+        models: [],
+        capacities: [],
+        evidence: 'I need a laptop for …',
+      });
+      await planShoppingTurn({
+        currency: 'NGN',
+        messages: [{ role: 'user', content: `I need a laptop for ${name}` }],
+        timeoutMs: 4800,
+      });
+    });
+    const opts = run.mock.lastCall?.[0];
+    expect(opts.promptForProvider('openai:model')).toContain(name);
+    expect(opts.promptForProvider('google:model')).not.toContain(name);
+  }
+});

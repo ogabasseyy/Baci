@@ -1,7 +1,7 @@
 import 'server-only';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { OGABASSEY_MERCHANT_ID, OGABASSEY_URL } from '@/config/ogabassey';
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import {
   directKoraCharge,
   directKoraEnvelope,
@@ -152,7 +152,8 @@ export const ogabasseyKora = {
     order: DirectKoraOrder,
     reference: string,
     customer: { name: string; email: string },
-    notificationUrl: string
+    notificationUrl: string,
+    redirectUrl: string
   ) {
     if (!enabled() || !matches(reference, order))
       throw new Error('Invalid direct Kora checkout');
@@ -166,7 +167,7 @@ export const ogabasseyKora = {
           customer,
           notification_url: notificationUrl,
           merchant_bears_cost: true,
-          redirect_url: `${OGABASSEY_URL}/checkout/success`,
+          redirect_url: redirectUrl,
           narration: 'Payment to Ogabassey',
         }),
       });

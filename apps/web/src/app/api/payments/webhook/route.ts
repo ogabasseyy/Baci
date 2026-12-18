@@ -89,6 +89,7 @@ import {
   referenceSchema,
 } from '@/schemas/payments';
 import { paystackRefundEventSchema } from '@/schemas/paystack-refund-event';
+import { loadDirectKoraBinding } from './direct-kora-binding';
 import { handleBankCardOfferDispute } from './handle-bank-card-offer-dispute';
 import { handleBankCardOfferWebhook } from './handle-bank-card-offer-webhook';
 import {
@@ -859,35 +860,14 @@ export async function POST(request: NextRequest) {
     } else {
       let binding: DirectKoraOrder | undefined;
       if (directKora) {
-        const { data: row, error } = await supabase
-          .from('transactions')
-          .select(
-            `${AGENTIC_PAYSTACK_DVA_TRANSACTION_SELECT},transaction_type,gateway`
-          )
-          .eq('gateway_reference', safeReference)
-          .single();
-        if (error || !row)
+        const lookup = await loadDirectKoraBinding(supabase, safeReference);
+        if (!lookup.ok)
           return NextResponse.json(
-            { error: 'Transaction unavailable' },
-            { status: 503 }
+            { error: lookup.error },
+            { status: lookup.status }
           );
-        if (
-          row.gateway !== 'korapay' ||
-          row.transaction_type !== 'payment' ||
-          row.currency !== 'NGN' ||
-          !row.order_id ||
-          row.gateway_reference !== safeReference
-        )
-          return NextResponse.json(
-            { error: 'Invalid order payment' },
-            { status: 400 }
-          );
-        binding = {
-          merchantId: row.merchant_id,
-          orderId: row.order_id,
-          amount: Number(row.amount),
-        };
-        directTransaction = normalizeAgenticPaystackDvaTransaction(row);
+        binding = lookup.binding;
+        directTransaction = lookup.transaction;
       }
       const result = directKora
         ? await ogabasseyKora.verify(safeReference, binding)

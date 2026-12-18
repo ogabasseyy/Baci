@@ -2071,7 +2071,8 @@ export async function POST(request: NextRequest) {
                   email: paymentData.customer_email,
                   name: paymentData.customer_name,
                 },
-                notificationUrl
+                notificationUrl,
+                redirectUrl
               )
             : await initializeKorapay(
                 paymentData,

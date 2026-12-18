@@ -1261,6 +1261,7 @@ describe('POST /api/payments/initialize', () => {
         expect(JSON.parse(String(fetch.mock.calls[0][1].body))).toMatchObject({
           amount: 5000,
           merchant_bears_cost: true,
+          redirect_url: `http://localhost:3000/ogabassey/checkout/success?reference=${json.reference}`,
           reference: json.reference,
           currency: 'NGN',
         });

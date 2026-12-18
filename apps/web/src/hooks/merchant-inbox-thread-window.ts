@@ -130,3 +130,40 @@ export function markDirectClosed(
       : row
   );
 }
+
+/** One read acknowledgement stream per selected thread. A failed write can retry on the next refresh. */
+export function createThreadReadSync(
+  mark: (id: number, receipt?: string) => Promise<boolean>
+) {
+  let lastAcknowledgedId = -1;
+  let inFlight = false;
+  return (
+    input: Omit<
+      Parameters<typeof computeThreadReadPlan>[0],
+      'lastAcknowledgedId'
+    >,
+    receipt: string | undefined,
+    clear: () => void
+  ) => {
+    if (
+      inFlight ||
+      document.hidden ||
+      (input.conversationId >= 4_000_000_000_000 && !receipt)
+    )
+      return;
+    const plan = computeThreadReadPlan({ ...input, lastAcknowledgedId });
+    if (plan.shouldClearLocal) clear();
+    if (!plan.shouldMarkServer) return;
+    inFlight = true;
+    void mark(input.conversationId, receipt).then(
+      (ok) => {
+        inFlight = false;
+        if (ok)
+          lastAcknowledgedId = Math.max(lastAcknowledgedId, plan.watermark);
+      },
+      () => {
+        inFlight = false;
+      }
+    );
+  };
+}

@@ -25,7 +25,7 @@ import type {
 import {
   applyPolledThreadMessages,
   clearConversationUnread,
-  computeThreadReadPlan,
+  createThreadReadSync,
   markDirectClosed,
   mergeMessage,
   mergeUniqueMessages,
@@ -93,8 +93,7 @@ export function useMerchantInboxThread({
     }
 
     let active = true;
-    let lastAcknowledgedId = -1;
-    let markReadInFlight = false;
+    const syncRead = createThreadReadSync(markMerchantInboxRead);
     let initializedCursor = false;
     let inFlight = false;
     const conversationId = selectedId;
@@ -153,38 +152,19 @@ export function useMerchantInboxThread({
         (conversationId >= 4_000_000_000_000
           ? ownershipTokensRef.current.get(conversationId)
           : undefined);
-      if (
-        !markReadInFlight &&
-        !document.hidden &&
-        (conversationId < 4_000_000_000_000 || receiptForRead)
-      ) {
-        const plan = computeThreadReadPlan({
+      syncRead(
+        {
           conversations: conversationsRef.current,
           conversationId,
           serverConversation: result.conversation,
           messages: result.messages,
-          lastAcknowledgedId,
-        });
-        if (plan.shouldClearLocal) {
+        },
+        receiptForRead,
+        () =>
           setConversations((prev) =>
             clearConversationUnread(prev, conversationId)
-          );
-        }
-        if (plan.shouldMarkServer) {
-          markReadInFlight = true;
-          void markMerchantInboxRead(conversationId, receiptForRead).then(
-            (ok) => {
-              markReadInFlight = false;
-              if (active && ok) {
-                lastAcknowledgedId = Math.max(
-                  lastAcknowledgedId,
-                  plan.watermark
-                );
-              }
-            }
-          );
-        }
-      }
+          )
+      );
 
       const reconciled = reconcilePendingReplies(
         pendingReplies.current,

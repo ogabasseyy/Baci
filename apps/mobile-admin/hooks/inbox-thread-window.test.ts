@@ -34,6 +34,24 @@ function page(
 }
 
 describe('mergeRefreshedFirstPage', () => {
+  it('retains a direct receipt only while its customer message remains loaded', () => {
+    const conversation = { ...page([]).conversation, id: 4000000000001 };
+    const first = page([1, 2], {
+      conversation,
+      ownershipToken: 'direct:4000000000001:1',
+    });
+    const refresh = (ids: number[]) =>
+      mergeRefreshedFirstPage(
+        { pages: [first], pageParams: [undefined] },
+        page(ids, {
+          conversation,
+          messages: ids.map((id) => ({ ...msg(id), sender: 'store' as const })),
+        }),
+        snapshotInboxWindow(first)
+      ).pages[0];
+    expect(refresh([2, 3]).ownershipToken).toBe(first.ownershipToken);
+    expect(refresh([9, 10]).ownershipToken).toBeUndefined();
+  });
   it('merges overlapping refreshes while preserving older pages and resets on non-overlapping bursts', () => {
     const first = page([81, 82, 83], { hasOlder: true, nextBefore: 81 });
     const older = page([76, 77], { hasOlder: false, nextBefore: null });

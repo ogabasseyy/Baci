@@ -65,6 +65,12 @@ export async function directAdmin(
       'delivery_unknown'
     );
   if (!result?.conversation) return unavailable();
+  if (op === 'read' && result.conversation.unreadCount > 0)
+    return merchantInboxError(
+      409,
+      'Refresh to read the newest message.',
+      'stale_conversation'
+    );
   if (op === 'thread') {
     const messages = result.messages ?? [];
     const hasOlder = messages.length === 100;

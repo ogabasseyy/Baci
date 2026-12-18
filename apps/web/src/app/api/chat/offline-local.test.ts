@@ -211,7 +211,7 @@ it.skipIf(!socket)('round trip with Chatwoot offline', async () => {
     expect(m.push).toHaveBeenCalledOnce();
     expect(
       (await markRead(req({ ownershipToken: previousRead }), ctx)).status
-    ).toBe(200);
+    ).toBe(409);
     expect(
       (
         await POST(

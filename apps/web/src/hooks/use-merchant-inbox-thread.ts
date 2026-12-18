@@ -139,6 +139,10 @@ export function useMerchantInboxThread({
       );
       fetchedWindowRef.current = snapshotInboxWindow(pageInput);
       if (!initializedCursor || hasGap) {
+        if (conversationId >= 4_000_000_000_000 && !result.ownershipToken) {
+          ownershipTokensRef.current.delete(conversationId);
+          setReceipt(undefined);
+        }
         initializedCursor = true;
         if (hasGap) threadEpochRef.current += 1;
         setHasOlderMessages(Boolean(result.hasOlder && result.nextBefore));

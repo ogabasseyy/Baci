@@ -5,6 +5,7 @@ import {
   isLaptopAssuranceItem,
   LAPTOP_COVER_BASIC_MIN_VALUE_NGN,
   normalizeReceiptFulfillmentDetails,
+  resolveAssuranceCoverageAmount,
   resolveAssuranceMyCoverProductId,
   resolveReceiptItemFulfillmentDetails,
 } from '@baci/shared';
@@ -73,8 +74,8 @@ export async function prepareInsuranceActivation(
       shipping_address, fulfillment_details, payment_status, shipping_status,
       delivered_at, created_at,
       order_items (
-        id, product_id, name, variant_name, has_assurance, assurance_fee,
-        price, quantity, image_url, fulfillment_data
+        id, product_id, name, variant_name, has_assurance, assurance_plan_id,
+        assurance_fee, price, quantity, image_url, fulfillment_data
       )
     `)
     .eq('id', input.orderId)
@@ -165,6 +166,11 @@ export async function prepareInsuranceActivation(
     insuredValue,
     gadgetProductId: getMyCoverGadgetProductId(),
     laptopProductId: getMyCoverLaptopProductId(),
+    assurancePlanId: item.assurance_plan_id,
+  });
+  const coverageAmount = resolveAssuranceCoverageAmount({
+    insuredValue,
+    assurancePlanId: item.assurance_plan_id,
   });
   const providerName =
     MYCOVER_PRODUCTS[productId]?.providerName ||
@@ -224,6 +230,7 @@ export async function prepareInsuranceActivation(
     item,
     productId,
     providerName,
+    coverageAmount,
     insuredValue,
     isLaptop,
     resolvedImei,

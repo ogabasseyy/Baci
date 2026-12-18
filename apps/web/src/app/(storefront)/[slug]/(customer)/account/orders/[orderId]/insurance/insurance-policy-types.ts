@@ -10,6 +10,7 @@ export interface PolicyItemsInsured {
 
 export interface Policy {
   id: string;
+  mycoverPolicyId?: string | null;
   policyNumber: string;
   provider: string;
   status: 'active' | 'expired' | 'pending' | 'processing' | 'failed';
@@ -19,6 +20,7 @@ export interface Policy {
   coverage: number;
   itemsInsured: PolicyItemsInsured | null;
   claimStatus: string;
+  claimId?: string | null;
   claimStage?: string | null;
   claimProgress?: string | null;
   claimComment?: string | null;
@@ -30,6 +32,8 @@ export interface Policy {
   source?: string | null;
   orderDelivered?: boolean;
   customer_email?: string;
+  customer_name?: string | null;
+  customer_phone?: string | null;
 }
 
 export interface PolicyFetchResult {

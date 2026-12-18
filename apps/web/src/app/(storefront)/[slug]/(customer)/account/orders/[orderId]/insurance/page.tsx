@@ -20,6 +20,7 @@ interface PolicyRow {
   order_item_id: string | null;
   mycover_request_id: string | null;
   updated_at: string | null;
+  mycover_policy_id: string | null;
   mycover_policy_number: string | null;
   mycover_product_id?: string | null;
   source?: string | null;
@@ -30,6 +31,7 @@ interface PolicyRow {
   coverage_amount: number;
   items_insured: Policy['itemsInsured'];
   claim_status: string | null;
+  claim_id: string | null;
   claim_stage: string | null;
   claim_progress: string | null;
   claim_comment: string | null;
@@ -38,6 +40,8 @@ interface PolicyRow {
   claim_link: string | null;
   inspection_link: string | null;
   inspection_status: string | null;
+  customer_name: string | null;
+  customer_phone: string | null;
 }
 
 /**
@@ -55,16 +59,20 @@ function mapPolicy(row: PolicyRow, orderDelivered: boolean): Policy {
   return {
     certificateUrl: row.certificate_url ?? undefined,
     claimComment: row.claim_comment ?? null,
+    claimId: row.claim_id ?? null,
     claimLink: row.claim_link ?? null,
     claimProgress: row.claim_progress ?? null,
     claimStage: row.claim_stage ?? null,
     claimStatus: normalizeClaimStatus(row.claim_status),
     coverage: row.coverage_amount,
+    customer_name: row.customer_name ?? null,
+    customer_phone: row.customer_phone ?? null,
     expiryDate: row.policy_expiry_date,
     id: row.id,
     inspectionLink: row.inspection_link ?? null,
     inspectionStatus: row.inspection_status ?? null,
     itemsInsured: row.items_insured ?? null,
+    mycoverPolicyId: row.mycover_policy_id ?? null,
     mycoverProductId: row.mycover_product_id ?? null,
     orderDelivered,
     policyNumber: row.mycover_policy_number ?? '',
@@ -126,7 +134,7 @@ async function fetchPolicyForOrder(
       supabase
         .from('order_insurance_policies')
         .select(
-          'id, order_item_id, mycover_request_id, updated_at, mycover_policy_number, mycover_product_id, status, source, policy_start_date, policy_expiry_date, premium_amount, coverage_amount, items_insured, claim_status, claim_stage, claim_progress, claim_comment, certificate_url, provider_name, claim_link, inspection_link, inspection_status'
+          'id, order_item_id, mycover_request_id, updated_at, mycover_policy_id, mycover_policy_number, mycover_product_id, status, source, policy_start_date, policy_expiry_date, premium_amount, coverage_amount, items_insured, claim_status, claim_id, claim_stage, claim_progress, claim_comment, certificate_url, provider_name, claim_link, inspection_link, inspection_status, customer_name, customer_phone'
         )
         .eq('order_id', scopedOrderId)
         // Deterministically pick the most recent policy first — an order can

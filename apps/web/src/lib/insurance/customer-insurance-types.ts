@@ -5,9 +5,13 @@ export interface InsurancePolicyDbRow {
   created_at?: string | null;
   updated_at?: string | null;
   mycover_request_id?: string | null;
+  mycover_policy_id?: string | null;
   mycover_policy_number: string | null;
   mycover_product_id?: string | null;
+  claim_id?: string | null;
   customer_email?: string | null;
+  customer_name?: string | null;
+  customer_phone?: string | null;
   status: string | null;
   source?: string | null;
   policy_start_date: string | null;
@@ -35,6 +39,11 @@ export interface CustomerInsurancePolicyDto {
   orderNumber: string | null;
   policyType: string;
   mycoverProductId: string | null;
+  mycoverPolicyId?: string | null;
+  claimId?: string | null;
+  customerEmail?: string | null;
+  customerName?: string | null;
+  customerPhone?: string | null;
   policyNumber: string | null;
   provider: string;
   status: string | null;

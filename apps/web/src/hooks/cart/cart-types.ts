@@ -1,4 +1,5 @@
 import type { CartErrorCode } from '@baci/shared/cart';
+import type { AssurancePlanId } from '@baci/shared/insurance';
 import type { SantaWishOffer } from '@baci/shared/lib/santa-wish-offer';
 import type { ReactNode } from 'react';
 import type { Product } from '@/lib/products';
@@ -50,6 +51,7 @@ export interface CartItem extends Product {
   quizAwardId?: string;
   quizVoucherToken?: string;
   hasAssurance?: boolean;
+  assurancePlanId?: AssurancePlanId;
   assuranceRate?: number;
   isSantaOffer?: boolean;
   santaOfferId?: string;
@@ -135,6 +137,7 @@ export interface CartContextType {
   /** True while a cart-wide (group) negotiation is applied. */
   cartWideNegotiationActive?: boolean;
   toggleAssurance?: (cartItemId: string) => void;
+  selectAssurancePlan?: (cartItemId: string, planId: AssurancePlanId) => void;
   lastAddedProduct: Product | null;
   showUpsell: boolean;
   dismissUpsell: () => void;

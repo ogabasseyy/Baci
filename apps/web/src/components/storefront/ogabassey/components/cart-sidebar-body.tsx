@@ -1,5 +1,6 @@
 'use client';
 
+import type { AssurancePlanId } from '@baci/shared/insurance';
 import type { ProductConditionLabelPreset } from '@baci/shared/lib/product-condition';
 import { ShoppingBag, Truck } from 'lucide-react';
 import Link from 'next/link';
@@ -20,6 +21,7 @@ interface CartSidebarBodyProps {
   onClose: () => void;
   onNegotiate: (item: CartItem) => void;
   onRemove: (id: string) => void;
+  onSelectAssurancePlan?: (id: string, planId: AssurancePlanId) => void;
   onToggleAssurance?: (id: string) => void;
   onUpdateQuantity: (id: string, quantity: number) => void;
   podItemsCount: number;
@@ -39,6 +41,7 @@ export function CartSidebarBody({
   onClose,
   onNegotiate,
   onRemove,
+  onSelectAssurancePlan,
   onToggleAssurance,
   onUpdateQuantity,
   podItemsCount,
@@ -106,6 +109,7 @@ export function CartSidebarBody({
                   }}
                   onUpdateQuantity={onUpdateQuantity}
                   onNegotiate={onNegotiate}
+                  onSelectAssurancePlan={onSelectAssurancePlan}
                   onToggleAssurance={onToggleAssurance}
                 />
               </li>

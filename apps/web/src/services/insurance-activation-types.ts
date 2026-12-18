@@ -39,6 +39,7 @@ export interface OrderRow {
     name: string;
     variant_name: string | null;
     has_assurance: boolean | null;
+    assurance_plan_id?: string | null;
     assurance_fee: number | null;
     price: number;
     quantity: number;
@@ -63,6 +64,7 @@ export interface PreparedActivationContext {
   item: OrderRow['order_items'][number];
   productId: string;
   providerName: string;
+  coverageAmount: number;
   insuredValue: number;
   isLaptop: boolean;
   resolvedImei: string | undefined;

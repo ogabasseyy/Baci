@@ -158,6 +158,10 @@ function createSupabaseMock({
               mocks.policyEq(column, value);
               return chain;
             }),
+            is: vi.fn((column: string, value: unknown) => {
+              mocks.policyEq(column, value);
+              return chain;
+            }),
             neq: vi.fn(() => chain),
             error: policyUpdateResult.error,
             maybeSingle: vi.fn().mockResolvedValue(policyUpdateResult),
@@ -1468,10 +1472,14 @@ describe('POST /api/webhooks/mycover', () => {
     expect(response.status).toBe(200);
   });
 
-  it('acknowledges renewal.failed without marking existing policies as failed', async () => {
+  it('reconciles pending renewal status on renewal.failed without marking policies as failed', async () => {
     const payload = {
       event: 'renewal.failed',
-      data: { policy_id: 'pol-1', reason: 'Insufficient balance' },
+      data: {
+        policy_id: 'pol-1',
+        request_id: 'req-r1',
+        reason: 'Insufficient balance',
+      },
     };
     const rawBody = JSON.stringify(payload);
 
@@ -1481,6 +1489,18 @@ describe('POST /api/webhooks/mycover', () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ received: true });
-    expect(mocks.policyUpdate).not.toHaveBeenCalled();
+    expect(mocks.policyUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ last_renewal_status: 'failed' })
+    );
+    const updatePayload = mocks.policyUpdate.mock.calls[0]?.[0] as Record<
+      string,
+      unknown
+    >;
+    expect(updatePayload).not.toHaveProperty('status');
+    expect(updatePayload).not.toHaveProperty('activation_failure_reason');
+    expect(mocks.policyEq).toHaveBeenCalledWith(
+      'last_renewal_status',
+      'pending'
+    );
   });
 });

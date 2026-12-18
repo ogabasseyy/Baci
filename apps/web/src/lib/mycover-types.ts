@@ -129,6 +129,37 @@ export interface MyCoverProduct {
   [key: string]: unknown;
 }
 
+export interface ComputeMyCoverPriceParams {
+  product_id: string;
+  policy_id?: string;
+  value?: number;
+  [key: string]: unknown;
+}
+
+export interface MyCoverComputePriceResponse {
+  amount?: number | string;
+  premium?: number | string;
+  total?: number | string;
+  [key: string]: unknown;
+}
+
+export interface RenewMyCoverPolicyParams {
+  policy_number?: string;
+  product_id?: string;
+  value?: number;
+  [key: string]: unknown;
+}
+
+export interface MyCoverRenewalResponse {
+  request_id?: string;
+  reference_id?: string;
+  status?: 'processing' | 'completed' | 'failed';
+  policy?: MyCoverPolicy;
+  expiration_date?: string;
+  certificate_url?: string | null;
+  amount?: number | string;
+}
+
 export class MyCoverError extends Error {
   status: number;
   details: unknown;

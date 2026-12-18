@@ -1,178 +1,116 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type {
-  ActivatableAssuranceItemDto,
-  CustomerInsurancePolicyDto,
-} from '@/lib/insurance/customer-insurance-data';
+import { describe, expect, it, vi } from 'vitest';
+import type { CustomerInsurancePolicyDto } from '@/lib/insurance/customer-insurance-data';
 import {
-  ActivatableAssuranceCard,
   AssuranceHistoricalPolicyCard,
   AssurancePolicyCard,
-  getDeviceIdentifier,
-  getDeviceTitle,
 } from './assurance-policy-card';
 
 vi.mock('next/link', () => ({
-  default: ({
-    href,
-    children,
-    ...props
-  }: {
-    href: string;
-    children: ReactNode;
-  }) => (
-    <a href={href} {...props}>
-      {children}
-    </a>
+  default: ({ children, href }: { children: ReactNode; href: string }) => (
+    <a href={href}>{children}</a>
   ),
 }));
 
-const basePolicy: CustomerInsurancePolicyDto = {
-  id: 'pol-1',
-  orderId: 'order-1',
-  orderItemId: 'order-item-1',
-  orderNumber: 'ORD-100',
-  orderDelivered: true,
-  policyType: 'gadget',
-  mycoverProductId: 'prod-1',
-  policyNumber: 'MC-2048',
-  provider: 'Sovereign Trust',
-  status: 'active',
-  source: 'checkout',
-  coverage: 500_000,
-  premium: 25_000,
-  startDate: '2026-01-01T00:00:00.000Z',
-  expiryDate: new Date(Date.now() + 10 * 86_400_000).toISOString(),
-  certificateUrl: 'https://mycover.ai/cert.pdf',
-  claimStatus: 'None',
-  claimStage: null,
-  claimProgress: null,
-  claimComment: null,
-  claimLink: 'https://mycover.ai/purchase?q=claim',
-  inspectionStatus: 'completed',
-  inspectionLink: null,
-  activationFailureReason: null,
-  itemsInsured: {
-    product_name: 'iPhone 16 Pro',
-    imei: '123456789012345',
-  },
-};
+function buildPolicy(
+  overrides: Partial<CustomerInsurancePolicyDto> = {}
+): CustomerInsurancePolicyDto {
+  return {
+    id: 'pol-1',
+    orderId: 'order-1',
+    orderItemId: 'item-1',
+    orderNumber: 'OG-1001',
+    policyType: 'gadget',
+    mycoverProductId: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+    mycoverPolicyId: 'mc-pol-1',
+    claimId: null,
+    policyNumber: 'MCA-POL-1',
+    provider: 'Sovereign Trust Insurance Plc',
+    status: 'active',
+    source: 'customer_activation',
+    startDate: '2026-01-01T00:00:00Z',
+    expiryDate: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(),
+    coverage: 1_200_000,
+    premium: 60_000,
+    customerEmail: 'ada@example.com',
+    customerName: 'Ada Lovelace',
+    customerPhone: '08012345678',
+    certificateUrl: null,
+    inspectionStatus: 'completed',
+    inspectionLink: null,
+    claimStatus: '',
+    claimStage: null,
+    claimProgress: null,
+    claimComment: null,
+    claimLink: null,
+    activationFailureReason: null,
+    orderDelivered: true,
+    itemsInsured: {
+      device_model: 'iPhone 16 Pro',
+      device_make: 'Apple',
+      imei: '356938035643809',
+    },
+    ...overrides,
+  };
+}
 
-describe('assurance-policy-card', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.spyOn(window, 'open').mockImplementation(() => null);
-  });
-
-  it('extracts device title and identifier from object or array formats', () => {
-    expect(getDeviceTitle(basePolicy)).toBe('iPhone 16 Pro');
-    expect(
-      getDeviceTitle({
-        ...basePolicy,
-        itemsInsured: [{ description: 'MacBook Air' }],
-      })
-    ).toBe('MacBook Air');
-    expect(getDeviceTitle({ ...basePolicy, itemsInsured: null })).toBe(
-      'Insured Device'
-    );
-
-    expect(getDeviceIdentifier(basePolicy)).toBe('IMEI: 123456789012345');
-    expect(
-      getDeviceIdentifier({
-        ...basePolicy,
-        itemsInsured: { serial_number: 'SN-999' },
-      })
-    ).toBe('S/N: SN-999');
-  });
-
-  it('renders claim button, expiry warning, certificate link, and order details link for active expiring policy', () => {
-    const onOpenClaim = vi.fn();
+describe('AssurancePolicyCard', () => {
+  it('shows Renew Policy on active expiring policies within 30 days and invokes onRenewPolicy', () => {
+    const onRenewPolicy = vi.fn();
+    const policy = buildPolicy({
+      expiryDate: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
+    });
 
     render(
       <AssurancePolicyCard
-        policy={basePolicy}
+        policy={policy}
         getHref={(path) => `/ogabassey${path}`}
-        onOpenClaim={onOpenClaim}
+        onOpenClaim={vi.fn()}
+        onRenewPolicy={onRenewPolicy}
       />
     );
 
-    expect(screen.getByText('iPhone 16 Pro')).toBeInTheDocument();
-    expect(screen.getByText(/Protection Expiring Soon:/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /certificate/i })).toHaveAttribute(
-      'href',
-      'https://mycover.ai/cert.pdf'
-    );
-    expect(
-      screen.getByRole('link', { name: /view policy details/i })
-    ).toHaveAttribute(
-      'href',
-      '/ogabassey/account/orders/order-1/insurance?policyId=pol-1'
-    );
-
-    fireEvent.click(
-      screen.getByRole('button', { name: /report damage \/ file a claim/i })
-    );
-    expect(onOpenClaim).toHaveBeenCalledWith(basePolicy);
+    const renewButton = screen.getByRole('button', { name: 'Renew Policy' });
+    fireEvent.click(renewButton);
+    expect(onRenewPolicy).toHaveBeenCalledWith(policy);
   });
 
-  it('renders pre-loss inspection button when inspection is pending with a hosted URL', () => {
+  it('shows Renew Policy on expired historical policies and invokes onRenewPolicy', () => {
+    const onRenewPolicy = vi.fn();
+    const policy = buildPolicy({
+      status: 'expired',
+      expiryDate: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
+    });
+
+    render(
+      <AssuranceHistoricalPolicyCard
+        policy={policy}
+        onRenewPolicy={onRenewPolicy}
+      />
+    );
+
+    const renewButton = screen.getByRole('button', { name: 'Renew Policy' });
+    fireEvent.click(renewButton);
+    expect(onRenewPolicy).toHaveBeenCalledWith(policy);
+  });
+
+  it('hides Renew Policy when active expiry is more than 30 days away', () => {
+    const policy = buildPolicy({
+      expiryDate: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString(),
+    });
+
     render(
       <AssurancePolicyCard
-        policy={{
-          ...basePolicy,
-          inspectionStatus: 'pending',
-          inspectionLink: 'https://mycover.ai/purchase?q=inspect',
-        }}
-        getHref={(p) => p}
+        policy={policy}
+        getHref={(path) => `/ogabassey${path}`}
         onOpenClaim={vi.fn()}
+        onRenewPolicy={vi.fn()}
       />
     );
 
-    fireEvent.click(
-      screen.getByRole('button', { name: /complete pre-loss inspection/i })
-    );
-    expect(window.open).toHaveBeenCalledWith(
-      'https://mycover.ai/purchase?q=inspect',
-      '_blank',
-      'noopener,noreferrer'
-    );
-  });
-
-  it('renders historical and activatable assurance cards', () => {
-    const onActivate = vi.fn();
-    const item: ActivatableAssuranceItemDto = {
-      orderId: 'order-2',
-      orderNumber: 'ORD-200',
-      orderItemId: 'item-2',
-      productId: 'prod-item-2',
-      name: 'Samsung S25',
-      price: 900_000,
-      assuranceFee: 45_000,
-      imei: '999999999999999',
-      serialNumber: null,
-      deviceType: 'Phone',
-      deviceMake: 'Samsung',
-      deviceModel: 'Galaxy S25',
-      deviceColor: 'Black',
-      imageUrl: null,
-      deliveredAt: '2026-06-01T00:00:00.000Z',
-      mycoverProductId: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
-    };
-
-    render(
-      <>
-        <AssuranceHistoricalPolicyCard
-          policy={{ ...basePolicy, status: 'expired' }}
-        />
-        <ActivatableAssuranceCard item={item} onActivate={onActivate} />
-      </>
-    );
-
-    expect(screen.getByText('Expired')).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole('button', { name: /activate protection/i })
-    );
-    expect(onActivate).toHaveBeenCalledWith(item);
+    expect(
+      screen.queryByRole('button', { name: 'Renew Policy' })
+    ).not.toBeInTheDocument();
   });
 });

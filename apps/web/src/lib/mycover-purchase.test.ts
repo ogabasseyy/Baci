@@ -2,8 +2,10 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  computeMyCoverPrice,
   initiateMyCoverGadgetPurchase,
   purchaseMyCoverGadgetInsurance,
+  renewMyCoverPolicy,
   uploadMyCoverFile,
 } from './mycover-purchase';
 import { MyCoverError } from './mycover-types';
@@ -88,5 +90,44 @@ describe('mycover-purchase', () => {
     await expect(
       uploadMyCoverFile('sk_test', new Blob(['x']), 'photo.png')
     ).rejects.toBeInstanceOf(MyCoverError);
+  });
+
+  it('calls compute-price and renew endpoints with optional idempotency key', async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({ data: { amount: 30_000 } })
+      .mockResolvedValueOnce({
+        data: { policy: { id: 'pol-mc-1', is_active: true } },
+      });
+
+    const quote = await computeMyCoverPrice(request, {
+      product_id: 'prod_1',
+      policy_id: 'pol-mc-1',
+      value: 800_000,
+    });
+    expect(quote).toEqual({ amount: 30_000 });
+    expect(request).toHaveBeenNthCalledWith(
+      1,
+      '/products/compute-price',
+      expect.objectContaining({ method: 'POST' })
+    );
+
+    const renewed = await renewMyCoverPolicy(
+      request,
+      'pol-mc-1',
+      { policy_number: 'MCA-1', product_id: 'prod_1' },
+      'renew-key-1'
+    );
+    expect(renewed).toMatchObject({
+      policy: { id: 'pol-mc-1', is_active: true },
+    });
+    expect(request).toHaveBeenNthCalledWith(
+      2,
+      '/products/renew/pol-mc-1',
+      expect.objectContaining({
+        method: 'POST',
+        headers: { 'x-idempotency-key': 'renew-key-1' },
+      })
+    );
   });
 });

@@ -1,9 +1,4 @@
-/**
- * MyCover.ai Insurance API Client (v2)
- *
- * Provides gadget insurance (device protection) for e-commerce orders.
- * Documentation: https://docs.mycover.ai
- */
+/** MyCover.ai Insurance API Client (v2) — https://docs.mycover.ai */
 
 import {
   getMyCoverPublicKey,
@@ -20,23 +15,29 @@ import {
   normalizeMyCoverDeviceMake,
 } from './mycover-products';
 import {
+  computeMyCoverPrice,
   initiateMyCoverGadgetPurchase,
   purchaseMyCoverGadgetInsurance,
+  renewMyCoverPolicy,
   uploadMyCoverFile,
+  withQuery,
 } from './mycover-purchase';
 import {
+  type ComputeMyCoverPriceParams,
   type ListClaimsParams,
   type ListPoliciesParams,
   type MyCoverClaim,
+  type MyCoverComputePriceResponse,
   type MyCoverConfig,
   MyCoverError,
   type MyCoverInitiateResponse,
   type MyCoverPolicy,
   type MyCoverProduct,
-  type MyCoverProductConfig,
+  type MyCoverRenewalResponse,
   type MyCoverRequestStatusResponse,
   type MyCoverResponse,
   type PurchaseGadgetParams,
+  type RenewMyCoverPolicyParams,
   type WalletBalance,
 } from './mycover-types';
 
@@ -241,46 +242,51 @@ export class MyCoverClient {
   uploadFile(file: Blob, filename = 'upload'): Promise<{ upload_id: string }> {
     return uploadMyCoverFile(this.secretKey, file, filename);
   }
-}
-
-function withQuery(path: string, params: object): string {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== null && value !== '') {
-      search.set(key, String(value));
-    }
+  /** Quote policy pricing or renewal via `/products/compute-price`. */
+  computePrice(
+    p: ComputeMyCoverPriceParams
+  ): Promise<MyCoverComputePriceResponse> {
+    return computeMyCoverPrice((e, o) => this.request(e, o), p);
   }
-  const qs = search.toString();
-  return qs ? `${path}?${qs}` : path;
+  /** Renew a policy via `POST /products/renew/:policy_id`. */
+  renewPolicy(
+    id: string,
+    p: RenewMyCoverPolicyParams = {},
+    key?: string
+  ): Promise<MyCoverRenewalResponse & Partial<MyCoverPolicy>> {
+    return renewMyCoverPolicy((e, o) => this.request(e, o), id, p, key);
+  }
 }
 
 /** Create MyCover client instance from environment variables */
 export function createMyCoverClient(): MyCoverClient | null {
   const secretKey = getMyCoverSecretKey();
   const publicKey = getMyCoverPublicKey();
-
   if (!secretKey) {
     console.warn('MyCover.ai: MYCOVER_SECRET_KEY not configured');
     return null;
   }
-
   return new MyCoverClient({ secretKey, publicKey });
 }
 
 export type {
+  ComputeMyCoverPriceParams,
   ListClaimsParams,
   ListPoliciesParams,
   MyCoverClaim,
+  MyCoverComputePriceResponse,
   MyCoverConfig,
   MyCoverInitiateResponse,
   MyCoverPolicy,
   MyCoverProduct,
   MyCoverProductConfig,
+  MyCoverRenewalResponse,
   MyCoverRequestStatusResponse,
   MyCoverResponse,
   PurchaseGadgetParams,
+  RenewMyCoverPolicyParams,
   WalletBalance,
-};
+} from './mycover-types';
 export {
   estimateInsurancePremium,
   MYCOVER_PRODUCTS,

@@ -1,15 +1,23 @@
 'use client';
 
-import mycoverai from '@mycoverai/mca-javascript-sdk';
 import { Loader2, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import {
+  launchMyCoverSdkFlow,
+  type MyCoverSdkAction,
+} from '@/lib/insurance/mycover-sdk-launch';
 
 interface SdkClaimClientProps {
   publicKey: string | null;
   productId: string | null;
+  policyId?: string | null;
   policyNumber: string | null;
+  claimId?: string | null;
   email: string | null;
+  phone?: string | null;
+  customerName?: string | null;
+  action?: MyCoverSdkAction;
 }
 
 function postWebViewEvent(payload: Record<string, unknown>) {
@@ -23,8 +31,13 @@ function postWebViewEvent(payload: Record<string, unknown>) {
 export function SdkClaimClient({
   publicKey,
   productId,
+  policyId,
   policyNumber,
+  claimId,
   email,
+  phone,
+  customerName,
+  action = 'claim',
 }: SdkClaimClientProps) {
   const [launched, setLaunched] = useState(false);
   const didAutoLaunchRef = useRef(false);
@@ -32,12 +45,16 @@ export function SdkClaimClient({
   const launchSdk = () => {
     if (!publicKey || !productId) return;
     setLaunched(true);
-    mycoverai({
-      action: 'claim',
-      pk: publicKey,
-      pid: [productId],
-      policy_number: policyNumber ?? undefined,
-      email: email ?? undefined,
+    launchMyCoverSdkFlow({
+      action,
+      publicKey,
+      productId,
+      policyId,
+      policyNumber,
+      claimId,
+      email,
+      phone,
+      customerName,
       callback: () => {
         postWebViewEvent({ type: 'claim_completed', policyNumber });
       },
@@ -57,17 +74,31 @@ export function SdkClaimClient({
     if (!publicKey || !productId || didAutoLaunchRef.current) return;
     didAutoLaunchRef.current = true;
     setLaunched(true);
-    mycoverai({
-      action: 'claim',
-      pk: publicKey,
-      pid: [productId],
-      policy_number: policyNumber ?? undefined,
-      email: email ?? undefined,
+    launchMyCoverSdkFlow({
+      action,
+      publicKey,
+      productId,
+      policyId,
+      policyNumber,
+      claimId,
+      email,
+      phone,
+      customerName,
       callback: () => {
         postWebViewEvent({ type: 'claim_completed', policyNumber });
       },
     });
-  }, [publicKey, productId, policyNumber, email]);
+  }, [
+    action,
+    publicKey,
+    productId,
+    policyId,
+    policyNumber,
+    claimId,
+    email,
+    phone,
+    customerName,
+  ]);
 
   if (!publicKey || !productId) {
     return (

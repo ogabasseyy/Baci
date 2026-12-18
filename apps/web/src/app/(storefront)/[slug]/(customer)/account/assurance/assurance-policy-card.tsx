@@ -25,10 +25,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import type {
-  ActivatableAssuranceItemDto,
-  CustomerInsurancePolicyDto,
-} from '@/lib/insurance/customer-insurance-data';
+import type { CustomerInsurancePolicyDto } from '@/lib/insurance/customer-insurance-data';
 import { asRoute } from '@/lib/routes';
 
 export function getDeviceTitle(policy: CustomerInsurancePolicyDto): string {
@@ -65,14 +62,20 @@ interface AssurancePolicyCardProps {
   policy: CustomerInsurancePolicyDto;
   getHref: (path: string) => string;
   onOpenClaim: (policy: CustomerInsurancePolicyDto) => void;
+  onRenewPolicy?: (policy: CustomerInsurancePolicyDto) => void;
   onCheckStatus?: (policy: CustomerInsurancePolicyDto) => void;
   checkingStatus?: boolean;
+}
+
+function canRenewPolicy(policy: CustomerInsurancePolicyDto): boolean {
+  return Boolean(policy.mycoverPolicyId || policy.policyNumber);
 }
 
 export function AssurancePolicyCard({
   policy,
   getHref,
   onOpenClaim,
+  onRenewPolicy,
   onCheckStatus,
   checkingStatus = false,
 }: AssurancePolicyCardProps) {
@@ -186,6 +189,18 @@ export function AssurancePolicyCard({
             Report Damage / File a Claim
           </Button>
         )}
+        {expiringDaysRemaining !== null &&
+          onRenewPolicy &&
+          canRenewPolicy(policy) && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onRenewPolicy(policy)}
+            >
+              <RefreshCw className="mr-1.5 size-4" />
+              Renew Policy
+            </Button>
+          )}
         {policy.orderId && (
           <Button variant="ghost" size="sm" asChild className="ml-auto">
             <Link
@@ -226,60 +241,38 @@ export function isHistoricalAssurancePolicy(
 
 export function AssuranceHistoricalPolicyCard({
   policy,
+  onRenewPolicy,
 }: {
   policy: CustomerInsurancePolicyDto;
+  onRenewPolicy?: (policy: CustomerInsurancePolicyDto) => void;
 }) {
   return (
     <Card className="opacity-80">
       <CardHeader className="py-4">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <div>
             <CardTitle className="text-sm">
               {getDeviceTitle(policy)} ({policy.policyNumber || 'Expired'})
             </CardTitle>
             <CardDescription>{policy.provider}</CardDescription>
           </div>
-          <Badge variant="outline">Expired</Badge>
+          <div className="flex items-center gap-2">
+            {onRenewPolicy && canRenewPolicy(policy) && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => onRenewPolicy(policy)}
+              >
+                <RefreshCw className="mr-1.5 size-3.5" />
+                Renew Policy
+              </Button>
+            )}
+            <Badge variant="outline">Expired</Badge>
+          </div>
         </div>
       </CardHeader>
     </Card>
   );
 }
 
-export function ActivatableAssuranceCard({
-  item,
-  onActivate,
-}: {
-  item: ActivatableAssuranceItemDto;
-  onActivate: (item: ActivatableAssuranceItemDto) => void;
-}) {
-  return (
-    <Card className="border-emerald-200 bg-emerald-50/40">
-      <CardHeader className="pb-2">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <CardTitle className="text-base">{item.name}</CardTitle>
-            <CardDescription>
-              Order #{item.orderNumber || item.orderId.slice(0, 8)} • Coverage ₦
-              {item.price.toLocaleString('en-NG')}
-            </CardDescription>
-          </div>
-          <Badge className="bg-emerald-600">Delivered</Badge>
-        </div>
-      </CardHeader>
-      <CardFooter className="pt-2 flex flex-wrap justify-between items-center gap-3">
-        <span className="text-xs text-muted-foreground">
-          {item.imei
-            ? `IMEI: ${item.imei}`
-            : item.serialNumber
-              ? `S/N: ${item.serialNumber}`
-              : 'Supply device identifier during activation'}
-        </span>
-        <Button onClick={() => onActivate(item)}>
-          <ShieldCheck className="mr-2 size-4" />
-          Activate Protection
-        </Button>
-      </CardFooter>
-    </Card>
-  );
-}
+export { ActivatableAssuranceCard } from './activatable-assurance-card';

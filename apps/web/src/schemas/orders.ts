@@ -1,3 +1,4 @@
+import { ASSURANCE_PLAN_IDS } from '@baci/shared/insurance';
 import { z } from 'zod';
 import { formatPersonName } from '@/lib/format-person-name';
 import {
@@ -68,6 +69,7 @@ const orderCreateSchemaBase = z
             imageUrl: optionalHttpUrlSchema,
             image_url: optionalHttpUrlSchema,
             has_assurance: z.boolean().optional(),
+            assurance_plan_id: z.enum(ASSURANCE_PLAN_IDS).optional(),
             assurance_fee: z.number().nonnegative().optional(),
             condition: z
               .string()

@@ -1,7 +1,6 @@
 'use client';
 
 import { normalizeInsuranceFlowUrl } from '@baci/shared/insurance';
-import mycoverai from '@mycoverai/mca-javascript-sdk';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -19,6 +18,10 @@ import type {
   ActivatableAssuranceItemDto,
   CustomerInsurancePolicyDto,
 } from '@/lib/insurance/customer-insurance-data';
+import {
+  launchCustomerPolicySdk,
+  type MyCoverSdkAction,
+} from '@/lib/insurance/mycover-sdk-launch';
 import { asRoute } from '@/lib/routes';
 import { AssuranceActivationDialog } from './assurance-activation-dialog';
 import {
@@ -137,35 +140,32 @@ export function AssuranceHubClient() {
     }
   };
 
+  const launchPolicySdk = (
+    policy: CustomerInsurancePolicyDto,
+    action: MyCoverSdkAction
+  ) => {
+    const launched = launchCustomerPolicySdk({
+      policy,
+      action,
+      publicKeyOverride: data.mycoverPublicKey,
+      callback: () => {
+        void loadPolicies();
+      },
+    });
+    if (!launched) {
+      setError(
+        `Unable to launch ${action} window right now. Please contact support.`
+      );
+    }
+  };
+
   const handleOpenClaim = (policy: CustomerInsurancePolicyDto) => {
     const safeClaim = normalizeInsuranceFlowUrl(policy.claimLink);
     if (safeClaim) {
       window.open(safeClaim, '_blank', 'noopener,noreferrer');
       return;
     }
-
-    const publicKey =
-      data.mycoverPublicKey || process.env.NEXT_PUBLIC_MYCOVER_PUBLIC_KEY;
-    const productId =
-      policy.mycoverProductId ||
-      process.env.NEXT_PUBLIC_MYCOVER_GADGET_PRODUCT_ID;
-
-    if (!publicKey || !productId) {
-      setError(
-        'Unable to launch claim window right now. Please contact support.'
-      );
-      return;
-    }
-
-    mycoverai({
-      action: 'claim',
-      pk: publicKey,
-      pid: [productId],
-      policy_number: policy.policyNumber || undefined,
-      callback: () => {
-        void loadPolicies();
-      },
-    });
+    launchPolicySdk(policy, 'claim');
   };
 
   const activePolicies = data.policies.filter(
@@ -253,6 +253,7 @@ export function AssuranceHubClient() {
                     policy={policy}
                     getHref={getHref}
                     onOpenClaim={handleOpenClaim}
+                    onRenewPolicy={(p) => launchPolicySdk(p, 'renewal')}
                     onCheckStatus={(selected) =>
                       void handleCheckStatus(selected)
                     }
@@ -273,6 +274,7 @@ export function AssuranceHubClient() {
                   <AssuranceHistoricalPolicyCard
                     key={policy.id}
                     policy={policy}
+                    onRenewPolicy={(p) => launchPolicySdk(p, 'renewal')}
                   />
                 ))}
               </div>
@@ -280,7 +282,6 @@ export function AssuranceHubClient() {
           )}
         </>
       )}
-
       {activatingItem && (
         <AssuranceActivationDialog
           key={activatingItem.orderItemId}

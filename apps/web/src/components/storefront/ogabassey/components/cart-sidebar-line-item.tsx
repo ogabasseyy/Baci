@@ -1,8 +1,11 @@
 'use client';
 
 import {
+  type AssurancePlanId,
+  computeAssuranceFeeForItem,
   isAccessoryOrGiftItem,
   isAssuranceEligibleItem,
+  isLaptopAssuranceItem,
 } from '@baci/shared/insurance';
 import {
   isProductNegotiable,
@@ -42,6 +45,7 @@ export function CartSidebarLineItem({
   onRemove,
   onUpdateQuantity,
   onNegotiate,
+  onSelectAssurancePlan,
   onToggleAssurance,
 }: {
   item: CartItem;
@@ -54,6 +58,7 @@ export function CartSidebarLineItem({
   onRemove: (cartItemId: string) => void;
   onUpdateQuantity: (cartItemId: string, quantity: number) => void;
   onNegotiate: (item: CartItem) => void;
+  onSelectAssurancePlan?: (cartItemId: string, planId: AssurancePlanId) => void;
   onToggleAssurance?: (cartItemId: string) => void;
 }) {
   const productHref = asRoute(getStorefrontProductHref(item, basePath || ''));
@@ -62,7 +67,15 @@ export function CartSidebarLineItem({
   const itemTotal = priceToUse * item.quantity;
   const assuranceRate = item.assuranceRate ?? DEFAULT_ASSURANCE_RATE;
   const assuranceRateLabel = `${Number((assuranceRate * 100).toFixed(2))}%`;
-  const assuranceCost = itemTotal * assuranceRate;
+  const assuranceCost = item.hasAssurance
+    ? item.assurancePlanId
+      ? computeAssuranceFeeForItem({
+          unitPrice: priceToUse,
+          quantity: item.quantity,
+          planId: item.assurancePlanId,
+        })
+      : itemTotal * assuranceRate
+    : itemTotal * assuranceRate;
   const assuranceInput = {
     name: item.name,
     brand: item.brand,
@@ -71,6 +84,7 @@ export function CartSidebarLineItem({
     price: priceToUse,
     isQuizGift,
   };
+  const isLaptop = isLaptopAssuranceItem(assuranceInput);
   const showAssuranceControl =
     Boolean(item.hasAssurance) ||
     (Boolean(shippingInsuranceEnabled) &&
@@ -224,7 +238,12 @@ export function CartSidebarLineItem({
                 assuranceCost={assuranceCost}
                 assuranceRateLabel={assuranceRateLabel}
                 cartItemId={item.cartItemId}
+                unitPrice={priceToUse}
+                quantity={item.quantity}
+                isLaptop={isLaptop}
+                selectedPlanId={item.assurancePlanId}
                 onToggle={onToggleAssurance}
+                onSelectPlan={onSelectAssurancePlan}
               />
             ) : (
               <label className="flex items-start gap-2 cursor-pointer group">

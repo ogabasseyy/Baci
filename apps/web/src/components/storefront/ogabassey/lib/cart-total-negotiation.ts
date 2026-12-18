@@ -1,3 +1,4 @@
+import { computeAssuranceFeeForItem } from '@baci/shared/insurance';
 import type { CartItem } from '@/hooks/cart';
 import { DEFAULT_ASSURANCE_RATE } from '@/lib/checkout/constants';
 
@@ -22,9 +23,15 @@ export function getNegotiatedCartItems(cart: CartItem[]): CartItem[] {
 export function computeBaseCartTotal(cart: CartItem[]): number {
   return cart.reduce((sum, item) => {
     const lineBase = item.price * item.quantity;
-    const assurance = item.hasAssurance
-      ? lineBase * (item.assuranceRate ?? DEFAULT_ASSURANCE_RATE)
-      : 0;
+    const assurance = !item.hasAssurance
+      ? 0
+      : item.assurancePlanId
+        ? computeAssuranceFeeForItem({
+            unitPrice: item.price,
+            quantity: item.quantity,
+            planId: item.assurancePlanId,
+          })
+        : lineBase * (item.assuranceRate ?? DEFAULT_ASSURANCE_RATE);
     return sum + lineBase + assurance;
   }, 0);
 }

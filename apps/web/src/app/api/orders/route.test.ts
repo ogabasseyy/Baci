@@ -5680,6 +5680,124 @@ describe('POST /api/orders — B3.5 client/server total parity', () => {
     );
   });
 
+  it('computes fixed-tier assurance_fee server-side when assurance_plan_id is selected', async () => {
+    const rpcSpy = vi.fn().mockResolvedValue({
+      data: [
+        {
+          id: 'order-id',
+          order_number: 'ORD-124',
+          total: 1_830_000,
+          subtotal: 1_800_000,
+          shipping_fee: 0,
+          customer_id: CUSTOMER_ID,
+        },
+      ],
+      error: null,
+    });
+    const supabaseMod = await import('@/lib/supabase/server');
+    vi.mocked(supabaseMod.createClient).mockImplementation((() => {
+      const sb = buildMockSupabase();
+      sb.rpc = ((name: string, args: Record<string, unknown>) => {
+        if (name === 'create_storefront_order') {
+          return rpcSpy(args);
+        }
+        return Promise.resolve({ data: null, error: null });
+      }) as typeof sb.rpc;
+      return sb;
+    }) as unknown as never);
+
+    const request = new NextRequest('http://localhost/api/orders', {
+      method: 'POST',
+      body: JSON.stringify({
+        ...baseOrderPayload,
+        items: [
+          {
+            product_id: 'p-flagship',
+            quantity: 1,
+            price: 1_800_000,
+            name: 'iPhone 16 Pro Max',
+            has_assurance: true,
+            assurance_plan_id: 'primeprotect_plus',
+            assurance_fee: 100, // tampered client fee must be ignored
+          },
+        ],
+        expected_total: 1_830_000,
+        client_total: 1_830_000,
+      }),
+    });
+    await POST(request);
+
+    expect(rpcSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        p_items: [
+          expect.objectContaining({
+            product_id: 'p-flagship',
+            quantity: 1,
+            price: 1_800_000,
+            has_assurance: true,
+            assurance_plan_id: 'primeprotect_plus',
+            assurance_fee: 30_000,
+          }),
+        ],
+      })
+    );
+  });
+
+  it('ignores fixed-tier assurance_plan_id for ineligible sub-threshold items', async () => {
+    const rpcSpy = vi.fn().mockResolvedValue({
+      data: [
+        {
+          id: 'order-id',
+          order_number: 'ORD-125',
+          total: 630_000,
+          subtotal: 600_000,
+          shipping_fee: 0,
+          customer_id: CUSTOMER_ID,
+        },
+      ],
+      error: null,
+    });
+    const supabaseMod = await import('@/lib/supabase/server');
+    vi.mocked(supabaseMod.createClient).mockImplementation((() => {
+      const sb = buildMockSupabase();
+      sb.rpc = ((name: string, args: Record<string, unknown>) => {
+        if (name === 'create_storefront_order') {
+          return rpcSpy(args);
+        }
+        return Promise.resolve({ data: null, error: null });
+      }) as typeof sb.rpc;
+      return sb;
+    }) as unknown as never);
+
+    const request = new NextRequest('http://localhost/api/orders', {
+      method: 'POST',
+      body: JSON.stringify({
+        ...baseOrderPayload,
+        items: [
+          {
+            product_id: 'p-600k',
+            quantity: 1,
+            price: 600_000,
+            name: 'iPhone 15',
+            has_assurance: true,
+            assurance_plan_id: 'primeprotect_plus',
+          },
+        ],
+        expected_total: 630_000,
+        client_total: 630_000,
+      }),
+    });
+    await POST(request);
+
+    expect(rpcSpy).toHaveBeenCalledTimes(1);
+    const forwardedItems = rpcSpy.mock.calls[0]?.[0]?.p_items as Record<
+      string,
+      unknown
+    >[];
+    expect(forwardedItems[0]?.assurance_fee).toBe(30_000);
+    expect(forwardedItems[0]).not.toHaveProperty('assurance_plan_id');
+  });
+
   it('rejects multi-unit Assurance line items so every insured device maps 1:1 to activation', async () => {
     const request = new NextRequest('http://localhost/api/orders', {
       method: 'POST',

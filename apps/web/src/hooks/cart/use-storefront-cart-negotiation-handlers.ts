@@ -1,12 +1,53 @@
 'use client';
 
 import {
+  type AssurancePlanId,
+  computeAssuranceFeeForItem,
   isAccessoryOrGiftItem,
   isAssuranceEligibleItem,
 } from '@baci/shared/insurance';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
+import { DEFAULT_ASSURANCE_RATE } from '@/lib/checkout/constants';
 import type { CartItem } from './cart-types';
 import type { useStorefrontCartDelegation } from './use-storefront-cart-delegation';
+
+export function computeCartLineAssuranceCost(
+  item: Pick<
+    CartItem,
+    'hasAssurance' | 'assurancePlanId' | 'assuranceRate' | 'quantity'
+  >,
+  unitPrice: number
+): number {
+  if (!item.hasAssurance) return 0;
+  if (item.assurancePlanId) {
+    return computeAssuranceFeeForItem({
+      unitPrice,
+      quantity: item.quantity,
+      planId: item.assurancePlanId,
+    });
+  }
+  return (
+    unitPrice * item.quantity * (item.assuranceRate ?? DEFAULT_ASSURANCE_RATE)
+  );
+}
+
+export function buildStorefrontCartView(
+  localCart: CartItem[],
+  shared: { cart: CartItem[]; cartTotal: number } | undefined
+): { resolvedCart: CartItem[]; resolvedCartTotal: number } {
+  if (shared) {
+    return { resolvedCart: shared.cart, resolvedCartTotal: shared.cartTotal };
+  }
+  const resolvedCartTotal = localCart.reduce((total, item) => {
+    const itemPrice = item.negotiatedPrice ?? item.price;
+    return (
+      total +
+      itemPrice * item.quantity +
+      computeCartLineAssuranceCost(item, itemPrice)
+    );
+  }, 0);
+  return { resolvedCart: localCart, resolvedCartTotal };
+}
 
 type DelegatedActions = ReturnType<
   typeof useStorefrontCartDelegation
@@ -174,6 +215,24 @@ export function useStorefrontCartNegotiationHandlers({
     );
   };
 
+  const selectAssurancePlan = (cartItemId: string, planId: AssurancePlanId) => {
+    if (!enableSmartCartPro || awaitingTenantBindingRef?.current || delegated) {
+      return;
+    }
+    setCart((previousCart) =>
+      previousCart.map((item) => {
+        if (item.cartItemId !== cartItemId) return item;
+        const effectivePrice = item.negotiatedPrice ?? item.price;
+        if (!isCartItemAssuranceEligible(item, effectivePrice)) return item;
+        return {
+          ...item,
+          hasAssurance: true,
+          assurancePlanId: planId,
+        };
+      })
+    );
+  };
+
   const dismissUpsell = () => {
     setShowUpsell(false);
   };
@@ -182,6 +241,7 @@ export function useStorefrontCartNegotiationHandlers({
     applyNegotiatedPrice,
     clearNegotiatedPrice,
     dismissUpsell,
+    selectAssurancePlan,
     toggleAssurance,
   };
 }

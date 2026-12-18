@@ -22,6 +22,7 @@ export interface DatabaseOrderItem {
   id: string;
   product_id?: string | null;
   has_assurance: boolean;
+  assurance_plan_id?: string | null;
   assurance_fee?: number;
   price?: number;
   quantity?: number;
@@ -82,6 +83,7 @@ export function buildBaseMerchantPolicyRow(params: {
   itemName: string;
   productId: string;
   referenceId: string;
+  coverageAmount?: number;
   insuredValue: number;
   isLaptop: boolean;
   providerName?: string;
@@ -99,7 +101,7 @@ export function buildBaseMerchantPolicyRow(params: {
     merchant_id: params.merchantId,
     mycover_product_id: params.productId,
     mycover_reference_id: params.referenceId,
-    coverage_amount: params.insuredValue,
+    coverage_amount: params.coverageAmount ?? params.insuredValue,
     policy_type: params.isLaptop ? 'laptop' : 'gadget',
     provider_name: params.providerName || 'Sovereign Trust Insurance Plc',
     customer_name: params.customerName,

@@ -126,6 +126,63 @@ describe('insurance-activation-prep', () => {
     expect(laptopCtx.isLaptop).toBe(true);
     expect(laptopCtx.productId).toBe('5776bfc5-a387-4980-8ca4-708c0f083314');
     expect(laptopCtx.itemsInsured.device_type).toBe('Laptop');
+
+    const fixedPlanOrder = {
+      ...phoneOrder,
+      order_items: [
+        {
+          id: BASE_INPUT.orderItemId,
+          product_id: 'prod-flagship',
+          name: 'iPhone 16 Pro Max',
+          has_assurance: true,
+          assurance_plan_id: 'primeprotect_plus',
+          assurance_fee: 30_000,
+          price: 1_800_000,
+          quantity: 1,
+          fulfillment_data: { imei: '356938035643809' },
+        },
+      ],
+    };
+
+    const fixedCtx = await prepareInsuranceActivation(
+      makePrepSupabase({
+        order: fixedPlanOrder,
+        product: { brand: 'Apple', category: 'Smartphones', color: 'Black' },
+      }),
+      { ...BASE_INPUT, imei: '356938035643809' },
+      (color) => color || 'Black'
+    );
+    expect(fixedCtx.productId).toBe('4ee0455d-2ffb-4b3b-8849-935d6269d9ad');
+    expect(fixedCtx.coverageAmount).toBe(400_000);
+    expect(fixedCtx.insuredValue).toBe(1_800_000);
+
+    // Negotiated full-value order whose 5% fee equals ₦30,000 keeps Gadget Cover V2
+    const legacyNegotiatedOrder = {
+      ...phoneOrder,
+      order_items: [
+        {
+          id: BASE_INPUT.orderItemId,
+          product_id: 'prod-neg',
+          name: 'iPhone 15',
+          has_assurance: true,
+          assurance_plan_id: null,
+          assurance_fee: 30_000,
+          price: 610_000,
+          quantity: 1,
+          fulfillment_data: { imei: '356938035643809' },
+        },
+      ],
+    };
+    const legacyCtx = await prepareInsuranceActivation(
+      makePrepSupabase({
+        order: legacyNegotiatedOrder,
+        product: { brand: 'Apple', category: 'Smartphones', color: 'Black' },
+      }),
+      { ...BASE_INPUT, imei: '356938035643809' },
+      (color) => color || 'Black'
+    );
+    expect(legacyCtx.productId).toBe('eec0711c-1e4a-453b-a26c-2726e0a1a7cc');
+    expect(legacyCtx.coverageAmount).toBe(610_000);
   });
 
   it('rejects unpaid, undelivered, mismatched device type, and missing serial', async () => {

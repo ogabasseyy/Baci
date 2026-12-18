@@ -20,6 +20,8 @@ export type MyCoverPolicyInspectionState = {
   inspection_link?: string | null;
   inspection_status?: string | null;
   policy_expiry_date?: string | null;
+  last_renewal_status?: string | null;
+  last_renewal_request_id?: string | null;
 };
 
 export type MyCoverWebhookData = MyCoverWebhookPayload['data'];

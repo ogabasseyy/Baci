@@ -106,4 +106,66 @@ describe('CartAssuranceRow', () => {
     expect(row).toHaveClass('w-full');
     expect(row).not.toHaveClass('max-w-[70%]');
   });
+
+  it('renders 2 clear plan choices with Recommended badge on flagship devices and invokes onSelectPlan', () => {
+    const onSelectPlan = vi.fn();
+    render(
+      <CartAssuranceRow
+        hasAssurance
+        assuranceCost={90_000}
+        cartItemId="ci-flagship"
+        unitPrice={1_800_000}
+        quantity={1}
+        selectedPlanId="gadget_v2"
+        onSelectPlan={onSelectPlan}
+      />
+    );
+
+    const radios = screen.getAllByRole('radio');
+    expect(radios).toHaveLength(2);
+    expect(screen.getByText('PrimeProtect Plus')).toBeInTheDocument();
+    expect(screen.getByText('+₦30,000')).toBeInTheDocument();
+    expect(screen.getByText('Recommended')).toBeInTheDocument();
+    expect(
+      screen.getByRole('radio', { name: /Gadget Cover V2/ })
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('radio', { name: /PrimeProtect Plus/ }));
+    expect(onSelectPlan).toHaveBeenCalledWith('ci-flagship', 'primeprotect_plus');
+  });
+
+  it('recommends Full Value 5% over FlexiGuard on mid-tier devices', () => {
+    render(
+      <CartAssuranceRow
+        hasAssurance
+        assuranceCost={10_000}
+        cartItemId="ci-mid"
+        unitPrice={200_000}
+        quantity={1}
+        onSelectPlan={vi.fn()}
+      />
+    );
+
+    const fullValueRadio = screen.getByRole('radio', {
+      name: /Gadget Cover V2/,
+    });
+    expect(fullValueRadio).toHaveAttribute('aria-checked', 'true');
+    expect(fullValueRadio).toHaveTextContent('Recommended');
+    expect(screen.getByText('FlexiGuard')).toBeInTheDocument();
+  });
+
+  it('hides the plan selector when onSelectPlan is unavailable (delegated shared cart)', () => {
+    render(
+      <CartAssuranceRow
+        hasAssurance
+        assuranceCost={90_000}
+        cartItemId="ci-delegated"
+        unitPrice={1_800_000}
+        quantity={1}
+      />
+    );
+
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
+    expect(screen.getByText('Screen & Liquid Damage')).toBeInTheDocument();
+  });
 });

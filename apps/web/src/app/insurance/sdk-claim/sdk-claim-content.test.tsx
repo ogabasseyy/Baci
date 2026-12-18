@@ -53,8 +53,13 @@ describe('SdkClaimContent', () => {
     expect(mocks.sdkClaimClient).toHaveBeenCalledWith({
       publicKey: 'mc_pk_test_123',
       productId: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+      policyId: null,
       policyNumber: 'MC-2026-99',
+      claimId: null,
       email: 'ada@example.com',
+      phone: null,
+      customerName: null,
+      action: 'claim',
     });
     expect(screen.getByTestId('sdk-claim-client')).toBeInTheDocument();
   });
@@ -72,8 +77,13 @@ describe('SdkClaimContent', () => {
     expect(mocks.sdkClaimClient).toHaveBeenCalledWith({
       publicKey: null,
       productId: null,
+      policyId: null,
       policyNumber: null,
+      claimId: null,
       email: null,
+      phone: null,
+      customerName: null,
+      action: 'claim',
     });
   });
 });

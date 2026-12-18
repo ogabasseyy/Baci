@@ -18,6 +18,7 @@ describe('useCartGroupedCheckout', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockUseRecovery.mockImplementation((onRecovered: () => void) => ({
+      isPending: () => false,
       isPreparing: false,
       recoverCheckout: jest.fn(async () => {
         onRecovered();
@@ -87,6 +88,7 @@ describe('useCartGroupedCheckout', () => {
 
   it('does not navigate when checkout recovery aborts before invoking the callback', () => {
     mockUseRecovery.mockImplementation(() => ({
+      isPending: () => false,
       isPreparing: true,
       recoverCheckout: jest.fn(async () => undefined),
     }));

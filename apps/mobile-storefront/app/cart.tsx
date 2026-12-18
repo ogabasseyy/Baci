@@ -12,7 +12,7 @@ import { NativeCartAccountPanel } from '@/components/cart/NativeCartAccountPanel
 import PriceChangeModal from '@/components/cart/PriceChangeModal';
 import { SharedCartStatusPanel } from '@/components/cart/SharedCartStatusPanel';
 import { unavailableCartActions } from '@/components/cart/unavailable-cart-actions';
-import { useCartGroupedCheckout } from '@/components/cart/use-cart-grouped-checkout';
+import { useCartCheckoutFlow } from '@/components/cart/use-cart-checkout-flow';
 import { useCartNegotiation } from '@/components/cart/use-cart-negotiation';
 import { useCartPodSplit } from '@/components/cart/use-cart-pod-split';
 import { useCartReprice } from '@/components/cart/use-cart-reprice';
@@ -44,7 +44,6 @@ export default function CartScreen({
   const colorScheme = (useColorScheme() ?? 'light') as 'light' | 'dark';
   const colors = Colors[colorScheme];
   const { light: triggerHaptic, medium: triggerMediumHaptic } = useHaptics();
-  const [isIdentityModalOpen, setIsIdentityModalOpen] = useState(false);
   const [isRetryingCartLoad, setIsRetryingCartLoad] = useState(false);
 
   const cartStore = useCartStore(
@@ -112,17 +111,6 @@ export default function CartScreen({
     triggerHaptic,
   });
 
-  const {
-    checkoutGroupTarget,
-    isPreparing,
-    handleCheckout,
-    handleCheckoutGroup,
-  } = useCartGroupedCheckout({
-    isAuthenticated,
-    triggerHaptic,
-    onRequireIdentity: () => setIsIdentityModalOpen(true),
-  });
-
   const podSplit = useCartPodSplit({
     items,
     addItem: hasCartLoadError ? undefined : cartStore.addItem,
@@ -165,10 +153,23 @@ export default function CartScreen({
     unavailableLines,
     dismissPriceChanges,
   } = useCartReprice();
+  const statusOnly = useCartStatusOnly(items.length);
   const isPriceChangeVisible =
     priceChanges.length > 0 ||
     conditionChanges.length > 0 ||
     unavailableLines.length > 0;
+
+  const {
+    isIdentityModalOpen,
+    isPreparing,
+    handleCheckout,
+    handleCheckoutGroup,
+  } = useCartCheckoutFlow({
+    isAuthenticated,
+    triggerHaptic,
+    isPriceChangeVisible,
+    hasCart: !hasCartLoadError && !statusOnly && items.length > 0,
+  });
 
   const handleRetryCartLoad = () => {
     setIsRetryingCartLoad(true);
@@ -185,7 +186,6 @@ export default function CartScreen({
       });
   };
 
-  const statusOnly = useCartStatusOnly(items.length);
   if (hasCartLoadError) {
     return (
       <CartStateView
@@ -220,7 +220,6 @@ export default function CartScreen({
       <NativeCartAccountPanel />
       <CartLoadedView
         addToCart={addToCart}
-        checkoutGroupTarget={checkoutGroupTarget}
         colorScheme={colorScheme}
         colors={colors}
         enableNegotiationModal={enableNegotiationModal}
@@ -244,11 +243,9 @@ export default function CartScreen({
         handleRemoveItem={handleRemoveItem}
         hasNonNegotiableCartItem={hasNonNegotiableCartItem}
         insetsTop={insets.top}
-        isIdentityModalOpen={isIdentityModalOpen}
         itemCount={itemCount}
         items={items}
         onBulkNegotiate={openTotalNegotiation}
-        onCloseIdentityModal={() => setIsIdentityModalOpen(false)}
         onCloseNegotiateWarning={() => {
           setShowNegotiateWarning(false);
           setPendingNegotiateItem(null);
@@ -279,7 +276,7 @@ export default function CartScreen({
         updateQuantity={updateQuantity}
       />
       <PriceChangeModal
-        visible={isPriceChangeVisible}
+        visible={isPriceChangeVisible && !isIdentityModalOpen}
         changes={priceChanges}
         conditionChanges={conditionChanges}
         unavailableLines={unavailableLines}

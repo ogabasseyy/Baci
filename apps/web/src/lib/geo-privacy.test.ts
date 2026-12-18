@@ -55,7 +55,7 @@ it('ignores Cloudflare claims on direct Vercel traffic', async () => {
     await detectPrivacyRegion(visitor, request({ 'x-real-ip': visitor }))
   ).toMatchObject({ country: 'US', region: 'VA', shouldApplyLDU: true });
 });
-it.each([
+const unresolved: Record<string, string>[] = [
   { 'cf-ipcountry': 'XX' },
   { 'cf-ipcountry': 'T1' },
   { 'cf-ipcountry': 'US' },
@@ -64,7 +64,8 @@ it.each([
   { 'cf-ray': '' },
   { 'cf-worker': 'other.example' },
   { 'cf-ipcountry': '' },
-])('limits unresolved proxy locations %j', async (changes) => {
+];
+it.each(unresolved)('limits unresolved proxy locations %j', async (changes) => {
   const geo = await detectPrivacyRegion(
     visitor,
     request({ ...changes, 'x-vercel-ip-country': 'GB' })

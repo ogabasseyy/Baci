@@ -57,6 +57,9 @@ it.each([
   ).toBe(false);
 });
 it.each([
+  'My username is shopper123.',
+  'Message me on instagram at shopper123.',
+  'Find me on social media as buyer22.',
   'My login code is 4321.',
   'My transfer reference is abc123.',
   'My confirmation code is xyz.',

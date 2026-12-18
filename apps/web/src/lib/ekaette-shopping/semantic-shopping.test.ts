@@ -242,18 +242,22 @@ it('keeps an earlier savings preference while coaching a fresh buying decision',
   expect(result?.reply.text).toContain('recording outside');
   expect(result?.state?.journey).toEqual(journey);
 });
-it('never presents an unverified model as general buying guidance', async () => {
+it.each([
+  'iPhone SE',
+  'MacBook Air',
+  'ThinkPad Yoga',
+])('never presents an unverified %s as general buying guidance', async (model) => {
   mock.plan.mockResolvedValue({
     ...plan,
     intent: 'clarify',
     targets: [],
     missingDecisionInput: 'budget',
-    practicalAdvice: 'Choose the iPhone SE for everyday use.',
+    practicalAdvice: `Choose the ${model} for everyday use.`,
   });
   const result = await orchestrateShoppingTurn({
     ...options(),
     messages: [user('Which phone should I buy?')],
   });
-  expect(result?.reply.text).not.toContain('iPhone SE');
+  expect(result?.reply.text).not.toContain(model);
   expect(result?.reply.text).toContain('spend');
 });

@@ -9,7 +9,7 @@ import {
 import { tryFastCatalogChat } from '@/app/api/chat/fast-catalog-flow';
 import type { FastCatalogReply } from '@/app/api/chat/fast-catalog-reply';
 import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shopping-history';
-import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
+import { hasUnreturnedProductPhrase } from '@/app/api/chat/ogabassey-catalog-agent-phrase-grounding';
 import { resolveOgabasseyCommerceContext } from '@/app/api/chat/ogabassey-commerce-context';
 import { OGABASSEY_NEGOTIATION } from '@/app/api/chat/ogabassey-model-providers';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
@@ -156,7 +156,7 @@ export async function orchestrateShoppingTurn(input: {
       // introduce a specific device into the shortlist.
       const advice =
         plan.practicalAdvice &&
-        !matchOgabasseyPhoneModels(plan.practicalAdvice).length
+        !hasUnreturnedProductPhrase(plan.practicalAdvice, new Set())
           ? plan.practicalAdvice
           : undefined;
       const question = {

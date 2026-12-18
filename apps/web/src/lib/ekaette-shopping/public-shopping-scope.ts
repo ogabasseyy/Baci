@@ -24,13 +24,18 @@ function screened(text: string) {
     return false;
   // Normalize explicit currency tokens and formatted large prices only for
   // the privacy check. The decision sees the original question.
-  const visible = text.replace(
-    /(?:(?:₦|\bNGN)\s*\d{5,8}|(?:₦|\bNGN\s*)?\b(?:\d{1,3}(?:,\d{3}){1,2}|\d{1,6}(?:\.\d{1,2})?[km]))\b/giu,
-    ' budget '
-  );
+  const visible = text
+    .normalize('NFKC')
+    .replace(
+      /(?:(?:₦|\bNGN)\s*\d{5,8}|(?:₦|\bNGN\s*)?\b(?:\d{1,3}(?:,\d{3}){1,2}|\d{1,6}(?:\.\d{1,2})?[km]))\b/giu,
+      ' budget '
+    );
   // Refuse financial/account data and opaque numeric identifiers even
   // alongside public products. Never interpret them as purchase preferences.
   if (
+    /\b(?:user\s*(?:name|id)|handle|profile|social media|(?:message|find|follow|ping|add|chat|connect|write|dm|reach|call|meet|locate) (?:with |to )?(?:me|us)|instagram|facebook|twitter|tiktok|snapchat|linkedin|wechat|signal|discord|messenger|skype|facetime|gmail|hotmail|yahoo|outlook|icloud|e-mail|mailbox|mailing)\b/iu.test(
+      visible
+    ) ||
     /\b(?:auth\w*|login|log in|sign in|pass\w*|verification|code|token|transactions?|reference|ref|transfers?|deposits?|balance|statement|payments?|paid|credentials?|accounts?|wallet|bank\w*|cards?|charged?|pay|bnpl|loans?|credit|debit|password|pin|otp|bvn|nin|address|email|contact|recipient|delivery|orders?|invoice|tracking|refund|checkout|cvv|phone number)\b|\d(?:[\s.-]*\d){4}/iu.test(
       visible
     )

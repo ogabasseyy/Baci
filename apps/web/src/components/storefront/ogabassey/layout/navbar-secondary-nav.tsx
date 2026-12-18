@@ -6,6 +6,7 @@ import {
   LayoutGrid,
   Newspaper,
   ScanBarcode,
+  Smartphone,
   Wallet,
   Wrench,
 } from 'lucide-react';
@@ -92,6 +93,15 @@ export function NavbarSecondaryNav({
 
           <div className="ogabassey-navbar-secondary__divider" />
 
+          <Link
+            href={`${basePath}/phone-finder` as `/${string}`}
+            prefetch={false}
+            className="ogabassey-navbar-secondary__link"
+            title="Find and compare phones"
+          >
+            <Smartphone size={18} aria-hidden="true" />
+            Phone finder
+          </Link>
           <Link
             href={`${basePath}/imei-check` as `/${string}`}
             prefetch={false}

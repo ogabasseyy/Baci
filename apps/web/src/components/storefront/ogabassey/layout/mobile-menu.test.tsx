@@ -116,6 +116,7 @@ describe('mobile-menu (layout)', () => {
       'href',
       '/ogabassey/wishlist'
     );
+    expect(screen.getByRole('link', { name: /phone finder/i })).toHaveAttribute('href', '/ogabassey/phone-finder');
     expect(screen.getByRole('link', { name: 'IMEI Checker' })).toHaveAttribute(
       'href',
       '/ogabassey/imei-check'

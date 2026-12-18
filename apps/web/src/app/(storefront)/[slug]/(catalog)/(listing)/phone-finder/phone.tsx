@@ -1,0 +1,30 @@
+import { Smartphone } from 'lucide-react';
+import Image from 'next/image';
+import type { Phone } from './match';
+export const cash = (n: number) => `₦${n.toLocaleString('en-NG')}`;
+export const conditionName = (c: string) =>
+  ({ new: 'Brand new', used: 'Used', any: 'Either', open_box: 'Open box' })[
+    c
+  ] ?? c.replaceAll('_', ' ');
+export const capacity = (p: Phone) =>
+  [
+    p.ram && `${p.ram} GB RAM`,
+    p.storage && `${p.storage} GB`,
+    conditionName(p.condition),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+export function Photo({ phone }: { phone: Phone }) {
+  return phone.image ? (
+    <Image
+      unoptimized
+      src={phone.image}
+      alt={phone.name}
+      loading="lazy"
+      width="220"
+      height="220"
+    />
+  ) : (
+    <Smartphone size={72} />
+  );
+}

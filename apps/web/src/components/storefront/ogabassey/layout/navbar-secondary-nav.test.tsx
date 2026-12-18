@@ -38,6 +38,7 @@ describe('NavbarSecondaryNav', () => {
       'href',
       '/ogabassey/smartphones'
     );
+    expect(screen.getByRole('link', { name: /phone finder/i })).toHaveAttribute('href', '/ogabassey/phone-finder');
     expect(screen.getByRole('link', { name: /imei checker/i })).toHaveAttribute(
       'href',
       '/ogabassey/imei-check'

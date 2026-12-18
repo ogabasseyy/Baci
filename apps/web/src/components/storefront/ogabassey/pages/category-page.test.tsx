@@ -101,6 +101,11 @@ import { useParams } from 'next/navigation';
 import { CategoryPage } from './category-page';
 
 describe('CategoryPage', () => {
+  it('links smartphone shoppers to the finder and comparison', () => {
+    vi.mocked(useParams).mockReturnValue({ slug: 'ogabassey', category: 'smartphones' });
+    render(<CategoryPage products={[]} />);
+    expect(screen.getByRole('link', {name: /find and compare phones/i})).toHaveAttribute('href','/test-store/phone-finder');
+  });
   beforeEach(() => {
     window.scrollTo = vi.fn();
     window.history.replaceState({}, '', '/test-store/electronics');

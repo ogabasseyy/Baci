@@ -13,6 +13,7 @@ import {
   RefreshCw,
   ScanBarcode,
   ShoppingBag,
+  Smartphone,
   Star,
   User,
   Wallet,
@@ -36,6 +37,7 @@ export const KNOWN_TOP_LEVEL_ROUTES = new Set([
   'imei-check',
   'member-status',
   'pages',
+  'phone-finder',
   'privacy',
   'products',
   'receipts',
@@ -51,6 +53,7 @@ export const KNOWN_TOP_LEVEL_ROUTES = new Set([
 export const MOBILE_MENU_SHOP_ITEMS: MobileMenuItem[] = [
   { label: 'Home', icon: Home, path: '/' },
   { label: 'All Products', icon: LayoutGrid, path: '/products' },
+  { label: 'Phone finder & comparison', icon: Smartphone, path: '/phone-finder' },
   { label: 'Swap / Trade-in', icon: RefreshCw, path: '/swap' },
   { label: 'IMEI Checker', icon: ScanBarcode, path: '/imei-check' },
   { label: 'Repairs', icon: Wrench, path: '/repairs' },

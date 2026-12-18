@@ -179,6 +179,10 @@ export async function orchestrateShoppingTurn(input: {
             plan.budget &&
             !sameBudget(plan.budget, prior.budget);
           const previous = prior.coaching;
+          const withdrawUnverified =
+            previous.unverifiedRequirements &&
+            plan.unverifiedRequirements === false &&
+            plan.unitHealth !== 'requirement';
           const unconfirmedAxes = (
             ['storage', 'conditions', 'colors'] as const
           ).filter((axis) => {
@@ -189,6 +193,7 @@ export async function orchestrateShoppingTurn(input: {
             );
           });
           if (
+            withdrawUnverified ||
             confirmBudget ||
             plan.clearBudget ||
             clear?.length ||
@@ -198,6 +203,7 @@ export async function orchestrateShoppingTurn(input: {
               ...(clear ?? []),
               ...unconfirmedAxes,
             ]);
+            if (withdrawUnverified) coaching.unverifiedRequirements = false;
             if (unconfirmedAxes.length)
               coaching.pendingAxes = [
                 ...new Set([

@@ -200,7 +200,9 @@ export async function planShoppingTurn(input: {
         : restricted
           ? publicQuestionProjection(turns.at(-1)?.content ?? '')
           : turns.at(-1)?.content,
-      ...(!restricted && amountsMentioned.length ? { amountsMentioned } : {}),
+      ...((!restricted || input.currency !== 'NGN') && amountsMentioned.length
+        ? { amountsMentioned }
+        : {}),
     });
   };
   const flashProvider = `google:${shoppingFlash}`;

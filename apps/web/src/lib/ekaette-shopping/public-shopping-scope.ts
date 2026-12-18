@@ -4,6 +4,7 @@ import {
 } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { hasCatalogProductCue } from '@/app/api/chat/fast-catalog-language';
 import {
+  ambiguousFinish,
   isPublicShoppingText,
   isUnambiguousProductText,
 } from '@/app/api/chat/is-public-shopping-text';
@@ -130,7 +131,7 @@ function screenedShoppingInput(text: string, pendingBudget = false) {
     )
   )
     return false;
-  return isUnambiguousProductText(visible);
+  return isUnambiguousProductText(visible) && !ambiguousFinish(visible);
 }
 export function safeShoppingConversation(
   messages: readonly OgabasseyChatTurn[],

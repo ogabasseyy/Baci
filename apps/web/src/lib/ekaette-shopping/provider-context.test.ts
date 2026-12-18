@@ -553,3 +553,23 @@ it('distinguishes software workloads with the same suggested priority on the pri
     expect(opts.promptForProvider('google:model')).not.toContain(name);
   }
 });
+it('preserves a verified USD amount for both recovery models', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'fake');
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
+  run.mockClear().mockResolvedValue({
+    object: { intent: 'other', targets: [], priority: null, budget: null },
+  });
+  await planShoppingTurn({
+    currency: 'USD',
+    messages: [
+      { role: 'user', content: 'Which phone under USD 500 should I buy?' },
+    ],
+    timeoutMs: 4800,
+  });
+  const opts = run.mock.lastCall?.[0];
+  for (const provider of ['qwen:test', 'google:test'])
+    expect(JSON.parse(opts.promptForProvider(provider))).toMatchObject({
+      currency: 'USD',
+      amountsMentioned: [500],
+    });
+});

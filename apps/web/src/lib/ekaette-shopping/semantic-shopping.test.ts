@@ -860,3 +860,24 @@ it('checks an explicit ISO limit using the merchant currency before projection',
   });
   expect(result?.state?.budget).toEqual(budget);
 });
+it('withdraws an unverified requirement independently of disclosure', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    continuesDecision: true,
+    missingDecisionInput: 'candidates',
+    unverifiedRequirements: false,
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    prior: {
+      version: 1,
+      budget: null,
+      targets: [],
+      coaching: { priority: 'battery', unverifiedRequirements: true },
+    },
+    messages: [user('Water resistance no longer matters 😊')],
+  });
+  expect(result?.state?.coaching?.unverifiedRequirements).toBe(false);
+});

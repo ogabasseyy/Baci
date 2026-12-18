@@ -188,3 +188,21 @@ it.each([
   expect.soft(request).not.toHaveBeenCalled();
   expect(publicShoppingScope(messages)).toBe(false);
 });
+it.each([
+  'midnight',
+  'coral',
+  'silver',
+])('does not send ambiguous %s where the identifier owner is unknown', async (name) => {
+  const request = setup();
+  const { privateAdvice } = await import('./private-interpretation');
+  const { publicShoppingScope } = await import('./public-shopping-scope');
+  const messages = [
+    {
+      role: 'user' as const,
+      content: `Which phone should I buy? I'm ${name} on kik.`,
+    },
+  ];
+  await privateAdvice(merchantId, messages, new AbortController().signal);
+  expect.soft(request).not.toHaveBeenCalled();
+  expect(publicShoppingScope(messages)).toBe(false);
+});

@@ -89,17 +89,13 @@ export async function privateAdvice(
   if (!publicShoppingScope(exchange, prior)) return;
   const evidence = publicQuestionProjection(current.content);
   // No unbound number may leave this process. Expansion adds a family
-  // name, never new digits. Unknown text stays available to the local model.
+  // name, never new digits. Unknown terms stay within Baci.
   if (
     evidence.replace(/[^\p{N}]/gu, '') !==
     current.content.replace(/[^\p{N}]/gu, '')
   )
     return;
-  const priority = await interpretPrivately(
-    merchantId,
-    current.content,
-    signal
-  );
+  const priority = await interpretPrivately(merchantId, evidence, signal);
   if (!priority) return;
   const models = matchOgabasseyPhoneModels(evidence)
     .map((m) => m.model)

@@ -4,6 +4,21 @@ import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 // Data minimisation for the initial phone pilot. This set controls which
 // vocabulary may leave Baci. Common words can still be names. It never selects an SKU, intent or response.
 // Other language stays with Baci's full conversational assistant.
+const finishes = `black white red yellow green
+pink purple blue silver gold midnight starlight graphite titanium natural desert deep
+space gray grey light dark orange coral lavender mint`;
+const finishNames = new Set(finishes.split(/\s+/u));
+// A finish is not a trusted identifier in a partially understood request.
+// Never export or retain it when the rest of the context is opaque.
+export function ambiguousFinish(text: string) {
+  return (
+    text
+      .toLowerCase()
+      .split(/[^\p{L}]+/u)
+      .some((word) => finishNames.has(word)) &&
+    publicQuestionProjection(text).includes('…')
+  );
+}
 const publicWords = new Set(
   `
 a about actually again all also am an and any are as at be between both but by can
@@ -21,9 +36,7 @@ variant change switch different vs versus compare difference differences better 
 recommend pick choose buy buying under below over budget cheapest cheaper affordable
 price prices pricing costs cost starts naira ngn stock available availability sold out
 online listed brand new used condition open box uk refurbished storage capacity space
-ram gb tb sim dual esim colour colours color colors finish black white red yellow green
-pink purple blue silver gold midnight starlight graphite titanium natural desert deep
-space gray grey light dark orange coral lavender mint camera cameras photo photos video
+ram gb tb sim dual esim colour colours color colors finish ${finishes} camera cameras photo photos video
 battery health screen display performance gaming flags check avoid advice downsides
 `
     .trim()

@@ -196,6 +196,7 @@ it('supplies the initial candidate contract before there is a recommendation to 
 });
 
 it.each([
+  'Which phone should I buy? My GitHub - blue-camera.',
   'Which phone should I buy? Viber me at blue-camera.',
   'Which phone should I buy? I still owe you three hundred thousand naira.',
   'Which phone should I buy? my backup codes include 1024 and 512.',

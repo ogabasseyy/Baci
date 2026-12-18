@@ -39,7 +39,7 @@ function screenNumbers(normalized: string) {
   if (fragments.replace(/\D/gu, '').length >= 9) return null;
   return digits;
 }
-export function screenedShoppingInput(text: string, pendingBudget = false) {
+function screenedShoppingInput(text: string, pendingBudget = false) {
   // Keep declarations of private attributes local regardless of the
   // service name. Product budgets are already screened as amounts below.
   const normalized = text.normalize('NFKC').replace(/\s+/gu, ' ');
@@ -52,6 +52,13 @@ export function screenedShoppingInput(text: string, pendingBudget = false) {
       normalized
     ) ||
     /\b(?!ngn\d{5,8}\b)[a-z]{3,}\d{3,}\b/iu.test(normalized)
+  )
+    return false;
+  // Do not project compound identifiers or labelled contact fragments.
+  if (
+    /\b(?:my|our)\s+\S+(?:\s+\S+){0,2}\s+[-=]|\b[\p{L}]+-[\p{L}]+\b|\b(?:github|viber|slack|teams|discord|signal|mastodon|telegram)\b/iu.test(
+      normalized
+    )
   )
     return false;
   const scope = classifyOgabasseyChatTurn({ role: 'user', content: text });
@@ -115,9 +122,10 @@ export function screenedShoppingInput(text: string, pendingBudget = false) {
     return false;
   return isPublicShoppingText(visible, undefined, 'screened');
 }
-export function publicShoppingScope(
+export function safeShoppingConversation(
   messages: readonly OgabasseyChatTurn[],
-  prior?: ShoppingState
+  prior?: ShoppingState,
+  local = false
 ) {
   const users = messages.filter((t) => t.role === 'user');
   if (
@@ -125,7 +133,12 @@ export function publicShoppingScope(
     users.some(
       (t) =>
         !screenedShoppingInput(
-          t.content,
+          local &&
+            t === users.at(-1) &&
+            prior?.coaching?.missingDecisionInput === 'budget' &&
+            /^[1-9]\d{4,7}$/u.test(t.content.trim())
+            ? `₦${t.content.trim()}`
+            : t.content,
           t === users.at(-1) &&
             prior?.coaching?.missingDecisionInput === 'budget'
         )
@@ -142,6 +155,15 @@ export function publicShoppingScope(
     )
   )
     return false;
+
+  return true;
+}
+export function publicShoppingScope(
+  messages: readonly OgabasseyChatTurn[],
+  prior?: ShoppingState
+) {
+  if (!safeShoppingConversation(messages, prior)) return false;
+  const users = messages.filter((t) => t.role === 'user');
   const capacity = (n: number) =>
     [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384].includes(n);
   if (

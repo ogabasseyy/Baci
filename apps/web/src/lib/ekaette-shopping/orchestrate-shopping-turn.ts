@@ -1,5 +1,5 @@
 import { executeShoppingAction } from './execute-shopping-action';
-import { screenedShoppingInput } from './public-shopping-scope';
+import { safeShoppingConversation } from './public-shopping-scope';
 import { decisionCriteria } from './resolve-shopping-action';
 import { sameBudget } from './same-budget';
 import { identifiers } from './shopping-action-identifiers';
@@ -157,12 +157,7 @@ export async function orchestrateShoppingTurn(input: {
       plan.missingDecisionInput &&
       !plan.targets.length
     ) {
-      if (
-        !screenedShoppingInput(
-          last.content,
-          prior?.coaching?.missingDecisionInput === 'budget'
-        )
-      ) {
+      if (!safeShoppingConversation(input.messages, prior, true)) {
         if (
           plan.continuesDecision &&
           prior?.coaching &&

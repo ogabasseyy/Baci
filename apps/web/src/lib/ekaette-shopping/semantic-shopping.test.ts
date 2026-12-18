@@ -496,3 +496,32 @@ it('keeps private input out of coaching checkpoints', async () => {
   });
   expect(result?.state?.coaching?.requirements?.storage).toBeUndefined();
 });
+
+it.each([
+  ['How much was debited?', '₦400k', null],
+  ['How much would you like to spend?', '500000', 500000],
+] as const)('validates the conversation behind %s', async (question, answer, amount) => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    missingDecisionInput: 'candidates',
+    continuesDecision: true,
+    budget: { amount: amount ?? 400000, currency: 'NGN', exclusive: false },
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    prior: {
+      version: 1,
+      targets: [],
+      budget: null,
+      coaching: { priority: 'battery', missingDecisionInput: 'budget' },
+    },
+    messages: [
+      user('Which phone?'),
+      { role: 'assistant', content: question },
+      user(answer),
+    ],
+  });
+  expect(result?.state?.budget?.amount ?? null).toEqual(amount);
+});

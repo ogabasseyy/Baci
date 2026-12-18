@@ -6,6 +6,19 @@ import {
 } from './merchant-shipping-charge';
 
 describe('merchant shipping charge RPC adapter', () => {
+  it('does not imply a merchant debit when reservation fails', async () => {
+    const rpc = vi
+      .fn()
+      .mockResolvedValue({ data: null, error: { code: '42P10' } });
+    await expect(
+      reserveMerchantShippingCharge({ rpc } as never, 'o1', 'q1')
+    ).rejects.toMatchObject({
+      code: 'MERCHANT_WALLET_RESERVATION_FAILED',
+      message:
+        'Unable to confirm the shipping reservation. Check with support before booking again.',
+    });
+  });
+
   it('keeps a camelCase null balanceAfter as null instead of 0', async () => {
     const rpc = vi.fn().mockResolvedValue({
       data: [

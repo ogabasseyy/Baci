@@ -196,6 +196,7 @@ it('supplies the initial candidate contract before there is a recommendation to 
 });
 
 it.each([
+  'Which phone should I buy? Follow midnight on X.',
   'Which phone should I buy? I just wired ₦300,000 to you.',
   'Which phone should I buy? I just wired 400k to you.',
   'Which phone should I buy? my mobile 080,123,456,78',

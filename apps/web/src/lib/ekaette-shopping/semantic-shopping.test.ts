@@ -332,7 +332,6 @@ it('starts a separate decision without carrying prior coaching or budget', async
     ...options(),
     prior: {
       ...prior,
-      targets: [],
       coaching: {
         priority: 'battery',
         researchFocus: 'endurance',
@@ -348,6 +347,7 @@ it('starts a separate decision without carrying prior coaching or budget', async
     messages: [user('For school.')],
   });
   const saved = mock.plan.mock.lastCall?.[0].prior;
+  expect(saved.targets).toEqual([]);
   expect(saved.budget).toBeNull();
   expect(saved.coaching.priority).toBeNull();
   expect(saved.coaching.researchFocus).toBeUndefined();

@@ -164,7 +164,9 @@ export async function orchestrateShoppingTurn(input: {
         missingDecisionInput: plan.missingDecisionInput,
       };
       const state: ShoppingState = {
-        ...(prior ?? { version: 1, targets: [] }),
+        ...(previous && prior
+          ? prior
+          : { version: 1 as const, targets: [], journey: prior?.journey }),
         budget: plan.clearBudget
           ? null
           : plan.budget &&

@@ -23,6 +23,7 @@ export function asShoppingOperation(
     prior.targets.every((t) => sameBudget(proposed.budget, t.budget));
   const action =
     proposed.budget &&
+    proposed.intent !== 'clarify' &&
     proposed.targets.every((t) => t.anchor !== 'named') &&
     !proposed.targets.some((t) => t.budget === null) &&
     (sameBudget(proposed.budget, prior?.budget) || commonItemLimit) &&

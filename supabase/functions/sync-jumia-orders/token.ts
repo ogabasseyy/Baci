@@ -3,6 +3,7 @@ import type { MarketplaceIntegration } from './types.ts';
 
 export interface JumiaTokenConfig {
   apiBase: string;
+  reserveSlot: () => Promise<boolean>;
   clientId: string;
   refreshBufferMs: number;
 }
@@ -16,7 +17,10 @@ export async function refreshJumiaToken(
     `[Jumia Sync] Refreshing token for integration ${integration.id}`
   );
 
+  if (!(await config.reserveSlot()))
+    throw new Error('Order request not admitted');
   const response = await fetch(`${config.apiBase}/token`, {
+    redirect: 'error',
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -27,8 +31,7 @@ export async function refreshJumiaToken(
   });
 
   if (!response.ok) {
-    const error = await response.text();
-    throw new Error(`Token refresh failed: ${response.status} - ${error}`);
+    throw new Error(`Token refresh failed: ${response.status}`);
   }
 
   const data = await response.json();

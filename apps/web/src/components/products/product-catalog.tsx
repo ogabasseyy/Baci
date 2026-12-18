@@ -183,7 +183,8 @@ export function ProductCatalog({
 }: ProductCatalogProps) {
   const { products, isLoading, pagination, setPage, updateProduct } =
     useProductContext();
-  const { merchant } = useMerchant();
+  const { merchant, loading: merchantLoading } = useMerchant();
+  const jumiaMerchantId = merchantLoading ? undefined : merchant?.id;
   const { toast } = useToast();
   const [localProducts, setLocalProducts] = useState(products);
   const [dirtyProducts, setDirtyProducts] = useState<Set<string>>(new Set());
@@ -210,7 +211,10 @@ export function ProductCatalog({
   const [expandedProducts, setExpandedProducts] = useState<Set<string>>(
     new Set()
   );
-  const [exportProduct, setExportProduct] = useState<Product | null>(null);
+  const [wizardMerchant, setWizardMerchant] = useState<string | undefined>();
+  if (wizardMerchant && wizardMerchant !== jumiaMerchantId) {
+    setWizardMerchant(undefined);
+  }
   const localProductsRef = useRef(localProducts);
   const dirtyProductsRef = useRef(dirtyProducts);
   const dirtyProductSnapshotsRef = useRef<Map<string, Product>>(new Map());
@@ -224,7 +228,7 @@ export function ProductCatalog({
     jumiaIntegrationId,
     setJumiaIntegrationId,
     jumiaLoading,
-  } = useJumiaIntegrations(merchant?.id, toast);
+  } = useJumiaIntegrations(jumiaMerchantId, toast);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -413,10 +417,10 @@ export function ProductCatalog({
           onPriceChange={handlePriceChange}
           onStockChange={handleStockChange}
           onEditProduct={onEditProduct}
-          onExportProduct={setExportProduct}
-          onSelectJumiaIntegration={(integrationId, product) => {
+          onExportProduct={() => setWizardMerchant(jumiaMerchantId)}
+          onSelectJumiaIntegration={(integrationId) => {
             setJumiaIntegrationId(integrationId);
-            setExportProduct(product);
+            setWizardMerchant(jumiaMerchantId);
           }}
           currencySymbol={currencySymbol}
           locale={locale}
@@ -463,9 +467,9 @@ export function ProductCatalog({
         </div>
       )}
       <CatalogJumiaWizard
-        open={!!exportProduct}
-        onClose={() => setExportProduct(null)}
-        merchantId={merchant?.id}
+        open={!!wizardMerchant && wizardMerchant === jumiaMerchantId}
+        onClose={() => setWizardMerchant(undefined)}
+        merchantId={jumiaMerchantId}
         integrationId={jumiaIntegrationId}
         integrations={jumiaIntegrations}
       />

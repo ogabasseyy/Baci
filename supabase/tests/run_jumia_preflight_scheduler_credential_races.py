@@ -72,6 +72,8 @@ def credential_races(sql, holder, seed, worker, send, line, claim_call):
         parent_sku,seller_sku,jumia_category_code,mapping_intent)
         SELECT '{batch}',merchant_id,source_product_id,product_id,source_version,parent_sku,seller_sku,jumia_category_code,
           mapping_intent FROM jumia_product_export_batch_items WHERE batch_id='{template}';
+          INSERT INTO private.jumia_verified_batch_handoffs_v1(batch_id,shop_id,confirmation)
+            SELECT id,jumia_shop_id,jumia_pf.expected_handoff(id) FROM jumia_product_export_batches WHERE id='{batch}';
     """)
     proof = json.loads(sql(issue("begin-accepted-proof", uuid.uuid4(), batch) + f"""SELECT
       public.begin_jumia_preflight_shops_observation('production','{batch}');"""))["observationId"]

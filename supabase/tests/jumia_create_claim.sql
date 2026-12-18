@@ -127,8 +127,8 @@ BEGIN
   ASSERT jsonb_array_length(output)=2,'two full accepted families produce two independent queued feeds';
   grp:=(output#>>'{0,feedGroupId}')::uuid;
   sibling_group:=(output#>>'{1,feedGroupId}')::uuid;
-  ASSERT sibling_group<>grp AND output#>'{1,sellerSkus}'='["R4-3"]'::jsonb AND output#>>'{1,categoryCode}'='1901',
-    'second family is preserved in its own category group';
+  ASSERT sibling_group<>grp AND output#>'{1,sellerSkus}'='["R4-3"]'::jsonb AND output#>>'{1,categoryCode}'='1900',
+    'second family is preserved in its own feed group';
   sha:=encode(sha256(convert_to(f.pack->>'wireBody','UTF8')),'hex');
   SELECT floor(extract(epoch FROM expires_at)*1000)::bigint INTO expiry_ms FROM jumia_pf.proof_receipt WHERE id=f.proof_id;
   SELECT jsonb_build_object('scope',jsonb_build_object('environment','production','merchantId',f.merchant_id,

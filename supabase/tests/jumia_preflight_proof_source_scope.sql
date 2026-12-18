@@ -48,6 +48,10 @@ BEGIN
       INSERT INTO public.jumia_product_export_batch_items(id,batch_id,merchant_id,source_product_id,source_variant_id,
         product_id,variant_id,source_version,parent_sku,seller_sku,jumia_category_code,mapping_intent)
         VALUES(i,b,m,p,own_v,p,own_v,digest,parent_sku,'OWN','1900','{}');
+        -- Simulate the protected handoff for this direct SQL fixture only.
+        INSERT INTO private.jumia_verified_batch_handoffs_v1(batch_id,shop_id,confirmation)
+          SELECT x.id,x.jumia_shop_id,jumia_pf.expected_handoff(x.id)
+          FROM public.jumia_product_export_batches x WHERE x.id = b;
       SET LOCAL app.audit_actor_user_id TO DEFAULT;
 
       -- A matching R2 digest by itself is not enough: R2 scoped the valid owned

@@ -55,21 +55,38 @@ const OAUTH_ERROR_MESSAGES: Record<string, string> = {
 };
 
 export default function ChannelsClientPage() {
+  const context = useMerchantSafe();
+  const merchantId = context?.loading ? undefined : context?.merchant?.id;
+  // A switch must also discard open publish/disconnect and connection dialogs.
+  return (
+    <MerchantChannels
+      key={merchantId ?? 'pending'}
+      merchantId={merchantId}
+      canManageIntegrations={Boolean(
+        merchantId && context?.hasPermission?.('integrations', 'manage')
+      )}
+    />
+  );
+}
+
+function MerchantChannels({
+  merchantId,
+  canManageIntegrations,
+}: {
+  merchantId: string | undefined;
+  canManageIntegrations: boolean;
+}) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { toast } = useToast();
-  const merchantContext = useMerchantSafe();
-  const merchant = merchantContext?.merchant;
   const actorId = useAuthSafe()?.user?.id;
-  const canManageIntegrations =
-    merchantContext?.hasPermission?.('integrations', 'manage') ?? false;
   const {
     integrations,
     setIntegrations,
     loading,
     error: fetchError,
     refetch,
-  } = useJumiaIntegrations();
+  } = useJumiaIntegrations(merchantId);
 
   const [showConnectModal, setShowConnectModal] = useState(false);
   const {
@@ -92,7 +109,11 @@ export default function ChannelsClientPage() {
         ? `error:${error}`
         : null;
 
-    if (!handledKey || handledOauthParamsRef.current === handledKey) {
+    if (
+      !merchantId ||
+      !handledKey ||
+      handledOauthParamsRef.current === handledKey
+    ) {
       return;
     }
     handledOauthParamsRef.current = handledKey;
@@ -135,7 +156,7 @@ export default function ChannelsClientPage() {
       });
       router.replace('/dashboard/channels');
     }
-  }, [searchParams, refetch, router, toast]);
+  }, [merchantId, searchParams, refetch, router, toast]);
 
   const handleDisconnect = async () => {
     if (!disconnectId) return;
@@ -158,7 +179,7 @@ export default function ChannelsClientPage() {
   const historyDisclosure = (
     <JumiaHistoryDisclosure
       key="jumia-submission-history"
-      merchantId={merchantContext?.loading ? null : merchant?.id}
+      merchantId={merchantId}
       canManageIntegrations={canManageIntegrations}
     />
   );
@@ -208,7 +229,7 @@ export default function ChannelsClientPage() {
 
       <JumiaConnectionCard
         integrations={integrations}
-        merchantId={merchant?.id}
+        merchantId={merchantId}
         canManageIntegrations={canManageIntegrations}
         onConnect={() => setShowConnectModal(true)}
         onAddProducts={setPublishIntegrationId}
@@ -219,10 +240,10 @@ export default function ChannelsClientPage() {
         onDisconnect={setDisconnectId}
       />
       {actorId &&
-        merchant?.id &&
+        merchantId &&
         canManageIntegrations &&
         !publishIntegrationId && (
-          <PendingBatchRecovery actorId={actorId} merchantId={merchant.id} />
+          <PendingBatchRecovery actorId={actorId} merchantId={merchantId} />
         )}
 
       {historyDisclosure}
@@ -249,9 +270,9 @@ export default function ChannelsClientPage() {
         onConnected={refetch}
       />
 
-      {merchant?.id && publishIntegrationId && (
+      {merchantId && publishIntegrationId && (
         <PublishProductsDialog
-          merchantId={merchant.id}
+          merchantId={merchantId}
           integrationId={publishIntegrationId}
           connection={integrations.find(
             ({ id }) => id === publishIntegrationId

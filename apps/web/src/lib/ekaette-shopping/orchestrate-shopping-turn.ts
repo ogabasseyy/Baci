@@ -9,6 +9,7 @@ import {
 import { tryFastCatalogChat } from '@/app/api/chat/fast-catalog-flow';
 import type { FastCatalogReply } from '@/app/api/chat/fast-catalog-reply';
 import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shopping-history';
+import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import { resolveOgabasseyCommerceContext } from '@/app/api/chat/ogabassey-commerce-context';
 import { OGABASSEY_NEGOTIATION } from '@/app/api/chat/ogabassey-model-providers';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
@@ -149,9 +150,15 @@ export async function orchestrateShoppingTurn(input: {
     if (
       plan.intent === 'clarify' &&
       plan.missingDecisionInput &&
-      !plan.targets.length &&
-      !prior?.journey
+      !plan.targets.length
     ) {
+      // Advice is not a verified listing. Only the catalog path may
+      // introduce a specific device into the shortlist.
+      const advice =
+        plan.practicalAdvice &&
+        !matchOgabasseyPhoneModels(plan.practicalAdvice).length
+          ? plan.practicalAdvice
+          : undefined;
       const question = {
         candidates: 'Which models are you deciding between?',
         budget: 'How much would you like to spend?',
@@ -161,7 +168,7 @@ export async function orchestrateShoppingTurn(input: {
       return {
         reply: {
           events: [],
-          text: [plan.practicalAdvice, question].filter(Boolean).join(' '),
+          text: [advice, question].filter(Boolean).join(' '),
         },
         ...(await retainChoice()),
       };

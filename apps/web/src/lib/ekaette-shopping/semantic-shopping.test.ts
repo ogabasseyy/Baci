@@ -225,3 +225,35 @@ it.each([
   expect(mock.snapshot).not.toHaveBeenCalled();
   expect(result?.reply.events).toEqual([]);
 });
+it('keeps an earlier savings preference while coaching a fresh buying decision', async () => {
+  const journey = { situation: 'save_first' as const, creditDeclined: false };
+  mock.plan.mockResolvedValue({
+    ...plan,
+    intent: 'clarify',
+    targets: [],
+    missingDecisionInput: 'budget',
+    practicalAdvice: 'Try recording outside to see how quickly it heats up.',
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    prior: { ...prior, targets: [], journey },
+    messages: [user('Which phone should I get for filming outdoors?')],
+  });
+  expect(result?.reply.text).toContain('recording outside');
+  expect(result?.state?.journey).toEqual(journey);
+});
+it('never presents an unverified model as general buying guidance', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    intent: 'clarify',
+    targets: [],
+    missingDecisionInput: 'budget',
+    practicalAdvice: 'Choose the iPhone SE for everyday use.',
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    messages: [user('Which phone should I buy?')],
+  });
+  expect(result?.reply.text).not.toContain('iPhone SE');
+  expect(result?.reply.text).toContain('spend');
+});

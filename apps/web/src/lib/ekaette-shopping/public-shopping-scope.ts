@@ -31,7 +31,7 @@ function screened(text: string) {
   // Refuse financial/account data and opaque numeric identifiers even
   // alongside public products. Never interpret them as purchase preferences.
   if (
-    /\b(?:accounts?|wallet|bank\w*|cards?|charged?|payments?|pay|bnpl|loans?|credit|debit|password|pin|otp|bvn|nin|address|email|contact|recipient|delivery|orders?|invoice|tracking|refund|checkout|cvv|phone number)\b|\d(?:[\s.-]*\d){4}/iu.test(
+    /\b(?:auth\w*|login|log in|sign in|pass\w*|verification|code|token|transactions?|reference|ref|transfers?|deposits?|balance|statement|payments?|paid|credentials?|accounts?|wallet|bank\w*|cards?|charged?|pay|bnpl|loans?|credit|debit|password|pin|otp|bvn|nin|address|email|contact|recipient|delivery|orders?|invoice|tracking|refund|checkout|cvv|phone number)\b|\d(?:[\s.-]*\d){4}/iu.test(
       visible
     )
   )

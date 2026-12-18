@@ -57,6 +57,9 @@ it.each([
   ).toBe(false);
 });
 it.each([
+  'My login code is 4321.',
+  'My transfer reference is abc123.',
+  'My confirmation code is xyz.',
   'Send it to 12 allen avenue ikeja.',
   'ship to my office in agbara',
   'I live at 42 coca cola road',

@@ -794,3 +794,25 @@ it('marks replaced constraints pending when a restricted turn cannot save new va
   expect(result?.state?.coaching?.pendingAxes).toContain('storage');
   expect(result?.state?.coaching?.requirements?.colors).toEqual(['blue']);
 });
+it('remembers an unresolved new axis without persisting its private value', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    continuesDecision: true,
+    missingDecisionInput: 'candidates',
+    requirements: { storage: [512] },
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    prior: {
+      version: 1,
+      budget: null,
+      targets: [],
+      coaching: { priority: 'camera' },
+    },
+    messages: [user('Actually I need 512GB 😊')],
+  });
+  expect(result?.state?.coaching?.pendingAxes).toContain('storage');
+  expect(result?.state?.coaching?.requirements?.storage).toBeUndefined();
+});

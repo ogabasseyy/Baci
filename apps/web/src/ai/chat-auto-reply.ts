@@ -1,6 +1,6 @@
 import {
-  adviceQuestion,
   privateAdvice,
+  withAdvice,
 } from '@/lib/ekaette-shopping/private-interpretation';
 import 'server-only';
 
@@ -165,7 +165,8 @@ export async function generateChatAutoReply(input: {
             AbortSignal.timeout(Math.max(1, budget.generationTime()))
           );
     const question = sanitizePromptInput(
-      advice ? adviceQuestion(advice) : shoppingQuestion,
+      withAdvice([{ role: 'user', content: shoppingQuestion }], advice)[0]
+        .content,
       CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH
     ).value;
     const namedProduct = shoppingEnabled
@@ -203,7 +204,7 @@ export async function generateChatAutoReply(input: {
         canGuidePaySmallSmall,
       }),
       messages: buildChatAutoReplyMessages({
-        history: advice ? [] : history,
+        history,
         question,
         products,
       }),

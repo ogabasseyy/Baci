@@ -171,19 +171,25 @@ export function safeShoppingConversation(
     )
       return false;
   }
-  if (
-    messages.some(
-      (t) =>
-        t.role === 'assistant' &&
-        !isRenderedGuidance(t.content) &&
-        (t.content.includes('?') ||
-          /\b(?:provide|share|tell me|what is your|enter|confirm your|give me|reply with|send|supply|type your|debit|deposit|withdraw|paid|pay|send|sent|owe|debt|charged|remit|recei|transfer|invoice|refund|payable|balance|transaction|repay|order|account|contact|verification|password|otp|handle|username|address|social|email|identifier|phone number|mobile number|instagram|twitter|telegram|whatsapp|location|credentials|verification|security code|pin)\w*\b/iu.test(
-            t.content
-          ))
+  // An unrecognized assistant message cannot solicit a coaching
+  // field. Screen both sides with the same policy, including imperatives.
+  for (const turn of messages) {
+    if (turn.role !== 'assistant' || isRenderedGuidance(turn.content)) continue;
+    if (
+      turn.checkoutNameRequested ||
+      turn.content.includes('?') ||
+      !screenedShoppingInput(turn.content)
     )
+      return false;
+  }
+  const origin = messages.findLast((t) => t.role === 'assistant');
+  if (
+    prior?.coaching?.missingDecisionInput &&
+    origin &&
+    !isRenderedGuidance(origin.content) &&
+    !hasCatalogProductCue(users.at(-1)?.content ?? '')
   )
     return false;
-
   return true;
 }
 export function safeShoppingState(prior?: ShoppingState) {

@@ -129,3 +129,41 @@ it('keeps a recovery phrase private even when every word is a product finish', a
   );
   expect(request).not.toHaveBeenCalled();
 });
+it('requires a trusted coaching question before a fragment can be shared', async () => {
+  const request = setup();
+  const { privateAdvice } = await import('./private-interpretation');
+  await privateAdvice(
+    merchantId,
+    [
+      { role: 'assistant', content: 'Your Discord tag please.' },
+      { role: 'user', content: 'midnight' },
+    ],
+    new AbortController().signal,
+    {
+      version: 1,
+      budget: null,
+      targets: [],
+      coaching: { priority: 'camera', missingDecisionInput: 'candidates' },
+    }
+  );
+  expect(request).not.toHaveBeenCalled();
+});
+it.each([
+  'AutoCAD',
+  'Photoshop',
+])('preserves primary workload and earlier turns for %s', async (name) => {
+  const { withAdvice } = await import('./private-interpretation');
+  const original = [
+    { role: 'assistant' as const, content: 'Which software?' },
+    { role: 'user' as const, content: `I need a laptop for ${name}` },
+  ];
+  const result = withAdvice(original, {
+    priority: 'performance',
+    models: [],
+    capacities: [],
+    evidence: 'I need a laptop for …',
+  });
+  expect(result[0]).toEqual(original[0]);
+  expect(result[1].content).toContain(name);
+  expect(result[1].content).toContain('performance');
+});

@@ -53,8 +53,8 @@ import {
 import { resolveAgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { getCurrencyConfig } from '@/lib/currency';
 import {
-  adviceQuestion,
   privateAdvice,
+  withAdvice,
 } from '@/lib/ekaette-shopping/private-interpretation';
 import { createLlmChatResponse } from '@/lib/llm-chat';
 import { sanitizeHtml } from '@/lib/sanitize';
@@ -168,9 +168,7 @@ export async function POST(req: Request) {
       sanitizedMessages,
       req.signal
     );
-    const providerMessages = advice
-      ? [{ role: 'user' as const, content: adviceQuestion(advice) }]
-      : sanitizedMessages;
+    const providerMessages = withAdvice(sanitizedMessages, advice);
     const shouldTryLlm = chatProvider === 'auto' || chatProvider === 'llm';
     const shouldTryOllama =
       chatProvider === 'auto' || chatProvider === 'ollama';

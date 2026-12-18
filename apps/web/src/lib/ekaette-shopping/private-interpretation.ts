@@ -125,3 +125,20 @@ export function adviceQuestion(advice: Advice) {
     capacityGB: advice.capacities,
   });
 }
+
+// Existing primary conversations keep their original permissions and context.
+// This helper is never used to construct a public recovery request.
+export function withAdvice<T extends { role: string; content: string }>(
+  messages: T[],
+  hint: Advice | undefined
+) {
+  if (!hint) return messages;
+  return messages.map((turn, index) =>
+    index === messages.length - 1 && turn.role === 'user'
+      ? {
+          ...turn,
+          content: `${turn.content}\nSuggested shopping priority (tentative): ${hint.priority}`,
+        }
+      : turn
+  );
+}

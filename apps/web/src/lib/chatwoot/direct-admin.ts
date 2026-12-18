@@ -32,6 +32,8 @@ export async function directAdmin(
   });
   if (result?.missing)
     return merchantInboxError(404, 'Conversation not found', 'not_found');
+  if (result?.conversation && result.conversation.id !== id)
+    return unavailable();
   if (op === 'reply' && result?.closed)
     return merchantInboxError(409, 'Conversation is closed', 'closed');
   if (op === 'reply' && (!result?.conversation || !result.message))

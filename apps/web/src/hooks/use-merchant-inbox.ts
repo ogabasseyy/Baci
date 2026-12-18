@@ -12,6 +12,7 @@ import {
   type MerchantInboxApiErrorCode,
 } from '@/lib/merchant-inbox-api';
 import type { MerchantInboxConversation } from '@/schemas/merchant-inbox';
+import { markDirectClosed } from './merchant-inbox-thread-window';
 
 export const INBOX_LIST_POLL_MS = 15_000;
 export { INBOX_THREAD_POLL_MS, type MerchantInboxThreadState };
@@ -183,11 +184,7 @@ export function useMerchantInbox() {
     conversations,
     partial,
     markDone: (id: number) => {
-      setConversations((old) =>
-        old.map((row) =>
-          row.id === id ? { ...row, status: 'resolved', unreadCount: 0 } : row
-        )
-      );
+      setConversations((old) => markDirectClosed(old, id));
       reloadListRef.current?.();
     },
     loadMore: () => loadMoreRef.current?.(),

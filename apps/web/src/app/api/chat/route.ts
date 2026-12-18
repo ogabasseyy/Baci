@@ -104,13 +104,6 @@ export async function POST(req: Request) {
     }
 
     if (human) {
-      if (
-        !body ||
-        typeof body !== 'object' ||
-        !('op' in body) ||
-        body.op !== human
-      )
-        return new Response(null, { status: 400 });
       const { humanRequest } = await import('./human');
       return await humanRequest(req, body);
     }

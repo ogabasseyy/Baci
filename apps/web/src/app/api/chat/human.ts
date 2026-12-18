@@ -43,6 +43,8 @@ export async function humanRequest(req: Request, raw: unknown) {
   const parsed = schema.safeParse(raw);
   if (
     !parsed.success ||
+    (req.headers.has('x-baci-human-chat') &&
+      req.headers.get('x-baci-human-chat') !== parsed.data.op) ||
     (parsed.data.op !== 'poll' && parsed.data.messages.at(-1)?.role !== 'user')
   )
     return new Response(null, { status: 400 });

@@ -1,6 +1,6 @@
 'use client';
 
-import {storefrontSupport} from '@baci/shared/storefront';
+import {useSupportChannel} from './use-support-channel';
 import { isSantaGrantedPriceWithinCeiling } from '@baci/shared/lib';
 import { useEffect, useRef, useState } from 'react';
 import { useCart } from '@/hooks/cart';
@@ -21,24 +21,6 @@ import { useDirectChatChoices } from './use-direct-chat-choices';
 import { requestOgabasseyChatReply } from './request-ogabassey-chat-reply';
 import { santaProductLookupResponseSchema } from '@/schemas/santa-product-lookup';
 
-interface UseOgabasseyChat {
-  isOpen: boolean;
-  setIsOpen: (open: boolean) => void;
-  messages: ChatMessage[];
-  choose: ReturnType<typeof useDirectChatChoices>['choose'];
-  input: string;
-  setInput: (value: string) => void;
-  supportOffline?: boolean;
-  leaveSupport?:()=>Promise<void>;
-  isLoading: boolean;
-  proactiveMsg: string | null;
-  setProactiveMsg: (msg: string | null) => void;
-  messagesEndRef: React.RefObject<HTMLDivElement | null>;
-  handleSend: (messageText: string) => Promise<void>;
-  handleSubmit: (e: React.FormEvent) => void;
-  handleAddSantaWishToCart: (messageIndex: number, actionIndex?: number) => void;
-}
-
 export type UseOgabasseyChatOptions = ChatCopyOptions & { owner?: string };
 
 export function useOgabasseyChat({
@@ -49,7 +31,7 @@ export function useOgabasseyChat({
   assistantName,
   greeting,
   errorFallback,
-}: UseOgabasseyChatOptions): UseOgabasseyChat {
+}: UseOgabasseyChatOptions) {
   const { addToCart, applyNegotiatedPrice, setIsCartOpen, setMerchantSlug } =
     useCart();
 
@@ -62,51 +44,10 @@ export function useOgabasseyChat({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const pendingSantaActions = useRef(new Set<string>());
 
-  // ChatWidget remounts this hook on a change of shopper or merchant.
-  const [channel] = useState(() => {
-    const slug = storefrontSlug?.trim();
-    if (isSanta || !slug) return;
-    const key = JSON.stringify(['baci.support', slug, owner]);
-    return storefrontSupport({
-      slug, endpoint: '/api/chat', uuid: () => crypto.randomUUID(),
-      load: () => sessionStorage.getItem(key) ?? '',
-      save: (value) => sessionStorage.setItem(key, value),
-    });
+  const {channel,restoring,supportOffline,leaveSupport} = useSupportChannel({
+    storefrontSlug,owner,isOpen,isSanta,setInput,setMessages,
   });
-  const [supportOffline,setSupportOffline]=useState(false);
-  async function leaveSupport(){
-    await channel?.reset();
-    setInput('');
-    setRestoring(false);
-    setSupportOffline(false);
-  }
-  const [restoring,setRestoring]=useState(()=>!!channel?.active());
-  const isLoading=sending||restoring;
-  useEffect(() => {
-    if (!isOpen || !channel || isSanta) return;
-    const poll = () => {
-      void channel.poll().then((batch) => {
-        if(!batch)return;
-          // A draft addressed to the team must never cross into the AI channel.
-          if (batch.closed) setInput('');
-          setSupportOffline(false);
-          setRestoring(false);
-          if (!batch.messages.length && !batch.closed) return;
-        setMessages((old) => [
-          ...old,
-          ...batch.messages.map((message) => ({
-            supportOnly: true,
-            role: message.sender === 'customer' ? 'user' as const : 'model' as const,
-            text: message.sender === 'store' ? 'Support: ' + message.text : message.text,
-          })),
-          ...(batch.closed ? [{role:'model' as const,supportOnly:true,text:'Human support has ended. Your next message will go to the AI assistant.',}] : []),
-        ]);
-      }).catch(() => setSupportOffline(true));
-    };
-    poll();
-    const timer = setInterval(poll, 5000);
-    return () => clearInterval(timer);
-  }, [channel, isOpen, isSanta]);
+  const isLoading = sending || restoring;
 
   // Proactive Nudge Logic
   useEffect(() => {

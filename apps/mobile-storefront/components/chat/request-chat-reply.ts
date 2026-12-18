@@ -3,17 +3,12 @@ import { stripSantaActions } from '@baci/shared/lib';
 import { parseSantaWishWindowNotice } from '@baci/shared/lib/santa-holiday';
 import { SANTA_WISH_OFFER_MEDIA_TYPE } from '@baci/shared/lib/santa-wish-offer';
 import type { HumanChat } from '@baci/shared/storefront';
-import {
-  appendStorefrontChatCardContext,
-  formatEkaetteReplyText,
-  isStorefrontShoppingAcknowledgement,
-  retainStorefrontShoppingRationale,
-  storefrontChatCardContext,
-} from '@baci/shared/storefront';
+import { formatEkaetteReplyText } from '@baci/shared/storefront';
 import { fetch as expoFetch } from 'expo/fetch';
 import type { Dispatch, SetStateAction } from 'react';
 import { CONFIG } from '@/lib/config';
 import { createLogger } from '@/lib/logger';
+import { chatRequestHistory, supportHistory } from './chat-request-history';
 import {
   API_BASE_URL,
   CHAT_REQUEST_TIMEOUT_MS,
@@ -82,47 +77,10 @@ export async function requestChatReply({
     );
 
     try {
-      const { maxMessageLength } = storefrontChatCardContext;
-      const requestBody = {
-        messages: [
-          ...history
-            .filter(
-              (m) => m.text && m.id !== 'welcome' && !m.id.startsWith('error-')
-            )
-            .slice(-49)
-            .map((m) => ({
-              role: m.role === 'model' ? 'assistant' : 'user',
-              content:
-                m.role === 'model'
-                  ? appendStorefrontChatCardContext(
-                      m.shoppingState || m.events?.length
-                        ? retainStorefrontShoppingRationale(m.text) ||
-                            'Catalog options were shown.'
-                        : m.text,
-                      [
-                        getChatDisplayProducts(m.events ?? []).map(
-                          ({ id, name }) => ({ id, name })
-                        ),
-                      ].filter((group) => group.length)
-                    )
-                  : m.text.slice(0, maxMessageLength),
-            })),
-          { role: 'user', content: messageText.slice(0, maxMessageLength) },
-        ],
-      };
-
-      const previous = history.findLast((message, index) => {
-        if (message.role !== 'model') return false;
-        // A catalog outage can still acknowledge an updated selection.
-        if (message.shoppingState) return true;
-        if (message.id.startsWith('error-')) return false;
-        const preceding = history[index - 1];
-        return Boolean(
-          message.events?.length ||
-            preceding?.role !== 'user' ||
-            !isStorefrontShoppingAcknowledgement(preceding.text)
-        );
-      })?.shoppingState;
+      const { requestBody, previous } = chatRequestHistory(
+        history,
+        messageText
+      );
       const sendRequest = async () => {
         const ai = () =>
           expoFetch(endpoint, {
@@ -150,24 +108,7 @@ export async function requestChatReply({
           });
 
         const response = support
-          ? await support.request(ai, [
-              ...history
-                .filter(
-                  (m) =>
-                    m.text && m.id !== 'welcome' && !m.id.startsWith('error-')
-                )
-                .map((m) => ({
-                  role: m.role === 'model' ? 'assistant' : 'user',
-                  content: m.events?.length
-                    ? appendStorefrontChatCardContext(m.text, [
-                        getChatDisplayProducts(m.events).map(
-                          ({ id, name }) => ({ id, name })
-                        ),
-                      ])
-                    : m.text.slice(0, 10000),
-                })),
-              { role: 'user', content: messageText.slice(0, 10000) },
-            ])
+          ? await support.request(ai, supportHistory(history, messageText))
           : await ai();
         if (!response.ok) {
           if (santaMode && response.status === 409) {

@@ -119,3 +119,14 @@ export function mergeUniqueMessages(
   for (const item of incoming) byId.set(item.id, item);
   return [...byId.values()].sort(compareMerchantInboxMessages);
 }
+
+export function markDirectClosed(
+  rows: MerchantInboxConversation[],
+  id: number
+): MerchantInboxConversation[] {
+  return rows.map((row) =>
+    row.id === id && row.status !== 'resolved'
+      ? { ...row, status: 'resolved', unreadCount: 0 }
+      : row
+  );
+}

@@ -26,6 +26,7 @@ import {
   applyPolledThreadMessages,
   clearConversationUnread,
   computeThreadReadPlan,
+  markDirectClosed,
   mergeMessage,
   mergeUniqueMessages,
   type PendingReply,
@@ -123,17 +124,10 @@ export function useMerchantInboxThread({
       }
 
       if (
-        conversationId >= 4_000_000_000_000 &&
-        result.conversation?.status === 'resolved'
-      ) {
-        setConversations((old) =>
-          old.map((row) =>
-            row.id === conversationId && row.status !== 'resolved'
-              ? { ...row, status: 'resolved', unreadCount: 0 }
-              : row
-          )
-        );
-      }
+        result.conversation?.status === 'resolved' &&
+        conversationId >= 4_000_000_000_000
+      )
+        setConversations((old) => markDirectClosed(old, conversationId));
       const pageInput = {
         messages: result.messages,
         hasOlder: Boolean(result.hasOlder),

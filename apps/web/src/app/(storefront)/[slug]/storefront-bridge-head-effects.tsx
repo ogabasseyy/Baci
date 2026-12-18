@@ -32,6 +32,7 @@ export function StorefrontBridgeHeadEffects({
   const pixelSettings = {
     ...analyticsSettings,
     chatgpt_pixel_id: shellSnapshot.chatgptPixelId,
+    chatgptMerchantId: merchant.id,
   };
   const isOgabassey = merchant.template_id === OGABASSEY_TEMPLATE_ID;
   const basePath = isOgabassey
@@ -53,7 +54,7 @@ export function StorefrontBridgeHeadEffects({
       />
       <StorefrontMeasurementEntry settings={pixelSettings} />
       <DeferredPageViewTracker merchantId={merchant.id} />
-      <DeferredCookieConsent />
+      <DeferredCookieConsent merchantSlug={merchantSlug} />
       {isOgabassey ? (
         <StorefrontNativeChromeSlot>
           <StorefrontSpeculationRules basePath={basePath} />

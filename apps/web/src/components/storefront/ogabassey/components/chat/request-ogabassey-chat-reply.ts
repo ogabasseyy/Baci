@@ -1,4 +1,4 @@
-import { isStorefrontShoppingAcknowledgement } from '@baci/shared/storefront';
+import { type HumanChat, isStorefrontShoppingAcknowledgement } from '@baci/shared/storefront';
 import { directChatEnabled } from '@/components/storefront/direct-chat-enabled';
 import { readSantaMerchantSlug } from '@/components/storefront/santa-chat/read-santa-merchant-slug';
 import { readShoppingStateHeader } from '@/lib/ekaette-shopping/read-shopping-state-header';
@@ -68,24 +68,26 @@ export async function requestOgabasseyChatReply(
   isSanta: boolean,
   history: ChatMessage[],
   messageText: string,
-  storefrontSlug?: string
+  storefrontSlug?: string,
+  support?: HumanChat
 ): Promise<OgabasseyChatReply> {
   const endpoint = isSanta ? '/api/chat/santa' : '/api/chat';
   const expectedSlug = storefrontSlug?.trim();
-  const useShoppingState = expectedSlug === 'ogabassey';
+  const useShoppingState = Boolean(expectedSlug && (!isSanta || expectedSlug === 'ogabassey'));
   const previous = useShoppingState ? history.findLast((message, index) => {
     if (message.role !== 'model' || message.requestFailed) return false;
     const preceding = history[index - 1];
     return Boolean(message.shoppingState || message.uiEvents?.length ||
       preceding?.role !== 'user' || !isStorefrontShoppingAcknowledgement(preceding.text));
   }) : undefined;
-  const stateToSend = previous?.merchantSlug === expectedSlug ? previous?.shoppingState : undefined;
+  const candidate = previous?.merchantSlug === expectedSlug ? previous?.shoppingState : undefined;
+  const stateToSend = expectedSlug==='ogabassey' || checkpointSchema.safeParse(candidate).success ? candidate : undefined;
   const validHistory = history.filter((message) => !message.requestFailed && !message.localGreeting);
   // The route validates the request before choosing a backend. Reserve one slot for this question.
   const turns = !isSanta && useShoppingState
     ? validHistory.slice(1 - MAX_CHAT_MESSAGES)
     : validHistory;
-  const response = await fetch(endpoint, {
+  const ai = () => fetch(endpoint, {
     method: 'POST',
     headers: {
       ...(!isSanta
@@ -115,6 +117,15 @@ export async function requestOgabasseyChatReply(
     }),
   });
 
+  const response = support
+    ? await support.request(ai, [
+        ...validHistory.map((message) => ({
+          role: message.role === 'model' ? 'assistant' : 'user',
+          content: chatHistoryContent(message).slice(0, 10000),
+        })),
+        { role: 'user', content: messageText },
+      ])
+    : await ai();
   if (!response.ok) throw new Error('Chat service unavailable');
 
   const merchantSlug = readSantaMerchantSlug(response);
@@ -125,7 +136,7 @@ export async function requestOgabasseyChatReply(
   const shoppingState =
     stateHeader &&
     (checkpointSchema.safeParse(stateHeader).success ||
-      readShoppingStateHeader(stateHeader))
+      (expectedSlug==='ogabassey' && readShoppingStateHeader(stateHeader)))
       ? stateHeader
       : undefined;
   const action = !isSanta && storefrontSlug === 'ogabassey' && merchantSlug === storefrontSlug && response.headers.get('x-baci-chat-action') === 'orders' ? 'orders' as const : undefined;

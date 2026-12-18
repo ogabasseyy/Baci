@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { JsonLd } from '@/components/seo/json-ld';
 import { CategoryPage as OgabasseyCategoryPage } from '@/components/storefront/ogabassey/pages/category-page';
+import categoryPageStyles from '@/components/storefront/ogabassey/pages/category-page.module.css';
 import { V2ComparisonScope } from '@/components/storefront/ogabassey/providers/v2-comparison-scope';
 import { CategoryHubSections } from '@/components/storefront/ogabassey/seo/category-hub-sections';
 import { getMerchantByIdentifier } from '@/lib/cached-data';
@@ -25,6 +26,7 @@ import {
   resolveCategoryPageName,
   toClientCategoryPageProducts,
 } from './category-page-content-helpers';
+import type { PageProps } from './category-page-content-props';
 import { buildCategoryPageContentSchemas } from './category-page-content-schema';
 import { CategoryPageCrawlSummary } from './category-page-crawl-summary';
 import { CategoryPageDeferredCompareLinks } from './category-page-deferred-compare-links';
@@ -37,21 +39,11 @@ import {
   shouldRenderStaticPprMissingCategory,
 } from './category-page-missing-state';
 import { resolveCategoryPageProductGroups } from './category-page-product-groups';
+import { CategoryPriceGuide } from './category-price-guide';
 import { renderStaticCategoryQueryHeadTags } from './category-static-query-noindex';
 import { loadCategoryHubContent } from './load-category-hub-content';
 import { loadFilteredCategoryPageData } from './load-filtered-category-page-data';
-
-interface PageProps {
-  params: Promise<{ slug: string; category: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-  titleHeading?: 'h1' | 'h2';
-  canonicalBaseUrl?: string;
-  seoPageName?: string;
-  trustedGraphics?: boolean;
-  hubSlug?: string;
-  /** Only true on the dynamic `[category]/page.tsx` route; false on curated hubs. */
-  emitStaticQuerySeoTags?: boolean;
-}
+import { shouldUseCommittedCategoryHero } from './should-use-committed-category-hero';
 
 export async function CategoryPageContent({
   canonicalBaseUrl,
@@ -209,6 +201,15 @@ export async function CategoryPageContent({
       trustProfile: buildMerchantTrustProfile(merchant, baseUrl),
     });
   const comparisonLinks = hubContent.comparisonLinks ?? [];
+  const hideCommittedHero = shouldUseCommittedCategoryHero({
+    slug,
+    pageParam: page,
+    graphicsParam: graphics,
+    isCollection: data.isCollection,
+    emitStaticQuerySeoTags,
+    trustedGraphics,
+    titleHeading,
+  });
 
   return (
     <>
@@ -228,7 +229,8 @@ export async function CategoryPageContent({
         <V2ComparisonScope storageNamespace={merchant.id}>
           <OgabasseyCategoryPage
             prioritizeFirstRowImages={merchant.slug === 'ogabassey'}
-            hubSections={<CategoryHubSections hub={hubContent} />}
+            hasExternalHubSections
+            hideCommittedHero={hideCommittedHero}
             hubSlug={resolveCarriedHubSlug({
               graphicsOptions,
               hubSlug,
@@ -261,6 +263,21 @@ export async function CategoryPageContent({
             }
           />
         </V2ComparisonScope>
+        <div className={`${categoryPageStyles.page} flow-root pb-20`}>
+          <CategoryPriceGuide
+            merchantSlug={merchant.slug}
+            currencyCode={currencyCode}
+            currentPage={currentPage}
+            filtered={Boolean(
+              graphics || graphicsHub || hubSlug || trustedGraphics
+            )}
+            failed={data.productsQueryFailed}
+            categoryName={categoryName}
+            categoryPageProducts={categoryPageProducts}
+            baseUrl={baseUrl}
+          />
+          <CategoryHubSections hub={hubContent} />
+        </div>
       </CategoryPageMerchantShell>
       <CategoryPageCrawlSummary
         categoryName={categoryName}

@@ -6,6 +6,7 @@ import { type FC, useEffect, useId, useRef } from 'react';
 import { useDirectChatSupport } from '@/components/storefront/direct-chat-support';
 import { requestChatwootOpen } from '@/components/storefront/request-chatwoot-open';
 import { useCart } from '@/hooks/cart';
+import { useOptionalCustomerAuth } from '@/contexts/customer-auth-context';
 import { useMerchantSafe } from '@/hooks/merchant';
 import { asRoute, joinRouteBasePath } from '@/lib/routes';
 import { resolveStorefrontChatBrandSettings } from '@/lib/storefront-brand-settings';
@@ -14,7 +15,7 @@ import { useOgabasseyScrollVisibility } from '../../scroll-visibility-store';
 import { DirectChoiceContext } from './direct-choice-context';
 import { ChatInput } from './chat-input';
 import { ChatCartReview } from './chat-cart-review';
-import { ChatLauncherButton } from './chat-launcher-button';
+import { ChatLauncherButton, WishBubble } from './chat-launcher-button';
 import { HolidayChatLink } from './holiday-chat-link';
 import { ChatMessageBubble } from './chat-message';
 import { ChatPanelHeader } from './chat-panel-header';
@@ -32,21 +33,27 @@ const CHAT_MOBILE_OFFSET_ATTRIBUTES = {
   'data-mobile-offset-product': '1rem',
   'data-mobile-offset-screen': '1rem',
 } as const;
-export const ChatWidget: FC<ChatWidgetProps> = ({
+export const ChatWidget: FC<ChatWidgetProps> = (props) => {
+  const slug = useMerchantSafe()?.merchant?.slug;
+  const owner = useOptionalCustomerAuth()?.user?.id ?? 'guest';
+  const festive = useV2Theme().theme === 'santa' && !props.holidayCampaignHref;
+  const isSanta = festive && slug === 'ogabassey';
+  return <MerchantChat key={JSON.stringify([slug, owner, isSanta])} {...props} owner={owner} isSanta={isSanta} festive={festive} />;
+};
+const MerchantChat: FC<ChatWidgetProps & { owner: string; isSanta:boolean; festive:boolean }> = ({
+  owner, isSanta, festive,
   openOnMount = false,
   holidayCampaignHref,
   holidayPhase = 'off',
 }) => {
   const hasSupportChat = useDirectChatSupport();
   const { isCartOpen, setIsCartOpen } = useCart();
-  const { theme } = useV2Theme();
   const pathname = usePathname();
   const router = useRouter();
   const merchant = useMerchantSafe();
   const isFooterVisible = useOgabasseyScrollVisibility();
   const campaignHref = holidayPhase === 'off' ? undefined : holidayCampaignHref;
-  const isSanta = !holidayCampaignHref && theme === 'santa';
-  const showSantaLauncher = isSanta || Boolean(campaignHref);
+  const showSantaLauncher = festive || Boolean(campaignHref);
   const chatBrand = resolveStorefrontChatBrandSettings(merchant?.merchant);
   const {
     isOpen,
@@ -55,6 +62,7 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
     choose,
     input,
     setInput,
+    supportOffline,leaveSupport,
     isLoading,
     proactiveMsg,
     setProactiveMsg,
@@ -63,6 +71,7 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
     handleSubmit,
     handleAddSantaWishToCart,
   } = useOgabasseyChat({
+    owner,
     isSanta,
     storefrontSlug: merchant?.merchant?.slug,
     merchantName: chatBrand.merchantName,
@@ -226,6 +235,7 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
             </div>
           </div>
 
+          {supportOffline && <div role="status">Support is reconnecting. <button type="button" className="underline" onClick={leaveSupport}>Leave support and return to AI</button></div>}
           <ChatInput
             input={input}
             setInput={setInput}
@@ -244,16 +254,7 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
       )}
 
       <div className="relative group">
-        {!isOpen && isSanta && (
-          <div className="absolute bottom-[90%] right-[85%] mr-[-20px] mb-[-10px] w-32 bg-store-background px-4 py-3 rounded-2xl rounded-tr-none shadow-xl border-2 border-store-primary/10 transform transition-[transform,opacity] duration-300 animate-in fade-in slide-in-from-bottom-4">
-            <p className="text-sm font-bold text-store-background-text text-center leading-tight">
-              Make a wish! {'\u2728'}
-            </p>
-            <div className="absolute -bottom-2 -right-1 size-3 bg-store-background rounded-full border-r border-b border-store-primary/10" />
-            <div className="absolute -bottom-4 -right-3 size-2 bg-store-background/90 rounded-full border border-store-primary/10" />
-          </div>
-        )}
-
+        {!isOpen && isSanta && <WishBubble />}
         {/* Proactive Nudge Bubble (Standard Mode) */}
         {!isOpen && !isSanta && proactiveMsg && (
           <div className="absolute bottom-[90%] right-[85%] mr-[-20px] mb-[-10px] w-48 bg-store-background px-4 py-3 rounded-2xl rounded-tr-none shadow-lg border border-store-primary/10 transform transition-[transform,opacity] duration-300 animate-in fade-in slide-in-from-bottom-4 z-40">

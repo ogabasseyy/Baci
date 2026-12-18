@@ -29,6 +29,21 @@ function isPendingBnplType(value: string | null): value is PendingBnplType {
   );
 }
 
+function isSettledBnplOrder(
+  bnplType: PendingBnplType,
+  order:
+    | Pick<StorefrontOrderData, 'payment_status' | 'inventory_confirmed'>
+    | null
+    | undefined
+): boolean {
+  return (
+    order?.payment_status === 'paid' ||
+    (bnplType === 'credit_direct' &&
+      order?.payment_status === 'bnpl_approved' &&
+      order?.inventory_confirmed === true)
+  );
+}
+
 interface UseBnplSettlementInput {
   checkoutType: string | null;
   orderId: string | null;
@@ -70,11 +85,15 @@ export function useBnplSettlement({
   // conversion the launcher deliberately skipped. Revisits/refreshes are
   // safe: capture is once-guarded per order.
   const orderPaymentStatus = order?.payment_status;
+  const orderInventoryConfirmed = order?.inventory_confirmed;
   const needsSettlementPoll =
     bnplType !== null &&
     Boolean(orderId && orderToken) &&
     !loading &&
-    orderPaymentStatus !== 'paid';
+    !isSettledBnplOrder(bnplType, {
+      inventory_confirmed: orderInventoryConfirmed,
+      payment_status: orderPaymentStatus,
+    });
   useEffect(() => {
     if (!needsSettlementPoll || !orderId || !bnplType) {
       return;
@@ -150,7 +169,7 @@ export function useBnplSettlement({
         setOrder(data);
       }
       if (
-        data?.payment_status === 'paid' ||
+        isSettledBnplOrder(bnplType, data) ||
         attempts >= BNPL_SETTLEMENT_POLL_MAX_ATTEMPTS
       ) {
         return;

@@ -88,6 +88,26 @@ function setup() {
 }
 
 describe('owned replay fixture session identity', () => {
+  it.each([
+    'jumia_create_claim.sql',
+    'jumia_create_settlement.sql',
+    'jumia_product_update_requests.sql',
+  ])('isolates the %s role-switch fixture from same-name suites', async (name) => {
+    const fixture = setup();
+    const sqlChecks = [
+      `supabase/tests/${name}`,
+      `supabase/tests/other/${name}`,
+    ];
+    await runSupabaseHistoryReplay(
+      { ...fixture.replayOptions(), sqlChecks },
+      fixture.deps
+    );
+    expect(fixture.checks.map((check) => check.user)).toEqual([
+      'supabase_admin',
+      'postgres',
+    ]);
+  });
+
   it('uses the verified fixture admin only for the exact role-switch suites', async () => {
     const fixture = setup();
     const sqlChecks = [ORDINARY, PROOF, SAME_BASENAME, NOTIFICATION];

@@ -3,6 +3,8 @@
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { JumiaHistoryDisclosure } from '@/components/products/jumia/jumia-history-disclosure';
+import { PendingBatchRecovery } from '@/components/products/jumia/pending-batch-recovery';
 import { PublishProductsDialog } from '@/components/products/jumia/publish-products-dialog';
 import {
   AlertDialog,
@@ -23,6 +25,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { useAuthSafe } from '@/contexts/auth-context';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { useToast } from '@/hooks/use-toast';
 import { ConnectJumiaDialog } from './connect-jumia-dialog';
@@ -57,6 +60,7 @@ export default function ChannelsClientPage() {
   const { toast } = useToast();
   const merchantContext = useMerchantSafe();
   const merchant = merchantContext?.merchant;
+  const actorId = useAuthSafe()?.user?.id;
   const canManageIntegrations =
     merchantContext?.hasPermission?.('integrations', 'manage') ?? false;
   const {
@@ -70,13 +74,11 @@ export default function ChannelsClientPage() {
   const [showConnectModal, setShowConnectModal] = useState(false);
   const {
     syncingIds,
-    stockSyncingIds,
-    approvalCheckingIds,
+    feedCheckingIds,
     publishIntegrationId,
     setPublishIntegrationId,
     handleSync,
-    handleStockSync,
-    handleCheckApprovals,
+    handleCheckFeedStatus,
   } = useJumiaChannelActions({ refetch, toast });
   const [disconnectId, setDisconnectId] = useState<string | null>(null);
   const handledOauthParamsRef = useRef<string | null>(null);
@@ -152,10 +154,22 @@ export default function ChannelsClientPage() {
     setDisconnectId(null);
   };
 
+  // Connection loading is independent of saved history and its selection.
+  const historyDisclosure = (
+    <JumiaHistoryDisclosure
+      key="jumia-submission-history"
+      merchantId={merchantContext?.loading ? null : merchant?.id}
+      canManageIntegrations={canManageIntegrations}
+    />
+  );
+
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-[50vh]">
-        <BagLoader size={48} />
+      <div className="space-y-6">
+        <div className="flex items-center justify-center h-[50vh]">
+          <BagLoader size={48} />
+        </div>
+        {historyDisclosure}
       </div>
     );
   }
@@ -198,14 +212,20 @@ export default function ChannelsClientPage() {
         canManageIntegrations={canManageIntegrations}
         onConnect={() => setShowConnectModal(true)}
         onAddProducts={setPublishIntegrationId}
-        onCheckApprovals={handleCheckApprovals}
-        approvalCheckingIds={approvalCheckingIds}
+        onCheckFeedStatus={handleCheckFeedStatus}
+        feedCheckingIds={feedCheckingIds}
         onSyncOrders={handleSync}
         syncingIds={syncingIds}
-        onSyncStock={handleStockSync}
-        stockSyncingIds={stockSyncingIds}
         onDisconnect={setDisconnectId}
       />
+      {actorId &&
+        merchant?.id &&
+        canManageIntegrations &&
+        !publishIntegrationId && (
+          <PendingBatchRecovery actorId={actorId} merchantId={merchant.id} />
+        )}
+
+      {historyDisclosure}
 
       {/* Konga — Coming Soon */}
       <Card className="border-dashed opacity-60">
@@ -233,11 +253,9 @@ export default function ChannelsClientPage() {
         <PublishProductsDialog
           merchantId={merchant.id}
           integrationId={publishIntegrationId}
-          countryCode={
-            integrations.find(
-              (integration) => integration.id === publishIntegrationId
-            )?.country_code ?? 'NG'
-          }
+          connection={integrations.find(
+            ({ id }) => id === publishIntegrationId
+          )}
           open
           onOpenChange={(open) => !open && setPublishIntegrationId(null)}
         />

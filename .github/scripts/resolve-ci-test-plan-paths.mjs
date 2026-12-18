@@ -36,7 +36,7 @@ const MODULE_FILE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 // Folders under apps/web/tests whose code `vitest --changed` follows normally
 // (route tests of the checkout harness, support code); only code files count.
 // The Playwright specs (`*.pw.ts`, never run by Vitest) in the first three run in
-// checkout-browser.yml on every pull request. experience-browser has no pull
+// checkout-browser.yml whenever these paths change. experience-browser has no pull
 // request workflow (its code was already targeted before this planner change; its
 // fixtures now keep the full suite). A Playwright spec anywhere else is unknown
 // and keeps the full suite. The other test folders are not listed on purpose:

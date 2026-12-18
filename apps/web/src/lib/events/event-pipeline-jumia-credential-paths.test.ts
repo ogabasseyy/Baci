@@ -4,9 +4,36 @@ import {
   eventPipelineJumiaCredentialPaths,
   jumiaApiRoutesUsingClient,
 } from './event-pipeline-jumia-credential-paths';
+import { eventPipelineJumiaLoaderCredentialPaths } from './event-pipeline-jumia-loader-credential-paths';
 import { eventPipelineJumiaServicePaths } from './event-pipeline-jumia-service-paths';
 
 describe('eventPipelineJumiaCredentialPaths', () => {
+  it('gives the retired stock route no Jumia credential paths', () => {
+    const stockRoute =
+      'apps/web/src/app/api/marketplace/jumia/products/stock/route.ts';
+
+    expect(jumiaApiRoutesUsingClient).not.toContain(stockRoute);
+    for (const paths of [
+      eventPipelineJumiaCredentialPaths,
+      eventPipelineJumiaLoaderCredentialPaths,
+      eventPipelineJumiaServicePaths,
+    ]) {
+      expect(paths.some(([root]) => root === stockRoute)).toBe(false);
+    }
+  });
+
+  it('removes the retired inbound import route from every Jumia authority manifest', () => {
+    const retired =
+      'apps/web/src/app/api/marketplace/jumia/products/import/route.ts';
+
+    expect(jumiaApiRoutesUsingClient).not.toContain(retired);
+    expect(eventPipelineJumiaCredentialPaths.flat()).not.toContain(retired);
+    expect(eventPipelineJumiaLoaderCredentialPaths.flat()).not.toContain(
+      retired
+    );
+    expect(eventPipelineJumiaServicePaths.flat()).not.toContain(retired);
+  });
+
   it.each([
     'apps/web/src/app/api/marketplace/jumia/attribute-sets/[attributeSetId]/route.ts',
     'apps/web/src/app/api/marketplace/jumia/destination-context/route.ts',

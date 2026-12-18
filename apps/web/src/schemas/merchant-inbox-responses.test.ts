@@ -155,6 +155,14 @@ describe('merchantInboxConversationsResponseSchema', () => {
       }));
     expect(ok({ ...valid, conversations: many(200) })).toBe(true);
     expect(ok({ ...valid, conversations: many(201) })).toBe(false);
+    const direct = many(51).map((row) => ({
+      ...row,
+      id: row.id + 4_000_000_000_000,
+    }));
+    expect(
+      ok({ ...valid, conversations: [...many(200), ...direct.slice(0, 50)] })
+    ).toBe(true);
+    expect(ok({ ...valid, conversations: direct })).toBe(false);
   });
 
   it('requires a boolean hasMore and a positive integer page', () => {

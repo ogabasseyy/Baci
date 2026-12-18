@@ -15,7 +15,6 @@ function createProps(
     onSyncGoogleSheet: vi.fn().mockResolvedValue(undefined),
     onDisconnectSheet: vi.fn().mockResolvedValue(undefined),
     onGoogleSheetImport: vi.fn(),
-    onJumiaImport: vi.fn().mockResolvedValue(undefined),
     onFixImages: vi.fn(),
     onAddProduct: vi.fn(),
     ...overrides,
@@ -37,6 +36,9 @@ describe('ProductsPageActions', () => {
 
     const syncButton = screen.getByRole('button', { name: /sync sheet/i });
     expect(syncButton).toBeEnabled();
+    expect(
+      screen.queryByRole('button', { name: /jumia import/i })
+    ).not.toBeInTheDocument();
 
     fireEvent.click(syncButton);
     openOptionsMenu();
@@ -64,7 +66,9 @@ describe('ProductsPageActions', () => {
     fireEvent.click(screen.getByRole('button', { name: /publish all/i }));
     fireEvent.click(screen.getByRole('button', { name: /upload csv/i }));
     fireEvent.click(screen.getByRole('button', { name: /upload image/i }));
-    fireEvent.click(screen.getByRole('button', { name: /jumia import/i }));
+    expect(
+      screen.queryByRole('button', { name: /jumia import/i })
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /fix images/i }));
     fireEvent.click(screen.getByRole('button', { name: /add product/i }));
 
@@ -72,7 +76,6 @@ describe('ProductsPageActions', () => {
     expect(disconnectedProps.onBulkPublish).toHaveBeenCalledTimes(1);
     expect(disconnectedProps.onCsvImport).toHaveBeenCalledTimes(1);
     expect(disconnectedProps.onUploadImage).toHaveBeenCalledTimes(1);
-    expect(disconnectedProps.onJumiaImport).toHaveBeenCalledTimes(1);
     expect(disconnectedProps.onFixImages).toHaveBeenCalledTimes(1);
     expect(disconnectedProps.onAddProduct).toHaveBeenCalledTimes(1);
   });

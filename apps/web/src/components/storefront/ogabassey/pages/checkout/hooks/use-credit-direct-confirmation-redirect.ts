@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { stashPrivateParamsForNavigation } from '@/lib/privacy/private-url-param-handoff';
 import { captureBnplPaymentCompleted } from '../capture-bnpl-payment-completed';
 import { clearCheckoutIdempotencyKey } from '../checkout-idempotency';
+import { isNativeOwnedBnplAttribution } from '../is-native-owned-bnpl-attribution';
 import {
   clearCreditDirectPopupMarker,
   type CreditDirectPopupMarker,
@@ -102,16 +103,22 @@ export function useCreditDirectConfirmationRedirect({
       reference: marker.transactionId,
       type: 'credit_direct',
     });
-    // Pass the verified row into the first capture: the once-guard
-    // would otherwise suppress the richer order-success lookup,
-    // leaving the conversion valueless.
-    captureBnplPaymentCompleted({
-      orderId,
-      paymentMethod: 'credit_direct',
-      reference: marker.transactionId,
-      ...(confirmedTotal !== undefined ? { value: confirmedTotal } : {}),
-      ...(confirmedCurrency ? { currency: confirmedCurrency } : {}),
-    });
+    if (isNativeOwnedBnplAttribution(orderId)) {
+      // Carry native attribution ownership to /order-success so neither this
+      // redirect nor post-redirect settlement hooks emit duplicate web events.
+      successQuery.set('attribution', 'native');
+    } else {
+      // Pass the verified row into the first capture: the once-guard
+      // would otherwise suppress the richer order-success lookup,
+      // leaving the conversion valueless.
+      captureBnplPaymentCompleted({
+        orderId,
+        paymentMethod: 'credit_direct',
+        reference: marker.transactionId,
+        ...(confirmedTotal !== undefined ? { value: confirmedTotal } : {}),
+        ...(confirmedCurrency ? { currency: confirmedCurrency } : {}),
+      });
+    }
     if (trackingToken) {
       successQuery.set('trackingToken', trackingToken);
     } else if (lookupEmail) {

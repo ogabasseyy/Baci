@@ -170,17 +170,11 @@ describe('Ogabassey IMEI Vercel prerender bypass', () => {
     );
   });
 
-  it('checks anonymous and all three session probes across all nine URLs', async () => {
+  it('checks anonymous and session probes across nine URLs including mixed-case IMEI headers', async () => {
     const checked: [string, string][] = [];
     await mockDoc((url, opts) => {
-      const h = new Headers(opts?.headers);
-      if (hasSessionHeader(opts?.headers)) {
-        const key = h.has('cookie')
-          ? 'cookie'
-          : h.has('authorization')
-            ? 'authorization'
-            : 'x-supabase-auth-token';
-        checked.push([url, key]);
+      for (const key of Object.keys(opts?.headers ?? {})) {
+        if (hasSessionHeader({ [key]: 'probe' })) checked.push([url, key]);
       }
       return undefined;
     });
@@ -189,6 +183,12 @@ describe('Ogabassey IMEI Vercel prerender bypass', () => {
         [`https://ogabassey.com/${doc}`, 'cookie'],
         [`https://ogabassey.com/${doc}`, 'authorization'],
         [`https://ogabassey.com/${doc}`, 'x-supabase-auth-token'],
+        ...(doc.startsWith('imei-check')
+          ? [
+              [`https://ogabassey.com/${doc}`, 'Authorization'],
+              [`https://ogabassey.com/${doc}`, 'X-Supabase-Auth-Token'],
+            ]
+          : []),
       ])
     );
   });
@@ -217,6 +217,24 @@ describe('Ogabassey IMEI Vercel prerender bypass', () => {
           : undefined
       )
     ).rejects.toThrow('/swap: anonymous Cache-Control');
+  });
+
+  it('rejects a warm utility response leaking the ISR lifetime after a correct cold response', async () => {
+    let reads = 0;
+    const signedPaths = new Set<string>();
+    await expect(
+      mockDoc((url, opts) => {
+        if (utilityUrls.has(url) && hasSessionHeader(opts?.headers)) {
+          signedPaths.add(url);
+        }
+        return url.endsWith('/swap') &&
+          !hasSessionHeader(opts?.headers) &&
+          ++reads === 2
+          ? { 'cache-control': 's-maxage=300, stale-while-revalidate=3300' }
+          : undefined;
+      })
+    ).rejects.toThrow('/swap: anonymous Cache-Control');
+    expect(signedPaths).toEqual(utilityUrls);
   });
 
   it('rejects header-authenticated Vercel HIT on utility documents even with private headers', async () => {

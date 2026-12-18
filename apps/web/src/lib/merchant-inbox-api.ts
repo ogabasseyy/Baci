@@ -1,4 +1,4 @@
-import type { z } from 'zod';
+import { z } from 'zod';
 import { buildCsrfHeaders } from '@/lib/csrf';
 import {
   type MerchantInboxConversation,
@@ -116,17 +116,23 @@ async function request<Schema extends z.ZodType>(
   };
 }
 
-export async function fetchMerchantInboxConversations(): Promise<
-  | { ok: true; conversations: MerchantInboxConversation[]; hasMore: boolean }
+export async function fetchMerchantInboxConversations(page = 1): Promise<
+  | {
+      ok: true;
+      partial?: 'chatwoot' | 'direct';
+      conversations: MerchantInboxConversation[];
+      hasMore: boolean;
+    }
   | MerchantInboxApiFailure
 > {
   const result = await request(
-    BASE_PATH,
+    page === 1 ? BASE_PATH : `${BASE_PATH}?page=${page}`,
     merchantInboxConversationsResponseSchema
   );
   if (!result.ok) return result;
   return {
     ok: true,
+    partial: result.data.partial,
     conversations: result.data.conversations,
     hasMore: result.data.hasMore,
   };
@@ -171,6 +177,26 @@ export async function fetchMerchantInboxThread(
   };
 }
 
+export async function closeDirectConversation(id: number, receipt?: string) {
+  const result = await request(
+    `${BASE_PATH}/${id}`,
+    z.object({
+      conversation: z.object({
+        id: z.literal(id),
+        status: z.literal('resolved'),
+      }),
+    }),
+    {
+      method: 'PATCH',
+      headers: buildCsrfHeaders({
+        ...(receipt ? { 'x-inbox-ownership-token': receipt } : {}),
+        'content-type': 'application/json',
+      }),
+      body: JSON.stringify({ status: 'resolved' }),
+    }
+  );
+  return result.ok;
+}
 export async function sendMerchantInboxReply(
   conversationId: number,
   content: string,

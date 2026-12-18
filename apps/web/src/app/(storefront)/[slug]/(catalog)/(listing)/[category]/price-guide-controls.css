@@ -1,0 +1,36 @@
+.price-guide-controls {
+  display: none;
+}
+
+@media (width < 64rem) {
+  #compare-listed-prices .price-guide-controls {
+    display: inline-block;
+  }
+
+  #compare-listed-prices .price-guide-controls:disabled {
+    visibility: hidden;
+  }
+
+  /* Keep active conversations, focused controls and explicit consent
+     preferences available. Removing the marker restores the existing UI. */
+  :root:has(#compare-listed-prices [data-reading-prices])
+    :is(
+      .oga-snow,
+      .oga-snow-stop,
+      .ogabassey-chat-anchor:not(
+        [data-chat-expanded],
+        :has(.ogabassey-chat-panel)
+      ),
+      .woot--bubble-holder .woot-widget-bubble:not(.woot--close),
+      [data-storefront-cookie-consent]:not(
+        [data-consent-editing],
+        :has([role="alert"])
+      )
+    ):not(:focus-within) {
+    visibility: hidden;
+  }
+
+  :root:has(#compare-listed-prices [data-reading-prices]) .oga-snow-layer {
+    animation-play-state: paused;
+  }
+}

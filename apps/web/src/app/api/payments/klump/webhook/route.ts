@@ -19,6 +19,7 @@ import {
   verifyKlumpWebhookSignature,
 } from '@/lib/klump-webhook';
 import { logger } from '@/lib/logger';
+import { captureKlumpWebhookPaymentCompleted } from '@/lib/payments/capture-webhook-order-payment-completed';
 import {
   ensurePaidOrderInventoryConfirmed,
   type OrderStatusRollbackSnapshot,
@@ -96,12 +97,22 @@ export function HEAD() {
 }
 
 type KlumpUpdatedOrder = KlumpPaidOrder & {
+  ad_tracking?: unknown;
   cancelled_at?: string | null;
+  created_at?: string | null;
+  customer_id?: string | null;
+  external_source?: string | null;
+  import_job_id?: string | null;
+  merchant_id?: string | null;
+  payment_method?: string | null;
   payment_status?: string | null;
+  recorded_by_user_id?: string | null;
   shipping_funding_source?: 'customer_checkout' | 'merchant_wallet' | null;
   shipping_platform_retained_amount?: number | string | null;
   shipping_provider?: string | null;
   shipping_status?: string | null;
+  source?: string | null;
+  updated_at?: string | null;
 };
 
 function updateKlumpOrder({
@@ -133,7 +144,7 @@ function updateKlumpOrder({
       .neq('shipping_status', 'cancelled')
       .neq('shipping_status', 'canceled')
       .select(
-        'id, merchant_id, order_number, customer_name, total, currency, payment_status, shipping_status, cancelled_at, shipping_provider, shipping_funding_source, shipping_platform_retained_amount'
+        'id, merchant_id, customer_id, order_number, customer_name, total, currency, payment_method, payment_status, shipping_status, cancelled_at, ad_tracking, source, external_source, import_job_id, recorded_by_user_id, created_at, updated_at, shipping_provider, shipping_funding_source, shipping_platform_retained_amount'
       )
       .maybeSingle<KlumpUpdatedOrder>()
   );
@@ -368,7 +379,7 @@ export async function POST(request: NextRequest) {
       const { data: existingOrder, error: existingOrderError } = await supabase
         .from('orders')
         .select(
-          'id, merchant_id, order_number, customer_name, total, currency, payment_status, shipping_status, cancelled_at, shipping_provider, shipping_funding_source, shipping_platform_retained_amount'
+          'id, merchant_id, customer_id, order_number, customer_name, total, currency, payment_method, payment_status, shipping_status, cancelled_at, source, external_source, import_job_id, recorded_by_user_id, created_at, updated_at, shipping_provider, shipping_funding_source, shipping_platform_retained_amount'
         )
         .eq('id', transaction.order_id)
         .maybeSingle<KlumpUpdatedOrder>();
@@ -471,6 +482,15 @@ export async function POST(request: NextRequest) {
             responsePayload.code === 'serialized_inventory_unavailable'
               ? 409
               : 500,
+        });
+      }
+
+      if (updatedOrder) {
+        await captureKlumpWebhookPaymentCompleted({
+          fallbackCurrency: transaction.currency,
+          fallbackMerchantId: transaction.merchant_id,
+          order,
+          reference: referenceResult.data,
         });
       }
     }

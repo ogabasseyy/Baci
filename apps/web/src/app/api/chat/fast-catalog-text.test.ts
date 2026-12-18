@@ -26,14 +26,19 @@ const event: StorefrontAgentUiEvent = {
 describe('text-only catalog results', () => {
   it('leaves messages without catalog results unchanged', () => {
     expect(
-      formatFastCatalogText({ text: 'Try another search.', events: [] }, 'NGN')
+      formatFastCatalogText(
+        { text: 'Try another search.', events: [] },
+        'NGN',
+        'ogabassey'
+      )
     ).toBe('Try another search.');
   });
 
   it('still links to a product if the currency cannot be formatted', () => {
     const text = formatFastCatalogText(
       { text: 'Found a charger.', events: [event] },
-      'invalid'
+      'invalid',
+      'ogabassey'
     );
     expect(text).toContain('https://ogabassey.com/accessories/usb-charger');
     expect(text).not.toContain('12,000');

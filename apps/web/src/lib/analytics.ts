@@ -4,7 +4,7 @@ import type { AnalyticsProduct } from '@/lib/analytics/analytics-product';
 import { sendFacebookPixelEvent } from './analytics/facebook-pixel-client';
 import { type EcommerceItem, productToItem } from './analytics/product-to-item';
 import { trackCartView } from './analytics/track-cart-view';
-import { trackSocialFunnel } from './analytics/track-social-funnel';
+import { trackShoppingAction } from './analytics/track-shopping-action';
 import { isAnalyticsAllowed } from './analytics-consent';
 import { facebookCatalogEvent } from './facebook-catalog-event';
 import { sanitizeTrackingUrl } from './privacy/sanitize-tracking-url';
@@ -79,7 +79,8 @@ export const analytics = {
   viewItem: (
     product: AnalyticsProduct,
     currency: string = 'USD',
-    eventId: string = crypto.randomUUID()
+    eventId: string = crypto.randomUUID(),
+    merchantId?: string
   ) => {
     measureXEvent('viewContent', {
       conversion_id: eventId,
@@ -94,7 +95,7 @@ export const analytics = {
         },
       ],
     });
-    trackSocialFunnel(
+    trackShoppingAction(
       'view_item',
       [
         {
@@ -105,7 +106,8 @@ export const analytics = {
         },
       ],
       currency,
-      eventId
+      eventId,
+      merchantId
     );
     const params: ViewItemParams = {
       currency,
@@ -138,7 +140,8 @@ export const analytics = {
     quantity: number = 1,
     currency: string = 'USD',
     variant?: string,
-    eventId: string = crypto.randomUUID()
+    eventId: string = crypto.randomUUID(),
+    merchantId?: string
   ) => {
     measureXEvent('addToCart', {
       conversion_id: eventId,
@@ -153,11 +156,12 @@ export const analytics = {
         },
       ],
     });
-    trackSocialFunnel(
+    trackShoppingAction(
       'add_to_cart',
       [{ id: product.id, name: product.name, price: product.price, quantity }],
       currency,
-      eventId
+      eventId,
+      merchantId
     );
     const params: AddToCartParams = {
       currency,
@@ -200,7 +204,8 @@ export const analytics = {
   beginCheckout: (
     products: Array<{ product: AnalyticsProduct; quantity: number }>,
     currency: string = 'USD',
-    eventId: string = crypto.randomUUID()
+    eventId: string = crypto.randomUUID(),
+    merchantId?: string
   ) => {
     measureXEvent('initiateCheckout', {
       conversion_id: eventId,
@@ -216,7 +221,7 @@ export const analytics = {
         num_items: quantity,
       })),
     });
-    trackSocialFunnel(
+    trackShoppingAction(
       'begin_checkout',
       products.map(({ product, quantity }) => ({
         id: product.id,
@@ -225,7 +230,8 @@ export const analytics = {
         quantity,
       })),
       currency,
-      eventId
+      eventId,
+      merchantId
     );
     const value = products.reduce(
       (sum, { product, quantity }) => sum + product.price * quantity,

@@ -1,4 +1,6 @@
 import type { NextRequest } from 'next/server';
+import { unavailable } from '@/lib/chatwoot/direct-admin';
+import { directInbox, isDirectThread } from '@/lib/chatwoot/direct-inbox';
 import { getMerchantInboxConversation } from '@/lib/chatwoot/merchant-inbox-client';
 import { loadCustomerProfile } from '@/lib/chatwoot/merchant-inbox-customer';
 import { MerchantInboxCustomerUnavailableError } from '@/lib/chatwoot/merchant-inbox-customer-unavailable';
@@ -19,7 +21,7 @@ export async function GET(
   context: { params: Promise<{ conversationId: string }> }
 ) {
   // Authenticate first: an unauthenticated caller learns nothing about input.
-  const resolved = await resolveMerchantInboxRequest(request, 'view');
+  const resolved = await resolveMerchantInboxRequest(request, 'view', true);
   if (!resolved.ok) return resolved.response;
 
   const { conversationId: rawConversationId } = await context.params;
@@ -29,6 +31,18 @@ export async function GET(
     return merchantInboxError(400, 'Invalid request', 'invalid_request');
   }
 
+  if (isDirectThread(conversationId.data)) {
+    const result = await directInbox(resolved.merchantId, {
+      op: 'thread',
+      id: conversationId.data,
+    });
+    if (result?.missing)
+      return merchantInboxError(404, 'Conversation not found', 'not_found');
+    return result?.conversation
+      ? merchantInboxJson({ customer: null })
+      : unavailable();
+  }
+  if (!resolved.binding) return unavailable();
   // Reads the chat from the bound inbox only, so another store's chat id is
   // indistinguishable from a missing one.
   const owned = await getMerchantInboxConversation(

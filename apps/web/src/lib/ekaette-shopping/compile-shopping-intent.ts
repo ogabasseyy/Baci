@@ -3,37 +3,12 @@ import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-s
 import { hasInheritedPhoneSelectionConstraint } from '@/app/api/chat/has-inherited-phone-selection-constraint';
 import { hasUnsupportedPhoneSelection } from '@/app/api/chat/has-unsupported-phone-selection';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
-import type { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
-import { readBatteryHealthIntent } from '@/app/api/chat/read-battery-health-intent';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
-
-import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
+import { compileResolvedAction } from './compile-resolved-action';
 import { referencesPreviousComparison } from './references-previous-comparison';
 import { resolvePhoneRequirementClauses } from './resolve-phone-requirement-clauses';
 import { verifiesFamilySuffix } from './verifies-family-suffix';
-
-function sameOptions(
-  first: readonly (string | number)[],
-  second: readonly (string | number)[]
-) {
-  return (
-    first.length === second.length &&
-    first.every((value) => second.includes(value))
-  );
-}
-
-function sameBudget(
-  first?: ShoppingPlan['budget'],
-  second?: ShoppingPlan['budget']
-) {
-  return (
-    first?.amount === second?.amount &&
-    first?.exclusive === second?.exclusive &&
-    first?.currency === second?.currency
-  );
-}
-
 export function compileShoppingIntent(
   plan: ShoppingPlan,
   currency: string,
@@ -55,7 +30,7 @@ export function compileShoppingIntent(
     ({ model }, index) => matchesByTarget[index][0]?.model ?? model
   );
   const latest =
-    plan.intent === 'recommend' && plan.buyingGoal
+    plan.intent === 'recommend' || plan.intent === 'compare'
       ? (verifiesFamilySuffix(models, message, plan.targets[1]?.colors) ??
         message)
       : message;
@@ -143,116 +118,10 @@ export function compileShoppingIntent(
   });
   const targets = selected.filter((item) => item !== null);
   if (targets.length !== selected.length) return null;
-  const clarify =
-    plan.intent === 'clarify' ||
-    (plan.intent === 'compare' && targets.length < 2);
-  if (!clarify && !targets.length) return null;
-  const topic =
-    plan.priority &&
-    plan.priority in phoneShoppingSpecTopics &&
-    !(plan.priority === 'battery' && readBatteryHealthIntent(latest))
-      ? phoneShoppingSpecTopics[
-          plan.priority as keyof typeof phoneShoppingSpecTopics
-        ]
-      : undefined;
-  // Keep the SKU for the same hardware even when the shopper changes
-  // their budget. Only the current merchant listing supplies its facts.
-  const pins = targets.map((target, index) => {
-    const reference = plan.targets[index].reference;
-    const previousIndex =
-      reference ??
-      (prior?.targets.filter((t) => t.model === target.model).length === 1
-        ? prior.targets.findIndex((t) => t.model === target.model)
-        : undefined);
-    if (previousIndex === undefined) return null;
-    const previous = prior?.targets[previousIndex];
-    const pin = prior?.selectedSkus?.[previousIndex];
-    return previous &&
-      pin &&
-      previous.model === target.model &&
-      sameOptions(previous.storage, target.storage) &&
-      sameOptions(previous.colors, target.colors) &&
-      sameOptions(previous.conditions, target.conditions)
-      ? pin
-      : null;
-  });
-  const pinnedProducts = pins.flatMap((pin) => (pin ? [pin.productId] : []));
-  const state: ShoppingState =
-    clarify && prior
-      ? prior
-      : {
-          version: 1,
-          targets,
-          budget: plan.budget,
-          ...(pins.some(Boolean) ? { selectedSkus: pins } : {}),
-          ...(pinnedProducts.length && pinnedProducts.length === targets.length
-            ? { productIds: pinnedProducts }
-            : {}),
-        };
-  return {
+  return compileResolvedAction(
+    { plan, query: targets, saved: targets },
+    prior,
     latest,
-    inheritedRequests: [],
-    targets: clarify ? [] : targets.map(({ model }) => model),
-    topic,
-    selectionFor(_model: string, index = 0) {
-      const variantId = pins[index]?.variantId;
-      if (variantId && targets[index]) return { ...targets[index], variantId };
-      return (
-        targets[index] ?? {
-          storage: [],
-          colors: [],
-          conditions: [],
-          budget: undefined,
-          unverifiedRequirements: undefined,
-        }
-      );
-    },
-    productIdFor(index: number) {
-      if (pins[index]) return pins[index].productId;
-      const reference = plan.targets[index]?.reference;
-      const previous =
-        reference === undefined ? undefined : prior?.targets[reference];
-      const current = targets[index];
-      if (
-        reference === undefined ||
-        !previous ||
-        !current ||
-        previous.model !== current.model ||
-        !sameOptions(previous.storage, current.storage) ||
-        !sameOptions(previous.colors, current.colors) ||
-        !sameOptions(previous.conditions, current.conditions) ||
-        !sameBudget(previous.budget, current.budget) ||
-        !sameBudget(prior?.budget, plan.budget)
-      )
-        return undefined;
-      return prior?.productIds?.[reference];
-    },
-    unsupportedSelection: plan.unverifiedRequirements === true,
-    compareWithMissingReference: clarify,
-    budget: plan.budget
-      ? { amount: plan.budget.amount, exclusive: plan.budget.exclusive }
-      : undefined,
-    compareStorage: plan.priority === 'storage',
-    buyingGoal:
-      plan.intent === 'recommend' && !topic
-        ? (plan.buyingGoal ?? {
-            use:
-              plan.priority === 'price'
-                ? ('savings' as const)
-                : ('everyday' as const),
-            preferredGB: null,
-          })
-        : undefined,
-    qualitative:
-      Boolean(topic) &&
-      (plan.intent === 'recommend' || plan.intent === 'compare'),
-    state,
-  } satisfies NonNullable<ReturnType<typeof resolvePhoneIntent>> & {
-    state: ShoppingState;
-    productIdFor: (index: number) => string | undefined;
-    budget?: { amount: number; exclusive: boolean };
-    compareStorage: boolean;
-    buyingGoal?: ShoppingPlan['buyingGoal'];
-    qualitative: boolean;
-  };
+    'legacy'
+  );
 }

@@ -104,7 +104,11 @@ export async function tryOgabasseyPhoneResponse(
       new Response(
         rich
           ? text
-          : formatFastCatalogText({ ...reply, text }, tenant.currencyCode),
+          : formatFastCatalogText(
+              { ...reply, text },
+              tenant.currencyCode,
+              tenant.merchantSlug
+            ),
         {
           headers: {
             'Content-Type': 'text/plain; charset=utf-8',
@@ -122,6 +126,20 @@ export async function tryOgabasseyPhoneResponse(
     ),
     tenant.merchantSlug
   );
+  if (
+    reply.unavailable ||
+    reply.catalogChecked === false ||
+    turn.service === 'handoff'
+  ) {
+    response.headers.set(
+      'x-baci-chat-fallback',
+      turn.service === 'handoff'
+        ? 'handoff'
+        : reply.unavailable
+          ? 'static'
+          : 'catalog_unavailable'
+    );
+  }
   if ('showWriter' in turn && turn.showWriter)
     response.headers.set(
       storefrontAgentUiContract.actionHeader,

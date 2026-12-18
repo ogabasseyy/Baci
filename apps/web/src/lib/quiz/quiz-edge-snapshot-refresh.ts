@@ -17,7 +17,11 @@ export async function pushScheduledQuizSnapshot(
   workerUrl: string,
   input: QuizEdgeEventsSnapshotInput & { sourceUpdatedAtMs: number },
   cache: QuizSnapshotCache,
-  options: { fetchImpl?: typeof fetch; timeoutMs?: number }
+  options: {
+    publicationSecret?: string;
+    fetchImpl?: typeof fetch;
+    timeoutMs?: number;
+  }
 ) {
   const { sourceUpdatedAtMs, ...content } = input;
   const monotonicMs = performance.now();

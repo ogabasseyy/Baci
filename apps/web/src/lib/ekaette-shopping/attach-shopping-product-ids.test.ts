@@ -115,3 +115,20 @@ it('keeps the suggested tier when the other phone has no affordable card', () =>
   expect(saved).toMatchObject({ suggestion, focusedIndex: 1 });
   expect(saved?.productIds).toBeUndefined();
 });
+
+it('retains a technical detour’s suggestion only after confirming both original listings', () => {
+  if (!intent) throw new Error('missing comparison');
+  const detour = {
+    ...intent,
+    carriedSuggestion: { index: 1, gb: 128 },
+    productIdFor: (index: number) => [first, second][index],
+  };
+  expect(
+    attachShoppingProductIds(detour, cards([first, second]))
+  ).toMatchObject({ suggestion: { index: 1, gb: 128 }, focusedIndex: 1 });
+  for (const ids of [[first], [second, first], [first, first]]) {
+    expect(
+      attachShoppingProductIds(detour, cards(ids))?.suggestion
+    ).toBeUndefined();
+  }
+});

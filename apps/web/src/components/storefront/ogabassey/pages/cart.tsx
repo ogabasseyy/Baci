@@ -17,7 +17,6 @@ import { type CartItem, useCart } from '@/hooks/cart';
 import { isQuizVoucherCartItem } from '@/lib/checkout/cart-entitlement-sanitizer';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { AssuranceOptOutModal } from '../components/AssuranceOptOutModal';
-import { CartInFeedAd } from './cart-in-feed-ad';
 import {
   deriveCartLineNegotiationProps,
   NegotiationModal,
@@ -192,9 +191,6 @@ export const OgabasseyV2CartPage: React.FC<OgabasseyV2CartPageProps> = ({
                   cartMerchantContextMatches={cartMerchantContextMatches}
                 />
               ))}
-
-              {/* In-feed Ad */}
-              <CartInFeedAd />
             </div>
 
             {/* Right Column: Summary */}

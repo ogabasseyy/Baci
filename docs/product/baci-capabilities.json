@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-16T00:15:01Z",
-  "source_revision": "b6ca51bb35f07ac2836be7af51b58874bac8e679",
-  "evidence_digest": "fa531bff1bb0791c9bdcc130df1108d3670fb21d9ea6b61b3eb1e5dd1c9f0bd1",
-  "claims_digest": "12607dd0c311c93d678d8caf11f0c2316420478cf3b477f203219c35a35cef8b",
-  "review_scope": "Source evidence only. Reviewed the builder OAuth form-post response for the registered ChatGPT callback. Only the pinned provider script can submit that form. This source check does not establish portal authorization, publication or availability.",
+  "reviewed_at": "2026-12-18T09:09:17Z",
+  "source_revision": "4f56ccf8f30cb75b9eb0174b4ae0c9476451e4aa",
+  "evidence_digest": "43264bdd3ef48089dc3ee4e0988bb0ae1386b6f11a27391f9dbb7630aab70d0a",
+  "claims_digest": "44fb7ca6472dd825400d82af544ccbc86debd7f4eb4e2c1fa3a8fbe5745f123d",
+  "review_scope": "Antigravity OAuth and private MCP tested locally. Reviewed Muse authorization, initial and refreshed token lifetimes, and browser account switching. Existing ChatGPT grant isolation is covered by synthetic broker tests. Hosted verification remains pending. Business Hub search eligibility includes Ogabassey in Nigeria with NGN pricing. Saved preview links keep search disabled. Other Nigerian merchants remain preview-only. Import success and product visibility are unverified. Reviewed Jumia order sync, catalog wizard shop selection, exact-shop Gaming batch staging, retirement of legacy catalog routes, saved submission history and recovery, and the private builder’s separate Muse PKCE client and signed onboarding. Live Muse validation and listing approval remain unverified. Legacy Jumia feed status is observational; provider history refresh, protected reconciliation and manual price dispatch remain disabled. No production activation or provider acceptance verified.",
   "capabilities": [
     {
       "id": "payments",
@@ -60,14 +60,48 @@
       "id": "jumia",
       "title": "Jumia sales channel",
       "status": "code_evidenced",
-      "claim": "Baci implements Jumia account connection and marketplace product/order synchronization workflows in the web dashboard and mobile sales-channel screen.",
-      "limitations": "Marketplace entitlement, Vendor Center authorization and sync health must be verified. Konga and Amazon are not equivalent shipped channels. Do not claim continuous successful synchronization from connection UI alone.",
+      "claim": "Baci implements Jumia connection management on web and mobile admin, and order sync on web. In the web dashboard, eligible merchants can review a frozen Gaming selection and stage a source-only batch for an exact Nigeria shop.",
+      "limitations": "Staging requires Marketplace Sync entitlement, permission to manage integrations and an active Nigeria shop with an exact business-client binding. Shared OAuth bindings cannot stage batches. Staging does not send a feed or establish provider authorization or listing success. Legacy Jumia catalog import and unbatched product export are retired in source. Use Vendor Center for stock and price changes: legacy updates are retired and new manual price requests are disabled. A connection does not prove order-sync health. Mobile connection copy does not establish mobile product or inventory synchronization. Konga and Amazon are not equivalent shipped channels.",
       "source_refs": [
         "apps/web/src/app/dashboard/channels/client-page.tsx",
+        "apps/web/src/app/dashboard/products/client-page.tsx",
         "apps/mobile-admin/app/(admin)/sales-channels.tsx",
         "apps/mobile-admin/components/marketplace/JumiaChannelCard.tsx",
         "apps/web/src/app/api/marketplace/jumia/orders/route.ts",
-        "apps/web/src/app/api/marketplace/jumia/products/export/route.ts"
+        "apps/web/src/components/products/product-catalog.tsx",
+        "apps/web/src/components/products/jumia/catalog-jumia-wizard.tsx",
+        "apps/web/src/components/products/jumia/publish-products-dialog.tsx",
+        "apps/web/src/app/api/marketplace/jumia/products/export-batches/verified-handler.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/import/route.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/export/route.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/export-batches/route.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/stock/route.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/update/route.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/manual-price/route.ts",
+        "supabase/migrations/20261217140000_jumia_product_update_requests.sql",
+        "supabase/migrations/20261217150000_jumia_verified_batch_handoff.sql",
+        "supabase/migrations/20261217150002_jumia_exact_batch_sku_contract.sql"
+      ]
+    },
+    {
+      "id": "jumia-submission-history",
+      "title": "Jumia saved submission history and recovery",
+      "status": "code_evidenced",
+      "claim": "In Channels and Products, authorized staff can view saved submission history, cancel definitely unsent work and retry eligible duplicate checks.",
+      "limitations": "Requires permission to manage integrations. Saved creation outcomes do not prove current listing approval or visibility. Provider history refresh, the saved lifecycle observation backend and protected reconciliation lack production adapters. Duplicate checks respect provider backoff and do not send feeds.",
+      "source_refs": [
+        "apps/web/src/app/dashboard/channels/client-page.tsx",
+        "apps/web/src/app/dashboard/products/client-page.tsx",
+        "apps/web/src/app/api/marketplace/jumia/products/export-batches/route.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/route.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/batch-detail-handler.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/cancel-batch.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/refresh/route.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/refresh/refresh-handler.ts",
+        "apps/web/src/app/api/marketplace/jumia/products/feed-status/route.ts",
+        "apps/web/src/components/products/jumia/jumia-history-disclosure.tsx",
+        "supabase/migrations/20261217042001_jumia_export_retry_preflight.sql",
+        "supabase/migrations/20261217042002_jumia_preserve_preflight_retry_backoff.sql"
       ]
     },
     {
@@ -209,7 +243,7 @@
       "title": "Growth and tracking integrations",
       "status": "code_evidenced",
       "claim": "Baci implements analytics/advertising setup and product-feed integration surfaces across web and mobile-admin.",
-      "limitations": "Provider IDs, consent, OAuth, configuration and entitlements apply. Social profile links are not ad-account integrations. Configuration does not prove events delivered or improved conversions.",
+      "limitations": "Provider IDs, consent, OAuth, configuration and entitlements apply. Social profile links are not ad-account integrations. Configuration does not prove events delivered or improved conversions. The web dashboard offers ChatGPT Business Hub gzip JSONL upload URLs for US stores pricing in USD and for Ogabassey in Nigeria pricing in NGN. Other recognized markets can preview with discovery disabled. OpenAI acceptance is separate.",
       "source_refs": [
         "apps/mobile-admin/app/(admin)/analytics-config.tsx",
         "apps/mobile-admin/hooks/useAnalyticsConfigForm.ts",
@@ -220,7 +254,13 @@
         "apps/web/src/app/api/integrations/ads/google/connect/route.ts",
         "apps/web/src/app/api/integrations/ads/meta/connect/route.ts",
         "apps/web/src/app/api/integrations/ads/tiktok/connect/route.ts",
-        "apps/web/src/app/api/integrations/ads/snapchat/connect/route.ts"
+        "apps/web/src/app/api/integrations/ads/snapchat/connect/route.ts",
+        "apps/web/src/app/feeds/openai-products.jsonl/route.ts",
+        "apps/web/src/app/feeds/openai-feed-response.ts",
+        "apps/web/src/app/api/feed/openai/business-hub-feed.ts",
+        "apps/web/src/app/dashboard/integrations/openai-products/page.tsx",
+        "apps/web/src/lib/business-hub-market.ts",
+        "apps/web/src/app/feeds/openai-products.jsonl.gz/route.ts"
       ]
     },
     {
@@ -292,6 +332,33 @@
         "apps/builder-execution-proxy/worker.mjs",
         "packages/shared/src/experience/private-preview-fetch-context.mts",
         "supabase/migrations/20261204153000_builder_pilot_yield_busy_build.sql"
+      ]
+    },
+    {
+      "id": "muse-storefront-oauth",
+      "title": "Muse storefront builder authorization",
+      "status": "code_evidenced",
+      "claim": "The private builder registers a separate public Muse client with S256 PKCE, three fixed callback URLs and app-specific consent for viewing and editing private storefront drafts. Muse pilot access tokens last one hour. Muse browser authorization isolates the existing owner session.",
+      "limitations": "The client does not grant publishing rights. Live authorization, hosted MCP tool discovery and directory approval require separate verification.",
+      "source_refs": [
+        "apps/web/tools/builder-auth/pilot-policy.ts",
+        "apps/web/tools/builder-auth/provider.ts",
+        "apps/web/tools/builder-auth/write-consent-page.ts",
+        "apps/web/src/app/auth/builder-oauth/onboarding-intent.ts",
+        "apps/web/src/app/auth/builder-oauth/start/page.tsx",
+        "apps/web/tools/builder-auth/muse-session.ts"
+      ]
+    },
+    {
+      "id": "antigravity-storefront-oauth",
+      "title": "Antigravity private storefront builder",
+      "status": "code_evidenced",
+      "claim": "The builder supports an opt-in Antigravity public client with a fixed callback and a private storefront plugin.",
+      "limitations": "Synthetic pilot owner only. Disabled by default. Merchant self-service disconnect and native generation remain unverified.",
+      "source_refs": [
+        "apps/web/src/lib/builder-connector/directory-clients.ts",
+        "apps/web/tools/builder-auth/provider.ts",
+        "apps/web/tools/builder-auth/interactions.ts"
       ]
     },
     {

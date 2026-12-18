@@ -1,3 +1,4 @@
+import { executeShoppingAction } from './execute-shopping-action';
 import 'server-only';
 import { getSantaHolidayState } from '@baci/shared/lib/santa-holiday';
 import { isStorefrontShoppingAcknowledgement } from '@baci/shared/storefront';
@@ -8,37 +9,24 @@ import {
 import { tryFastCatalogChat } from '@/app/api/chat/fast-catalog-flow';
 import type { FastCatalogReply } from '@/app/api/chat/fast-catalog-reply';
 import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shopping-history';
-import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import { resolveOgabasseyCommerceContext } from '@/app/api/chat/ogabassey-commerce-context';
 import { OGABASSEY_NEGOTIATION } from '@/app/api/chat/ogabassey-model-providers';
-import { readOgabasseyChatCardContext } from '@/app/api/chat/read-ogabassey-chat-card-context';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { santaLetterPlan } from '@/schemas/santa-letter-plan';
-import { hasPhoneShoppingFollowUp } from './has-phone-shopping-follow-up';
+import { discoveryChoices } from './discovery-choices';
+import { independentChoice } from './independent-choice';
 import { merchantJourney } from './merchant-journey';
 import { paymentPreference } from './payment-preference';
+import { pendingContact } from './pending-contact';
+import { phoneInspectionAdvice } from './phone-inspection-advice';
 import { recheckShoppingSelection } from './recheck-shopping-selection';
 import { requestShoppingDecision } from './request-shopping-decision';
 import { resolveFocusedPhone } from './resolve-focused-phone';
-import { restoreUnavailableChoice } from './restore-unavailable-choice';
-import { runPhoneShoppingTurn } from './run-phone-shopping-turn';
 import { santaLetterReply } from './santa-letter-reply';
 import { serviceGuidance } from './service-guidance';
 import { shoppingCheckpoint } from './shopping-checkpoint';
-
-const INSPECTION = {
-  activation:
-    'Have the seller remove the previous owner’s account and let you complete setup. Walk away if the phone still asks for their password.',
-  battery:
-    'Check battery health on the actual phone and watch for sudden drops in charge.',
-  repairs:
-    'Ask what has been replaced and check for parts or service warnings in Settings.',
-  network: 'Try your own SIM and make a call before committing.',
-  hardware:
-    'Test the cameras, microphone, charging port and touch response across the screen.',
-};
 export type ServiceIntent = keyof typeof serviceGuidance;
 type ShoppingReply = {
   showWriter?: boolean;
@@ -60,8 +48,7 @@ export async function orchestrateShoppingTurn(input: {
 }): Promise<ShoppingReply | null> {
   const { tenant, signal, deadlineMs } = input;
   const previous = input.messages.at(-2);
-  if (previous && classifyOgabasseyChatTurn(previous).collectsContact)
-    return null;
+  if (pendingContact(input.messages)) return null;
   const messages = getOgabasseyShoppingHistory(input.messages);
   const last = messages.at(-1);
   if (
@@ -112,7 +99,9 @@ export async function orchestrateShoppingTurn(input: {
     input.santaLetters && tenant.merchantSlug === 'ogabassey'
       ? getSantaHolidayState().phase
       : 'off';
-  const { admitted, plan } = await requestShoppingDecision({
+  const { admitted, plan, search } = await requestShoppingDecision({
+    // Only a fresh, public storefront conversation may speculate on catalogue identifiers.
+    prefetchPublicModels: !isolated && !input.checkpoint && !input.prior,
     santaPhase: santaPhase === 'off' ? undefined : santaPhase,
     tenant,
     signal,
@@ -127,6 +116,20 @@ export async function orchestrateShoppingTurn(input: {
   if (signal.aborted) return null;
   if (plan) {
     input.onDecision?.(plan.intent);
+    if (
+      tenant.merchantSlug !== 'ogabassey' &&
+      ![
+        'lookup',
+        'compare',
+        'recommend',
+        'recheck',
+        'clarify',
+        'advice',
+        'discover',
+        'handoff',
+      ].includes(plan.intent)
+    )
+      return null;
     if (
       santaPhase !== 'off' &&
       plan.intent === 'offer' &&
@@ -143,23 +146,18 @@ export async function orchestrateShoppingTurn(input: {
         };
       }
     }
+    if (plan.intent === 'clarify' && prior?.journey && !prior.targets.length) {
+      const text =
+        'Are you choosing a payment plan or deciding which device to buy?';
+      return { reply: { events: [], text }, ...(await retainChoice()) };
+    }
     if (Object.hasOwn(serviceGuidance, plan.intent)) {
       const service = plan.intent as ServiceIntent;
-      if (
+      const walletActivity =
         service === 'payment_help' &&
         plan.paymentQuestion === 'wallet_activity' &&
-        tenant.merchantSlug === 'ogabassey'
-      ) {
-        return {
-          service,
-          reply: {
-            events: [],
-            text: 'Sign in and open Wallet at https://ogabassey.com/wallet to see your balance and Recent Transactions. Keep payment details out of chat.',
-          },
-          ...(await retainChoice()),
-        };
-      }
-      if (service === 'payment_help' && plan.journey) {
+        tenant.merchantSlug === 'ogabassey';
+      if (!walletActivity && service === 'payment_help' && plan.journey) {
         const state = paymentPreference(plan.journey, prior);
         const [text, checkpoint] = await Promise.all([
           merchantJourney(tenant, state.journey, signal),
@@ -167,9 +165,14 @@ export async function orchestrateShoppingTurn(input: {
         ]);
         return { service, state, checkpoint, reply: { text, events: [] } };
       }
+      const text = walletActivity
+        ? 'Sign in and open Wallet at https://ogabassey.com/wallet to see your balance and Recent Transactions. Keep payment details out of chat.'
+        : service === 'handoff' && tenant.merchantSlug !== 'ogabassey'
+          ? 'Please contact this store’s support team.'
+          : serviceGuidance[service];
       return {
         service,
-        reply: { events: [], text: serviceGuidance[service] },
+        reply: { events: [], text },
         ...(await retainChoice()),
       };
     }
@@ -180,7 +183,20 @@ export async function orchestrateShoppingTurn(input: {
     OGABASSEY_NEGOTIATION.test(last.content)
   )
     return null;
-  if (plan?.intent === 'discover') {
+  if (!plan) {
+    // Provider failure and admission refusal are not new customer choices.
+    // The channel can still serve an independent, first-turn catalog lookup.
+    if (!prior) return null;
+    return {
+      ...(await retainChoice()),
+      reply: {
+        events: [],
+        unavailable: true,
+        text: 'I couldn’t check that just now. I’ve kept your previous choices. Please try again.',
+      },
+    };
+  }
+  if (plan.intent === 'discover') {
     const reply = await tryFastCatalogChat({
       tenant,
       messages,
@@ -188,47 +204,20 @@ export async function orchestrateShoppingTurn(input: {
       cartCardsEnabled: false,
     });
     if (!reply || reply.unavailable) return null;
-    if (!prior?.journey) return { reply };
-    const state: ShoppingState = {
-      version: 1,
-      targets: [],
-      budget: null,
-      journey: prior.journey,
-    };
+    const state = discoveryChoices(reply, prior);
+    if (!state) return { reply };
     return { reply, state, checkpoint: await store.write(state) };
   }
-  // A failed SKU lookup affects references to that choice only. Let the
-  // planner route a new search, advice or service turn independently.
-  const independentChoice = () => {
-    const ids = saved?.productIds;
-    if (
-      saved?.targets.length !== 2 ||
-      ids?.length !== 2 ||
-      ids[0] === ids[1] ||
-      !previous
-    )
-      return false;
-    const failedId = readOgabasseyChatCardContext(previous.content)?.focus?.id;
-    const unaffected =
-      failedId === ids[0] ? 1 : failedId === ids[1] ? 0 : undefined;
-    if (unaffected === undefined) return false;
-    if (plan?.intent === 'recheck') return plan.selectionIndex === unaffected;
-    return (
-      plan?.intent === 'lookup' &&
-      plan.targets.length === 1 &&
-      plan.targets[0].reference === unaffected &&
-      plan.targets[0].model.toLowerCase() === saved.targets[unaffected].model
-    );
-  };
   if (
     focused === null &&
-    plan?.intent !== 'advice' &&
-    !independentChoice() &&
-    (plan?.intent === 'recheck' ||
-      plan?.targets.some((target) => target.reference !== undefined) ||
-      (!matchOgabasseyPhoneModels(last.content).length &&
-        (plan?.targets.length ||
-          (!plan && hasPhoneShoppingFollowUp(last.content)))))
+    plan.intent !== 'advice' &&
+    !independentChoice(saved, previous, plan) &&
+    (plan.intent === 'recheck' ||
+      plan.targets.some(
+        (target) =>
+          target.reference !== undefined ||
+          ('anchor' in target && target.anchor !== 'named')
+      ))
   )
     return {
       reply: {
@@ -239,11 +228,16 @@ export async function orchestrateShoppingTurn(input: {
       checkpoint: input.checkpoint,
     };
   let result: ShoppingReply | null;
-  if (plan?.intent === 'advice') {
+  if (plan.intent === 'advice') {
     if (!plan.checks?.length) return null;
-    const tips = [...new Set(plan.checks)].map((key) => INSPECTION[key]);
-    result = { reply: { events: [], text: tips.join('\n\n') }, state: prior };
-  } else if (plan?.intent === 'recheck') {
+    result = {
+      reply: {
+        events: [],
+        text: phoneInspectionAdvice(plan.checks, plan.practicalAdvice),
+      },
+      state: prior,
+    };
+  } else if (plan.intent === 'recheck') {
     result = await recheckShoppingSelection({
       tenant,
       signal,
@@ -252,19 +246,24 @@ export async function orchestrateShoppingTurn(input: {
       prior,
       plan,
     });
+  } else if (['lookup', 'compare', 'recommend'].includes(plan.intent)) {
+    result = await executeShoppingAction(
+      { tenant, messages, deadlineMs, signal, prior, search },
+      plan,
+      admitted
+    );
+  } else if (plan.intent === 'clarify') {
+    return {
+      reply: { events: [], text: 'Which phone or configuration do you mean?' },
+      ...(await retainChoice()),
+    };
   } else {
-    result = await runPhoneShoppingTurn({
-      tenant,
-      messages,
-      deadlineMs,
-      signal,
-      prior,
-      legacyFallback: true,
-      decision: { plan, admitted },
-    });
+    return null;
   }
   if (signal.aborted) return null;
   if (!result) return null;
+  const accepted =
+    result.state !== prior && !result.reply.unavailableConfiguration;
   if (prior?.journey)
     result.state = {
       version: 1,
@@ -280,15 +279,10 @@ export async function orchestrateShoppingTurn(input: {
     next.targets.every(
       (target, index) => prior.targets[index].model === target.model
     );
-  if (prior && result.reply.unavailableConfiguration) {
-    result.state = restoreUnavailableChoice(
-      prior,
-      next,
-      plan?.targets[0]?.reference
-    );
-  }
   const priority =
-    plan?.targets.length === result.state.targets.length && plan.priority
+    accepted &&
+    plan.targets.length === result.state.targets.length &&
+    plan.priority
       ? plan.priority
       : sameSelection
         ? prior?.priority

@@ -16,7 +16,11 @@ describe('buildCuratedCopy', () => {
       businessType,
       country: 'Nigeria',
     });
-    expect(copy.hero.title).toBe(`Explore ${subject} from North Star`);
+    expect(copy.hero.title).toBe(
+      businessType === 'electronics'
+        ? 'Tech for your everyday.'
+        : `Explore ${subject} from North Star`
+    );
     expect(copy.header.navigationLinks[1]).toEqual({
       label: shopNavLabel,
       url: '/products',
@@ -46,4 +50,16 @@ describe('buildCuratedCopy', () => {
     for (const claim of forbiddenCuratedStorefrontClaims)
       expect(serializedCopy).not.toContain(claim);
   });
+});
+it('gives the category a distinct introduction and a separate story', () => {
+  const make = (businessType: string) =>
+    buildCuratedCopy({
+      businessType,
+      businessName: 'Orbit Studio',
+      country: 'Nigeria',
+    });
+  const tech = make('electronics');
+  expect(tech.hero.subtitle).not.toContain('Orbit Studio');
+  expect(tech.hero.subtitle).not.toEqual(make('fashion').hero.subtitle);
+  expect(tech.story.content).not.toContain(tech.hero.title);
 });

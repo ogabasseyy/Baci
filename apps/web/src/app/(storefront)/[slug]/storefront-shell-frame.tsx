@@ -37,6 +37,7 @@ export function StorefrontShellFrame({
   const pixelSettings = {
     ...analyticsSettings,
     chatgpt_pixel_id: shellSnapshot.chatgptPixelId,
+    chatgptMerchantId: merchant.id,
   };
   const Layout = getExperienceStorefrontRuntime()
     ? ExperienceStorefrontLayout
@@ -76,7 +77,6 @@ export function StorefrontShellFrame({
         ) : null}
         <StorefrontPixels settings={pixelSettings} />
         <DeferredPageViewTracker merchantId={merchant.id} />
-        <DeferredCookieConsent />
         {/*
           Global Layout Wrapper logic:
           - Keeps layout persistent across route changes (seamless navigation)
@@ -101,6 +101,7 @@ export function StorefrontShellFrame({
             </StorefrontShellAnalyticsProvider>
           </Layout>
         </ChatwootWidget>
+        <DeferredCookieConsent merchantSlug={merchantSlug} />
       </StorefrontCartProvider>
     </StorefrontMerchantProvider>
   );

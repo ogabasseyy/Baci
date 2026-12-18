@@ -13,6 +13,7 @@ describe('footer-links-config', () => {
       '/swap',
       '/imei-check',
       '/repairs',
+      '/business',
       '/blog',
       '/about',
     ]);

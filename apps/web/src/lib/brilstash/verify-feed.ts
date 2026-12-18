@@ -3,42 +3,21 @@ import { z } from 'zod';
 import {
   BRILSTASH_FEED_PROBE_TIMEOUT_MS,
   BRILSTASH_FULL_FEED_QUERY,
-  BRILSTASH_JSON_MAX_BYTES,
 } from '../../config/brilstash-feed';
-import { brilStashFeedResponseSchema } from '../../schemas/brilstash-feed';
+import {
+  brilStashApprovedPayloadSchema,
+  brilStashFeedResponseSchema,
+  toBrilStashFeedItem,
+} from '../../schemas/brilstash-feed';
 import {
   type BrilStashProbeState,
   brilStashProbeStateSchema,
 } from '../../schemas/brilstash-probe-state';
 import { digestBrilStashPayload } from './catalogue-snapshot';
 import { createBrilStashPageCorrelation } from './page-correlation';
+import { readFeedJson } from './read-feed-json';
 
 const failure = 'BrilStash feed verification failed';
-
-async function readFeedJson(response: Response): Promise<unknown> {
-  const reader = response.body?.getReader();
-  if (!reader) throw new Error(failure);
-
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  let drained = false;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) {
-        drained = true;
-        break;
-      }
-      size += value.byteLength;
-      if (size > BRILSTASH_JSON_MAX_BYTES) throw new Error(failure);
-      chunks.push(value);
-    }
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  } finally {
-    if (!drained) await reader.cancel().catch(() => undefined);
-    reader.releaseLock();
-  }
-}
 
 export async function verifyBrilStashFeed(
   target: URL,
@@ -46,12 +25,23 @@ export async function verifyBrilStashFeed(
   dependencies: {
     readState: () => Promise<BrilStashProbeState>;
     fetchFeed: typeof fetch;
+    readApprovedPayload: () => Promise<unknown>;
   }
 ) {
   try {
     const before = brilStashProbeStateSchema.parse(
       await dependencies.readState()
     );
+    // Phones and Phones & Tablets share a wire label. Verify the original
+    // digest first, then compare the response to its exact forward projection.
+    const approved = brilStashApprovedPayloadSchema.parse(
+      await dependencies.readApprovedPayload()
+    );
+    if (
+      approved.length !== before.totalCount ||
+      digestBrilStashPayload(approved) !== before.payloadDigest
+    )
+      throw new Error(failure);
     const response = await dependencies.fetchFeed(target, {
       redirect: 'error',
       cache: 'no-store',
@@ -77,15 +67,10 @@ export async function verifyBrilStashFeed(
       throw new Error(failure);
     }
 
-    const payload = brilStashFeedResponseSchema.parse(
-      await readFeedJson(response)
-    );
-    if (
-      payload.length !== before.totalCount ||
-      digestBrilStashPayload(payload) !== before.payloadDigest
-    ) {
+    const wire = await readFeedJson(response);
+    brilStashFeedResponseSchema.parse(wire);
+    if (!isDeepStrictEqual(wire, approved.map(toBrilStashFeedItem)))
       throw new Error(failure);
-    }
 
     const after = brilStashProbeStateSchema.parse(
       await dependencies.readState()

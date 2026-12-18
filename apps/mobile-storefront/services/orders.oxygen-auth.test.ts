@@ -160,6 +160,57 @@ describe('createOrder live authenticated Oxygen checkout errors', () => {
     expect(mocks.mockFetchWithRetry).not.toHaveBeenCalled();
   });
 
+  it('rejects as AUTH_ERROR when storage misses and getSession returns null after sign-out', async () => {
+    const sessionA = sessionFixture('access-a', 'refresh-a', userAId);
+    mocks.mockReadCheckoutStoredSession.mockResolvedValue({
+      session: null,
+      timedOut: false,
+    });
+    mocks.mockGetCheckoutStoredSession.mockResolvedValue(null);
+    mocks.mockGetSession
+      .mockResolvedValueOnce({ data: { session: sessionA }, error: null })
+      .mockResolvedValueOnce({ data: { session: null }, error: null });
+    mocks.mockRefreshSession.mockResolvedValue({
+      data: { session: sessionA },
+      error: null,
+    });
+
+    await expect(
+      createOrder(oxygenRequest, {
+        checkoutGeneration: 'cart-oxygen-1',
+        expectedOwner: userAId,
+      })
+    ).rejects.toMatchObject({ code: 'AUTH_ERROR' });
+
+    expect(mocks.mockFetchWithRetry).not.toHaveBeenCalled();
+  });
+
+  it('rejects as AUTH_ERROR when storage misses and getSession switches to another user before send', async () => {
+    const sessionA = sessionFixture('access-a', 'refresh-a', userAId);
+    const sessionB = sessionFixture('access-b', 'refresh-b', userBId);
+    mocks.mockReadCheckoutStoredSession.mockResolvedValue({
+      session: null,
+      timedOut: false,
+    });
+    mocks.mockGetCheckoutStoredSession.mockResolvedValue(null);
+    mocks.mockGetSession
+      .mockResolvedValueOnce({ data: { session: sessionA }, error: null })
+      .mockResolvedValueOnce({ data: { session: sessionB }, error: null });
+    mocks.mockRefreshSession.mockResolvedValue({
+      data: { session: sessionA },
+      error: null,
+    });
+
+    await expect(
+      createOrder(oxygenRequest, {
+        checkoutGeneration: 'cart-oxygen-1',
+        expectedOwner: userAId,
+      })
+    ).rejects.toMatchObject({ code: 'AUTH_ERROR' });
+
+    expect(mocks.mockFetchWithRetry).not.toHaveBeenCalled();
+  });
+
   it('preserves DeferredOfflineMutationError semantics when queuedReplay is true', async () => {
     const { DeferredOfflineMutationError } =
       require('@/lib/deferred-offline-mutation-error') as typeof import('@/lib/deferred-offline-mutation-error');

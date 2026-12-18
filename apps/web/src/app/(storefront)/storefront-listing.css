@@ -90,3 +90,8 @@
 @source "../../components/ui/skeleton.tsx";
 @source "../../components/ui/skeletons.tsx";
 /* stylelint-enable scss/at-rule-no-unknown */
+
+[data-category-page-shell]:has([data-category-listing-filtered])
+  [data-category-committed-hero] {
+  display: none;
+}

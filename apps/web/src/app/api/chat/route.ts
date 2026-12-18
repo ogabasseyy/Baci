@@ -56,6 +56,7 @@ import { createLlmChatResponse } from '@/lib/llm-chat';
 import { sanitizeHtml } from '@/lib/sanitize';
 import { agenticChatRequestSchema } from '@/schemas/agentic-chat-request';
 import { storefrontAgentUiContract } from '@/schemas/storefront-agent-ui-contract';
+import { catalogOnlyResponse } from './catalog-only-response';
 
 export const maxDuration = 120; // VPS-hosted Gemma can be slower on cold starts
 
@@ -74,9 +75,10 @@ export async function POST(req: Request) {
     const realIp = headersList.get('x-real-ip');
     const clientIp = forwardedFor?.split(',')[0]?.trim() || realIp || 'unknown';
 
-    const rateLimitKey = `agentic-chat:${clientIp}`;
+    const human = req.headers.get('x-baci-human-chat');
+    const rateLimitKey = `${human === 'poll' ? 'chat-poll' : 'agentic-chat'}:${clientIp}`;
     const rateLimit = checkRateLimit(rateLimitKey, {
-      requests: 30,
+      requests: human === 'poll' ? 240 : 30,
       windowMs: 60 * 1000,
     });
 
@@ -101,6 +103,10 @@ export async function POST(req: Request) {
       });
     }
 
+    if (human) {
+      const { humanRequest } = await import('./human');
+      return await humanRequest(req, body);
+    }
     const validation = agenticChatRequestSchema.safeParse(body);
     if (!validation.success) {
       return new Response(
@@ -123,19 +129,27 @@ export async function POST(req: Request) {
       remainingRouteMs(),
       'Chat tenant lookup timed out'
     ).catch(() => null);
-    if (!tenant) {
-      return new Response(
-        JSON.stringify({ error: 'Chat is unavailable for this storefront' }),
-        { status: 503, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
-
     const sanitizedMessages = messages.map((msg) => ({
       ...msg,
       content: msg.role === 'user' ? sanitizeHtml(msg.content) : msg.content,
     }));
 
     const chatProvider = getAiChatProvider();
+    if (!tenant) {
+      if (chatProvider === 'auto') {
+        const answer = await catalogOnlyResponse(
+          req,
+          sanitizedMessages,
+          remainingRouteMs
+        );
+        if (answer) return answer;
+      }
+      return new Response(
+        JSON.stringify({ error: 'Chat is unavailable for this storefront' }),
+        { status: 503, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
     const fastResponse = await tryOgabasseyPreferredResponse(
       req,
       sanitizedMessages,

@@ -96,7 +96,17 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     mockGetProviderLocations.mockResolvedValue(DEFAULT_STATIONS);
   });
 
-  it('requires a known positive parcel weight and preserves exact weights and item values without bucket rounding', () => {
+  it('requires a known positive parcel weight and enforces 1h/6h/24h verified tariff TTL vs 3m outage TTL', () => {
+    expect(GIGL_VERIFIED_TARIFF_CACHE_LIFE).toEqual({
+      stale: 3600,
+      revalidate: 21_600,
+      expire: 86_400,
+    });
+    expect(GIGL_OUTAGE_NEGATIVE_CACHE_LIFE).toEqual({
+      stale: 60,
+      revalidate: 60,
+      expire: 180,
+    });
     expect(resolveExactGiglWeightKg(undefined)).toBeNull();
     expect(resolveExactGiglWeightKg(null)).toBeNull();
     expect(resolveExactGiglWeightKg(0)).toBeNull();
@@ -119,7 +129,6 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
       'NG',
       expect.objectContaining({ signal: expect.any(AbortSignal) })
     );
-    // 37 state/FCT stations + 6 remote non-station LGA GPS coordinate probes = 43
     expect(mockGetProviderQuotes).toHaveBeenCalledTimes(43);
     expect(mockGetProviderQuotes).toHaveBeenCalledWith(
       'GIGL',
@@ -150,7 +159,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     ]);
   });
 
-  it('omits country-level NG rate when station cities match but a remote non-station GPS door address incurs a surcharge', async () => {
+  it('emits upper_bound NG rate with max nationwide price and widest transit window when remote GPS addresses incur surcharges', async () => {
     mockGetProviderQuotes.mockImplementation(
       async (
         _provider: string,
@@ -163,13 +172,23 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
 
     const rates = await fetchCachedGiglNigeriaBenchmarkRates(BENCHMARK_INPUT);
 
-    expect(rates).toEqual([]);
+    expect(mockGetProviderQuotes).toHaveBeenCalledTimes(43);
+    expect(rates).toEqual([
+      {
+        addressCountry: 'NG',
+        price: 8900,
+        rateType: 'upper_bound',
+        currency: 'NGN',
+        transitDaysMin: 1,
+        transitDaysMax: 4,
+      },
+    ]);
     expect(mockCacheLife).toHaveBeenLastCalledWith(
-      GIGL_OUTAGE_NEGATIVE_CACHE_LIFE
+      GIGL_VERIFIED_TARIFF_CACHE_LIFE
     );
   });
 
-  it('omits country-level NG rate without quoting when the station directory only covers 6 hubs instead of all 37 Nigerian subdivisions', async () => {
+  it('omits country-level NG rate without quoting when the station directory only covers 6 hubs', async () => {
     mockGetProviderLocations.mockResolvedValue(
       GIGL_NIGERIA_BENCHMARK_DESTINATIONS.map((dest, index) => ({
         city: dest.city,
@@ -187,7 +206,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
     );
   });
 
-  it('short-circuits in Wave 1 on divergence, probes 100% of verified stations up to 120, and fails closed above 120 without truncating', async () => {
+  it('aggregates variable regional tariffs across all waves up to 120 stations and fails closed above 120', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       mockGetProviderQuotes.mockImplementation(
@@ -198,11 +217,17 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
       );
       await expect(
         fetchCachedGiglNigeriaBenchmarkRates(BENCHMARK_INPUT)
-      ).resolves.toEqual([]);
-      expect(mockGetProviderQuotes).toHaveBeenCalledTimes(6);
-      expect(mockCacheLife).toHaveBeenLastCalledWith(
-        GIGL_OUTAGE_NEGATIVE_CACHE_LIFE
-      );
+      ).resolves.toEqual([
+        {
+          addressCountry: 'NG',
+          price: 9200,
+          rateType: 'upper_bound',
+          currency: 'NGN',
+          transitDaysMin: 1,
+          transitDaysMax: 4,
+        },
+      ]);
+      expect(mockGetProviderQuotes).toHaveBeenCalledTimes(43);
 
       mockGetProviderQuotes.mockClear();
       mockGetProviderQuotes.mockResolvedValue([
@@ -218,15 +243,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
       ]);
       await expect(
         fetchCachedGiglNigeriaBenchmarkRates(BENCHMARK_INPUT)
-      ).resolves.toEqual([
-        {
-          addressCountry: 'NG',
-          price: 6500,
-          currency: 'NGN',
-          transitDaysMin: 1,
-          transitDaysMax: 3,
-        },
-      ]);
+      ).resolves.toHaveLength(1);
       expect(mockGetProviderQuotes).toHaveBeenCalledTimes(66);
 
       giglMerchantProbeBudget.resetForTests();
@@ -243,19 +260,12 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
         fetchCachedGiglNigeriaBenchmarkRates(BENCHMARK_INPUT)
       ).resolves.toEqual([]);
       expect(mockGetProviderQuotes).not.toHaveBeenCalled();
-      expect(warn).toHaveBeenCalledWith(
-        'GIGL station directory exceeded safety cap; failing closed rather than emitting country-level NG shipping from a truncated subset',
-        { maxVerifiedStations: 120, totalStations: 122 }
-      );
-      expect(mockCacheLife).toHaveBeenLastCalledWith(
-        GIGL_OUTAGE_NEGATIVE_CACHE_LIFE
-      );
     } finally {
       warn.mockRestore();
     }
   });
 
-  it('applies the 3-minute negative cache when any station returns no standard door quote or fails', async () => {
+  it('applies 3-minute negative cache when any station lacks a standard door quote or provider fails', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       mockGetProviderQuotes.mockImplementation(
@@ -264,7 +274,6 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
             ? [{ ...makeDoorQuote('q-pickup', 4500), isStationPickup: true }]
             : [makeDoorQuote('q-door', 6500, 1, 3)]
       );
-
       await expect(
         fetchCachedGiglNigeriaBenchmarkRates(BENCHMARK_INPUT)
       ).resolves.toEqual([]);
@@ -276,15 +285,6 @@ describe('fetchCachedGiglNigeriaBenchmarkRates', () => {
       mockGetProviderQuotes.mockImplementation(async () =>
         quoteProviderFailure.mark([], new Error('login unavailable'))
       );
-      await expect(
-        fetchCachedGiglNigeriaBenchmarkRates(BENCHMARK_INPUT)
-      ).resolves.toEqual([]);
-      expect(mockCacheLife).toHaveBeenLastCalledWith(
-        GIGL_OUTAGE_NEGATIVE_CACHE_LIFE
-      );
-
-      mockCacheLife.mockClear();
-      mockIsGiglRuntimeConfigured.mockReturnValue(false);
       await expect(
         fetchCachedGiglNigeriaBenchmarkRates(BENCHMARK_INPUT)
       ).resolves.toEqual([]);

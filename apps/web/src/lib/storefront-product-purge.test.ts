@@ -62,6 +62,7 @@ describe('scheduleStorefrontProductPurge', () => {
       ...htmlPair('https://ogabassey.com/products'),
       ...htmlPair('https://ogabassey.com/smartphones/iphone-15'),
       ...htmlPair('https://ogabassey.com/products/iphone-15'),
+      'https://ogabassey.com/.baci-variant/v1/iphone-15',
       ...htmlPair('https://ogabassey.com/smartphones'),
       ...htmlPair('https://www.ogabassey.com/'),
       ...htmlPair('https://www.ogabassey.com/products'),

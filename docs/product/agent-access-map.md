@@ -1,6 +1,66 @@
 # Baci capabilities and agent access
 
-Reviewed 16 December 2026 against source revision
+Reviewed 18 December 2026 against source revision
+`4f56ccf8f30cb75b9eb0174b4ae0c9476451e4aa`. The Antigravity plugin uses the private builder tools.
+Only the configured synthetic owner can connect. Native generation and listing remain unverified.
+
+Previously reviewed 17 December 2026 against source revision
+`79702694d0a788916cdb7d58d050b638aabd4ac9`. Muse pilot access tokens last
+one hour. The broker keeps Muse sign-in separate from the previous owner's
+browser session. Live portal validation remains pending.
+
+Previously reviewed 17 December 2026 against source revision
+`962a0fe67ef2f24426d6cf24f5ee8950a35321e7`. Business Hub search eligibility includes Ogabassey in Nigeria with NGN pricing. Saved preview links keep search disabled. Other Nigerian merchants remain preview-only. Import success and product visibility are unverified. No agent permissions changed.
+
+Previously reviewed 17 December 2026 against source revision
+`2dac85b83ddfa5b083077147ee3396e6f309073a`. Re-reviewed Jumia connection
+management, order sync, and legacy catalog import and unbatched export
+retirement. Web Channels and Products can review and stage source-only Gaming
+batch intents for eligible exact Nigeria shop bindings; shared OAuth bindings
+do not qualify. This does not send a provider feed. Stock updates and manual
+price dispatch remain disabled in Baci. No agent tool access or live activation
+is established.
+
+Previously reviewed 17 December 2026 against source revision
+`863976a30181a19823bd59e7dec7a381a5d41a52`. The [private storefront builder](../../apps/web/tools/builder-auth/provider.ts) accepts Muse as a separate PKCE client with three exact callbacks. [Signed onboarding](../../apps/web/src/app/auth/builder-oauth/onboarding-intent.ts) identifies the requesting app. The MCP tools and publication restrictions are unchanged. Live Muse validation and listing approval remain unverified.
+
+Previously reviewed 17 December 2026 against source revision
+`2173db3e63c7707f343f67be8f9592877bc81a2c`. Re-reviewed Jumia saved submission history and recovery in
+Products and Channels. Authorized staff can read saved history, cancel
+definitely unsent work and retry eligible duplicate checks without shortening
+provider backoff. Saved creation outcomes are separate from current lifecycle
+observations. Provider history refresh, the saved lifecycle observation backend
+and protected reconciliation remain unbound in production. This review does
+not grant agent access or verify deployment.
+
+Previously reviewed 17 December 2026 against source revision
+`aa942e150c3571d8f4d0aec688b68f2e02203b1c`. The [gzip download](../../apps/web/src/app/feeds/openai-products.jsonl.gz/route.ts) uses the existing Business Hub merchant and market checks. The dashboard links to a compressed JSONL file. Unconfirmed markets retain discovery-disabled previews. OpenAI determines import eligibility.
+
+Previously reviewed 17 December 2026 against source revision
+`f412fadbdc59996cb6e634cd8fb12a01187c4a48`. The [public feed handler](../../apps/web/src/app/feeds/openai-feed-response.ts) requires the merchant ID in the subscription to match the published storefront on the requested host. Non-US or non-USD stores only have a discovery-disabled preview. No checkout or write access is granted.
+
+Previously reviewed 17 December 2026 against source revision
+`2d1ec8a0774ba8e0914cb1319db75f3b6dad8065`. Jumia connection management remains available
+in web and mobile admin. The web dashboard retains order sync and product export,
+but no longer offers integration-wide stock updates. Manual price dispatch is
+disabled. This review does not grant agent access or verify a deployment.
+
+Previously reviewed 17 December 2026 against source revision
+`e690152739b8dd68d73dd339676096a396c83a2d`. The private mobile route can forward inspect, preview and save for one explicitly enabled merchant. This does not enable publication or establish production activation.
+
+Previously reviewed 17 December 2026 against source revision
+`4cf8d784af35b48cc2d0cb30093b06b793ee202c`. The [builder guidance](../../apps/web/src/lib/experience/tool-dispatcher.ts) now covers mobile layout, truthful empty states and merchant-approved media. Tool access and private preview limits are unchanged.
+
+Previously reviewed 16 December 2026 against source revision
+`bfaf8fd748bd76784a4eb96dd6347c7e5432c78e`. Re-reviewed after updating `agent_auth` discovery metadata to WorkOS `auth.md` v0.2 keys (`skill`, `identity_endpoint`, `claim_endpoint`), adding explicit `required: []` arrays on public read-only `/api/mcp` tool schemas, supporting merchant authority `sameAs` profiles (with Wikipedia slash/space normalization, full-title brand matching, `update_merchant_social_media` DB allowlist extension, and preserving omitted authority profiles when clearing legacy social fields), and syncing `origin/main` (`0c72fabfc4`); no change to authentication policy, permissions, or agent write access.
+
+Previously reviewed 16 December 2026 against source revision
+`2da25afb549909c1973d6af72e87c53efb8ea365`. Source review of the opt-in mobile editor, private draft capture and permission-checked template uploads. Template subpages remain draft-only. This does not establish public rollout or publication.
+
+Previously reviewed 16 December 2026 against source revision
+`906e18b210fb3421c65526610eb2c54f2cf16180`. Re-reviewed after extracting MCP `get_store_info` copy into `apps/web/mcp-server/store-info.ts` (adding public `/repairs`, `/swap`, `/imei-check`, and `/about` links to the `general` topic) and syncing `origin/main`; no change to MCP permissions, authentication, or agent write access.
+
+Previously reviewed 16 December 2026 against source revision
 `b6ca51bb35f07ac2836be7af51b58874bac8e679`. Reviewed the builder OAuth form-post response for the registered ChatGPT callback. Only the pinned provider script can submit that form. This source check does not establish portal authorization, publication or availability.
 
 Previously reviewed 15 December 2026 against source revision
@@ -178,7 +238,7 @@ and business operations. Mission is not a measured outcome or protocol approval.
 | Merchant workflow | Web starting point | Mobile-admin starting point |
 | --- | --- | --- |
 | Buy/connect domains | `apps/web/src/app/dashboard/domains/` | `apps/mobile-admin/app/(admin)/domains/` |
-| Jumia integration | `apps/web/src/app/dashboard/channels/` | `apps/mobile-admin/app/(admin)/sales-channels.tsx` |
+| Jumia integration | [Channels](../../apps/web/src/app/dashboard/channels/page.tsx) for connections and orders; Channels and Products for staging eligible Gaming batches, saved history and recovery | `apps/mobile-admin/app/(admin)/sales-channels.tsx` for connection management |
 | Payments | `apps/web/src/app/dashboard/settings/payments/` | Payment configuration screens; verify gateway/country rules |
 | Shipping | `apps/web/src/app/dashboard/settings/shipping/` | Order shipment actions; verify provider coverage |
 | Orders, invoices, receipts | `apps/web/src/app/dashboard/orders/`, `apps/web/src/lib/invoice-generator.ts` | Order detail and manual-entry flows |
@@ -189,6 +249,30 @@ and business operations. Mission is not a measured outcome or protocol approval.
 Always trace UI → validation → identity/permission → business service → RLS
 before turning a dashboard action into an agent tool. A button or API filename
 does not prove a complete supported workflow.
+
+### Jumia dashboard evidence
+
+The former stock-sync action and its hook are retired. Keep this list in
+sync with the Channels page when adding or removing actions.
+
+- Dashboard: [client page](../../apps/web/src/app/dashboard/channels/client-page.tsx) ([tests](../../apps/web/src/app/dashboard/channels/client-page.test.tsx)),
+  [connection card](../../apps/web/src/app/dashboard/channels/jumia-connection-card.tsx) ([tests](../../apps/web/src/app/dashboard/channels/jumia-connection-card.test.tsx)) and
+  [marketplace identity](../../apps/web/src/app/dashboard/channels/jumia-marketplace-identity.tsx) ([tests](../../apps/web/src/app/dashboard/channels/jumia-marketplace-identity.test.tsx)).
+- Connection: [dialog](../../apps/web/src/app/dashboard/channels/connect-jumia-dialog.tsx) ([tests](../../apps/web/src/app/dashboard/channels/connect-jumia-dialog.test.tsx)),
+  [manual form](../../apps/web/src/app/dashboard/channels/connect-jumia-manual-form.tsx) ([tests](../../apps/web/src/app/dashboard/channels/connect-jumia-manual-form.test.tsx)) and
+  [discovery storage](../../apps/web/src/app/dashboard/channels/jumia-discovery-resume-storage.ts) ([tests](../../apps/web/src/app/dashboard/channels/jumia-discovery-resume-storage.test.ts))
+  with [resume coverage](../../apps/web/src/app/dashboard/channels/connect-jumia-dialog-resume.test.tsx).
+- Order sync and legacy feed observations: [channel actions](../../apps/web/src/app/dashboard/channels/use-jumia-channel-actions.ts) ([tests](../../apps/web/src/app/dashboard/channels/use-jumia-channel-actions.test.ts)),
+  [integration requests](../../apps/web/src/app/dashboard/channels/use-jumia-integrations.ts) ([order sync and integration tests](../../apps/web/src/app/dashboard/channels/use-jumia-integrations.test.ts), [feed-status tests](../../apps/web/src/app/dashboard/channels/use-jumia-integrations.feed-status.test.ts)) and
+  [feed-status feedback](../../apps/web/src/app/dashboard/channels/jumia-feed-status-toast.ts) ([tests](../../apps/web/src/app/dashboard/channels/jumia-feed-status-toast.test.ts)).
+- Saved submission history and explicit recovery: [history disclosure](../../apps/web/src/components/products/jumia/jumia-history-disclosure.tsx),
+  [cached history panel](../../apps/web/src/components/products/jumia/jumia-cached-history-panel.tsx),
+  [saved batch list](../../apps/web/src/app/api/marketplace/jumia/products/export-batches/route.ts),
+  [saved batch detail](../../apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/batch-detail-handler.ts)
+  ([tests](../../apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/batch-detail-handler.test.ts)),
+  [cancellation boundary](../../apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/cancel-batch.ts) and
+  [retry and refresh handler](../../apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/refresh/refresh-handler.ts)
+  ([route tests](../../apps/web/src/app/api/marketplace/jumia/products/export-batches/[batchId]/refresh/route.test.ts)).
 
 ## Actual agent surfaces: keep the actors separate
 

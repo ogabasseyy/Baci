@@ -76,6 +76,8 @@ it('reports the fixed starter budget as a ceiling with LCP as guidance only', as
         lcpTargetMs: 2000,
         authoringRequirements: expect.arrayContaining([
           expect.stringContaining('deterministic'),
+          expect.stringContaining('visual hierarchy'),
+          expect.stringContaining('empty catalog'),
           expect.stringContaining('dimensions'),
           expect.stringContaining('React commit'),
           expect.stringContaining('default export'),

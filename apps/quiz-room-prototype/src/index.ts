@@ -54,6 +54,11 @@ import {
 import { parseResultEventScope } from './parse-result-event-scope';
 import { persistRoomArchiveReceipt } from './persist-room-archive-receipt';
 import {
+  getPublicationCredentials,
+  type PublicationBindings,
+  verifyQuizPublicationAuth,
+} from './publication-auth';
+import {
   deferPausedRankProjection,
   PublishedRankAlarm,
 } from './published-rank-alarm';
@@ -115,7 +120,10 @@ export { SlotAllocatorDO } from './slot-allocator';
 export type * from './sqlite-adapter';
 export type * from './ticket';
 
-interface WorkerEnv extends AdmissionBindings, QuizEventsKvEnv {
+interface WorkerEnv
+  extends AdmissionBindings,
+    QuizEventsKvEnv,
+    PublicationBindings {
   QUIZ_READ_REPLICA?: DurableObjectNamespace<QuizReadReplicaDO>;
   QUIZ_PUBLISHED_RANK_REPLICA?: DurableObjectNamespace<PublishedRankReplicaDO>;
   QUIZ_PUBLISHED_RANK_READS_ENABLED?: string;
@@ -132,7 +140,6 @@ interface WorkerEnv extends AdmissionBindings, QuizEventsKvEnv {
   QUIZ_BATCH_QUEUE?: Queue<QuizPackedQueueMessage>;
   QUIZ_TICKET_SECRET?: string;
   QUIZ_JWT_SECRET?: string;
-  QUIZ_INTERNAL_COORDINATOR_SECRET?: string;
   QUIZ_DEMO_INVITE_CODE?: string;
   QUIZ_BATCH_WORKER_JWT?: string;
   SUPABASE_URL?: string;
@@ -1725,9 +1732,9 @@ export default {
         request.method === 'POST' &&
         path === '/api/quiz/admin/materialize-shards'
       ) {
-        verifyInternalCoordinatorAuth(
+        verifyQuizPublicationAuth(
           request.headers.get('Authorization'),
-          env.QUIZ_INTERNAL_COORDINATOR_SECRET
+          getPublicationCredentials(env)
         );
         const body = parseMaterializeShardsPayload(await readJsonBody(request));
         const shardCount = getShardCount(env);
@@ -1879,7 +1886,7 @@ export default {
         getResultShardStub: (name) => getWeurStub(env.RESULT_SHARD, name),
         readJsonBody,
         jsonResponse,
-        coordinatorSecret: env.QUIZ_INTERNAL_COORDINATOR_SECRET,
+        ...getPublicationCredentials(env),
         eventsKv: eventsKvConfig.readKv,
         requireEventsKvMirror: eventsKvConfig.mirrorEnabled,
         supabaseUrl: env.SUPABASE_URL,

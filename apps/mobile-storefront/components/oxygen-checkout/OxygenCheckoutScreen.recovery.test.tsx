@@ -2,8 +2,10 @@ import type { OxygenRuntimeSnapshot } from '@baci/shared/oxygen';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useState } from 'react';
 import { OxygenClientError } from '@/services/oxygen/errors';
+import { ClosedOxygenOrderError } from '@/services/oxygen/owned-order';
 import {
   OxygenCheckoutScreen,
+  readOwnedOxygenOrder,
   savedCheckoutFixture,
   useOxygenWorkflow,
 } from './OxygenCheckoutScreen.test-utils';
@@ -11,6 +13,16 @@ import {
 describe('OxygenCheckoutScreen error recovery', () => {
   const { capabilities, refresh } = savedCheckoutFixture();
 
+  it('shows order history instead of a retry for a cancelled order', async () => {
+    jest
+      .mocked(readOwnedOxygenOrder)
+      .mockRejectedValueOnce(new ClosedOxygenOrderError());
+    render(<OxygenCheckoutScreen orderId="order" />);
+    expect(await screen.findByText(/This order is closed/)).toBeTruthy();
+    expect(screen.getByText('View my orders')).toBeTruthy();
+    expect(screen.queryByText('Try again')).toBeNull();
+    expect(useOxygenWorkflow).not.toHaveBeenCalled();
+  });
   it('keeps a recovery action when refreshing saved progress loses capabilities', async () => {
     let refreshedCapabilities: { mobileEnabled: boolean } | null = null;
     const state = {
@@ -82,6 +94,11 @@ describe('OxygenCheckoutScreen error recovery', () => {
     } as unknown as ReturnType<typeof useOxygenWorkflow>);
     render(<OxygenCheckoutScreen orderId="order" />);
     expect(await screen.findByText('Check your email')).toBeTruthy();
+    expect(screen.getByText(/Continue saved Oxygen checkout/)).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'View my orders' })
+    ).toBeEnabled();
+    expect(execute).not.toHaveBeenCalled();
     await act(async () =>
       fireEvent.press(
         screen.getByRole('button', { name: 'Check for an update' })

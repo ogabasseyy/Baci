@@ -26,6 +26,7 @@ export function CookieConsentDialog({
   showDetails,
   setShowDetails,
   hasStorageError,
+  hasConsentConflict,
   preferences,
   setPreferences,
   acceptAll,
@@ -105,6 +106,7 @@ export function CookieConsentDialog({
         contain: 'layout style',
       }}
       data-storefront-cookie-consent
+      data-consent-editing={showDetails || undefined}
       role="dialog"
       aria-label="Cookie consent"
       aria-describedby={`${id}-description`}
@@ -128,8 +130,14 @@ export function CookieConsentDialog({
       >
         {hasStorageError && (
           <p role="alert" className="mb-3 text-sm text-destructive">
-            Unable to save your cookie preferences. Please try again. Optional
-            tracking remains disabled.
+            Unable to save your cookie preferences. Your saved choice has not
+            changed. Please try again.
+          </p>
+        )}
+        {hasConsentConflict && (
+          <p role="alert" className="mb-3 text-sm text-destructive">
+            Your cookie preferences changed in another tab. Review the latest
+            settings before saving again.
           </p>
         )}
         {!showDetails ? (

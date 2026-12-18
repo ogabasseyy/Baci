@@ -5,10 +5,10 @@ import test from 'node:test';
 import YAML from 'yaml';
 
 // Vitest never runs Playwright specs. Their validation is the browser workflow,
-// so it must really run for every pull request and cover every spec folder that
+// so CI must invoke the workflow for all spec folders that
 // the planner targets. experience-browser has no pull request workflow today; it
 // was already targeted-only before this planner change.
-test('every Playwright spec folder is run by the browser workflow on every pull request, or is listed as having none', () => {
+test('every supported Playwright spec folder has a required path to the reusable browser workflow', () => {
   const browser = YAML.parse(
     readFileSync('.github/workflows/checkout-browser.yml', 'utf8')
   );
@@ -18,12 +18,11 @@ test('every Playwright spec folder is run by the browser workflow on every pull 
     .map((step) => step.run ?? '')
     .join('\n');
 
-  assert.ok(
-    trigger.pull_request,
-    'checkout-browser.yml must run on pull_request'
-  );
-  assert.equal(trigger.pull_request.paths, undefined);
-  assert.equal(trigger.pull_request['paths-ignore'], undefined);
+  assert.ok('workflow_call' in trigger);
+  const ci = YAML.parse(readFileSync('.github/workflows/ci.yml', 'utf8'));
+  assert.ok(ci.on.pull_request);
+  assert.equal(ci.jobs['checkout-regression'].uses, './.github/workflows/checkout-browser.yml');
+  assert.ok(ci.jobs.quality.needs.includes('checkout-regression'));
   assert.match(commands, /test:checkout:browser/);
   assert.match(
     commands,

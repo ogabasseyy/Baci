@@ -53,12 +53,56 @@ function expandPhoneSuffix(
   return [model, value].join(' ');
 }
 
+// A planner may resolve a detached pair of identifiers under a shared
+// family. Require the family and both identifiers in the shopper’s text.
+// Only expand a terminal pair, so units or editions cannot be dropped.
+function expandDetachedPair(models: (string | undefined)[], text: string) {
+  const [family, firstId] = models[0]?.split(' ') ?? [];
+  if (!family || !firstId || !Number.isInteger(Number(firstId))) return;
+  const words = Array.from(
+    new Intl.Segmenter('en', { granularity: 'word' }).segment(text)
+  ).filter((t) => t.isWordLike);
+  // A repeated qualifier on the two numeric identifiers is part of
+  // the identifier boundary. Never accept a trailing unit or edition.
+  const qualifier = words.at(-2);
+  const parallel =
+    words.length >= 6 &&
+    qualifier &&
+    words.at(-5)?.segment === qualifier.segment &&
+    !Number.isFinite(Number(qualifier.segment));
+  const first = words.at(parallel ? -4 : -3);
+  if (
+    first?.segment !== firstId ||
+    !words
+      .slice(0, -3)
+      .some((t) => t.segment.toLowerCase() === family.toLowerCase())
+  )
+    return;
+  const prefix = text.slice(0, parallel ? words.at(-5)?.index : first.index);
+  if (!/[,?:]\s*$/u.test(prefix)) return;
+  const offset = first.index + firstId.length;
+  const tail = parallel
+    ? text.slice(offset, qualifier.index) +
+      text.slice(qualifier.index + qualifier.segment.length)
+    : text.slice(offset);
+  const second = findSuffix(models, tail);
+  if (!second || !/^[?.!\s]*$/u.test(tail.slice(second.end))) return;
+  return [
+    prefix,
+    models[0],
+    tail.slice(0, second.start),
+    models[1],
+    tail.slice(second.end),
+  ].join('');
+}
+
 export function verifiesFamilySuffix(
   models: (string | undefined)[],
   text: string,
   colors: string[] = []
 ) {
   const named = matchOgabasseyPhoneModels(text);
+  if (!named.length) return expandDetachedPair(models, text);
   if (named.length !== 1 || named[0].model !== models[0] || !models[1])
     return undefined;
   const offset = named[0].end;

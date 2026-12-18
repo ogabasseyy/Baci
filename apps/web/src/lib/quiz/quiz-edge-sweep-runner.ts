@@ -24,10 +24,14 @@ export function runBestEffortQuizEdgeSync(
   client: SupabaseClient<Database>,
   budgetMs = DEFAULT_EDGE_SYNC_BUDGET_MS,
   {
+    fetchImpl,
+    publicationSecret,
     reuseSnapshots = false,
     force = false,
     keepAlive,
   }: {
+    fetchImpl?: typeof fetch;
+    publicationSecret?: string;
     reuseSnapshots?: boolean;
     force?: boolean;
     keepAlive?: (completion: Promise<unknown>) => void;
@@ -44,9 +48,15 @@ export function runBestEffortQuizEdgeSync(
 
   const deadlineMs = Date.now() + budgetMs;
   const syncRun = Promise.allSettled([
-    syncFinalizedEdgeQuizShards(client, { deadlineMs }),
+    syncFinalizedEdgeQuizShards(client, {
+      deadlineMs,
+      fetchImpl,
+      publicationSecret,
+    }),
     syncActiveEdgeQuizEventSnapshots(client, {
       deadlineMs,
+      fetchImpl,
+      publicationSecret,
       snapshotCache: reuseSnapshots ? snapshotCache : undefined,
     }),
   ]).then((results) => ({

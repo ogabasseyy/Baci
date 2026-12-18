@@ -32,9 +32,16 @@ export type OrderFulfillmentNotificationResult =
       details?: unknown;
     };
 
+export interface MerchantDomainRecord {
+  domain: string;
+  is_primary?: boolean | null;
+  status?: string | null;
+}
+
 export interface MerchantRecord {
   cac_rc_number?: string | null;
   business_name: string;
+  domains?: MerchantDomainRecord[] | null;
   email: string | null;
   email_sender_name: string | null;
   id: string;
@@ -58,6 +65,8 @@ export type FulfillmentShippingStatus =
 export interface FulfillmentOrderItemRecord {
   name: string | null;
   quantity: number | null;
+  product_id?: string | null;
+  products?: unknown;
   price?: number | string | null;
   has_assurance?: boolean | null;
   assurance_fee?: number | string | null;

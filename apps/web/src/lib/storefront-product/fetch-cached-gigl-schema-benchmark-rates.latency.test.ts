@@ -164,7 +164,7 @@ describe('fetchCachedGiglNigeriaBenchmarkRates realistic latency & concurrency',
       'GIGL schema shipping quote timeout'
     );
 
-    await vi.advanceTimersByTimeAsync(3_000);
+    await vi.advanceTimersByTimeAsync(8_500);
     await rejectionAssertion;
     expect(observedSignals).toHaveLength(6);
     expect(observedSignals.every((signal) => signal.aborted)).toBe(true);
@@ -214,5 +214,68 @@ describe('fetchCachedGiglNigeriaBenchmarkRates realistic latency & concurrency',
     ]);
     expect(mockGetProviderQuotes).toHaveBeenCalledTimes(66);
     expect(peakInFlight).toBeLessThanOrEqual(MAX_CONCURRENT_SCHEMA_GIGL_QUOTES);
+  });
+
+  it('completes cold cross-region dub1 -> GIGL discovery (~3.2s login+stations and ~3.2s quote waves across 51 probes) within the 35s detached after() budget', async () => {
+    const thirtyFiveDirectStations = THIRTY_SEVEN_STATIONS.filter(
+      (station) => station.state !== 'Kebbi' && station.state !== 'Yobe'
+    );
+    mockGetProviderLocations.mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(() => resolve(thirtyFiveDirectStations), 3_200)
+        )
+    );
+    mockGetProviderQuotes.mockImplementation(() =>
+      makeDelayedDoorQuote(3_200, 13_500)
+    );
+
+    const discovery = fetchCachedGiglNigeriaBenchmarkRates({
+      merchantId: 'merchant-dub1',
+      originCity: 'Ikeja',
+      originState: 'Lagos',
+      weightKg: 1,
+      itemValueNgn: 350_000,
+    });
+
+    await vi.advanceTimersByTimeAsync(20_000);
+    await expect(discovery).resolves.toEqual([
+      {
+        addressCountry: 'NG',
+        price: 13_500,
+        currency: 'NGN',
+        transitDaysMin: 1,
+        transitDaysMax: 3,
+      },
+    ]);
+    // 35 direct stations + 2 hub-served states (Kebbi, Yobe) + 6 remote GPS probes = 43 probes
+    expect(mockGetProviderQuotes).toHaveBeenCalledTimes(43);
+    expect(mockGetProviderLocations).toHaveBeenCalledWith(
+      'GIGL',
+      'NG',
+      expect.objectContaining({
+        signal: expect.any(AbortSignal),
+        timeout: 8_000,
+      })
+    );
+  });
+
+  it('rethrows provider TimeoutError from getProviderLocations without negatively caching []', async () => {
+    const providerTimeout = new Error('GIGL stations request timed out');
+    providerTimeout.name = 'TimeoutError';
+    mockGetProviderLocations.mockRejectedValue(providerTimeout);
+
+    await expect(
+      fetchCachedGiglNigeriaBenchmarkRates({
+        merchantId: 'merchant-timeout',
+        originCity: 'Ikeja',
+        originState: 'Lagos',
+        weightKg: 1,
+        itemValueNgn: 350_000,
+      })
+    ).rejects.toThrow('GIGL stations request timed out');
+    expect(mockCacheLife).not.toHaveBeenCalledWith(
+      GIGL_OUTAGE_NEGATIVE_CACHE_LIFE
+    );
   });
 });

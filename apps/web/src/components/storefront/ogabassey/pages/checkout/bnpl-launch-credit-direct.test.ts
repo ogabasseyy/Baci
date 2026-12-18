@@ -33,6 +33,12 @@ vi.mock('./native-bnpl-bridge', () => ({
 type OpenArgs = {
   onSuccess: (data: { checkoutTransactionId?: string; sessionId: string }) => void;
   onPopup?: (data: { checkoutTransactionId?: string; sessionId: string }) => Promise<void> | void;
+  onFailureDetails?: (details: {
+    attemptCount?: number;
+    elapsedMs?: number;
+    isOnline?: boolean;
+    preloadFailed?: boolean;
+  }) => void;
   onError: (error: string) => void;
   onClose: () => void;
 };
@@ -197,5 +203,30 @@ describe('launchCreditDirectCheckout', () => {
     args.onError('SDK failed after popup');
 
     expect(captureCreditDirectInitFailed).not.toHaveBeenCalled();
+  });
+
+  it('forwards script-load failure diagnostics into init-failed telemetry', async () => {
+    const ctx = baseContext();
+    await launchCreditDirectCheckout(ctx);
+    const args = mockOpenCreditDirectCheckout.mock.calls[0][0] as OpenArgs;
+
+    args.onFailureDetails?.({
+      attemptCount: 3,
+      elapsedMs: 2600,
+      isOnline: true,
+      preloadFailed: true,
+    });
+    args.onError('Failed to load Credit Direct script');
+
+    expect(captureCreditDirectInitFailed).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attemptCount: 3,
+        elapsedMs: 2600,
+        isOnline: true,
+        preloadFailed: true,
+        reason: 'Failed to load Credit Direct script',
+        source: 'bnpl_launcher',
+      })
+    );
   });
 });

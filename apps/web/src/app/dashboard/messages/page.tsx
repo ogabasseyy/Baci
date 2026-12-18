@@ -1,9 +1,11 @@
 'use client';
 
 import { ArrowLeft } from 'lucide-react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useMerchantInbox } from '@/hooks/use-merchant-inbox';
+import { closeDirectConversation } from '@/lib/merchant-inbox-api';
 import { cn } from '@/lib/utils';
 import { ConversationList } from './conversation-list';
 import { ConversationThread } from './conversation-thread';
@@ -19,6 +21,42 @@ const STATE_MESSAGES = {
     'Messages are temporarily unavailable. This page will retry automatically.',
 } as const;
 
+function EndSupport({
+  id,
+  receipt,
+  onDone,
+}: {
+  id: number;
+  receipt?: string;
+  onDone: (id: number) => void;
+}) {
+  const [state, setState] = useState<'idle' | 'saving' | 'failed'>('idle');
+  async function finish() {
+    setState('saving');
+    if (await closeDirectConversation(id, receipt)) {
+      onDone(id);
+      return;
+    }
+    setState('failed');
+  }
+  return (
+    <div>
+      <Button
+        variant="outline"
+        disabled={!receipt || state === 'saving'}
+        onClick={finish}
+      >
+        End support and return to AI
+      </Button>
+      {state === 'failed' && (
+        <p role="alert">
+          Could not close this conversation. Refresh and read the latest
+          messages before trying again.
+        </p>
+      )}
+    </div>
+  );
+}
 export default function MessagesPage() {
   const inbox = useMerchantInbox();
   const hasSelection = inbox.selectedId !== null;
@@ -43,6 +81,11 @@ export default function MessagesPage() {
         </Card>
       ) : (
         <>
+          {inbox.partial && (
+            <p role="status">
+              Some conversations may be missing or out of date.
+            </p>
+          )}
           <InsightsCard />
           <Card className="grid h-[70vh] min-h-[420px] overflow-hidden p-0 md:grid-cols-[minmax(240px,320px)_1fr]">
             <section
@@ -59,8 +102,10 @@ export default function MessagesPage() {
               />
               {inbox.hasMoreConversations && (
                 <p className="border-t px-4 py-3 text-xs text-muted-foreground">
-                  Showing your most recent conversations. Older ones are not
-                  listed here yet.
+                  Showing your most recent conversations.{' '}
+                  <Button variant="link" onClick={inbox.loadMore}>
+                    Load more conversations
+                  </Button>
                 </p>
               )}
             </section>
@@ -109,13 +154,28 @@ export default function MessagesPage() {
                       void inbox.loadEarlierMessages();
                     }}
                   />
+                  {inbox.selectedId !== null &&
+                    inbox.selectedId >= 4_000_000_000_000 &&
+                    inbox.selectedConversation?.status === 'open' && (
+                      <EndSupport
+                        key={inbox.selectedId}
+                        id={inbox.selectedId}
+                        receipt={inbox.receipt}
+                        onDone={inbox.markDone}
+                      />
+                    )}
                   {/* Keyed so a draft never carries into another conversation. */}
-                  <ReplyBox
-                    key={`reply-${inbox.selectedId}`}
-                    error={inbox.sendError}
-                    sending={inbox.sending}
-                    onSend={inbox.sendReply}
-                  />
+                  {(inbox.selectedId ?? 0) >= 4_000_000_000_000 &&
+                  inbox.selectedConversation?.status === 'resolved' ? (
+                    <p>This conversation is closed.</p>
+                  ) : (
+                    <ReplyBox
+                      key={`reply-${inbox.selectedId}`}
+                      error={inbox.sendError}
+                      sending={inbox.sending}
+                      onSend={inbox.sendReply}
+                    />
+                  )}
                 </>
               ) : (
                 <p className="m-auto p-6 text-sm text-muted-foreground">

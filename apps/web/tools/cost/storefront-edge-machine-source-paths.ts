@@ -57,6 +57,10 @@ export const STOREFRONT_EDGE_MACHINE_SOURCE_PATHS = {
   '/feeds/facebook.xml': 'apps/web/src/app/feeds/facebook.xml/route.ts',
   '/feeds/google-merchant.xml':
     'apps/web/src/app/feeds/google-merchant.xml/route.ts',
+  '/feeds/openai-products.jsonl':
+    'apps/web/src/app/feeds/openai-products.jsonl/route.ts',
+  '/feeds/openai-products.jsonl.gz':
+    'apps/web/src/app/feeds/openai-products.jsonl.gz/route.ts',
   '/feeds/openai.jsonl': 'apps/web/src/app/feeds/openai.jsonl/route.ts',
   '/llms-full.txt': 'apps/web/src/app/llms-full.txt/route.ts',
   '/llms.txt': 'apps/web/src/app/llms.txt/route.ts',

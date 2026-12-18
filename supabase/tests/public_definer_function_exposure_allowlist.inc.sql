@@ -10,6 +10,8 @@
 
 CREATE TEMP TABLE definer_exposure_allowlist ON COMMIT DROP AS
 SELECT * FROM (VALUES
+  ('public.submit_storefront_product_review(uuid,text,integer,uuid,uuid,text,text,text,text)',
+   'guest storefront submissions enter moderation as pending; verified purchase requires delivery proof or authenticated ownership'),
   ('public.experience_preview_binding_active(uuid)', 'opaque expiring preview binding; returns liveness only'),
   ('public.experience_public_manifest(text)', 'published approved verified storefront projection; excludes private source'),
   ('public.experience_public_file(text,text,text)', 'published verified output only, scoped by merchant slug and build digest'),
@@ -30,6 +32,8 @@ SELECT * FROM (VALUES
    'partner route uses the anon client to close only the pending request bound to a signed merchant, credit order, connection and reference'),
   ('public.reconcile_verified_partner_order(uuid,uuid,text,jsonb,jsonb)',
    'internal verifier route attests independently verified evidence; anonymous clients cannot mint the receipt proof'),
+  ('public.read_brilstash_full_page(text,integer,integer,numeric,text)',
+   'BrilStash server uses anon with signed ingress and a registered installation bearer to read only the pinned active release'),
   ('public.read_brilstash_page(text,integer,integer,numeric)',
    'BrilStash feed verifies an installation-scoped bearer before returning a published catalogue page'),
   ('public.read_crossrem_catalog_withdrawals(uuid,jsonb)',
@@ -258,6 +262,8 @@ SELECT * FROM (VALUES
    'signed chat push flow; action-bound HMAC proof verified in the body, no service role'),
   ('public.chat_event_record_push_attempt(text,bigint,uuid,text,uuid,jsonb)',
    'signed chat push flow; action-bound HMAC proof verified in the body, no service role'),
+  ('public.direct_chat_inbox(uuid,text,bigint,text)',
+   'guest storefront support uses the anon client; a short-lived server HMAC binds merchant, operation and full payload before any access'),
   ('public.record_chat_handover(text,bigint,uuid,text,bigint,text)',
    'signed chat webhook flow; short-lived HMAC proof verified in the body, no service role'),
   ('public.list_due_chat_follow_up_reminders(text,bigint,integer)',

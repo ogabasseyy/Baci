@@ -1,6 +1,7 @@
 import {
   oxygenBankStatementUnconfirmedDescription,
   oxygenPendingBankLinkingCopy,
+  oxygenUnconfirmedBankRecovery,
 } from '@baci/shared/oxygen';
 import type { OxygenRuntimeSnapshot } from '@/schemas/oxygen-runtime-view';
 
@@ -18,6 +19,7 @@ export function oxygenVerificationDescription(input: {
   eligibilityFailed: boolean;
   eligibilityFailureReason?: OxygenRuntimeSnapshot['state']['eligibilityFailureReason'];
   eligibilityFailureExplanation?: OxygenRuntimeSnapshot['state']['eligibilityFailureExplanation'];
+  bankUnconfirmed?: boolean;
   bankStatementEmailPending?: boolean;
   bankStatementAwaitingConfirmation?: boolean;
   review: boolean;
@@ -48,6 +50,8 @@ export function oxygenVerificationDescription(input: {
     if (input.eligibilityFailureExplanation) {
       return `${input.eligibilityFailureExplanation} Try again, or contact support for help. Your progress is saved.`;
     }
+    if (input.identityComplete && input.bankUnconfirmed)
+      return oxygenUnconfirmedBankRecovery;
     return 'Oxygen couldn’t complete the check. Try again, or contact support for help. Your progress is saved.';
   }
   if (input.bankStatementEmailPending)

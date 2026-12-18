@@ -39,8 +39,6 @@ const supabaseAdmin = 'apps/web/src/lib/supabase/admin.ts';
 const ordersRoute = 'apps/web/src/app/api/marketplace/jumia/orders/route.ts';
 const manualOrderSync =
   'apps/web/src/app/api/marketplace/jumia/orders/sync-jumia-manual-orders.ts';
-const stockSyncIntegration =
-  'apps/web/src/lib/jumia/sync-jumia-stock-integration.ts';
 
 const clientCredentialSuffixes = [
   [client, envPath],
@@ -60,13 +58,9 @@ const jumiaApiRoutesUsingClient = [
   'apps/web/src/app/api/marketplace/jumia/consignment/route.ts',
   'apps/web/src/app/api/marketplace/jumia/orders/[id]/items/route.ts',
   'apps/web/src/app/api/marketplace/jumia/orders/route.ts',
-  'apps/web/src/app/api/marketplace/jumia/products/export/route.ts',
   'apps/web/src/app/api/marketplace/jumia/products/feed-status/route.ts',
-  'apps/web/src/app/api/marketplace/jumia/products/import/route.ts',
   'apps/web/src/app/api/marketplace/jumia/products/preflight/route.ts',
   'apps/web/src/app/api/marketplace/jumia/products/route.ts',
-  'apps/web/src/app/api/marketplace/jumia/products/stock/route.ts',
-  'apps/web/src/app/api/marketplace/jumia/products/update/route.ts',
 ] as const;
 
 function withPrefix(
@@ -167,17 +161,6 @@ export const eventPipelineJumiaCredentialPaths = [
       [client, jumiaHelpers, envPath],
     ])
   ),
-  [
-    'apps/web/src/app/api/marketplace/jumia/products/export/route.ts',
-    'apps/web/src/app/api/marketplace/jumia/products/export/submit-jumia-export-feed.ts',
-    jumiaHelpers,
-    envPath,
-  ],
-  [
-    'apps/web/src/app/api/marketplace/jumia/products/export/submit-jumia-export-feed.ts',
-    jumiaHelpers,
-    envPath,
-  ],
   [
     'apps/web/src/app/api/marketplace/jumia/products/route.ts',
     jumiaHelpers,
@@ -291,7 +274,6 @@ export const eventPipelineJumiaCredentialPaths = [
     envPath,
   ],
   ...withPrefix([oauthPersistence], clientCredentialSuffixes),
-  ...withPrefix([stockSyncIntegration], clientCredentialSuffixes),
   [manualOrderSync, expoPush, envPath],
   [manualOrderSync, expoPush, supabaseAdmin, envPath],
   [ordersRoute, manualOrderSync, expoPush, envPath],

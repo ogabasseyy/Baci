@@ -36,6 +36,16 @@ describe('storefront edge inventory routing input paths', () => {
     ).toBe(false);
   });
 
+  it('binds comparison cache eligibility, router bypass headers and the public pair list', () => {
+    expect(STOREFRONT_EDGE_INVENTORY_ROUTING_INPUT_PATHS).toEqual(
+      expect.arrayContaining([
+        'apps/web/src/lib/proxy/comparison-cache-policy.ts',
+        'apps/web/src/config/imei-document-cache-policy.ts',
+        'apps/web/src/config/ogabassey-compare-cache-paths.ts',
+      ])
+    );
+  });
+
   it('binds checkout payment logos and legal texture pages into the inventory digest', () => {
     expect(STOREFRONT_EDGE_INVENTORY_ROUTING_INPUT_PATHS).toEqual(
       expect.arrayContaining([

@@ -14,6 +14,9 @@ it('compiles a focused checkout stylesheet smaller than storefront-full.css', as
     { from, map: false }
   );
   expect(result.css.length).toBeLessThan(150_000);
+  // Keep the manual cookie settings reachable above fixed mobile actions.
+  expect(result.css).toContain('.pb-24{');
+  expect(result.css).toContain('.md\\:pb-2{');
   expect(result.css).toContain('.bg-store-primary');
   expect(result.css).toContain('.bg-popover');
   expect(result.css).toContain('.rounded-2xl');

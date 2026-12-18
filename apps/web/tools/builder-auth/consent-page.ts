@@ -8,7 +8,7 @@ import type { ConsentState } from './linking.ts';
 export function renderConsentPage(
   state: ConsentState,
   action: string,
-  client: 'ChatGPT' | 'local Codex' = 'ChatGPT'
+  client: 'ChatGPT' | 'Muse' | 'Antigravity' | 'local Codex' = 'ChatGPT'
 ) {
   const store = state.ownedMerchantId && state.merchantName?.trim();
   // Escape for HTML text, preserving the visible spelling of names like A & B.
@@ -33,7 +33,7 @@ ${store ? `<div class="store-label">Store · <bdi>${name}</bdi></div>` : ''}
 <p>${client} can ${write ? 'view and edit' : 'view'} your private storefront drafts${publish ? ' and request publication' : ''}.</p>
 <p class="note">${renewal ? `${client} can renew access automatically. ` : ''}You approve publishing separately in Baci.</p>
 <form method="post" action="${escapeHtml(action)}"><input type="hidden" name="csrf" value="${escapeHtml(state.csrf)}">
-${create ? '<label><input type="checkbox" name="create" value="yes"> Let ChatGPT create a private store if I don’t have one yet</label>' : ''}
+${create ? `<label><input type="checkbox" name="create" value="yes"> Let ${client} create a private store if I don’t have one yet</label>` : ''}
 <button type="submit" name="decision" value="approve">Connect ${target}</button>
 <button type="submit" name="decision" value="deny">Cancel</button>
 </form></main></body></html>`;

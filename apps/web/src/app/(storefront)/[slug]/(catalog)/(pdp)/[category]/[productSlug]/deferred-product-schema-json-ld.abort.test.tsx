@@ -49,7 +49,10 @@ vi.mock('@/lib/shipping', () => ({
   },
 }));
 
-import { DeferredProductSchemaJsonLd } from './deferred-product-schema-json-ld';
+import {
+  DeferredProductSchemaJsonLd,
+  SYNCHRONOUS_PDP_SCHEMA_SHIPPING_BUDGET_MS,
+} from './deferred-product-schema-json-ld';
 
 const baseUrl = 'https://ogabassey.com';
 
@@ -207,11 +210,75 @@ describe('DeferredProductSchemaJsonLd decoupled background GIGL cache warming', 
         '@type': 'Offer',
         shippingDetails: {
           '@type': 'OfferShippingDetails',
-          shippingRate: { value: 6500, currency: 'NGN' },
+          shippingRate: { maxValue: 6500, currency: 'NGN' },
           shippingDestination: { addressCountry: 'NG' },
         },
       },
     });
     secondRendered.unmount();
+  });
+
+  it('allows SYNCHRONOUS_PDP_SCHEMA_SHIPPING_BUDGET_MS headroom for remote Data Cache reads (~260ms) across cold Lambda instances', async () => {
+    mockGetMerchantShippingRates.mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(
+            () =>
+              resolve({
+                zones: [],
+                locations: [],
+                rates: [],
+                enabledProviderCodes: ['GIGL'],
+              }),
+            260
+          )
+        )
+    );
+    mockGetProviderLocations.mockResolvedValue(FULL_NG_STATIONS);
+    mockGetProviderQuotes.mockResolvedValue([
+      {
+        id: 'q-cached',
+        provider: 'GIGL',
+        serviceTier: 'GoStandard',
+        carrierName: 'GIG Logistics',
+        displayName: 'GIGL Door',
+        estimatedDays: 3,
+        minDays: 1,
+        maxDays: 3,
+        price: 6500,
+        currency: 'NGN',
+        pickupIncluded: true,
+        insuranceIncluded: true,
+        isStationPickup: false,
+        expiresAt: new Date(),
+      },
+    ]);
+    const trustProfile = buildMerchantTrustProfile(merchant, baseUrl);
+    const { derivedSpecData, productUrl } = buildCategoryProductPageFacts({
+      product,
+      merchant,
+      baseUrl,
+    });
+    const pending = DeferredProductSchemaJsonLd({
+      acceptedPaymentMethods: [],
+      baseUrl,
+      currency: 'NGN',
+      deadlineMs: SYNCHRONOUS_PDP_SCHEMA_SHIPPING_BUDGET_MS,
+      derivedSpecData,
+      merchant,
+      product,
+      productUrl,
+      trustProfile,
+    });
+    await vi.advanceTimersByTimeAsync(300);
+    const rendered = render(await pending);
+    const parsed = JSON.parse(
+      rendered.container.querySelector('script[type="application/ld+json"]')
+        ?.textContent ?? '{}'
+    ) as { offers?: { shippingDetails?: { '@type'?: string } } };
+    expect(parsed.offers?.shippingDetails?.['@type']).toBe(
+      'OfferShippingDetails'
+    );
+    rendered.unmount();
   });
 });

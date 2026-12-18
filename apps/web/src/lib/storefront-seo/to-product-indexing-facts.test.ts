@@ -101,3 +101,22 @@ describe('toProductIndexingFacts', () => {
     ).toBe(false);
   });
 });
+
+it('suppresses only the disputed archive, allowing republication and unrelated products', () => {
+  const input = {
+    isStorePublished: true,
+    status: 'archived',
+    productId: '7d87c536-54ce-41ff-b211-3baa963bbbca',
+    hasPublicationHistory: true,
+    name: 'Acer Nitro 16',
+    slug: 'acer-nitro-16-anv16',
+    canonicalUrl: 'https://ogabassey.com/laptops/acer-nitro-16-anv16',
+  };
+  expect(toProductIndexingFacts(input).isActive).toBe(false);
+  expect(toProductIndexingFacts({ ...input, status: 'active' }).isActive).toBe(
+    true
+  );
+  expect(
+    toProductIndexingFacts({ ...input, productId: 'other' }).isActive
+  ).toBe(true);
+});

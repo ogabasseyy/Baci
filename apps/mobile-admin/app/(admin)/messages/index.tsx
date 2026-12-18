@@ -139,6 +139,11 @@ export default function MessagesScreen() {
         {searching ? null : (
           <InboxViewChips colors={colors} onChange={showView} value={view} />
         )}
+        {!searching && query.data?.pages.some((page) => page.partial) && (
+          <Text style={{ color: colors.text }}>
+            Some conversations are temporarily unavailable.
+          </Text>
+        )}
         <View style={styles.stage}>
           <View style={styles.flex}>
             {searching ? (

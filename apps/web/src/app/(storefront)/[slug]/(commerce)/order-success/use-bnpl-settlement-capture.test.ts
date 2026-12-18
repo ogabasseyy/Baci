@@ -52,6 +52,8 @@ describe('useBnplSettlementCapture', () => {
     vi.useRealTimers();
     vi.clearAllMocks();
     vi.unstubAllGlobals();
+    window.sessionStorage.clear();
+    window.history.replaceState({}, '', '/');
     delete (window as { ReactNativeWebView?: unknown }).ReactNativeWebView;
   });
 
@@ -150,6 +152,22 @@ describe('useBnplSettlementCapture', () => {
 
   it('skips capture inside a native BNPL WebView (shell owns attribution)', async () => {
     (window as { ReactNativeWebView?: unknown }).ReactNativeWebView = {};
+    renderHook(() => useBnplSettlementCapture(input()));
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockCapture).not.toHaveBeenCalled();
+  });
+
+  it('skips capture when attribution=native is present from external browser handoff', async () => {
+    window.history.replaceState(
+      {},
+      '',
+      '/ogabassey/order-success?orderId=order-1&attribution=native'
+    );
     renderHook(() => useBnplSettlementCapture(input()));
 
     await act(async () => {

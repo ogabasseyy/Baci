@@ -13,7 +13,7 @@ const workflow = YAML.parse(await readFile('.github/workflows/ci.yml', 'utf8'));
 const PRIVATE = ['self-hosted', 'Linux', 'X64', 'baci-private-ci'];
 
 const MOVED_BY_NEEDS = ['cwv-runner-contracts', 'quality-db-replay', 'quality-disposable-sql', 'quality-misc', 'mobile-quality'];
-const MOVED_INLINE = ['silent-revert-guard', 'quality'];
+const MOVED_INLINE = ['changes', 'silent-revert-guard', 'quality'];
 // Every job that can run on the general private runner (moved by this change or routed there before it).
 const PRIVATE_JOBS = [...MOVED_BY_NEEDS, ...MOVED_INLINE, 'quality-lint', 'quality-typecheck', 'quality-test', 'quality-test-web', 'build'];
 
@@ -65,10 +65,10 @@ test('Disposable SQL never publishes a fixed host port, so concurrent jobs on on
   }
 });
 
-test('the changes job holds the capability gate, so it stays a plain unconditional ubuntu-24.04 job', () => {
+test('the changes job holds the capability gate, so it stays unconditional with a pinned trust predicate', () => {
   // The base-owned capability-gate contract (capability_gate_contract_ci_checks.py) fails the PR otherwise.
   const job = workflow.jobs.changes;
-  assert.equal(job['runs-on'], 'ubuntu-24.04');
+  assert.deepEqual(route('changes'), PRIVATE);
   for (const key of ['if', 'needs', 'continue-on-error', 'container', 'uses', 'env']) {
     assert.equal(Object.hasOwn(job, key), false, `changes must not set ${key}`);
   }

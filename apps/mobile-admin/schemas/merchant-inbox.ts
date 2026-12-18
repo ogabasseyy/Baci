@@ -21,6 +21,8 @@ export const inboxMessageSchema = z.object({
 export const inboxConversationSchema = z.object({
   id: z.number().int().positive(),
   status: z.enum(['open', 'resolved', 'pending', 'snoozed']),
+  needsReply: z.boolean().optional(),
+  waitingSince: z.string().nullable().optional(),
   unreadCount: z.number().int().nonnegative(),
   customerName: z.string(),
   lastActivityAt: z.string().nullable(),
@@ -37,6 +39,7 @@ export const inboxConversationSchema = z.object({
 });
 
 export const inboxConversationsResponseSchema = z.object({
+  partial: z.enum(['chatwoot', 'direct']).optional(),
   conversations: z.array(inboxConversationSchema),
   hasMore: z.boolean(),
   page: z.number().int().positive(),

@@ -55,6 +55,8 @@ describe('useMerchantInbox read-state, pagination, and realtime transitions', ()
     act(() => result.current.selectConversation(7));
     await waitFor(() => expect(result.current.threadState).toBe('ready'));
 
+    act(() => result.current.selectConversation(7));
+    expect(result.current.receipt).toBe('proof-7');
     expect(result.current.selectedConversation?.unreadCount).toBe(0);
     expect(realtimeApi.markMerchantInboxRead).toHaveBeenCalledTimes(1);
     expect(realtimeApi.markMerchantInboxRead).toHaveBeenCalledWith(

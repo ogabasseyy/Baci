@@ -12,6 +12,9 @@ it('compiles a focused cart stylesheet smaller than storefront-full.css', async 
     { from, map: false }
   );
   expect(result.css.length).toBeLessThan(130_000);
+  // Keep the manual cookie settings reachable above fixed mobile actions.
+  expect(result.css).toContain('.pb-24{');
+  expect(result.css).toContain('.md\\:pb-2{');
   expect(result.css).toContain('.bg-store-primary');
   expect(result.css).toContain('.bg-rose-50');
   expect(result.css).toContain('.animate-pulse');

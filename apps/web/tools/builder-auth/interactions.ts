@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type Provider from 'oidc-provider';
+import { antigravityClientId } from '../../src/lib/builder-connector/directory-clients.ts';
 import { completeOnboardingInteraction } from './complete-onboarding-interaction.ts';
 import { getOnboardingScope } from './get-onboarding-scope.ts';
 import { createInteractionGrantFinalizer } from './interaction-grant.ts';
@@ -168,6 +169,7 @@ export function createInteractionHandler(deps: {
         const start =
           deps.pilot &&
           clientId !== localCodexId &&
+          clientId !== antigravityClientId &&
           deps.verifyApprovedOnboarding &&
           onboardingScope &&
           clientId
@@ -220,6 +222,14 @@ export function createInteractionHandler(deps: {
       (deps.pilot &&
         pending.subject !== deps.pilot.actorUserId &&
         !pending.onboardingState)
+    )
+      throw new Error('Reconnect Baci to continue.');
+    // Require the configured pilot owner even on a resumed interaction.
+    if (
+      clientId === antigravityClientId &&
+      (!deps.pilot ||
+        pending.subject !== deps.pilot.actorUserId ||
+        pending.onboardingState)
     )
       throw new Error('Reconnect Baci to continue.');
     if (pending.onboardingState) {

@@ -188,7 +188,7 @@ describe('Expo app config (Facebook SDK and merchant domain)', () => {
     );
   });
 
-  it('enables the PostHog Expo plugin with native symbol uploads', () => {
+  it('enables the PostHog Expo plugin with native symbol uploads and conflict skipping', () => {
     const appConfig = loadAppConfigWithEnv({
       EXPO_PUBLIC_POSTHOG_API_KEY: 'ph_test',
       STOREFRONT_FACEBOOK_APP_ID: '123456789',

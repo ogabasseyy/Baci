@@ -231,7 +231,13 @@ export function isEligibleBotHtmlCacheRequest(request) {
     return false;
   }
 
-  const headers = request.headers;
+  return (
+    allowsPublicHtmlHeaders(request.headers) &&
+    isMetadataBlockingBotUserAgent(request.headers.get('user-agent') || '')
+  );
+}
+
+export function allowsPublicHtmlHeaders(headers) {
   for (const headerName of BYPASS_REQUEST_HEADERS) {
     if (headers.has(headerName)) {
       return false;
@@ -247,5 +253,5 @@ export function isEligibleBotHtmlCacheRequest(request) {
     return false;
   }
 
-  return isMetadataBlockingBotUserAgent(headers.get('user-agent') || '');
+  return true;
 }

@@ -1,4 +1,11 @@
-import { jest } from '@jest/globals';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  jest,
+} from '@jest/globals';
 import { AuthRefreshDiscardedError } from '@supabase/supabase-js';
 import {
   createOxygenOrderMocks,
@@ -20,6 +27,10 @@ describe('createOrder live authenticated Oxygen checkout recovery', () => {
     });
   });
 
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it('recovers when initial storage read misses a pending write but getSession holds the active session', async () => {
     const active = sessionFixture('fresh-access', 'fresh-refresh', userAId);
     const refreshed = sessionFixture(
@@ -31,6 +42,38 @@ describe('createOrder live authenticated Oxygen checkout recovery', () => {
       .mockResolvedValueOnce({ session: null, timedOut: false })
       .mockResolvedValueOnce({ session: active, timedOut: false });
     mocks.mockGetCheckoutStoredSession.mockResolvedValue(active);
+    mocks.mockGetSession.mockResolvedValue({
+      data: { session: active },
+      error: null,
+    });
+    mocks.mockRefreshSession.mockResolvedValue({
+      data: { session: refreshed },
+      error: null,
+    });
+
+    const result = await createOrder(oxygenRequest, {
+      checkoutGeneration: 'cart-oxygen-1',
+      expectedOwner: userAId,
+    });
+
+    expect(result.order.id).toBe('11111111-1111-4111-8111-111111111111');
+    expect(mocks.mockFetchWithRetry.mock.calls[0]?.[1]?.headers).toMatchObject({
+      Authorization: 'Bearer refreshed-access',
+    });
+  });
+
+  it('recovers when both initial and final direct storage reads miss but getSession holds the active session', async () => {
+    const active = sessionFixture('active-access', 'active-refresh', userAId);
+    const refreshed = sessionFixture(
+      'refreshed-access',
+      'refreshed-refresh',
+      userAId
+    );
+    mocks.mockReadCheckoutStoredSession.mockResolvedValue({
+      session: null,
+      timedOut: false,
+    });
+    mocks.mockGetCheckoutStoredSession.mockResolvedValue(null);
     mocks.mockGetSession.mockResolvedValue({
       data: { session: active },
       error: null,
@@ -139,5 +182,75 @@ describe('createOrder live authenticated Oxygen checkout recovery', () => {
     });
 
     expect(result.order.id).toBe('11111111-1111-4111-8111-111111111111');
+  });
+
+  it('recovers when refreshSession times out after a concurrent auto-refresh rotated a valid same-user session', async () => {
+    jest.useFakeTimers();
+    const futureExpiry = Math.floor(Date.now() / 1000) + 3_600;
+    const stale = {
+      ...sessionFixture('stale-access', 'stale-refresh', userAId),
+      expires_at: futureExpiry,
+    };
+    const rotated = {
+      ...sessionFixture('rotated-access', 'rotated-refresh', userAId),
+      expires_at: futureExpiry,
+    };
+    mocks.mockReadCheckoutStoredSession.mockResolvedValue({
+      session: stale,
+      timedOut: false,
+    });
+    mocks.mockGetCheckoutStoredSession.mockResolvedValue(stale);
+    mocks.mockGetSession.mockResolvedValue({
+      data: { session: rotated },
+      error: null,
+    });
+    mocks.mockRefreshSession.mockImplementation(
+      () => new Promise<never>(() => undefined)
+    );
+
+    const pending = createOrder(oxygenRequest, {
+      checkoutGeneration: 'cart-oxygen-1',
+      expectedOwner: userAId,
+    });
+    await jest.advanceTimersByTimeAsync(12_000);
+    const result = await pending;
+
+    expect(result.order.id).toBe('11111111-1111-4111-8111-111111111111');
+    expect(mocks.mockFetchWithRetry.mock.calls[0]?.[1]?.headers).toMatchObject({
+      Authorization: 'Bearer rotated-access',
+    });
+  });
+
+  it('fails closed with Session refresh timed out when refresh_timeout has no valid rotated session', async () => {
+    jest.useFakeTimers();
+    const futureExpiry = Math.floor(Date.now() / 1000) + 3_600;
+    const stale = {
+      ...sessionFixture('stale-access', 'stale-refresh', userAId),
+      expires_at: futureExpiry,
+    };
+    mocks.mockReadCheckoutStoredSession.mockResolvedValue({
+      session: stale,
+      timedOut: false,
+    });
+    mocks.mockGetCheckoutStoredSession.mockResolvedValue(stale);
+    mocks.mockGetSession.mockResolvedValue({
+      data: { session: null },
+      error: null,
+    });
+    mocks.mockRefreshSession.mockImplementation(
+      () => new Promise<never>(() => undefined)
+    );
+
+    const pending = createOrder(oxygenRequest, {
+      checkoutGeneration: 'cart-oxygen-1',
+      expectedOwner: userAId,
+    });
+    const rejection = expect(pending).rejects.toMatchObject({
+      code: 'TIMEOUT_ERROR',
+      message: 'Session refresh timed out. Please try again.',
+    });
+    await jest.advanceTimersByTimeAsync(12_000);
+    await rejection;
+    expect(mocks.mockFetchWithRetry).not.toHaveBeenCalled();
   });
 });

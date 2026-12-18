@@ -7,7 +7,7 @@
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 \ir pgtap_public_execute.sql
 SET search_path = public, extensions;
-SELECT plan(22);
+SELECT plan(23);
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_extension WHERE extname = 'dblink') THEN
@@ -46,6 +46,7 @@ CREATE FUNCTION pg_temp.jumia_dblink_conn() RETURNS text LANGUAGE sql STABLE AS 
 $$;
 
 \ir jumia_product_export_batch_intents/concurrency-01-same-key-race.inc.sql
+\ir jumia_product_export_batch_intents/concurrency-01a-verified-handoff-race.inc.sql
 \ir jumia_product_export_batch_intents/concurrency-02-source-and-deactivation-races.inc.sql
 \ir jumia_product_export_batch_intents/concurrency-03-variant-delete-lock-order.inc.sql
 \ir jumia_product_export_batch_intents/concurrency-04-expiry-and-teardown.inc.sql

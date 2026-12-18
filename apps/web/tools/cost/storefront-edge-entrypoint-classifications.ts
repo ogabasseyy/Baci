@@ -60,6 +60,9 @@ const DYNAMIC_ENTRYPOINTS = [
   '(commerce)/checkout/page.tsx',
   '(commerce)/checkout/success/page.tsx',
   '(commerce)/gift-cards/page.tsx',
+  // Country redirects and amount selection depend on the request query.
+  '(commerce)/gift-cards/brands/[familySlug]/page.tsx',
+  '(commerce)/gift-cards/brands/[familySlug]/[countrySlug]/page.tsx',
   // Card pages show request-scoped quotes and can include wallet checkout.
   '(commerce)/gift-cards/buy/[giftCardSlug]/page.tsx',
   '(commerce)/gift-cards/orders/[orderId]/page.tsx',
@@ -85,6 +88,7 @@ const DYNAMIC_ENTRYPOINTS = [
   '(customer)/receipts/claim/[token]/page.tsx',
   '(customer)/receipts/page.tsx',
   'storefront/[legacySlug]/swap/route.ts',
+  '(utility)/business/page.tsx',
   '(utility)/imei-check/[serviceSlug]/page.tsx',
   '(utility)/imei-check/page.tsx',
   '(utility)/member-status/page.tsx',

@@ -3,8 +3,8 @@ import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { tryChatwootPhoneShopping } from './try-chatwoot-phone-shopping';
 
 const mock = vi.hoisted(() => ({ run: vi.fn() }));
-vi.mock('./run-phone-shopping-turn', () => ({
-  runPhoneShoppingTurn: mock.run,
+vi.mock('./orchestrate-shopping-turn', () => ({
+  orchestrateShoppingTurn: mock.run,
 }));
 const tenant = {
   merchantId: 'merchant-1',
@@ -69,7 +69,7 @@ it('returns the common answer, checked card, and shopping state through Chatwoot
     shoppingState: state,
   });
   expect(mock.run.mock.calls[0][0].prior).toEqual(state);
-  expect(mock.run.mock.calls[0][0].legacyFallback).toBe(true);
+  expect(mock.run.mock.calls[0][0].kind).toBe('chat');
 });
 
 it.each([
@@ -295,4 +295,19 @@ it.each([
       deadlineMs: Date.now() + 15_000,
     })
   ).resolves.toBeNull();
+});
+
+it('hands a planner failure with retained choices to staff', async () => {
+  mock.run.mockResolvedValueOnce({
+    state,
+    reply: { text: 'Offline', events: [], unavailable: true },
+  });
+  await expect(
+    tryChatwootPhoneShopping({
+      tenant,
+      history: [],
+      question: 'Is it available?',
+      deadlineMs: Date.now() + 15000,
+    })
+  ).resolves.toEqual({ ok: false, reason: 'unavailable' });
 });

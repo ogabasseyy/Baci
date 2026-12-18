@@ -1,4 +1,5 @@
 import type { getOgabasseyPreferredProviders } from '@/app/api/chat/ogabassey-model-providers';
+import { pendingContact } from './pending-contact';
 import 'server-only';
 import type { ChatAutoReplyResult } from '@/ai/chat-auto-reply';
 import type { ChatAutoReplyTurn } from '@/ai/chat-auto-reply-prompt';
@@ -49,9 +50,7 @@ export async function prepareChatwootQuestion(
     !shoppingQuestion ||
     classifyOgabasseyChatTurn({ role: 'user', content: shoppingQuestion })
       .currentPersonal ||
-    (!awaitingCheckoutName &&
-      lastAssistantTurn &&
-      classifyOgabasseyChatTurn(lastAssistantTurn).collectsContact)
+    (!awaitingCheckoutName && pendingContact(input.history))
   )
     return { ok: false, reason: 'unavailable' };
 

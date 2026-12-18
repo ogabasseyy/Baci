@@ -13,12 +13,11 @@ name: Review-first CI nudge
 # Dormant unless BACI_REVIEW_FIRST_CI is `on` or `pilot`.
 
 on:
+  # Codex updates a summary in place, including for PRs older than the sweep window.
   issue_comment:
     types: [created, edited]
-  pull_request_target:
-    types: [labeled, ready_for_review]
   workflow_run:
-    workflows: ['CI Quality Gate']
+    workflows: ['CI Quality Gate', 'Review ready signal']
     types: [completed]
   schedule:
     - cron: '7,22,37,52 * * * *'
@@ -32,7 +31,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: review-first-ci-nudge-${{ github.event.issue.number || github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || github.run_id }}
+  group: review-first-ci-nudge-${{ github.event.issue.number || github.event.workflow_run.pull_requests[0].number || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -43,13 +42,12 @@ jobs:
         github.event_name == 'schedule' ||
         github.event_name == 'workflow_dispatch' ||
         (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success') ||
-        (github.event_name == 'pull_request_target' && (github.event.action == 'ready_for_review' || github.event.label.name == 'ci-now' || github.event.label.name == 'review-first-ci')) ||
         (github.event_name == 'issue_comment' && github.event.issue.pull_request && (
           (github.event.comment.user.login == 'chatgpt-codex-connector[bot]' && (contains(github.event.comment.body, '"status":"completed"') || contains(github.event.comment.body, 'find any major issues'))) ||
-          (startsWith(github.event.comment.body, '/ci-now') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+          (github.event.action == 'created' && startsWith(github.event.comment.body, '/ci-now') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
         ))
       )
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private && vars.BACI_PRIVATE_CI_ENABLED == 'true' && vars.BACI_PRIVATE_CONTROL_ENABLED == 'true' && (github.event_name == 'issue_comment' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_run' && github.event.workflow_run.head_repository.full_name == github.repository)) && fromJSON('["self-hosted","Linux","X64","baci-private-control"]') || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       actions: write # re-run the pull request's CI run
@@ -61,6 +59,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Default branch only, scripts only. Never the pull-request head.
+          ref: refs/heads/main
           sparse-checkout: .github/scripts/review-first-ci
           persist-credentials: false
       - name: Re-run the pull request run when it is time

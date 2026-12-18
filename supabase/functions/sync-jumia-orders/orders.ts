@@ -69,12 +69,27 @@ export async function fetchAllJumiaOrders(
       throw new Error(`Jumia API error: ${response.status} - ${body}`);
     }
 
-    const data = await response.json();
-    const orders: JumiaOrder[] = data.orders || [];
-    allOrders.push(...orders);
+    const data: unknown = await response.json();
+    if (
+      typeof data !== 'object' ||
+      data === null ||
+      !('orders' in data) ||
+      !Array.isArray(data.orders) ||
+      !('isLastPage' in data) ||
+      typeof data.isLastPage !== 'boolean'
+    ) {
+      throw new Error('Jumia returned an invalid order listing envelope');
+    }
+    allOrders.push(...data.orders);
 
-    nextToken = data.nextToken ?? null;
     if (data.isLastPage) break;
+    const continuation = 'nextToken' in data ? data.nextToken : undefined;
+    if (typeof continuation !== 'string' || !continuation.trim()) {
+      throw new Error(
+        'Jumia order listing did not end and has no usable continuation token'
+      );
+    }
+    nextToken = continuation;
   } while (nextToken);
 
   return allOrders;

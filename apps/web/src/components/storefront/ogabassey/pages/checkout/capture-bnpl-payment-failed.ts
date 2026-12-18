@@ -3,7 +3,7 @@ import {
   buildCheckoutFunnelProperties,
 } from '@baci/shared/contracts';
 import { captureClientEvent } from '@/lib/posthog/capture-client-event';
-import { isNativeBnplWebView } from './is-native-bnpl-web-view';
+import { isNativeOwnedBnplAttribution } from './is-native-owned-bnpl-attribution';
 
 interface BnplPaymentFailed {
   orderId: string;
@@ -24,9 +24,9 @@ export function captureBnplPaymentFailed({
   value,
   currency,
 }: BnplPaymentFailed) {
-  // Inside a native BNPL WebView the native shell records the failure
-  // from bnpl_provider_error: emitting here would double-attribute.
-  if (isNativeBnplWebView()) {
+  // Inside a native BNPL WebView or external-browser native handoff the native
+  // shell owns attribution: emitting here would double-attribute or misclassify.
+  if (isNativeOwnedBnplAttribution(orderId)) {
     return;
   }
   captureClientEvent(

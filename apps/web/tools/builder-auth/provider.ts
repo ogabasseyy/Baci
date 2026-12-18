@@ -5,12 +5,15 @@ type ConnectionScope =
   | 'storefront.write'
   | 'storefront.publish';
 
+import { directoryClients } from '../../src/lib/builder-connector/directory-clients.ts';
 import { matchesPilotConnection } from './matches-pilot-connection.ts';
+import { isolateMuseSession } from './muse-session.ts';
 import {
   type BuilderPilotTarget,
   builderPilotScopes,
   localCodexCallback,
   localCodexId,
+  museBuilderClient,
   type ReadEnrolledPilotTarget,
 } from './pilot-policy.ts';
 import type { AuthStorage } from './storage.ts';
@@ -45,6 +48,8 @@ export function createBuilderProvider(
     throw new Error('Invalid provider configuration');
   https(settings.resource);
   https(settings.callback);
+  const partners = pilot ? directoryClients() : [];
+  const partnerIds = new Set(partners.map((client) => client.id));
   const localEnabled = Boolean(pilot && settings.enableLocalCodex === true);
   const resourceScopes = pilot
     ? builderPilotScopes
@@ -52,6 +57,8 @@ export function createBuilderProvider(
   const isPilotGrant = (clientId: string | undefined, scopes?: Set<string>) =>
     Boolean(pilot) &&
     (clientId === settings.clientId ||
+      clientId === museBuilderClient.id ||
+      (clientId !== undefined && partnerIds.has(clientId)) ||
       (localEnabled && clientId === localCodexId)) &&
     scopes !== undefined &&
     scopes.size === builderPilotScopes.length + Number(scopes.has('openid')) &&
@@ -59,9 +66,21 @@ export function createBuilderProvider(
   const config: Configuration = {
     adapter: storage.providerAdapter,
     jwks: settings.jwks,
-    cookies: { keys: settings.cookieKeys },
+    cookies: { keys: settings.cookieKeys, names: { session: '_session' } },
     clients: [
       { client_id: settings.clientId, redirect_uris: [settings.callback] },
+      ...(pilot
+        ? [
+            {
+              client_id: museBuilderClient.id,
+              redirect_uris: [...museBuilderClient.callbacks],
+            },
+          ]
+        : []),
+      ...partners.map(({ id, callbacks }) => ({
+        client_id: id,
+        redirect_uris: callbacks,
+      })),
       ...(localEnabled
         ? [{ client_id: localCodexId, redirect_uris: [localCodexCallback] }]
         : []),
@@ -87,7 +106,9 @@ export function createBuilderProvider(
         isPilotGrant(client.clientId, source.scopes)),
     rotateRefreshToken: true,
     ttl: {
-      AccessToken: 300,
+      // Muse checks for a one-hour minimum even with refresh enabled.
+      AccessToken: (_ctx, _token, client) =>
+        pilot && client.clientId === museBuilderClient.id ? 3600 : 300,
       AuthorizationCode: 60,
       RefreshToken: 86400,
       Session: 3600,
@@ -164,20 +185,28 @@ export function createBuilderProvider(
     },
   };
   const provider = new Provider(settings.issuer, config);
+  if (pilot) isolateMuseSession(provider, partnerIds);
   const callback = 'https://chatgpt.com/connector_platform_oauth_redirect';
   if (pilot && settings.callback === callback) {
     provider.use(async (ctx, next) => {
       await next();
       // oidc-provider's form_post page auto-submits the authorization response.
       // Pin its static script across upgrades. Never hash arbitrary HTML here.
-      if (
-        ctx.type === 'text/html' &&
-        typeof ctx.body === 'string' &&
-        ctx.body.includes(`<form method="post" action="${callback}">`)
-      ) {
+      const body = ctx.body;
+      if (ctx.type !== 'text/html' || typeof body !== 'string') return;
+      const target = [
+        callback,
+        ...museBuilderClient.callbacks,
+        ...partners.flatMap((client) => client.callbacks),
+      ].find((uri) => body.includes(`<form method="post" action="${uri}">`));
+      if (target) {
+        const reviewHop =
+          target === callback
+            ? ' https://platform.openai.com/apps-manage/oauth'
+            : '';
         ctx.set(
           'content-security-policy',
-          `default-src 'none'; script-src 'sha256-RdUNylKSz5sOn0fkU1eqAq2AfjeUgGQlHsNg7gbsfrU='; form-action ${callback} https://platform.openai.com/apps-manage/oauth; frame-ancestors 'none'; base-uri 'none'`
+          `default-src 'none'; script-src 'sha256-RdUNylKSz5sOn0fkU1eqAq2AfjeUgGQlHsNg7gbsfrU='; form-action ${target}${reviewHop}; frame-ancestors 'none'; base-uri 'none'`
         );
       }
     });

@@ -14,6 +14,8 @@ export function createMockOgabasseyChat(
     input: '',
     setInput: vi.fn(),
     isLoading: false,
+    supportOffline: false,
+    leaveSupport: vi.fn(),
     proactiveMsg: null,
     setProactiveMsg: vi.fn(),
     messagesEndRef: { current: null },

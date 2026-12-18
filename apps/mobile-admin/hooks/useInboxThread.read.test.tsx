@@ -73,7 +73,7 @@ function page(
   };
 }
 
-function setup(initialFocused = true) {
+function setup(initialFocused = true, id = 7) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -81,7 +81,8 @@ function setup(initialFocused = true) {
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
   const hook = renderHook(
-    ({ isFocused }: { isFocused: boolean }) => useInboxThread(7, { isFocused }),
+    ({ isFocused }: { isFocused: boolean }) =>
+      useInboxThread(id, { isFocused }),
     { initialProps: { isFocused: initialFocused }, wrapper }
   );
   return { ...hook, client };
@@ -257,4 +258,31 @@ describe('useInboxThread read-state tracking', () => {
       expect(mocks.markRead).toHaveBeenCalledWith(7, 'proof-bg')
     );
   });
+});
+
+it('waits until a customer receipt is loaded before marking a direct chat read', async () => {
+  const id = 4000000000001;
+  const conversation = { ...page([]).conversation, id, unreadCount: 1 };
+  mocks.fetchThread
+    .mockReset()
+    .mockResolvedValueOnce(
+      page([10], {
+        conversation,
+        ownershipToken: undefined,
+        hasOlder: true,
+        nextBefore: 10,
+      })
+    )
+    .mockResolvedValueOnce(
+      page([9], { conversation, ownershipToken: 'direct:4000000000001:9' })
+    );
+  const { result } = setup(true, id);
+  await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+  expect(mocks.markRead).not.toHaveBeenCalled();
+  await act(async () => {
+    await result.current.fetchNextPage();
+  });
+  await waitFor(() =>
+    expect(mocks.markRead).toHaveBeenCalledWith(id, 'direct:4000000000001:9')
+  );
 });

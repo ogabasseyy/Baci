@@ -48,7 +48,8 @@ describe('production worker readiness and capability gates', () => {
     // Production latch reads fingerprint the installed dotenv, never a
     // runner export (job-level env reaches the check script's resolver).
     assert.match(readiness, /^ {4}env:\n {6}GIGL_ENV_FILE_AUTHORITATIVE: '1'/m);
-    assert.match(migrations, /needs: \[vps-drain-readiness\]/);
+    assert.match(migrations, /needs: \[verify-main-ci, vps-drain-readiness\]/);
+    assert.match(migrations, /needs\.verify-main-ci\.result == 'success'/);
     assert.match(migrations, /needs\.vps-drain-readiness\.result == 'success'/);
     // Production is mid-rollout (worker role LOGIN-capable until this PR's
     // later migrations apply), so the cron removal must never land while

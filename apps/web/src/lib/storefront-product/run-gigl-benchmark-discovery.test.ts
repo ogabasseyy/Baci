@@ -165,23 +165,49 @@ describe('runGiglBenchmarkDiscovery', () => {
         ).resolves.toEqual([7000 + i]);
       }
 
-      // 5th true cache miss returns fallbackWhenBudgetExhausted without caching empty
-      await expect(
-        runGiglBenchmarkDiscovery(
-          'miss-throttled',
-          undefined,
-          async () => {
-            await giglMerchantProbeBudget.consumeLiveProbeOrThrow(
-              'merchant-long-tail'
-            );
-            return [9999];
-          },
-          {
-            merchantId: 'merchant-long-tail',
-            fallbackWhenBudgetExhausted: [],
-          }
-        )
-      ).resolves.toEqual([]);
+      // 5th true cache miss returns fallbackWhenBudgetExhausted and expires its short
+      // 10s local burst cooldown well before the 3-minute outage negative-cache TTL
+      vi.useFakeTimers();
+      try {
+        await expect(
+          runGiglBenchmarkDiscovery(
+            'miss-throttled',
+            undefined,
+            async () => {
+              await giglMerchantProbeBudget.consumeLiveProbeOrThrow(
+                'merchant-long-tail'
+              );
+              return [9999];
+            },
+            {
+              merchantId: 'merchant-long-tail',
+              fallbackWhenBudgetExhausted: [],
+            }
+          )
+        ).resolves.toEqual([]);
+
+        await vi.advanceTimersByTimeAsync(11_000);
+        giglMerchantProbeBudget.resetForTests();
+
+        await expect(
+          runGiglBenchmarkDiscovery(
+            'miss-throttled',
+            undefined,
+            async () => {
+              await giglMerchantProbeBudget.consumeLiveProbeOrThrow(
+                'merchant-long-tail'
+              );
+              return [9999];
+            },
+            {
+              merchantId: 'merchant-long-tail',
+              fallbackWhenBudgetExhausted: [],
+            }
+          )
+        ).resolves.toEqual([9999]);
+      } finally {
+        vi.useRealTimers();
+      }
 
       // Another Next.js 'use cache' hit STILL succeeds despite exhausted live-probe budget!
       await expect(

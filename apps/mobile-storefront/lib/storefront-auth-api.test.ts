@@ -76,6 +76,7 @@ describe('storefront auth API client', () => {
       expect.objectContaining({
         body: JSON.stringify({
           audience: 'native',
+          sessionOnly: true,
           email: 'customer@example.com',
           merchantSlug: 'ogabassey',
           token: '123456',

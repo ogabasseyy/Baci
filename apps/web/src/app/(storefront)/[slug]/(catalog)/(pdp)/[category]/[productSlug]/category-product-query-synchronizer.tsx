@@ -11,6 +11,7 @@ import {
 } from './critical-route-offer';
 import {
   type CategoryProductRouteSearchParams,
+  exactRouteVariantId,
   getInitialCriticalVariantSelection,
   getInitialCriticalVariantSelectionPrimaryImage,
   resolveServerPdpRouteSelectionStatus,
@@ -48,9 +49,20 @@ export async function CategoryProductQuerySynchronizer({
       />
     );
   }
+  // Exact deep links cannot select a sibling SKU. Keep all normalization,
+  // condition and stock rules in the shared resolver, but only feed it the
+  // matching row. Mixed, stale and ambiguous links retain the full resolver.
+  const exactId = exactRouteVariantId(resolvedSearchParams);
+  const matches = exactId
+    ? commerceProduct.variants?.filter((variant) => variant.id === exactId)
+    : undefined;
+  const selectionProduct =
+    matches?.length === 1
+      ? { ...commerceProduct, variants: matches }
+      : commerceProduct;
   redirectInvalidCategoryProductVariantParams(
     slug,
-    commerceProduct,
+    selectionProduct,
     resolvedSearchParams
   );
 
@@ -59,11 +71,11 @@ export async function CategoryProductQuerySynchronizer({
     searchParams: resolvedSearchParams,
   });
   const queryVariantSelection = seedCriticalRouteOfferCondition(
-    getInitialCriticalVariantSelection(commerceProduct, resolvedSearchParams),
+    getInitialCriticalVariantSelection(selectionProduct, resolvedSearchParams),
     queryRouteOffer
   );
   const queryVariantImage = getInitialCriticalVariantSelectionPrimaryImage(
-    commerceProduct,
+    selectionProduct,
     queryVariantSelection
   );
 
@@ -73,6 +85,7 @@ export async function CategoryProductQuerySynchronizer({
       productSlug: commerceProduct.slug,
     });
     preloadOgabasseyPdpProductResources({
+      productId: commerceProduct.id,
       src: queryVariantImage,
       ...(omitCdnPreconnect ? { omitCdnPreconnect: true } : {}),
     });
@@ -120,7 +133,15 @@ export async function CategoryProductQuerySynchronizer({
 
   return (
     <>
-      <meta content="noindex, follow" name="robots" />
+      <meta
+        content="noindex, follow"
+        name="robots"
+        data-baci-variant={
+          matches?.length === 1 && queryVariantSelection?.variantId === exactId
+            ? exactId
+            : undefined
+        }
+      />
       {syncElement}
     </>
   );

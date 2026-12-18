@@ -15,7 +15,10 @@ export function StorefrontPixels({ settings }: StorefrontPixelsProps) {
   return (
     <>
       {settings?.chatgpt_pixel_id && (
-        <ChatgptPixel pixelId={settings.chatgpt_pixel_id} />
+        <ChatgptPixel
+          merchantId={settings.chatgptMerchantId}
+          pixelId={settings.chatgpt_pixel_id}
+        />
       )}
       {settings?.facebook_pixel_id && (
         <FacebookPixel pixelId={settings.facebook_pixel_id} />

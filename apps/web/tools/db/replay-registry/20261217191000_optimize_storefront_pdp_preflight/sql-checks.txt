@@ -1,0 +1,1 @@
+supabase/tests/storefront_pdp_preflight_optimization.sql

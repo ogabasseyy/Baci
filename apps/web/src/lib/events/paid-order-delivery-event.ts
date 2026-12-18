@@ -37,9 +37,24 @@ function optionalString(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
 }
 
-export async function loadPaidOrderDeliveryEvent(
+export function loadPaidOrderDeliveryEvent(
   supabase: ServiceRoleClient,
   event: DomainEventV1
+): Promise<PaidOrderDeliveryEvent> {
+  return loadOrderDeliveryEvent(supabase, event, 'purchase');
+}
+
+export function loadSubmittedCheckout(
+  supabase: ServiceRoleClient,
+  event: DomainEventV1
+) {
+  return loadOrderDeliveryEvent(supabase, event, 'place_order');
+}
+
+async function loadOrderDeliveryEvent(
+  supabase: ServiceRoleClient,
+  event: DomainEventV1,
+  kind: 'purchase' | 'place_order'
 ): Promise<PaidOrderDeliveryEvent> {
   const orderId = optionalString(event.data.order_id);
   if (!orderId || !event.merchant_id || event.subject.id !== orderId) {
@@ -57,7 +72,11 @@ export async function loadPaidOrderDeliveryEvent(
   if (error) throw new Error('paid_order_lookup_failed', { cause: error });
 
   const parsed = paidOrderSchema.safeParse(data);
-  if (!parsed.success || parsed.data.payment_status !== 'paid') {
+  if (
+    !parsed.success ||
+    parsed.data.id !== orderId ||
+    (kind === 'purchase' && parsed.data.payment_status !== 'paid')
+  ) {
     throw new Error('paid_order_not_deliverable');
   }
 
@@ -97,13 +116,15 @@ export async function loadPaidOrderDeliveryEvent(
         value: total,
       },
       event_id: eventId,
-      event_type: 'purchase',
+      event_type: kind,
       limited_data_use: tracking.limitedDataUse === true,
       merchant_id: event.merchant_id,
       occurred_at: event.occurred_at,
       source: 'server',
       user_data: {
-        measurement_consent: tracking.chatgptConsent === true,
+        measurement_consent:
+          tracking.chatgptConsent === true &&
+          tracking.analyticsConsent === true,
         marketing_consent: tracking.marketingConsent === true,
         analytics_consent: tracking.analyticsConsent === true,
         twclid: optionalString(tracking.twclid),

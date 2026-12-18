@@ -7,6 +7,7 @@
   },
   "scripts": {
     "process:gift-card-petrock-order": "NODE_OPTIONS=--conditions=react-server tsx src/scripts/process-gift-card-petrock-order.ts",
+    "brilstash:stage-full": "tsx src/scripts/stage-brilstash-full.ts",
     "brilstash:build": "tsx src/scripts/build-brilstash-catalogue.ts",
     "brilstash:verify": "tsx src/scripts/verify-brilstash-feed.ts",
     "brilstash:manage": "tsx src/scripts/manage-brilstash-catalogue.ts",
@@ -84,6 +85,7 @@
     "@ai-sdk/openai": "3.0.71",
     "@ai-sdk/openai-compatible": "2.0.56",
     "@ai-sdk/rsc": "^2.0.205",
+    "@babel/parser": "7.29.8",
     "@baci/experience-sdk": "workspace:*",
     "@baci/shared": "workspace:*",
     "@copilotkit/react-core": "^1.60.1",
@@ -176,6 +178,7 @@
     "jose": "^5.10.0",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.8",
+    "libphonenumber-js": "^1.13.6",
     "lowlight": "^3.3.0",
     "lucide-react": "^0.561.0",
     "marked": "^18.0.5",

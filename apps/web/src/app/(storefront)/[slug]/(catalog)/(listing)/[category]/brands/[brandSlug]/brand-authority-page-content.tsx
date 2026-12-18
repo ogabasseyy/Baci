@@ -1,4 +1,7 @@
 import type { BreadcrumbList, ItemList } from 'schema-dts';
+import { PreparedPriceGuide } from '../../prepared-price-guide';
+import { priceGuideRange } from '../../price-guide-range';
+import { priceGuideRows } from '../../price-guide-rows';
 import '@/app/(storefront)/[slug]/(catalog)/(listing)/ogabassey-index.css';
 import '@/app/(storefront)/[slug]/(catalog)/(listing)/ogabassey-discovery.css';
 import { ProductIndexCard } from '@/app/(storefront)/[slug]/(catalog)/(listing)/products/product-index-card';
@@ -8,6 +11,8 @@ import type { NormalizedProduct } from '@/lib/normalize-product';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import type { brandAuthorityPageLoader } from '@/lib/storefront-category/load-brand-authority-page';
 import { buildPriceBandPageSchemas } from '@/lib/storefront-compare/compare-schema';
+import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
+import type { MerchantTrustProfileSource } from '@/lib/storefront-trust/merchant-trust-profile-types';
 
 type LoadedBrandAuthorityPage = NonNullable<
   Awaited<ReturnType<typeof brandAuthorityPageLoader.load>>
@@ -28,8 +33,9 @@ export type BrandAuthorityPageContentModel = Pick<
   brand: Pick<LoadedBrandAuthorityPage['brand'], 'displayName'>;
   merchant: Pick<
     LoadedBrandAuthorityPage['merchant'],
-    'country' | 'payout_currency'
-  > & { slug?: string | null };
+    'country' | 'payout_currency' | 'slug' | 'trust_profile'
+  > &
+    MerchantTrustProfileSource;
   familyLinks?: Array<{
     href: string;
     label: string;
@@ -74,12 +80,20 @@ export function BrandAuthorityPageContent({
 }: BrandAuthorityPageContentProps) {
   const isOgabassey = page.merchant.slug === 'ogabassey';
   const currency = resolveMerchantCurrencyConfig(page.merchant).code;
+  const priceRows =
+    isOgabassey && currency === 'NGN' ? priceGuideRows(page.products) : [];
+  const trustProfile = buildMerchantTrustProfile(
+    page.merchant,
+    new URL(page.canonicalUrl).origin
+  );
   const schemas = buildPriceBandPageSchemas({
     breadcrumbItems: page.breadcrumbItems,
     pageName: page.heading,
     pageUrl: page.canonicalUrl,
     currency,
+    country: page.merchant.country || 'NG',
     products: page.products,
+    trustProfile,
   });
 
   return (
@@ -112,6 +126,17 @@ export function BrandAuthorityPageContent({
             >
               Browse all {page.categoryName.toLowerCase()}
             </a>
+            {priceRows.length >= 2 && (
+              <p>
+                <a
+                  className="oga-discovery-link text-sm font-semibold text-store-primary underline"
+                  href="#compare-listed-prices"
+                >
+                  Compare {priceRows.length} listings ·{' '}
+                  {priceGuideRange(priceRows)}
+                </a>
+              </p>
+            )}
           </header>
 
           {page.familyLinks && page.familyLinks.length > 0 ? (
@@ -169,6 +194,17 @@ export function BrandAuthorityPageContent({
               </p>
             )}
           </section>
+
+          {priceRows.length >= 2 && (
+            <PreparedPriceGuide
+              label={page.brand.displayName}
+              prefix={page.pathPrefix}
+              products={priceRows}
+              redmi={new URL(page.canonicalUrl).pathname
+                .replace(/\/$/, '')
+                .endsWith('/smartphones/brands/xiaomi')}
+            />
+          )}
 
           {page.guideLinks.length > 0 ? (
             <section aria-labelledby="brand-guides" className="mt-12 space-y-4">

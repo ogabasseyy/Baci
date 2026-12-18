@@ -2,13 +2,20 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { jwtVerify } from 'jose';
 import { BUILDER_PILOT_ISSUER } from '../../src/lib/builder-connector/resource.ts';
+import { checkRedirectIsolation } from './check-redirect-isolation.test-support.ts';
 import { withBrokerFixture } from './server-fixture.test-support.ts';
 import { createTestBrowser, requireString } from './test-browser.ts';
 
-export async function exerciseBroker(isPilot: boolean, localClient = false) {
+export async function exerciseBroker(
+  isPilot: boolean,
+  localClient = false,
+  partnerCallback?: string,
+  partner = { id: 'baci-muse-builder-v1', name: 'Muse' }
+) {
   await withBrokerFixture(
     isPilot,
     async ({
+      seedOtherOwner,
       actor,
       pilot,
       issuer,
@@ -22,10 +29,11 @@ export async function exerciseBroker(isPilot: boolean, localClient = false) {
       upstreamState,
       changeOwnedTarget,
     }) => {
-      const clientId = localClient ? 'baci-codex-local-v1' : primaryId;
-      const callback = localClient
-        ? 'http://127.0.0.1:31589/callback'
-        : primaryCallback;
+      const primary = localClient ? 'baci-codex-local-v1' : primaryId;
+      const clientId = partnerCallback ? partner.id : primary;
+      const callback =
+        partnerCallback ??
+        (localClient ? 'http://127.0.0.1:31589/callback' : primaryCallback);
       const { jar, send } = createTestBrowser(issuer, transportOrigin);
       if (pilot) {
         const discovery = await send('/.well-known/oauth-authorization-server');
@@ -46,26 +54,16 @@ export async function exerciseBroker(isPilot: boolean, localClient = false) {
         assert(!metadata.scopes_supported.includes('storefront.publish'));
       }
       const verifier = randomBytes(32).toString('base64url');
-      const authPath = `/auth?${new URLSearchParams({ client_id: clientId, redirect_uri: callback, response_type: 'code', scope: localClient ? 'storefront.read storefront.write' : 'openid offline_access storefront.read storefront.write', state: 'outer-state', ...(localClient ? {} : { nonce: 'outer-nonce', prompt: 'consent' }), code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', resource })}`;
-      if (isPilot) {
-        const wrong = new URL(authPath, issuer);
-        wrong.searchParams.set(
-          'redirect_uri',
-          localClient ? primaryCallback : 'http://127.0.0.1:31589/callback'
+      const authPath = `/auth?${new URLSearchParams({ client_id: clientId, redirect_uri: callback, response_type: 'code', scope: localClient || partnerCallback ? 'storefront.read storefront.write' : 'openid offline_access storefront.read storefront.write', state: 'outer-state', ...(partnerCallback ? { prompt: 'login', login_hint: 'qa@example.com' } : localClient ? {} : { nonce: 'outer-nonce', prompt: 'consent' }), code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', resource })}`;
+      if (isPilot)
+        await checkRedirectIsolation(
+          send,
+          new URL(authPath, issuer),
+          primaryId,
+          primaryCallback,
+          localClient,
+          partnerCallback
         );
-        assert.equal((await send(wrong.pathname + wrong.search)).status, 400);
-        if (!localClient) {
-          wrong.searchParams.set('client_id', 'baci-codex-local-v1');
-          assert.equal((await send(wrong.pathname + wrong.search)).status, 400);
-        }
-        if (localClient) {
-          wrong.searchParams.set(
-            'redirect_uri',
-            'http://127.0.0.1:31590/callback'
-          );
-          assert.equal((await send(wrong.pathname + wrong.search)).status, 400);
-        }
-      }
       async function authorize(
         failure?: 'changed-target' | 'create' | 'deny' | 'upstream-state'
       ) {
@@ -108,14 +106,22 @@ export async function exerciseBroker(isPilot: boolean, localClient = false) {
         const consent = await send(requireString(innerReturn.location));
         assert.equal(consent.status, 200);
         assert.equal(consent.referrerPolicy, 'strict-origin');
-        assert.match(
-          consent.contentSecurityPolicy ?? '',
-          localClient
-            ? /form-action 'self' http:\/\/127\.0\.0\.1:31589\/callback;/
-            : isPilot
-              ? /form-action 'self' https:\/\/chatgpt\.com https:\/\/platform\.openai\.com\/apps-manage\/oauth;/
-              : /form-action 'self' https:\/\/chatgpt\.com;/
-        );
+        if (partnerCallback) {
+          assert.ok(consent.text.includes(`Connect Baci to ${partner.name}`));
+          assert.ok(
+            consent.contentSecurityPolicy?.includes(
+              `form-action 'self' ${new URL(callback).origin};`
+            )
+          );
+        } else
+          assert.match(
+            consent.contentSecurityPolicy ?? '',
+            localClient
+              ? /form-action 'self' http:\/\/127\.0\.0\.1:31589\/callback;/
+              : isPilot
+                ? /form-action 'self' https:\/\/chatgpt\.com https:\/\/platform\.openai\.com\/apps-manage\/oauth;/
+                : /form-action 'self' https:\/\/chatgpt\.com;/
+          );
         if (localClient)
           assert.match(consent.text, /Connect Baci to local Codex/);
         assert(!consent.text.includes('dedicated-upstream'));
@@ -189,7 +195,11 @@ export async function exerciseBroker(isPilot: boolean, localClient = false) {
         assert.equal(await authorize('deny'), null);
         assert.equal(await authorize('upstream-state'), null);
       }
+      const verifyOwner = partnerCallback
+        ? await seedOtherOwner(jar)
+        : undefined;
       const tokens = await authorize();
+      await verifyOwner?.();
       assert(tokens);
       const verified = await jwtVerify(tokens.access_token, publicKey, {
         issuer,
@@ -198,6 +208,11 @@ export async function exerciseBroker(isPilot: boolean, localClient = false) {
         typ: 'at+jwt',
       });
       const id = String(verified.payload.connectionId);
+      const lifetime = clientId === 'baci-muse-builder-v1' ? 3600 : 300;
+      assert.equal(
+        Number(verified.payload.exp) - Number(verified.payload.iat),
+        lifetime
+      );
       assert.equal(verified.payload.sub, actor);
       assert.equal(verified.payload.grantVersion, 1);
       const connection = await db.storage.readConnection(id);
@@ -228,6 +243,10 @@ export async function exerciseBroker(isPilot: boolean, localClient = false) {
           issuer,
           audience: resource,
         });
+        assert.equal(
+          Number(renewed.payload.exp) - Number(renewed.payload.iat),
+          lifetime
+        );
         assert.equal(renewed.payload.connectionId, id);
         assert.equal(renewed.payload.sub, actor);
       }
@@ -257,7 +276,7 @@ export async function exerciseBroker(isPilot: boolean, localClient = false) {
         grant_type: 'refresh_token',
         refresh_token: second.refresh_token,
       });
-      assert.equal(noResource.status === 200, localClient);
+      assert.equal(noResource.status === 200, localClient || !!partnerCallback);
       await db.storage.revoke(secondId);
       assert.equal(
         (await db.storage.readConnection(secondId))?.status,

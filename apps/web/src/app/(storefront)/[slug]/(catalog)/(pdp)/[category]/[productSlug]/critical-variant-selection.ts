@@ -8,6 +8,7 @@ import {
   resolveVariantSelectionParamResolution,
 } from '@baci/shared/lib';
 import { canonicalizeVariantAxis } from '@/components/storefront/ogabassey/variant-attributes';
+import { STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM } from '@/config/storefront-metadata-cache-bots';
 import { filterDefaultAdvertisedVariants } from '@/lib/default-advertised-variants';
 import type { Product, ProductVariant } from '@/lib/products';
 import {
@@ -135,6 +136,20 @@ export function getVariantPrimaryImage(
   return variant.primary_image || variant.images?.[0] || null;
 }
 
+export function exactRouteVariantId(params: CategoryProductRouteSearchParams) {
+  const id = params.variantId;
+  return typeof id === 'string' &&
+    id.trim() &&
+    id === id.trim() &&
+    Object.keys(params).every(
+      (key) =>
+        key === 'variantId' ||
+        key === STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM
+    )
+    ? id
+    : undefined;
+}
+
 export function shouldRedirectVariantSelectionParams(
   product: RouteSelectionProductInput,
   searchParams: CategoryProductRouteSearchParams
@@ -142,6 +157,10 @@ export function shouldRedirectVariantSelectionParams(
   if (!product.variants || product.variants.length === 0) {
     return false;
   }
+
+  // The resolver always returns variant_id or invalid_variant_id for this
+  // shape. Neither redirects. Selection and missing-link checks still run.
+  if (exactRouteVariantId(searchParams)) return false;
 
   // An unknown exact variant id is NOT redirected (mirrors the products
   // PDP resolver): stripping the param would silently render the default

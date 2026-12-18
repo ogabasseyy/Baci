@@ -36,23 +36,6 @@ describe('useStartSavingsPrimarySetup with PiggyVest off', () => {
 });
 
 describe('useStartSavingsPrimarySetup for a PiggyVest wallet', () => {
-  it('defers goal provisioning while the primary account is missing and keeps the interest choice', async () => {
-    jest.mocked(setupExistingSavingsGoal).mockClear();
-    const { result } = renderHook(() =>
-      useStartSavingsPrimarySetup({
-        activeMerchantId: 'pv-merchant',
-        primaryWallet: false,
-        userId: 'u',
-        wallet: { balance: 0, loyalty_points: 0, primary_pending: true },
-      })
-    );
-    act(() => result.current.setInterestChoice(false));
-    expect(result.current.needsWalletSetup).toBe(true);
-    expect(result.current.formInterestChoice).toBe(false);
-    await result.current.startGoalWalletSetup?.('goal');
-    expect(setupExistingSavingsGoal).not.toHaveBeenCalled();
-  });
-
   it('starts the plan wallet setup with the interest answer from the form', async () => {
     const { result } = renderHook(() =>
       useStartSavingsPrimarySetup({

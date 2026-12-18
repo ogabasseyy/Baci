@@ -2,33 +2,33 @@
 -- Result page views include pagination. Search submissions and autocomplete
 -- are separate metrics. Browser observations are directional, never proof of sale.
 WITH observations AS (
-  SELECT merchant_id, event_id, event_type, created_at,
+  SELECT merchant_id, event_id, event_type, coalesce(event_timestamp,created_at) AS occurred_at,
          lower(event_data->>'search_term') AS term,
          event_data->>'product_id' AS product,
          event_data->>'session_id' AS session_key,
          event_data->>'results_count' AS results
   FROM public.analytics_events
-  WHERE merchant_id = $1::uuid AND created_at >= now() - interval '30 days'
+  WHERE merchant_id = $1::uuid AND coalesce(event_timestamp,created_at) >= now() - interval '30 days'
     AND event_type IN ('search_results','search_result_click','add_to_cart')
     AND nullif(event_data->>'session_id','') IS NOT NULL
 ), clicks AS (
-  SELECT c.*, lead(created_at) OVER (
-    PARTITION BY merchant_id, session_key, product ORDER BY created_at,event_id
+  SELECT c.*, lead(occurred_at) OVER (
+    PARTITION BY merchant_id, session_key, product ORDER BY occurred_at,event_id
   ) AS next_click
   FROM observations c WHERE event_type='search_result_click'
 ), funnel AS (
   SELECT c.term,c.session_key,c.event_id,
     EXISTS (SELECT 1 FROM observations a WHERE a.event_type='add_to_cart'
       AND a.merchant_id=c.merchant_id AND a.session_key=c.session_key
-      AND a.product=c.product AND a.created_at>=c.created_at
-      AND a.created_at<least(c.next_click,c.created_at+interval '30 minutes')) AS added,
+      AND a.product=c.product AND a.occurred_at>=c.occurred_at
+      AND a.occurred_at<least(c.next_click,c.occurred_at+interval '30 minutes')) AS added,
     o.id AS paid_order
   FROM clicks c LEFT JOIN public.orders o
     ON o.merchant_id=c.merchant_id AND o.ad_tracking->>'searchClickId'=c.event_id
     AND o.ad_tracking->>'analyticsConsent'='true'
     AND o.payment_status='paid' AND o.cancelled_at IS NULL
     AND o.shipping_status IS DISTINCT FROM 'cancelled'
-    AND o.created_at BETWEEN c.created_at AND c.created_at+interval '30 minutes'
+    AND o.created_at BETWEEN c.occurred_at AND c.occurred_at+interval '30 minutes'
     AND EXISTS (SELECT 1 FROM public.order_items i
                 WHERE i.order_id=o.id AND i.product_id::text=c.product)
 ), views AS (

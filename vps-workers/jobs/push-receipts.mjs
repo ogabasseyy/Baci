@@ -11,9 +11,9 @@
  * Crontab: installed by vps-workers/deploy.sh (node path resolved at deploy time)
  */
 
-import { Expo } from 'expo-server-sdk';
 import { createClient } from '@supabase/supabase-js';
 import { config } from 'dotenv';
+import { Expo } from 'expo-server-sdk';
 
 config({ path: new URL('../.env', import.meta.url).pathname });
 
@@ -39,6 +39,12 @@ const { data: pendingTickets, error: fetchError } = await supabase
   .select('id, ticket_id, push_token')
   .eq('status', 'pending')
   .lt('created_at', new Date(Date.now() - 15 * 60 * 1000).toISOString())
+  // Expo drops receipts after 24h. Never let expired or missing IDs
+  // monopolize the batch before newly eligible tickets get a first check.
+  .gte('created_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
+  .order('checked_at', { ascending: true, nullsFirst: true })
+  .order('created_at', { ascending: true })
+  .order('id', { ascending: true })
   .limit(1000);
 
 if (fetchError) {
@@ -63,16 +69,23 @@ const chunks = expo.chunkPushNotificationReceiptIds(receiptIds);
 const deliveredIds = [];
 const failedTickets = [];
 const tokensToDeactivate = [];
+const missing = [];
 let chunkFailures = 0;
 let hadWriteError = false;
 
 for (const chunk of chunks) {
   try {
     const receipts = await expo.getPushNotificationReceiptsAsync(chunk);
-    for (const [receiptId, receipt] of Object.entries(receipts)) {
+    for (const receiptId of chunk) {
       const ticket = ticketMap.get(receiptId);
       if (!ticket) continue;
-
+      const receipt = Object.hasOwn(receipts, receiptId)
+        ? receipts[receiptId]
+        : undefined;
+      if (receipt?.status !== 'ok' && receipt?.status !== 'error') {
+        missing.push(ticket.id);
+        continue;
+      }
       if (receipt.status === 'ok') {
         deliveredIds.push(ticket.id);
       } else {
@@ -107,11 +120,23 @@ if (chunkFailures === chunks.length && chunks.length > 0) {
   process.exit(1);
 }
 
-if (deliveredIds.length > 0) {
+// Rotate unknown outcomes behind unchecked tickets.
+for (let offset = 0; offset < missing.length; offset += 50) {
+  const { error } = await supabase
+    .from('push_notification_tickets')
+    .update({ checked_at: new Date().toISOString() })
+    .in('id', missing.slice(offset, offset + 50));
+  if (error) {
+    hadWriteError = true;
+    console.error('[push-receipts] Failed to rotate missing receipts');
+  }
+}
+
+for (let offset = 0; offset < deliveredIds.length; offset += 50) {
   const { error } = await supabase
     .from('push_notification_tickets')
     .update({ status: 'delivered', checked_at: new Date().toISOString() })
-    .in('id', deliveredIds);
+    .in('id', deliveredIds.slice(offset, offset + 50));
   if (error) {
     hadWriteError = true;
     console.error(

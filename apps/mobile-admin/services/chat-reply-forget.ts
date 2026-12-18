@@ -12,7 +12,11 @@ export async function forgetChatReplyResponse(
   try {
     // Loaded on demand, like the rest of the push code: importing the native
     // module while the app's modules are evaluated can crash it.
-    const notifications = await import('expo-notifications');
+    const { getPushNotificationsModule } = await import(
+      './push-notification-native-modules'
+    );
+    const notifications = await getPushNotificationsModule();
+    if (!notifications) return;
     const last = notifications.getLastNotificationResponse();
     if (
       last?.actionIdentifier === response.actionIdentifier &&

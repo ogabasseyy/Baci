@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -15,7 +15,7 @@ function run({ mode, args = ['hermes', 'upload'], customMsg }) {
 printf '%s\\n' "$*" >> "$CALLS"
 count=$(wc -l < "$CALLS")
 if [[ -n "\${CUSTOM_MSG:-}" ]]; then echo "$CUSTOM_MSG"; exit 8; fi
-if [[ "$MODE" == transient && "$count" == 3 ]]; then exit 0; fi
+if [[ "$MODE" == transient && "$count" -eq 3 ]]; then exit 0; fi
 if [[ "$MODE" == auth ]]; then echo 'HTTP 401 unauthorized'; exit 7; fi
 echo 'failed to get release from hash: Request error: error sending request for url (https://synthetic.example/api/projects/1/error_tracking/releases/hash/test)'
 exit 8
@@ -77,3 +77,36 @@ for (const message of [
     assert.equal(result.calls.length, 3);
   });
 }
+
+function runAdminSetup(t, platform, name) {
+  const root = mkdtempSync(join(tmpdir(), 'admin-posthog-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const bin = join(root, 'node_modules/.bin');
+  const cli = join(root, 'node_modules/@posthog/cli');
+  mkdirSync(bin, { recursive: true });
+  mkdirSync(cli, { recursive: true });
+  writeFileSync(join(cli, 'run-posthog-cli.js'), 'console.log(JSON.stringify(process.argv.slice(2)))');
+  writeFileSync(join(bin, 'hog'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const workflow = readFileSync(new URL(`../workflows/${platform}-release.yml`, import.meta.url), 'utf8');
+  const body = workflow.split(`- name: ${name}\n        run: |\n`)[1]?.split('\n      - name:')[0];
+  assert.ok(body);
+  const path = join(root, 'path');
+  writeFileSync(path, '');
+  execFileSync('bash', ['-eo', 'pipefail', '-c', body.replace(/^          /gm, '')], {
+    cwd: root,
+    env: { ...process.env, GITHUB_PATH: path, GITHUB_WORKSPACE: root, HOME: root },
+  });
+  return { root, bin, path };
+}
+
+test('Admin Android exposes hog to native Gradle uploads', (t) => {
+  const { bin, path } = runAdminSetup(t, 'android', 'Normalize PostHog CLI executable bit');
+  assert.ok(readFileSync(path, 'utf8').split('\n').includes(bin));
+});
+
+test('Admin iOS preserves the Expo plugin conflict flag exactly once', (t) => {
+  const { root } = runAdminSetup(t, 'ios', 'Expose PostHog CLI to Xcode');
+  const args = ['dsym', 'upload', 'path with spaces', '--skip-on-conflict'];
+  const out = execFileSync(join(root, '.posthog/posthog-cli'), args, { encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(out), args);
+});

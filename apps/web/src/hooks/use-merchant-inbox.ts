@@ -86,7 +86,8 @@ export function useMerchantInbox() {
     let active = true;
     let inFlight = false;
     let lastPage = 1;
-    let incompletePage = 0;
+    const incompletePages = new Set<number>();
+    let canAdvance = false;
     let partialFirstPage = false;
     async function load(page = 1) {
       if (inFlight) return;
@@ -105,48 +106,37 @@ export function useMerchantInbox() {
         // Both sources have independent page sizes. Sort the full loaded
         // union on append and keep older pages across first-page refreshes.
         if (page === 1) partialFirstPage = !!result.partial;
-        if (page > 1 || lastPage > 1 || incompletePage) {
-          if (page > 1) {
-            incompletePage = result.partial ? page : 0;
-            if (!result.partial) lastPage = Math.max(page, lastPage);
-          }
-          setConversations((old) => {
-            const rows = new Map(old.map((row) => [row.id, row]));
-            for (const row of result.conversations) {
-              // Direct conversations never reopen. A stale list response must
-              // not override closure observed by the selected thread.
-              if (
-                row.id >= 4_000_000_000_000 &&
-                rows.get(row.id)?.status === 'resolved'
-              )
-                continue;
-              rows.set(row.id, row);
-            }
-            return [...rows.values()].sort((a, b) =>
-              (b.lastActivityAt ?? '').localeCompare(a.lastActivityAt ?? '')
-            );
-          });
-          if (page > 1)
-            setHasMoreConversations(
-              !!incompletePage || (page < 500 && result.hasMore)
-            );
-          setPartial(partialFirstPage || !!incompletePage);
-          return;
+        else if (result.partial) incompletePages.add(page);
+        else incompletePages.delete(page);
+        if (page >= lastPage) {
+          lastPage = page;
+          canAdvance = page < 500 && result.hasMore;
         }
-        setPartial(!!result.partial);
-        setConversations((old) =>
-          result.partial
-            ? [
-                ...result.conversations,
-                ...old.filter(
-                  (row) =>
-                    row.id >= 4_000_000_000_000 ===
-                    (result.partial === 'direct')
-                ),
-              ]
-            : result.conversations
-        );
-        setHasMoreConversations(result.hasMore);
+        const keepLoaded = lastPage > 1;
+        const selected = selectedIdRef.current;
+        setConversations((old) => {
+          const retained = old.filter(
+            (row) =>
+              keepLoaded ||
+              (row.id === selected && row.id >= 4_000_000_000_000) ||
+              (result.partial &&
+                row.id >= 4_000_000_000_000 === (result.partial === 'direct'))
+          );
+          const rows = new Map(retained.map((row) => [row.id, row]));
+          for (const row of result.conversations) {
+            if (
+              row.id >= 4_000_000_000_000 &&
+              rows.get(row.id)?.status === 'resolved'
+            )
+              continue;
+            rows.set(row.id, row);
+          }
+          return [...rows.values()].sort((a, b) =>
+            (b.lastActivityAt ?? '').localeCompare(a.lastActivityAt ?? '')
+          );
+        });
+        setPartial(partialFirstPage || incompletePages.size > 0);
+        setHasMoreConversations(canAdvance || incompletePages.size > 0);
         setListState('ready');
         return;
       }
@@ -156,8 +146,16 @@ export function useMerchantInbox() {
         current === 'ready' && next === 'unavailable' ? current : next
       );
     }
-    loadMoreRef.current = () => void load(incompletePage || lastPage + 1);
-    reloadListRef.current = () => void load();
+    function retryIncomplete() {
+      const page = incompletePages.values().next().value;
+      if (page !== undefined) void load(page);
+    }
+    loadMoreRef.current = () =>
+      canAdvance ? void load(lastPage + 1) : retryIncomplete();
+    reloadListRef.current = () =>
+      void load().then(() => {
+        if (active && !partialFirstPage) retryIncomplete();
+      });
     void load();
     const onVisibilityChange = () => {
       if (!document.hidden) void load();

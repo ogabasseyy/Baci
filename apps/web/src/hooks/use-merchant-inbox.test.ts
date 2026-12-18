@@ -241,3 +241,38 @@ it('retries a partial older page and updates its closed direct thread from the s
     expect(result.current.selectedConversation?.status).toBe('resolved')
   );
 });
+
+it('advances the healthy source while remembering missing pages', async () => {
+  const page = (id: number, hasMore: boolean, partial?: string) => ({
+    ok: true,
+    conversations: [conversation(id)],
+    hasMore,
+    partial,
+  });
+  api.fetchMerchantInboxConversations
+    .mockResolvedValueOnce(page(11, true, 'chatwoot'))
+    .mockResolvedValueOnce(page(12, true, 'chatwoot'))
+    .mockResolvedValueOnce(page(13, false, 'chatwoot'))
+    .mockResolvedValueOnce(page(14, false));
+  const { result } = renderHook(() => useMerchantInbox());
+  await waitFor(() => expect(result.current.listState).toBe('ready'));
+  await act(async () => result.current.loadMore());
+  await act(async () => result.current.loadMore());
+  expect(api.fetchMerchantInboxConversations).toHaveBeenLastCalledWith(3);
+  await act(async () => result.current.loadMore());
+  expect(api.fetchMerchantInboxConversations).toHaveBeenLastCalledWith(2);
+  expect(result.current.partial).toBe(true);
+});
+it('keeps a resolved selected direct chat when a new row displaces it', async () => {
+  const id = 4000000000009;
+  api.fetchMerchantInboxConversations.mockResolvedValueOnce({
+    ok: true,
+    conversations: [conversation(id)],
+    hasMore: true,
+  });
+  const { result } = renderHook(() => useMerchantInbox());
+  await waitFor(() => expect(result.current.listState).toBe('ready'));
+  act(() => result.current.selectConversation(id));
+  await act(async () => result.current.markDone(id));
+  expect(result.current.selectedConversation?.status).toBe('resolved');
+});

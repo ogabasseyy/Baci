@@ -10,6 +10,7 @@ export async function requestShoppingDecision(input: {
   santaPhase?: 'coming' | 'wishes';
   tenant: AgenticChatTenant;
   messages: OgabasseyChatTurn[];
+  admissionMessages?: OgabasseyChatTurn[];
   prior?: ShoppingState;
   deadlineMs: number;
   signal: AbortSignal;
@@ -35,6 +36,7 @@ export async function requestShoppingDecision(input: {
           currency: tenant.currencyCode,
           santaPhase: input.santaPhase,
           messages,
+          admissionMessages: input.admissionMessages,
           prior,
           signal,
           timeoutMs: Math.min(

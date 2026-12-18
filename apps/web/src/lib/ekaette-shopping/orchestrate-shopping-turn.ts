@@ -108,6 +108,10 @@ export async function orchestrateShoppingTurn(input: {
       : 'off';
   const start = messages.findIndex((turn) => turn.role === 'user');
   const shoppingMessages = isolated ? messages.slice(start) : messages;
+  const admissionMessages =
+    isolated && shoppingMessages.length === 1 && previous?.role === 'assistant'
+      ? input.messages.slice(-2)
+      : shoppingMessages;
   const { admitted, plan, search } = await requestShoppingDecision({
     // Only a fresh, public storefront conversation may speculate on catalogue identifiers.
     prefetchPublicModels: !isolated && !input.checkpoint && !input.prior,
@@ -118,6 +122,7 @@ export async function orchestrateShoppingTurn(input: {
     // Preserve the shopping discussion alongside the saved choices. After a
     // privacy boundary, skip any trailing acknowledgement of the private turn.
     messages: shoppingMessages,
+    admissionMessages,
     prior,
   });
   if (signal.aborted) return null;
@@ -158,17 +163,7 @@ export async function orchestrateShoppingTurn(input: {
       plan.missingDecisionInput &&
       !plan.targets.length
     ) {
-      if (
-        !safeShoppingConversation(
-          isolated &&
-            shoppingMessages.length === 1 &&
-            input.messages.at(-2)?.role === 'assistant'
-            ? input.messages.slice(-2)
-            : shoppingMessages,
-          prior,
-          true
-        )
-      ) {
+      if (!safeShoppingConversation(admissionMessages, prior, true)) {
         if (
           plan.continuesDecision &&
           prior?.coaching &&

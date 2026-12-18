@@ -58,6 +58,7 @@ export async function planShoppingTurn(input: {
   santaPhase?: 'coming' | 'wishes';
   currency: string;
   messages: OgabasseyChatTurn[];
+  admissionMessages?: OgabasseyChatTurn[];
   prior?: ShoppingState;
   timeoutMs: number;
   signal?: AbortSignal;
@@ -77,7 +78,7 @@ export async function planShoppingTurn(input: {
     };
   const providers = selectAttemptableProviders(
     shoppingModels(
-      safeHistory,
+      input.admissionMessages ?? input.messages,
       safeHistory.length === input.messages.length ? input.prior : undefined
     )
   );

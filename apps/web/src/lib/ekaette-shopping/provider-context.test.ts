@@ -398,3 +398,27 @@ it('keeps a reply to an external identifier question off public chains', async (
   });
   expect(run.mock.lastCall?.[0].promptForProvider).toBeUndefined();
 });
+it('does not disclose payment replies when the trimmed prompt contains only an amount', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'fake');
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
+  run.mockResolvedValue({
+    object: { intent: 'other', priority: null, targets: [], budget: null },
+  });
+  const answer = { role: 'user' as const, content: '₦400k' };
+  await planShoppingTurn({
+    currency: 'NGN',
+    messages: [answer],
+    admissionMessages: [
+      { role: 'assistant', content: 'How much have you paid?' },
+      answer,
+    ],
+    prior: {
+      version: 1,
+      targets: [],
+      budget: null,
+      coaching: { priority: 'battery', missingDecisionInput: 'budget' },
+    },
+    timeoutMs: 4000,
+  });
+  expect(run.mock.lastCall?.[0].promptForProvider).toBeUndefined();
+});

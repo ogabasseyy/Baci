@@ -589,3 +589,44 @@ it('starts an isolated shopping decision after a private conversation', async ()
     storage: [256],
   });
 });
+it('preserves the original privacy boundary for provider eligibility', async () => {
+  mock.plan.mockResolvedValue(null);
+  const messages = [
+    { role: 'assistant' as const, content: 'How much have you paid?' },
+    user('₦400k'),
+  ];
+  await orchestrateShoppingTurn({ ...options(), messages });
+  expect(mock.plan.mock.lastCall?.[0].admissionMessages).toEqual(messages);
+});
+it('clears a confirmed bare limit after subsequent corrections', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    continuesDecision: true,
+    clearBudget: true,
+    budget: null,
+    missingDecisionInput: 'candidates',
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    prior: {
+      version: 1,
+      targets: [],
+      budget: { amount: 500000, currency: 'NGN', exclusive: false },
+      coaching: {
+        priority: 'battery',
+        requirements: { colors: ['blue'] },
+        missingDecisionInput: 'candidates',
+      },
+    },
+    messages: [
+      user('Which phone?'),
+      { role: 'assistant', content: 'How much would you like to spend?' },
+      user('500000'),
+      user('Remove my spending limit'),
+    ],
+  });
+  expect(result?.state?.budget).toBeNull();
+  expect(result?.state?.coaching?.requirements?.colors).toEqual(['blue']);
+});

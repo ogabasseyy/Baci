@@ -28,6 +28,8 @@ interface UseOgabasseyChat {
   choose: ReturnType<typeof useDirectChatChoices>['choose'];
   input: string;
   setInput: (value: string) => void;
+  supportOffline?: boolean;
+  leaveSupport?:()=>Promise<void>;
   isLoading: boolean;
   proactiveMsg: string | null;
   setProactiveMsg: (msg: string | null) => void;
@@ -71,14 +73,23 @@ export function useOgabasseyChat({
       save: (value) => sessionStorage.setItem(key, value),
     });
   });
+  const [supportOffline,setSupportOffline]=useState(false);
+  async function leaveSupport(){
+    await channel?.reset();
+    setInput('');
+    setRestoring(false);
+    setSupportOffline(false);
+  }
   const [restoring,setRestoring]=useState(()=>!!channel?.active());
   const isLoading=sending||restoring;
   useEffect(() => {
     if (!isOpen || !channel || isSanta) return;
     const poll = () => {
       void channel.poll().then((batch) => {
-        setRestoring(false);
-          if (!batch || (!batch.messages.length && !batch.closed)) return;
+        if(!batch)return;
+          setSupportOffline(false);
+          setRestoring(false);
+          if (!batch.messages.length && !batch.closed) return;
         setMessages((old) => [
           ...old,
           ...batch.messages.map((message) => ({
@@ -88,7 +99,7 @@ export function useOgabasseyChat({
           })),
           ...(batch.closed ? [{role:'model' as const,supportOnly:true,text:'Human support has ended. Your next message will go to the AI assistant.',}] : []),
         ]);
-      }).catch(() => undefined);
+      }).catch(() => setSupportOffline(true));
     };
     poll();
     const timer = setInterval(poll, 5000);
@@ -327,6 +338,7 @@ export function useOgabasseyChat({
     choose,
     input,
     setInput,
+    supportOffline,leaveSupport,
     isLoading,
     proactiveMsg,
     setProactiveMsg,

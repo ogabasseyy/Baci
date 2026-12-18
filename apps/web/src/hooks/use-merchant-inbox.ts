@@ -51,6 +51,7 @@ export function useMerchantInbox() {
   const selectedIdRef = useRef<number | null>(null);
   const conversationsRef = useRef<MerchantInboxConversation[]>([]);
   conversationsRef.current = conversations;
+  const loadMoreRef = useRef<(() => void) | null>(null);
   const reloadListRef = useRef<(() => void) | null>(null);
   const reloadThreadRef = useRef<(() => void) | null>(null);
 
@@ -84,17 +85,36 @@ export function useMerchantInbox() {
   useEffect(() => {
     let active = true;
     let inFlight = false;
-    async function load() {
+    let lastPage = 1;
+    async function load(page = 1) {
       if (inFlight) return;
       inFlight = true;
       let result: Awaited<ReturnType<typeof fetchMerchantInboxConversations>>;
       try {
-        result = await fetchMerchantInboxConversations();
+        result =
+          page === 1
+            ? await fetchMerchantInboxConversations()
+            : await fetchMerchantInboxConversations(page);
       } finally {
         inFlight = false;
       }
       if (!active) return;
       if (result.ok) {
+        // Both sources have independent page sizes. Sort the full loaded
+        // union on append and keep older pages across first-page refreshes.
+        if (page > 1 || lastPage > 1) {
+          lastPage = Math.max(page, lastPage);
+          setConversations((old) => {
+            const rows = new Map(old.map((row) => [row.id, row]));
+            for (const row of result.conversations) rows.set(row.id, row);
+            return [...rows.values()].sort((a, b) =>
+              (b.lastActivityAt ?? '').localeCompare(a.lastActivityAt ?? '')
+            );
+          });
+          if (page > 1) setHasMoreConversations(page < 500 && result.hasMore);
+          setPartial(!!result.partial);
+          return;
+        }
         setPartial(!!result.partial);
         setConversations((old) =>
           result.partial
@@ -118,6 +138,7 @@ export function useMerchantInbox() {
         current === 'ready' && next === 'unavailable' ? current : next
       );
     }
+    loadMoreRef.current = () => void load(lastPage + 1);
     reloadListRef.current = () => void load();
     void load();
     const onVisibilityChange = () => {
@@ -126,6 +147,7 @@ export function useMerchantInbox() {
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       active = false;
+      loadMoreRef.current = null;
       reloadListRef.current = null;
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
@@ -152,6 +174,7 @@ export function useMerchantInbox() {
       );
       reloadListRef.current?.();
     },
+    loadMore: () => loadMoreRef.current?.(),
     hasMoreConversations,
     hasOlderMessages: thread.hasOlderMessages,
     listState,

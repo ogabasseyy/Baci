@@ -1,4 +1,6 @@
-import { directConfigured } from './direct-inbox';
+import { getConfiguredAgenticMerchantSlug } from '@/lib/agentic/agentic-merchant-slug';
+import { merchantShopping } from '@/lib/ekaette-shopping/merchant-shopping';
+import { directConfigured, directInbox } from './direct-inbox';
 import 'server-only';
 
 import { type NextRequest, NextResponse } from 'next/server';
@@ -90,7 +92,31 @@ export async function resolveMerchantInboxRequest(
   }
 
   const binding = getMerchantInboxBinding(merchantContext.merchantId);
-  if (!binding && !(direct && directConfigured())) {
+  let enabled = direct && directConfigured();
+  if (!binding && enabled) {
+    const { merchantId, merchantSlug } = merchantContext;
+    const configured =
+      !!merchantSlug && merchantSlug === getConfiguredAgenticMerchantSlug();
+    if (!configured && !merchantShopping({ merchantId, merchantSlug: '' })) {
+      // Keep past conversations accessible if the store later leaves the pilot.
+      const existing = await directInbox(merchantId, {
+        op: 'list',
+        page: 1,
+        status: 'all',
+      });
+      if (!existing)
+        return {
+          ok: false,
+          response: merchantInboxError(
+            503,
+            'Messages temporarily unavailable',
+            'temporarily_unavailable'
+          ),
+        };
+      enabled = !!existing.conversations?.length;
+    }
+  }
+  if (!binding && !enabled) {
     return {
       ok: false,
       response: merchantInboxError(

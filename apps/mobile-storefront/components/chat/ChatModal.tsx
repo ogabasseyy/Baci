@@ -191,7 +191,7 @@ function ChatModalContent({
               ]}
               testID="chat-input-container"
             >
-              {letterMode ? (
+              {letterMode || composerAccessory ? (
                 composerAccessory
               ) : (
                 <ChatSuggestionsRow

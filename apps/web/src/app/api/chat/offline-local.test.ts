@@ -179,6 +179,9 @@ it.skipIf(!socket)('round trip with Chatwoot offline', async () => {
     expect((await POST(req({ content: 'wrong store' }), ctx)).status).toBe(404);
     m.admin = '11111111-1111-4111-8111-111111111111';
     m.bound = false;
+    m.admin = '22222222-2222-4222-8222-222222222222';
+    expect((await list(req())).status).toBe(404);
+    m.admin = '11111111-1111-4111-8111-111111111111';
     m.edit = false;
     expect((await POST(req({ content: 'blocked' }), ctx)).status).toBe(403);
     m.edit = true;

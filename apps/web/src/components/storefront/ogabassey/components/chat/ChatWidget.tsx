@@ -62,6 +62,7 @@ const MerchantChat: FC<ChatWidgetProps & { owner: string }> = ({
     choose,
     input,
     setInput,
+    supportOffline,leaveSupport,
     isLoading,
     proactiveMsg,
     setProactiveMsg,
@@ -234,6 +235,7 @@ const MerchantChat: FC<ChatWidgetProps & { owner: string }> = ({
             </div>
           </div>
 
+          {supportOffline && <div role="status">Support is reconnecting. <button type="button" className="underline" onClick={leaveSupport}>Leave support and return to AI</button></div>}
           <ChatInput
             input={input}
             setInput={setInput}

@@ -138,7 +138,8 @@ it.each([
   await chat.request(ai, latest);
   expect(ai).not.toHaveBeenCalled();
   expect(send).toHaveBeenLastCalledWith(
-    expect.objectContaining({ op: 'start', messages: latest })
+    expect.objectContaining({ op: 'start', messages: latest }),
+    expect.any(AbortSignal)
   );
   if (reason === 'closed')
     expect((await chat.poll())?.messages[0].text).toBe('Bye');
@@ -233,4 +234,19 @@ it('restores all pages before closing the support session', async () => {
   const batch = await chat.poll();
   expect(batch?.messages).toHaveLength(101);
   expect(batch?.closed).toBe(true);
+});
+it('lets the shopper explicitly reset an unreachable session', async () => {
+  const save = vi.fn();
+  const chat = humanChat({
+    slug: 'shop',
+    load: () => 'saved',
+    save,
+    uuid: () => crypto.randomUUID(),
+    send: async () => new Response(null, { status: 503 }),
+  });
+  await expect(chat.poll()).rejects.toThrow();
+  expect(chat.active()).toBe(true);
+  await chat.reset();
+  expect(save).toHaveBeenCalledWith('');
+  expect(chat.active()).toBe(false);
 });

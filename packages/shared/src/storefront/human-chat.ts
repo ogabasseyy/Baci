@@ -17,7 +17,7 @@ type Options = {
   uuid: () => string;
   load: () => string;
   save: (key: string) => void;
-  send: (input: Command) => Promise<Response>;
+  send: (input: Command, signal?: AbortSignal) => Promise<Response>;
 };
 const tenantHeader = 'x-baci-santa-merchant-slug';
 
@@ -29,7 +29,7 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
   let polling = false;
   let pending = Promise.resolve();
   const queued: HumanMessage[] = [];
-  function serialize<T>(work: () => Promise<T>) {
+  function serialize<T>(work: () => T | Promise<T>) {
     const task = pending.then(work);
     pending = task.then(
       () => undefined,
@@ -48,19 +48,35 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
     }
     return token;
   }
+  async function dispatch(command: Command) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    try {
+      const response = await send(command, controller.signal);
+      // Read the complete body while the network timeout still applies.
+      const data =
+        response.ok || response.status === 404
+          ? await response.json()
+          : undefined;
+      return { response, data };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   async function exchange(command: Command) {
     // Only writes retry, using the same conversation key and message ID.
-    let res: Response;
+    let reply: Awaited<ReturnType<typeof dispatch>>;
     try {
-      res = await send(command);
+      reply = await dispatch(command);
     } catch (error) {
       if (command.op === 'poll') throw error;
-      res = await send(command);
+      reply = await dispatch(command);
     }
+    const { response: res, data } = reply;
     if (
       res.status === 404 &&
       res.headers.get(tenantHeader) === slug &&
-      (await res.json())?.missing === true
+      data?.missing === true
     )
       return { closed: true, messages: [], missing: true };
     if (command.op === 'start' && res.status >= 400 && res.status < 500)
@@ -75,10 +91,10 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
     }
     if (!res.ok || res.headers.get(tenantHeader) !== slug)
       throw new Error('Support unavailable');
-    const data: Batch = await res.json();
+
     if (typeof data.closed !== 'boolean' || !Array.isArray(data.messages))
       throw new Error('Invalid support response');
-    return { ...data, missing: false };
+    return { ...(data as Batch), missing: false };
   }
   function notice(text: string) {
     return new Response(text, {
@@ -133,6 +149,11 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
   }
   return {
     active: () => !!active(),
+    reset: () =>
+      serialize(() => {
+        queued.length = 0;
+        release();
+      }),
     request(ai: () => Promise<Response>, history: Turn[]) {
       // Capture the destination before an in-flight poll can close the session.
       const forStaff = !!active();
@@ -202,23 +223,16 @@ export function storefrontSupport(
 ) {
   return humanChat({
     ...input,
-    send: async (command) => {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 12000);
-      try {
-        return await fetch(input.endpoint, {
-          method: 'POST',
-          signal: controller.signal,
-          headers: {
-            'Content-Type': 'application/json',
-            'x-baci-human-chat': command.op,
-            'x-baci-storefront-slug': input.slug,
-          },
-          body: JSON.stringify(command),
-        });
-      } finally {
-        clearTimeout(timer);
-      }
-    },
+    send: (command, signal) =>
+      fetch(input.endpoint, {
+        method: 'POST',
+        signal,
+        headers: {
+          'Content-Type': 'application/json',
+          'x-baci-human-chat': command.op,
+          'x-baci-storefront-slug': input.slug,
+        },
+        body: JSON.stringify(command),
+      }),
   });
 }

@@ -91,7 +91,15 @@ export function ChatConversation({
       santaMode={santaMode}
       letterMode={!!letter}
       composerAccessory={
-        letter ? (
+        chat.supportOffline ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={chat.leaveSupport}
+            style={{ minHeight: 44 }}
+          >
+            <Text>Support is reconnecting. Leave support and return to AI</Text>
+          </Pressable>
+        ) : letter ? (
           <Pressable
             accessibilityRole="button"
             style={{ minHeight: 44, justifyContent: 'center' }}

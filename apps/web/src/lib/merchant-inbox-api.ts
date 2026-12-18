@@ -116,7 +116,7 @@ async function request<Schema extends z.ZodType>(
   };
 }
 
-export async function fetchMerchantInboxConversations(): Promise<
+export async function fetchMerchantInboxConversations(page = 1): Promise<
   | {
       ok: true;
       partial?: 'chatwoot' | 'direct';
@@ -126,7 +126,7 @@ export async function fetchMerchantInboxConversations(): Promise<
   | MerchantInboxApiFailure
 > {
   const result = await request(
-    BASE_PATH,
+    page === 1 ? BASE_PATH : `${BASE_PATH}?page=${page}`,
     merchantInboxConversationsResponseSchema
   );
   if (!result.ok) return result;

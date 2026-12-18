@@ -67,6 +67,13 @@ export function useChat(
     });
   });
   const support = santaMode ? undefined : channel;
+  const [supportOffline, setSupportOffline] = useState(false);
+  async function leaveSupport() {
+    await support?.reset();
+    setInput('');
+    setRestoring(false);
+    setSupportOffline(false);
+  }
   const [restoring, setRestoring] = useState(() => !!support?.active());
   const isLoading = sending || restoring;
   useEffect(() => {
@@ -75,8 +82,10 @@ export function useChat(
       void support
         .poll()
         .then((batch) => {
+          if (!batch) return;
+          setSupportOffline(false);
           setRestoring(false);
-          if (!batch || (!batch.messages.length && !batch.closed)) return;
+          if (!batch.messages.length && !batch.closed) return;
           setMessages((old) => [
             ...old,
             ...batch.messages.map((m) => ({
@@ -102,7 +111,7 @@ export function useChat(
               : []),
           ]);
         })
-        .catch(() => undefined);
+        .catch(() => setSupportOffline(true));
     };
     poll();
     const timer = setInterval(poll, 5000);
@@ -219,6 +228,8 @@ export function useChat(
     messages,
     input,
     setInput,
+    supportOffline,
+    leaveSupport,
     isLoading,
     flatListRef,
     inputRef,

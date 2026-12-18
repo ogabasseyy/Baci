@@ -93,8 +93,10 @@ export default function MessagesPage() {
               />
               {inbox.hasMoreConversations && (
                 <p className="border-t px-4 py-3 text-xs text-muted-foreground">
-                  Showing your most recent conversations. Older ones are not
-                  listed here yet.
+                  Showing your most recent conversations.{' '}
+                  <Button variant="link" onClick={inbox.loadMore}>
+                    Load more conversations
+                  </Button>
                 </p>
               )}
             </section>

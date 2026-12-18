@@ -115,7 +115,7 @@ export default function MessagesPage() {
                     }}
                   />
                   {/* Keyed so a draft never carries into another conversation. */}
-                  {inbox.selectedId >= 4_000_000_000_000 &&
+                  {(inbox.selectedId ?? 0) >= 4_000_000_000_000 &&
                   inbox.selectedConversation?.status === 'resolved' ? (
                     <p>This conversation is closed.</p>
                   ) : (

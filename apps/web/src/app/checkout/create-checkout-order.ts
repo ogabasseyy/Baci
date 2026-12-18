@@ -1,4 +1,5 @@
 import { getAdTrackingData } from '@/lib/ad-tracking-cookies';
+import { searchCheckoutRef } from '@/lib/analytics/search-funnel';
 import { apiPost } from '@/lib/api-client';
 import type { buildCheckoutOrderItems } from '@/lib/checkout/build-order-items';
 import type { ShippingQuote } from '@/types/shipping-quote';
@@ -56,7 +57,10 @@ export function createCheckoutOrder(
         state: input.data.state,
       },
       source: 'online_store',
-      ad_tracking: getAdTrackingData(),
+      ad_tracking: {
+        ...getAdTrackingData(),
+        ...searchCheckoutRef(input.merchantId),
+      },
       // The submit guard guarantees a selected quote. Carrier quotes reference
       // their persisted quote row; merchant rates send their bare configured
       // rate id and intentionally null the carrier fields.

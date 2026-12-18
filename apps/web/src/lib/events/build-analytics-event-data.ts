@@ -22,6 +22,33 @@ export function buildAnalyticsEventData(
   eventType: string
 ): Record<string, unknown> {
   const eventData: Record<string, unknown> = {};
+  if (eventType === 'search_results' || eventType === 'search_result_click') {
+    if (
+      input.analytics_consent !== true ||
+      !input.session_id ||
+      !input.search_term ||
+      /@|(?:\d[\s().+-]*){7}/.test(input.search_term)
+    )
+      return {};
+    const click = eventType === 'search_result_click';
+    const field = click ? 'position' : 'page';
+    const number = input.custom_data?.[field];
+    if (
+      typeof number !== 'number' ||
+      !Number.isSafeInteger(number) ||
+      number < 1 ||
+      number > 10000000 ||
+      (click && !input.product_id)
+    )
+      return {};
+    return {
+      session_id: input.session_id,
+      search_term: input.search_term.trim().slice(0, 200),
+      results_count: input.results_count,
+      [field]: number,
+      ...(click ? { product_id: input.product_id } : {}),
+    };
+  }
   if (isConversionEvent(eventType))
     eventData.targets = clientMarketingTargets({
       analytics: input.analytics_consent,

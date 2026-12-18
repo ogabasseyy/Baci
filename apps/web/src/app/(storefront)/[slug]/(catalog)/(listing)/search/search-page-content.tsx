@@ -12,6 +12,7 @@ import { SearchQueryDraftSession } from '@/components/storefront/search-refineme
 import { SearchRefinementControls } from '@/components/storefront/search-refinements/search-refinement-controls';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import { getConfiguredAgenticMerchantSlug } from '@/lib/agentic/agentic-merchant-slug';
+import { SearchFunnel } from '@/lib/analytics/search-funnel';
 import {
   findGiftCardPreviewMatches,
   isGiftCardPreviewEnabled,
@@ -208,6 +209,17 @@ export async function SearchPageContent({
                 didYouMean={searchFailed ? null : effectiveResult.didYouMean}
                 pathPrefix={pathPrefix}
               />
+              {searchQuery &&
+                !searchFailed &&
+                !invalidFilters &&
+                effectiveResult.count === 0 && (
+                  <SearchFunnel
+                    merchantId={merchant.id}
+                    query={searchQuery}
+                    count={0}
+                    page={page}
+                  />
+                )}
               {query && !searchFailed && (
                 <SearchComparisonTray
                   currency={merchantCurrency}
@@ -241,12 +253,20 @@ export async function SearchPageContent({
                     />
                   ) : searchQuery ? (
                     effectiveResult.products.length > 0 ? (
-                      <SearchResultsGrid
-                        merchantSlug={merchant.slug}
-                        pathPrefix={pathPrefix}
-                        priceFormatter={priceFormatter}
-                        products={effectiveResult.products}
-                      />
+                      <SearchFunnel
+                        merchantId={merchant.id}
+                        query={searchQuery}
+                        count={effectiveResult.count}
+                        page={page}
+                      >
+                        <SearchResultsGrid
+                          page={page}
+                          merchantSlug={merchant.slug}
+                          pathPrefix={pathPrefix}
+                          priceFormatter={priceFormatter}
+                          products={effectiveResult.products}
+                        />
+                      </SearchFunnel>
                     ) : totalPages > 0 ? (
                       <p className="p-6">
                         Products on this page are no longer available. Try

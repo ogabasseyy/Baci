@@ -1,9 +1,11 @@
 import { SEARCH_RESULTS_CARD_IMAGE_SIZES } from '@/components/storefront/ogabassey/components/product-grid-image-sizes';
+import { STOREFRONT_PRODUCTS_PER_PAGE } from '@/lib/storefront-pagination';
 import type { StorefrontSearchProductsPage } from '@/lib/storefront-search';
 import { ProductIndexCard } from '../products/product-index-card';
 import { SearchCompareButton } from './search-compare-button';
 
 interface SearchResultsGridProps {
+  page?: number;
   merchantSlug: string;
   pathPrefix: string;
   priceFormatter: Intl.NumberFormat;
@@ -14,6 +16,7 @@ interface SearchResultsGridProps {
  * Renders matched search products in a responsive grid with comparison actions.
  */
 export function SearchResultsGrid({
+  page = 1,
   merchantSlug,
   pathPrefix,
   priceFormatter,
@@ -28,7 +31,13 @@ export function SearchResultsGrid({
             : priceFormatter.format(product.price);
 
         return (
-          <div key={product.id}>
+          <div
+            key={product.id}
+            data-result-id={product.id}
+            data-result-position={
+              (page - 1) * STOREFRONT_PRODUCTS_PER_PAGE + index + 1
+            }
+          >
             <ProductIndexCard
               formattedPrice={formattedPrice}
               pathPrefix={pathPrefix}

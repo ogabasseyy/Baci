@@ -1,6 +1,5 @@
 import 'server-only';
 
-import { directoryClients } from '@/lib/builder-connector/directory-clients';
 import { verifyBuilderOnboardingIntent } from '@/lib/builder-connector/verify-builder-onboarding-intent';
 import { BUILDER_CALLBACK } from './authorize/authorization';
 import { getBuilderOnboardingConfig } from './onboarding-config';
@@ -29,8 +28,7 @@ function isDedicatedAuthorization(intent: Intent, clientId: string) {
   };
   return (
     (intent.clientId === 'baci-chatgpt-builder-v1' ||
-      intent.clientId === 'baci-muse-builder-v1' ||
-      directoryClients().some((client) => client.id === intent.clientId)) &&
+      intent.clientId === 'baci-muse-builder-v1') &&
     url.origin === upstream.origin &&
     url.pathname === '/auth/v1/oauth/authorize' &&
     !url.username &&

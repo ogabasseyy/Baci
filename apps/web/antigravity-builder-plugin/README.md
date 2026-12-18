@@ -4,7 +4,7 @@ Create a private storefront from your catalog, refine a saved draft, or inspect 
 
 ## Connect
 
-Enable the plugin in Antigravity and approve access in Baci with the account that owns your store. Check the store name before editing. Sign in or complete Baci onboarding if prompted. Never paste passwords or preview links into public issues.
+This private pilot only accepts the designated synthetic merchant. Enable the plugin in Antigravity and approve access in Baci with the pilot account. Check the store name before editing. Never paste passwords or preview links into public issues.
 
 ## Try it
 
@@ -14,4 +14,4 @@ Enable the plugin in Antigravity and approve access in Baci with the account tha
 
 The builder can discover stores, inspect capabilities, read and edit source, upload files, build, check progress and performance evidence, and create short-lived previews. Ask for a fresh preview if the link expires. Preview commerce is simulated. Publishing requires a separate decision in Baci. The plugin cannot take payments or place orders.
 
-Disconnect the integration in Baci to revoke access. If the wrong account appears, disconnect and sign in with the intended owner before continuing.
+Sign out of the plugin in Antigravity when finished. Ask the pilot operator to revoke the test grant in Baci and verify access has stopped. If the wrong account appears, cancel without approving.

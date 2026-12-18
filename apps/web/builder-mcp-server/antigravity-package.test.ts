@@ -6,7 +6,7 @@ import { pilotBuilderTools } from './pilot-builder-tools';
 import { pilotExperienceTools } from './pilot-experience-tools';
 
 it('ships only the private builder tools with a dedicated public client', () => {
-  const config = JSON.parse(
+  const config: unknown = JSON.parse(
     readFileSync(
       new URL('../antigravity-builder-plugin/mcp_config.json', import.meta.url),
       'utf8'
@@ -15,17 +15,18 @@ it('ships only the private builder tools with a dedicated public client', () => 
   const [client] = directoryClients({
     BACI_BUILDER_ANTIGRAVITY_ENABLED: 'true',
   });
+  const expectedTools = [...pilotBuilderTools, ...pilotExperienceTools];
   expect(config).toEqual({
     mcpServers: {
       builder: {
         serverUrl: BUILDER_PILOT_RESOURCE,
         oauth: { clientId: client.id },
-        enabledTools: [...pilotBuilderTools, ...pilotExperienceTools],
+        enabledTools: expectedTools,
       },
     },
   });
   expect(client.id).toBe('baci-antigravity-builder-v1');
-  for (const name of config.mcpServers.builder.enabledTools) {
+  for (const name of expectedTools) {
     expect(`mcp_baci_builder_${name}`.length).toBeLessThanOrEqual(64);
     expect(name).not.toMatch(/publish|order|payment/);
   }

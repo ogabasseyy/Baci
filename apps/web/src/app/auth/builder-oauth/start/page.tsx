@@ -1,7 +1,6 @@
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { ConnectionCard } from '@/components/storefront/experience/ConnectionCard';
-import { directoryClients } from '@/lib/builder-connector/directory-clients';
 import { readIntent } from '../onboarding-intent';
 import { readApprovedIntent } from '../read-approved-intent';
 import { approveBuilderOnboarding } from './approve-builder-onboarding';
@@ -108,11 +107,7 @@ async function BuilderOnboarding({ searchParams }: StartProps) {
         email.
       </p>
       <p className="note">
-        {flow.intent.clientId === 'baci-muse-builder-v1'
-          ? 'Muse'
-          : (directoryClients().find(
-              (client) => client.id === flow.intent.clientId
-            )?.name ?? 'ChatGPT')}{' '}
+        {flow.intent.clientId === 'baci-muse-builder-v1' ? 'Muse' : 'ChatGPT'}{' '}
         can view and edit drafts and renew access automatically. You decide when
         to publish in Baci.
       </p>

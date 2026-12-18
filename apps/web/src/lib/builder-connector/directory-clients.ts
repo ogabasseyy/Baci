@@ -1,4 +1,4 @@
-// Server-only configuration shared by the broker and signed onboarding page.
+export const antigravityClientId = 'baci-antigravity-builder-v1';
 type DirectoryClient = {
   id: string;
   name: 'Antigravity';
@@ -10,7 +10,7 @@ export function directoryClients(
   const clients: DirectoryClient[] = [];
   if (env.BACI_BUILDER_ANTIGRAVITY_ENABLED === 'true') {
     clients.push({
-      id: 'baci-antigravity-builder-v1',
+      id: antigravityClientId,
       name: 'Antigravity',
       callbacks: ['https://antigravity.google/oauth-callback'],
     });

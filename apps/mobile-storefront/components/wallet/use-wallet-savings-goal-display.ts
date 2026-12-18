@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { usePinnedSavingsGoal } from './use-pinned-savings-goal';
 import { usePrimaryWalletWatch } from './use-primary-wallet-watch';
 import { useWalletBalanceContractWarning } from './use-wallet-balance-contract-warning';
@@ -23,11 +23,24 @@ export function useWalletSavingsGoalDisplay({
     walletData: watch.wallet,
   });
   const wallet = usePrimaryWalletWatch({ ...watch, refetch });
+  // Only a confirmed in-sheet cancellation consumes this exact link.
+  // The sheet holds its confirmation while the cancelled goal leaves the list.
+  const routeKey = JSON.stringify([
+    watch.scopeKey,
+    routeAction,
+    goalPin.routeGoalId,
+  ]);
+  const [cancelled, setCancelled] = useState<string | null>(null);
+  if (cancelled && cancelled !== routeKey) setCancelled(null);
+  const onGoalCancelled = (id: string) => {
+    if (id === goalPin.routeGoalId) setCancelled(routeKey);
+  };
   const display = wallet && deriveWalletDisplayData(wallet, goalPin.goalId);
   // A cached wallet can omit the linked goal. Refresh it and hold the sheet
   // until it can open the named plan without falling back to another goal.
   const missingRequestedGoalId =
     routeAction === 'savings' &&
+    cancelled !== routeKey &&
     wallet &&
     goalPin.routeGoalId !== display?.activeSavingsGoal?.id
       ? goalPin.routeGoalId
@@ -40,5 +53,5 @@ export function useWalletSavingsGoalDisplay({
   useEffect(() => {
     if (missingRequestedGoalId) void refetch();
   }, [missingRequestedGoalId, refetch]);
-  return { display, missingRequestedGoal, selectedGoal };
+  return { display, missingRequestedGoal, selectedGoal, onGoalCancelled };
 }

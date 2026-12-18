@@ -70,6 +70,7 @@ export interface WalletContentProps {
   onResolveSavingsVariant: (
     variantId: string
   ) => Promise<SavingsVariantResolveResult>;
+  onGoalCancelled?: (goalId: string) => void;
   onCloseSavingsProgress: () => void;
   onManageCards: () => void;
   onFundSavingsWallet: () => void;

@@ -31,7 +31,6 @@ import { walletSavingsProgressModalStyles as styles } from './wallet-savings-pro
 import type { WalletSavingsProgressModalProps } from './wallet-savings-progress-modal.types';
 
 const COMPACT_SNAP_POINTS = ['64%', '92%'];
-/** The header's bottom margin (SPACING.md), outside its measured height. */
 const HEADER_GAP = 16;
 
 export function WalletSavingsProgressModal({
@@ -51,6 +50,7 @@ export function WalletSavingsProgressModal({
   onFundWallet,
   onSetupWallet,
   onRefreshWallet,
+  onGoalCancelled,
   onResolveVariant,
   overlay,
   phoneSwapStep,
@@ -60,9 +60,12 @@ export function WalletSavingsProgressModal({
 }: WalletSavingsProgressModalProps) {
   const colors = withSavingsBrand(themeColors);
   const settingUp = usePlanStillSettingUp(goal);
-  const cancel = useInSheetGoalCancel(goal, onRefreshWallet, visible);
-  // Every close drops an unsent cancel/complete review, declines a waiting
-  // funding question (else its funding never settles) and resets the parent.
+  const cancel = useInSheetGoalCancel(
+    goal,
+    onRefreshWallet,
+    visible,
+    onGoalCancelled
+  );
   const closeSheet = () => {
     cancel.closed();
     answerWalletFundPrompt(false);
@@ -78,12 +81,9 @@ export function WalletSavingsProgressModal({
       ? headerHeight + HEADER_GAP + bodyHeight
       : undefined
   );
-  if (!goal && !cancel.goal) {
-    return null;
-  }
+  if (!goal && !cancel.goal) return null;
   if (cancel.goal) {
     const cancelGoal = cancel.goal;
-    // Sign in, then come back to this goal's savings sheet.
     const signIn = (dismiss: () => void) => {
       dismiss();
       // Back via the goal link route, which re-checks the goal's account.

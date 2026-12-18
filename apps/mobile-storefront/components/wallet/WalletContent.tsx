@@ -215,6 +215,7 @@ export function WalletContent(props: WalletContentProps) {
           onCloseSavingsProgress();
         }}
         onFundWallet={onFundSavingsWallet}
+        onGoalCancelled={props.onGoalCancelled}
         onRefreshWallet={async () => onRefresh()}
         onResolveVariant={() => setShowSavingsVariantResolution(true)}
         overlay={savingsSheetOpen ? props.pinPrompt : null}

@@ -22,6 +22,7 @@ export type WalletSavingsProgressModalProps = {
   onChangeDevice: () => void;
   onClose: () => void;
   onFundWallet: () => void;
+  onGoalCancelled?: (goalId: string) => void;
   onSetupWallet?: () => void;
   onRefreshWallet?: () => Promise<unknown>;
   onResolveVariant?: () => void;

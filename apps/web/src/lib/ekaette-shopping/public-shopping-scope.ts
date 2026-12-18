@@ -42,7 +42,7 @@ function screened(text: string) {
       normalized
     ) ||
     /[\p{L}\p{N}]\.[\p{L}]|\p{L}\.\p{N}/u.test(normalized) ||
-    /\b(?:(?<!iphone )x|(?:i am|i['’]m|find me|reach me) on|on [\p{L}\p{N}]+ (?:as|under)|fb|tiktok|threads|reddit|bluesky|mastodon|wechat|tg|dm|pm|insta|message|reach|email|follow|contact|subscribe|ping|call|ring|connect|write|text|whatsapp|snap|tweet|username|handle|social|tag|access|paypal|visa|amex|mastercard|verve|expir\w*|ending|valid (?:thru|through)|mfa|2fa|mail|dot|cvc|cvv|cid|security code|id|identifier|ig|socials?|login|secret|pin|otp|password|passcode|contact)\b/iu.test(
+    /\b(?:(?<!iphone )x|(?:i am|i['’]m|find me|reach me) on|on [\p{L}\p{N}]+ (?:as|under)|fb|tiktok|threads|reddit|bluesky|mastodon|wechat|tg|dm|pm|insta|message|reach|email|follow|contact|subscribe|ping|call|ring|connect|write|text|whatsapp|snap|tweet|username|social|tag|access|paypal|visa|amex|mastercard|verve|expir\w*|ending|valid (?:thru|through)|mfa|2fa|mail|dot|cvc|cvv|cid|security code|id|identifier|ig|socials?|login|secret|pin|otp|password|passcode|contact)\b/iu.test(
       normalized
     ) ||
     /\b[a-z]{3,}\d{3,}\b/iu.test(normalized)
@@ -93,7 +93,7 @@ function screened(text: string) {
   // Refuse financial/account data and opaque numeric identifiers even
   // alongside public products. Never interpret them as purchase preferences.
   if (
-    /\b(?:user\s*(?:name|id)|handle|profile|social media|(?:ring|message|find|follow|ping|add|chat|connect|write|dm|reach|call|meet|locate) (?:with |to )?(?:me|us)|instagram|facebook|twitter|tiktok|snapchat|linkedin|wechat|signal|discord|messenger|skype|facetime|gmail|hotmail|yahoo|outlook|icloud|e-mail|mailbox|mailing)\b/iu.test(
+    /\b(?:user\s*(?:name|id)|(?:my|our|social|user) handle|handle (?:is|was|on)|profile|social media|(?:ring|message|find|follow|ping|add|chat|connect|write|dm|reach|call|meet|locate) (?:with |to )?(?:me|us)|instagram|facebook|twitter|tiktok|snapchat|linkedin|wechat|signal|discord|messenger|skype|facetime|gmail|hotmail|yahoo|outlook|icloud|e-mail|mailbox|mailing)\b/iu.test(
       visible
     ) ||
     /\b(?:auth\w*|login|log in|sign in|pass\w*|verification|code|token|reference|ref|balance|statement|credentials?|check\s*out|cart|basket|voucher\w*|coupon\w*|promo\w*|discount\w*|redeem\w*|accounts?|wallet|bank\w*|cards?|bnpl|loans?|password|pin|otp|bvn|nin|address|email|contact|recipient|delivery|orders?|invoice|tracking|refund|checkout|cvv|phone number)\b/iu.test(

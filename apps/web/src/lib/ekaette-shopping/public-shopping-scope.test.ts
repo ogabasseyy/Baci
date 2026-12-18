@@ -37,6 +37,7 @@ it('respects admitted public uses across the entire discussion without allowing 
 });
 
 it.each([
+  'Which phone will handle shooting skits all day outdoors?',
   'My priority is battery life. Which phone should I buy?',
   'My phone is an iPhone 12. Should I upgrade?',
   'iPhone 13 128GB',

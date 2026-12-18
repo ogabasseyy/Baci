@@ -26,7 +26,16 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
   let token: string | undefined;
   let cursor = 0;
   let restore = false;
-  let polling = false;
+  let pending = Promise.resolve();
+  const queued: HumanMessage[] = [];
+  function serialize<T>(work: () => Promise<T>) {
+    const task = pending.then(work);
+    pending = task.then(
+      () => undefined,
+      () => undefined
+    );
+    return task;
+  }
   function active() {
     if (token === undefined) {
       try {
@@ -47,94 +56,125 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
       if (command.op === 'poll') throw error;
       res = await send(command);
     }
+    if (
+      res.status === 404 &&
+      res.headers.get(tenantHeader) === slug &&
+      (await res.json())?.missing === true
+    )
+      return { closed: true, messages: [], missing: true };
     if (!res.ok || res.headers.get(tenantHeader) !== slug)
       throw new Error('Support unavailable');
     const data: Batch = await res.json();
     if (typeof data.closed !== 'boolean' || !Array.isArray(data.messages))
       throw new Error('Invalid support response');
-    return data;
+    return { ...data, missing: false };
   }
   function notice(text: string) {
     return new Response(text, {
       headers: { [tenantHeader]: slug, 'content-type': 'text/plain' },
     });
   }
+  async function drainPage() {
+    const key = active();
+    if (!key) return;
+    const data = await exchange({ op: 'poll', token: key, after: cursor });
+    queued.push(
+      ...data.messages.filter((m) => restore || m.sender === 'store')
+    );
+    cursor = data.messages.at(-1)?.id ?? cursor;
+    if (data.messages.length < 100) {
+      restore = false;
+      if (data.closed) release();
+    }
+    return data.closed;
+  }
+  function release() {
+    token = '';
+    cursor = 0;
+    restore = false;
+    try {
+      save('');
+    } catch {
+      /* Session is closed on the server. */
+    }
+  }
+  async function start(history: Turn[]) {
+    const key = uuid() + uuid();
+    const data = await exchange({
+      op: 'start',
+      token: key,
+      messages: history.slice(-200),
+    });
+    if (data.closed) throw new Error('Support unavailable');
+    token = key;
+    cursor = 0;
+    restore = false;
+    try {
+      save(key);
+    } catch {
+      /* Keep the active channel in memory if storage is blocked. */
+    }
+    return notice(
+      'Our team has your conversation. A person can reply here, so you won’t need to repeat yourself.'
+    );
+  }
   return {
-    async request(ai: () => Promise<Response>, history: Turn[]) {
-      const existing = active();
-      if (existing) {
-        const data = await exchange({
-          op: 'send',
-          token: existing,
-          messages: history.slice(-1),
-          clientMessageId: uuid(),
-        });
-        if (data.closed) throw new Error('Support conversation closed');
-        return notice('Sent to the team. Replies will appear here.');
-      }
-      let response: Response | undefined;
-      try {
-        response = await ai();
-      } catch {
-        /* A separate request can still reach the inbox. */
-      }
-      if (
-        response &&
-        (response.ok || response.status < 500) &&
-        !(
-          response.ok &&
-          response.headers.get(tenantHeader) === slug &&
-          ['static', 'catalog_unavailable', 'handoff'].includes(
-            response.headers.get('x-baci-chat-fallback') ?? ''
+    active: () => !!active(),
+    request(ai: () => Promise<Response>, history: Turn[]) {
+      // Capture the destination before an in-flight poll can close the session.
+      const forStaff = !!active();
+      return serialize(async () => {
+        if (forStaff || active()) {
+          const existing = active();
+          if (existing) {
+            const data = await exchange({
+              op: 'send',
+              token: existing,
+              messages: history.slice(-1),
+              clientMessageId: uuid(),
+            });
+            if (!data.closed)
+              return notice('Sent to the team. Replies will appear here.');
+            if (data.missing) release();
+            while (active()) {
+              if (!(await drainPage()))
+                throw new Error('Invalid session status');
+            }
+          }
+          return start(history.slice(-1));
+        }
+        let response: Response | undefined;
+        try {
+          response = await ai();
+        } catch {
+          /* A separate request can still reach the inbox. */
+        }
+        if (
+          response &&
+          (response.ok || response.status < 500) &&
+          !(
+            response.ok &&
+            response.headers.get(tenantHeader) === slug &&
+            ['static', 'catalog_unavailable', 'handoff'].includes(
+              response.headers.get('x-baci-chat-fallback') ?? ''
+            )
           )
         )
-      )
-        return response;
-      const key = uuid() + uuid();
-      const data = await exchange({
-        op: 'start',
-        token: key,
-        messages: history.slice(-200),
-      });
-      if (data.closed) throw new Error('Support unavailable');
-      token = key;
-      cursor = 0;
-      restore = false;
-      try {
-        save(key);
-      } catch {
-        /* Keep the active channel in memory if storage is blocked. */
-      }
-      return notice(
-        'Our team has your conversation. A person can reply here, so you won’t need to repeat yourself.'
-      );
-    },
-    async poll() {
-      const key = active();
-      if (!key || polling) return;
-      polling = true;
-      try {
-        const data = await exchange({ op: 'poll', token: key, after: cursor });
-        const messages = data.messages.filter(
-          (m) => restore || m.sender === 'store'
-        );
-        cursor = data.messages[data.messages.length - 1]?.id ?? cursor;
-        if (data.messages.length < 100) {
-          restore = false;
-          if (data.closed) {
-            try {
-              save('');
-            } catch {
-              /* Already closed on the server. */
-            }
-            token = '';
-            cursor = 0;
-          }
+          return response;
+        try {
+          return await start(history);
+        } catch (error) {
+          if (response?.ok) return response;
+          throw error;
         }
-        return { messages, closed: !token };
-      } finally {
-        polling = false;
-      }
+      });
+    },
+    poll() {
+      if (!active() && !queued.length) return Promise.resolve(undefined);
+      return serialize(async () => {
+        if (!queued.length) await drainPage();
+        return { messages: queued.splice(0), closed: !active() };
+      });
     },
   };
 }

@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { unavailable } from '@/lib/chatwoot/direct-admin';
-import { directInbox } from '@/lib/chatwoot/direct-inbox';
+import { directConfigured, directInbox } from '@/lib/chatwoot/direct-inbox';
 import { getMerchantInboxWaitingCount } from '@/lib/chatwoot/merchant-inbox-extra-client';
 import {
   merchantInboxJson,
@@ -21,6 +21,8 @@ export async function GET(request: NextRequest) {
   if (!external?.ok && !direct) return unavailable();
   return merchantInboxJson({
     count: (direct?.count ?? 0) + (external?.ok ? external.count : 0),
-    hasMore: external?.ok ? external.hasMore : false,
+    hasMore:
+      (external?.ok ? external.hasMore : !!resolved.binding) ||
+      (!direct && directConfigured()),
   });
 }

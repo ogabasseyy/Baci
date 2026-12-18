@@ -43,6 +43,11 @@ export default function MessagesPage() {
         </Card>
       ) : (
         <>
+          {inbox.partial && (
+            <p role="status">
+              Some conversations may be missing or out of date.
+            </p>
+          )}
           <InsightsCard />
           <Card className="grid h-[70vh] min-h-[420px] overflow-hidden p-0 md:grid-cols-[minmax(240px,320px)_1fr]">
             <section

@@ -42,6 +42,7 @@ export function resolveSuggestionNavigationPath(
 }
 
 export interface ChatMessage {
+  supportOnly?: boolean;
   localGreeting?: true;
   role: 'user' | 'model';
   text: string;

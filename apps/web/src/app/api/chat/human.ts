@@ -5,6 +5,7 @@ import { sha256Hex } from '@/lib/chatwoot/chat-event-intake';
 import { alertMerchantOfHandover } from '@/lib/chatwoot/chat-handover-alert';
 import { directInbox } from '@/lib/chatwoot/direct-inbox';
 import { scheduleMerchantInboxRealtimeNotify } from '@/lib/chatwoot/merchant-inbox-realtime';
+import { resolveCatalogTenant } from '@/lib/ekaette-shopping/catalog-tenant';
 import { withChatTenantHeader } from './chat-tenant';
 
 const token = z.string().regex(/^[0-9a-f-]{72}$/);
@@ -41,7 +42,8 @@ export async function humanRequest(req: Request, raw: unknown) {
     (parsed.data.op !== 'poll' && parsed.data.messages.at(-1)?.role !== 'user')
   )
     return new Response(null, { status: 400 });
-  const tenant = await resolveAgenticChatTenant(req);
+  const tenant =
+    (await resolveAgenticChatTenant(req)) ?? (await resolveCatalogTenant(req));
   if (
     !tenant ||
     tenant.merchantSlug !== req.headers.get('x-baci-storefront-slug')
@@ -52,8 +54,15 @@ export async function humanRequest(req: Request, raw: unknown) {
     ...command,
     hash: sha256Hex(secret),
   });
-  if (!result || result.missing)
-    return new Response(null, { status: result?.missing ? 404 : 503 });
+  if (!result) return new Response(null, { status: 503 });
+  if (result.missing)
+    return withChatTenantHeader(
+      Response.json(
+        { missing: true },
+        { status: 404, headers: { 'Cache-Control': 'private, no-store' } }
+      ),
+      tenant.merchantSlug
+    );
   const id = result.conversation?.id;
   if (command.op !== 'poll' && id && !result.closed) {
     const chat = { merchantId: tenant.merchantId, conversationId: id };

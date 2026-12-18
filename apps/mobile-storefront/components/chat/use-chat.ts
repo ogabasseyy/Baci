@@ -77,6 +77,7 @@ export function useChat(
           setMessages((old) => [
             ...old,
             ...batch.messages.map((m) => ({
+              supportOnly: true,
               id: `support-${m.id}`,
               role:
                 m.sender === 'customer'
@@ -122,6 +123,7 @@ export function useChat(
     }
 
     const userMessage: ChatMessage = {
+      ...(support?.active() ? { supportOnly: true } : {}),
       id: `user-${++_msgCounter.current}`,
       role: 'user',
       text,
@@ -129,7 +131,10 @@ export function useChat(
     };
 
     // An edited first letter replaces any failed attempt in Santa's context.
-    const history = santaMode && newLetter ? [] : messages;
+    const history =
+      santaMode && newLetter
+        ? []
+        : messages.filter((turn) => !turn.supportOnly);
     setMessages((prev) =>
       santaMode && newLetter ? [userMessage] : [...prev, userMessage]
     );

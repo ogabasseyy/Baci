@@ -79,6 +79,7 @@ export function useOgabasseyChat({
         setMessages((old) => [
           ...old,
           ...batch.messages.map((message) => ({
+            supportOnly: true,
             role: message.sender === 'customer' ? 'user' as const : 'model' as const,
             text: message.sender === 'store' ? 'Support: ' + message.text : message.text,
           })),
@@ -137,8 +138,8 @@ export function useOgabasseyChat({
   const handleSend = async (messageText: string) => {
     if (!messageText.trim() || isLoading) return;
 
-    const newMessage: ChatMessage = { role: 'user', text: messageText };
-    const history = takeHistory(messagesRef.current);
+    const newMessage: ChatMessage = { role: 'user', text: messageText, ...(channel?.active() ? { supportOnly: true } : {}) };
+    const history = takeHistory(messagesRef.current).filter((turn) => !turn.supportOnly);
     setMessages((prev) => [...prev, newMessage]);
     setInput('');
     setIsLoading(true);
@@ -174,6 +175,7 @@ export function useOgabasseyChat({
           role: 'model',
           text: displayText,
           santaActions,
+          ...(channel?.active() ? { supportOnly: true } : {}),
           ...(aiReply.events.length > 0 ? { uiEvents: aiReply.events } : {}),
           ...(aiReply.action ? { orderAction: aiReply.action } : {}),
           ...(aiReply.shoppingState ? { shoppingState: aiReply.shoppingState } : {}),

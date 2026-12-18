@@ -274,6 +274,7 @@ export async function requestChatReply({
           : aiResponseText;
 
       const aiMessage: ChatMessage = {
+        ...(support?.active() ? { supportOnly: true } : {}),
         id: createMessageId(chatReply.catalogUnavailable ? 'error' : 'ai'),
         role: 'model',
         text: santaMode ? displayText : formatEkaetteReplyText(displayText),

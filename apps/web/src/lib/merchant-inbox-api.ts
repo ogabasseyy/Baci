@@ -117,7 +117,12 @@ async function request<Schema extends z.ZodType>(
 }
 
 export async function fetchMerchantInboxConversations(): Promise<
-  | { ok: true; conversations: MerchantInboxConversation[]; hasMore: boolean }
+  | {
+      ok: true;
+      partial?: 'chatwoot' | 'direct';
+      conversations: MerchantInboxConversation[];
+      hasMore: boolean;
+    }
   | MerchantInboxApiFailure
 > {
   const result = await request(
@@ -127,6 +132,7 @@ export async function fetchMerchantInboxConversations(): Promise<
   if (!result.ok) return result;
   return {
     ok: true,
+    partial: result.data.partial,
     conversations: result.data.conversations,
     hasMore: result.data.hasMore,
   };

@@ -225,6 +225,9 @@ it('transfers a failed turn to support and sends follow-ups without invoking AI'
   await act(async () => {
     result.current.handleSend('Blue please');
   });
+  expect(
+    result.current.messages.slice(-3).every((turn) => turn.supportOnly)
+  ).toBe(true);
   expect(send.mock.calls.map(([, args]) => JSON.parse(args.body).op)).toEqual([
     undefined,
     'start',

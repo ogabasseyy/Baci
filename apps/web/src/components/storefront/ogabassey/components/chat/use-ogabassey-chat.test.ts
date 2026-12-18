@@ -868,6 +868,13 @@ it('keeps the same store and chat through a provider outage, a human response an
     const commands=send.mock.calls.slice(1).map(([,init])=>JSON.parse(init.body));
     expect(commands.map(m=>m.op)).toEqual(['start','poll','send']);
     expect(new Set(commands.map(m=>m.token)).size).toBe(1);
+    send.mockResolvedValueOnce(Response.json({closed:true,messages:[]},{headers}))
+      .mockResolvedValueOnce(new Response('Sure',{headers}));
+    await act(async()=>{await vi.advanceTimersByTimeAsync(5000);});
+    await act(async()=>result.current.handleSend('Another question'));
+    const body=send.mock.calls.at(-1)?.[1].body;
+    expect(body).toContain('Another question');
+    expect(body).not.toMatch(/Thank you|twin room|team/);
   } finally {
     unmount();
     vi.unstubAllGlobals();

@@ -23,7 +23,10 @@ vi.mock('next/server', async (importOriginal) => ({
   after: (fn: () => unknown) => fn(),
 }));
 vi.mock('@/lib/agentic/agentic-chat-tenant', () => ({
-  resolveAgenticChatTenant: () => ({
+  resolveAgenticChatTenant: () => null,
+}));
+vi.mock('@/lib/ekaette-shopping/catalog-tenant', () => ({
+  resolveCatalogTenant: () => ({
     merchantId: '11111111-1111-4111-8111-111111111111',
     merchantSlug: 'demo',
   }),
@@ -55,6 +58,7 @@ vi.mock('@/lib/chatwoot/chat-handover-alert', () => ({
 }));
 vi.mock('@/lib/csrf', () => ({ checkCsrfProtection: () => ({ valid: true }) }));
 
+import { GET as profile } from '../merchant/inbox/conversations/[conversationId]/customer/route';
 import {
   GET,
   POST,
@@ -136,6 +140,11 @@ it.skipIf(!socket)('round trip with Chatwoot offline', async () => {
     });
     expect(foreign.status).toBe(404);
     expect((await (await count(req())).json()).count).toBe(1);
+    expect((await (await count(req())).json()).hasMore).toBe(true);
+    expect((await (await list(req())).json()).partial).toBe('chatwoot');
+    expect(
+      (await list(new NextRequest('https://demo.test/?view=returning'))).status
+    ).toBe(503);
     const rows = inboxConversationsResponseSchema.parse(
       await (await list(req())).json()
     ).conversations;
@@ -143,6 +152,9 @@ it.skipIf(!socket)('round trip with Chatwoot offline', async () => {
     const ctx = {
       params: Promise.resolve({ conversationId: String(rows[0].id) }),
     };
+    expect(await (await profile(req(), ctx)).json()).toEqual({
+      customer: null,
+    });
     const thread = async () =>
       inboxThreadResponseSchema.parse(await (await GET(req(), ctx)).json())
         .messages;

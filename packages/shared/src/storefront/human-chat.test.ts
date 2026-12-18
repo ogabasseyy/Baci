@@ -86,3 +86,60 @@ it('does not claim success if the inbox is unreachable', async () => {
     )
   ).rejects.toThrow();
 });
+
+const headers = {
+  'x-baci-santa-merchant-slug': 'shop',
+  'x-baci-chat-fallback': 'static',
+};
+const latest = [{ role: 'user', content: 'Private follow up' }];
+it('keeps contact guidance if persistence fails', async () => {
+  const chat = humanChat({
+    slug: 'shop',
+    load: () => '',
+    save: vi.fn(),
+    uuid: () => crypto.randomUUID(),
+    send: async () => new Response(null, { status: 503 }),
+  });
+  expect(
+    await (
+      await chat.request(
+        async () => new Response('Contact store', { headers }),
+        latest
+      )
+    ).text()
+  ).toBe('Contact store');
+});
+it.each([
+  'missing',
+  'closed',
+])('recovers %s support without disclosing the follow up to AI', async (reason) => {
+  const ai = vi.fn();
+  const send = vi.fn(async ({ op }: { op: string }) => {
+    if (op === 'start')
+      return Response.json({ closed: false, messages: [] }, { headers });
+    if (reason === 'missing')
+      return Response.json({ missing: true }, { headers, status: 404 });
+    return Response.json(
+      {
+        closed: true,
+        messages:
+          op === 'poll' ? [{ sender: 'store', text: 'Bye', id: 10 }] : [],
+      },
+      { headers }
+    );
+  });
+  const chat = humanChat({
+    slug: 'shop',
+    load: () => 'old',
+    save: vi.fn(),
+    uuid: () => crypto.randomUUID(),
+    send,
+  });
+  await chat.request(ai, latest);
+  expect(ai).not.toHaveBeenCalled();
+  expect(send).toHaveBeenLastCalledWith(
+    expect.objectContaining({ op: 'start', messages: latest })
+  );
+  if (reason === 'closed')
+    expect((await chat.poll())?.messages[0].text).toBe('Bye');
+});

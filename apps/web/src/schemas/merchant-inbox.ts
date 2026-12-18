@@ -204,9 +204,10 @@ export const merchantInboxConversationSchema = z.object({
 }) satisfies z.ZodType<MerchantInboxConversation>;
 
 export const merchantInboxConversationsResponseSchema = z.object({
+  partial: z.enum(['chatwoot', 'direct']).optional(),
   conversations: z
     .array(merchantInboxConversationSchema)
-    .max(MERCHANT_INBOX_MAX_CONVERSATIONS_PER_PAGE),
+    .max(MERCHANT_INBOX_MAX_CONVERSATIONS_PER_PAGE + 50),
   hasMore: z.boolean(),
   page: z.number().int().positive(),
 });

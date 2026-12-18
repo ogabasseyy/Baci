@@ -37,6 +37,7 @@ export const inboxConversationSchema = z.object({
 });
 
 export const inboxConversationsResponseSchema = z.object({
+  partial: z.enum(['chatwoot', 'direct']).optional(),
   conversations: z.array(inboxConversationSchema),
   hasMore: z.boolean(),
   page: z.number().int().positive(),

@@ -34,6 +34,12 @@ export async function directAdmin(
     return merchantInboxError(404, 'Conversation not found', 'not_found');
   if (op === 'reply' && result?.closed)
     return merchantInboxError(409, 'Conversation is closed', 'closed');
+  if (op === 'reply' && (!result?.conversation || !result.message))
+    return merchantInboxError(
+      502,
+      'Reply delivery could not be confirmed',
+      'delivery_unknown'
+    );
   if (!result?.conversation) return unavailable();
   if (op === 'thread') {
     const messages = result.messages ?? [];

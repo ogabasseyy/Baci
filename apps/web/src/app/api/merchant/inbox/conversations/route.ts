@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { unavailable } from '@/lib/chatwoot/direct-admin';
-import { directInbox } from '@/lib/chatwoot/direct-inbox';
+import { directConfigured, directInbox } from '@/lib/chatwoot/direct-inbox';
 import { listConversationsWithCustomers } from '@/lib/chatwoot/merchant-inbox-list-with-customers';
 import {
   merchantInboxError,
@@ -42,7 +42,15 @@ export async function GET(request: NextRequest) {
   const conversations = [...local.slice(0, 50), ...external].sort((a, b) =>
     (b.lastActivityAt ?? '').localeCompare(a.lastActivityAt ?? '')
   );
+  const partial =
+    resolved.binding && !result?.ok
+      ? 'chatwoot'
+      : !direct && directConfigured()
+        ? 'direct'
+        : undefined;
+  if (partial && !conversations.length) return unavailable();
   return merchantInboxJson({
+    partial,
     conversations,
     hasMore: local.length > 50 || !!(result?.ok && result.hasMore),
     page: result?.ok ? result.page : query.data.page,

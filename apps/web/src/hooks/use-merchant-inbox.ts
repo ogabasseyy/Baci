@@ -43,6 +43,7 @@ export function useMerchantInbox() {
   const [conversations, setConversations] = useState<
     MerchantInboxConversation[]
   >([]);
+  const [partial, setPartial] = useState(false);
   const [hasMoreConversations, setHasMoreConversations] = useState(false);
   const [listState, setListState] = useState<MerchantInboxListState>('loading');
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -94,11 +95,24 @@ export function useMerchantInbox() {
       }
       if (!active) return;
       if (result.ok) {
-        setConversations(result.conversations);
+        setPartial(!!result.partial);
+        setConversations((old) =>
+          result.partial
+            ? [
+                ...result.conversations,
+                ...old.filter(
+                  (row) =>
+                    row.id >= 4_000_000_000_000 ===
+                    (result.partial === 'direct')
+                ),
+              ]
+            : result.conversations
+        );
         setHasMoreConversations(result.hasMore);
         setListState('ready');
         return;
       }
+      setPartial(true);
       const next = listStateFor(result.code);
       setListState((current) =>
         current === 'ready' && next === 'unavailable' ? current : next
@@ -129,6 +143,7 @@ export function useMerchantInbox() {
 
   return {
     conversations,
+    partial,
     hasMoreConversations,
     hasOlderMessages: thread.hasOlderMessages,
     listState,

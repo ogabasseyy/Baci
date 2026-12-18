@@ -19,7 +19,7 @@ vi.mock('@/lib/supabase/anon', () => ({
   createAnonClient: () => ({ rpc: m.rpc }),
 }));
 vi.mock('next/server', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('next/server')>()),
+  ...(await importOriginal<Record<string, unknown>>()),
   after: (fn: () => unknown) => fn(),
 }));
 vi.mock('@/lib/agentic/agentic-chat-tenant', () => ({
@@ -65,7 +65,7 @@ import { GET as count } from '../merchant/inbox/waiting-count/route';
 
 vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
 vi.mock('@/ai/provider', async (original) => ({
-  ...(await original<typeof import('@/ai/provider')>()),
+  ...(await original<Record<string, unknown>>()),
   checkRateLimit: () => ({ allowed: true }),
 }));
 

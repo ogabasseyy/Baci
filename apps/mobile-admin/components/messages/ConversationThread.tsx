@@ -44,6 +44,7 @@ export function ConversationThread({
     contactId: conversation?.contactId,
   });
   const manage = useInboxManage({
+    ownershipToken: thread.ownershipToken,
     conversationId,
     merchantId: thread.merchantId,
   });

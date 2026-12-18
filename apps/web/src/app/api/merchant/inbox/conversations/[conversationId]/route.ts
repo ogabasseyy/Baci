@@ -56,7 +56,9 @@ export async function PATCH(
         'Only closing is available for direct chats',
         'invalid_request'
       );
-    return directAdmin(resolved.merchantId, conversationId.data, 'resolve');
+    return directAdmin(resolved.merchantId, conversationId.data, 'resolve', {
+      readReceipt: request.headers.get('x-inbox-ownership-token') ?? undefined,
+    });
   }
   if (!resolved.binding) return unavailable();
   const binding = resolved.binding;

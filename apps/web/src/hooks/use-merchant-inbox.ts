@@ -213,6 +213,7 @@ export function useMerchantInbox() {
     loadEarlierMessages: thread.loadEarlierMessages,
     loadingOlderMessages: thread.loadingOlderMessages,
     messages: thread.messages,
+    receipt: thread.receipt,
     ownReplyId: thread.ownReplyId,
     selectConversation,
     selectedConversation:

@@ -54,6 +54,7 @@ export function useMerchantInboxThread({
   setConversations,
   reloadThreadRef,
 }: UseMerchantInboxThreadOptions) {
+  const [receipt, setReceipt] = useState<string>();
   const [messages, setMessages] = useState<MerchantInboxMessage[]>([]);
   const [hasOlderMessages, setHasOlderMessages] = useState(false);
   const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
@@ -64,7 +65,6 @@ export function useMerchantInboxThread({
   const [sendError, setSendError] = useState<MerchantInboxApiErrorCode | null>(
     null
   );
-
   const sendInFlight = useRef(new Set<number>());
   const selectedIdRef = useRef<number | null>(selectedId);
   selectedIdRef.current = selectedId;
@@ -75,6 +75,7 @@ export function useMerchantInboxThread({
   const ownershipTokensRef = useRef(new Map<number, string>());
 
   function resetSelectionFeedback() {
+    setReceipt(undefined);
     setSendError(null);
     setOwnReplyId(null);
   }
@@ -118,11 +119,10 @@ export function useMerchantInboxThread({
         setThreadState((current) => (current === 'ready' ? current : 'error'));
         return;
       }
-
+      setReceipt(result.ownershipToken);
       if (result.ownershipToken) {
         ownershipTokensRef.current.set(conversationId, result.ownershipToken);
       }
-
       if (
         result.conversation?.status === 'resolved' &&
         conversationId >= 4_000_000_000_000
@@ -138,14 +138,12 @@ export function useMerchantInboxThread({
         pageInput
       );
       fetchedWindowRef.current = snapshotInboxWindow(pageInput);
-
       if (!initializedCursor || hasGap) {
         initializedCursor = true;
         if (hasGap) threadEpochRef.current += 1;
         setHasOlderMessages(Boolean(result.hasOlder && result.nextBefore));
         nextBeforeRef.current = result.nextBefore ?? null;
       }
-
       if (!markReadInFlight && !document.hidden) {
         const plan = computeThreadReadPlan({
           conversations: conversationsRef.current,
@@ -291,6 +289,7 @@ export function useMerchantInboxThread({
     loadingOlderMessages,
     messages,
     ownReplyId,
+    receipt,
     resetSelectionFeedback,
     sendError,
     sendReply,

@@ -23,15 +23,17 @@ const STATE_MESSAGES = {
 
 function EndSupport({
   id,
+  receipt,
   onDone,
 }: {
   id: number;
+  receipt?: string;
   onDone: (id: number) => void;
 }) {
   const [state, setState] = useState<'idle' | 'saving' | 'failed'>('idle');
   async function finish() {
     setState('saving');
-    if (await closeDirectConversation(id)) {
+    if (await closeDirectConversation(id, receipt)) {
       onDone(id);
       return;
     }
@@ -39,11 +41,18 @@ function EndSupport({
   }
   return (
     <div>
-      <Button variant="outline" disabled={state === 'saving'} onClick={finish}>
+      <Button
+        variant="outline"
+        disabled={!receipt || state === 'saving'}
+        onClick={finish}
+      >
         End support and return to AI
       </Button>
       {state === 'failed' && (
-        <p role="alert">Could not close this conversation. Please retry.</p>
+        <p role="alert">
+          Could not close this conversation. Refresh and read the latest
+          messages before trying again.
+        </p>
       )}
     </div>
   );
@@ -151,6 +160,7 @@ export default function MessagesPage() {
                       <EndSupport
                         key={inbox.selectedId}
                         id={inbox.selectedId}
+                        receipt={inbox.receipt}
                         onDone={inbox.markDone}
                       />
                     )}

@@ -29,7 +29,9 @@ export async function directAdmin(
     id,
     op,
     before: args?.before,
-    ...(op === 'read' ? { readReceipt: args?.readReceipt } : {}),
+    ...(op === 'read' || op === 'resolve'
+      ? { readReceipt: args?.readReceipt }
+      : {}),
     ...(op === 'reply'
       ? {
           readReceipt: args?.ownershipToken,

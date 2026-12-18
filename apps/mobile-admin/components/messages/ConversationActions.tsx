@@ -64,7 +64,12 @@ export function ConversationActions({
       await onUpdate(update);
       return true;
     } catch {
-      Alert.alert('Could not save', 'Check your connection and try again.');
+      Alert.alert(
+        'Could not save',
+        conversation.id >= 4_000_000_000_000
+          ? 'Refresh and read the latest messages before trying again.'
+          : 'Check your connection and try again.'
+      );
       return false;
     }
   };

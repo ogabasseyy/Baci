@@ -177,7 +177,7 @@ export async function fetchMerchantInboxThread(
   };
 }
 
-export async function closeDirectConversation(id: number) {
+export async function closeDirectConversation(id: number, receipt?: string) {
   const result = await request(
     `${BASE_PATH}/${id}`,
     z.object({
@@ -188,7 +188,10 @@ export async function closeDirectConversation(id: number) {
     }),
     {
       method: 'PATCH',
-      headers: buildCsrfHeaders({ 'content-type': 'application/json' }),
+      headers: buildCsrfHeaders({
+        ...(receipt ? { 'x-inbox-ownership-token': receipt } : {}),
+        'content-type': 'application/json',
+      }),
       body: JSON.stringify({ status: 'resolved' }),
     }
   );

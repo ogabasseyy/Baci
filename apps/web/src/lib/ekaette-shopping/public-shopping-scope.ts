@@ -14,9 +14,22 @@ const privateContact =
 // Screen all shopper turns before public recovery. Product context is
 // required for disclosure, never used to select an intent or an answer.
 function screened(text: string) {
+  // Keep declarations of private attributes local regardless of the
+  // service name. Product budgets are already screened as amounts below.
+  const normalized = text.normalize('NFKC').replace(/\s+/gu, ' ');
+  if (
+    /\b(?:my|our) (?!budget\b)(?:[\p{L}-]+ ){1,4}(?:is|are|was|number)\b/iu.test(
+      normalized
+    ) ||
+    /\b(?:cvc|cvv|cid|security code|id|identifier|ig|socials?|login|secret|pin|otp|password|passcode|contact)\b/iu.test(
+      normalized
+    ) ||
+    /\b[a-z]{3,}\d{3,}\b/iu.test(normalized)
+  )
+    return false;
   const scope = classifyOgabasseyChatTurn({ role: 'user', content: text });
   if (
-    privateContact.test(text) ||
+    privateContact.test(normalized) ||
     scope.currentCommerce ||
     scope.currentPersonal ||
     scope.isolatesShoppingHistory
@@ -24,12 +37,10 @@ function screened(text: string) {
     return false;
   // Normalize explicit currency tokens and formatted large prices only for
   // the privacy check. The decision sees the original question.
-  const visible = text
-    .normalize('NFKC')
-    .replace(
-      /(?:(?:₦|\bNGN)\s*\d{5,8}|(?:₦|\bNGN\s*)?\b(?:\d{1,3}(?:,\d{3}){1,2}|\d{1,6}(?:\.\d{1,2})?[km]))\b/giu,
-      ' budget '
-    );
+  const visible = normalized.replace(
+    /(?:(?:₦|\bNGN)\s*\d{5,8}|(?:₦|\bNGN\s*)?\b(?:\d{1,3}(?:,\d{3}){1,2}|\d{1,6}(?:\.\d{1,2})?[km]))\b/giu,
+    ' budget '
+  );
   // Refuse financial/account data and opaque numeric identifiers even
   // alongside public products. Never interpret them as purchase preferences.
   if (

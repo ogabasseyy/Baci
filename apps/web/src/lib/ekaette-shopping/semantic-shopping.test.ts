@@ -245,6 +245,7 @@ it('keeps an earlier savings preference while coaching a fresh buying decision',
 it.each([
   'iPhone SE',
   'MacBook Air',
+  'Razr',
   'ThinkPad Yoga',
 ])('never presents an unverified %s as general buying guidance', async (model) => {
   mock.plan.mockResolvedValue({

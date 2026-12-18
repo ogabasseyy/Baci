@@ -185,3 +185,30 @@ it('supplies the initial candidate contract before there is a recommendation to 
   expect(input).not.toHaveProperty('referenceRule');
   expect(input).not.toHaveProperty('recommendation');
 });
+
+it.each([
+  'My CVC is 123.',
+  'My IG is shopper123.',
+  'My identifier is secretvalue.',
+  'My private tag is jbtest.',
+])('does not create a public recovery prompt for identity disclosures: %s', async (sensitive) => {
+  vi.stubEnv('OPENAI_API_KEY', 'fake');
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
+  vi.stubEnv('EKAETTE_PUBLIC_QWEN_RECOVERY', 'true');
+  vi.stubEnv('VERCEL_OIDC_TOKEN', 'fake');
+  run.mockResolvedValue({
+    object: { intent: 'other', targets: [], priority: null, budget: null },
+  });
+  const user = (content: string) => ({ role: 'user' as const, content });
+  for (const messages of [
+    [user(`Which phone should I buy? ${sensitive}`)],
+    [user(sensitive), user('Which phone should I buy?')],
+  ]) {
+    await planShoppingTurn({ currency: 'NGN', messages, timeoutMs: 4000 });
+    const opts = run.mock.lastCall?.[0];
+    expect(opts.chain.map((p: { name: string }) => p.name)).toEqual([
+      'openai:gpt-6-sol',
+    ]);
+    expect(opts.promptForProvider).toBeUndefined();
+  }
+});

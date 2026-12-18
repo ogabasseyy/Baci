@@ -156,6 +156,10 @@ export async function orchestrateShoppingTurn(input: {
       // introduce a specific device into the shortlist.
       const advice =
         plan.practicalAdvice &&
+        // Unrecognised proper nouns and trade names also need evidence.
+        !/\p{Lu}/u.test(
+          plan.practicalAdvice.replace(/(?:^|[.!?]\s+)\p{Lu}/gu, '')
+        ) &&
         !hasUnreturnedProductPhrase(plan.practicalAdvice, new Set())
           ? plan.practicalAdvice
           : undefined;

@@ -1,4 +1,5 @@
 import { jsonSchema } from 'ai';
+import { publicQuestionProjection } from '@/app/api/chat/is-public-shopping-text';
 import 'server-only';
 
 import { retainStorefrontShoppingRationale } from '@baci/shared/storefront';
@@ -164,7 +165,14 @@ export async function planShoppingTurn(input: {
       turns:
         restricted && previous?.journey
           ? []
-          : turns.slice(0, -1).filter((t) => !restricted || t.role === 'user'),
+          : turns
+              .slice(0, -1)
+              .filter((t) => !restricted || t.role === 'user')
+              .map((t) =>
+                restricted
+                  ? { ...t, content: publicQuestionProjection(t.content) }
+                  : t
+              ),
       recommendation: pick && {
         ...(restricted
           ? {
@@ -179,7 +187,9 @@ export async function planShoppingTurn(input: {
         colors: pick.colors,
         reference,
       },
-      question: turns.at(-1)?.content,
+      question: restricted
+        ? publicQuestionProjection(turns.at(-1)?.content ?? '')
+        : turns.at(-1)?.content,
       ...(amountsMentioned.length ? { amountsMentioned } : {}),
     });
   const flashProvider = `google:${shoppingFlash}`;

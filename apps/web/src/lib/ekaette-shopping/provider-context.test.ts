@@ -197,6 +197,8 @@ it('supplies the initial candidate contract before there is a recommendation to 
 
 it.each([
   'My CVC is 123.',
+  'My 2FA is 4821.',
+  'Mail me at jane dot doe at example dot com.',
   'drop it off at 12 palm way, ikeja.',
   'Ring me on zero eight zero three double one double two double three four.',
   'Please check out the iPhone 13 in my basket with coupon SAVE20.',
@@ -237,4 +239,31 @@ it.each([
     ]);
     expect(opts.promptForProvider).toBeUndefined();
   }
+});
+it('excludes unknown identifiers from public prompts while retaining the shopping goal', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'fake');
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
+  run.mockResolvedValue({
+    object: {
+      intent: 'clarify',
+      targets: [],
+      priority: 'battery',
+      budget: null,
+    },
+  });
+  await planShoppingTurn({
+    currency: 'NGN',
+    messages: [
+      {
+        role: 'user',
+        content: 'I am comparing two phones for battery life. UnlistedAlias.',
+      },
+    ],
+    timeoutMs: 4000,
+  });
+  const opts = run.mock.lastCall?.[0];
+  expect(opts.promptForProvider('openai:test')).toContain('UnlistedAlias');
+  const question = JSON.parse(opts.promptForProvider('google:test')).question;
+  expect(question).toContain('comparing two phones for battery life');
+  expect(question).not.toContain('UnlistedAlias');
 });

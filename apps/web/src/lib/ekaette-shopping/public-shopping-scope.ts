@@ -18,10 +18,10 @@ function screened(text: string) {
   // service name. Product budgets are already screened as amounts below.
   const normalized = text.normalize('NFKC').replace(/\s+/gu, ' ');
   if (
-    /\b(?:my|our) (?!(?:budget|priority|priorities|preference|preferences|choice|limit|(?:current |old |new )?(?:phone|device|laptop|tablet)) (?:is|are|was)\b)(?:[\p{L}-]+ ){1,4}(?:is|are|was|number)\b/iu.test(
+    /\b(?:my|our) (?!(?:budget|priority|priorities|preference|preferences|choice|limit|(?:current |old |new )?(?:phone|device|laptop|tablet)) (?:is|are|was)\b)(?:[\p{L}\p{N}-]+ ){1,4}(?:is|are|was|number)\b/iu.test(
       normalized
     ) ||
-    /\b(?:visa|amex|mastercard|verve|expir\w*|ending|valid (?:thru|through)|cvc|cvv|cid|security code|id|identifier|ig|socials?|login|secret|pin|otp|password|passcode|contact)\b/iu.test(
+    /\b(?:visa|amex|mastercard|verve|expir\w*|ending|valid (?:thru|through)|mfa|2fa|mail|dot|cvc|cvv|cid|security code|id|identifier|ig|socials?|login|secret|pin|otp|password|passcode|contact)\b/iu.test(
       normalized
     ) ||
     /\b[a-z]{3,}\d{3,}\b/iu.test(normalized)

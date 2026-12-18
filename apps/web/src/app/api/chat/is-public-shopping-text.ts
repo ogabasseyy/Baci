@@ -105,3 +105,50 @@ export function isPublicShoppingText(
       (galaxy && galaxyModel.test(token))
   );
 }
+
+// Disclosure only. An unfamiliar word no longer rejects an entire turn.
+// Only the model decides what to do with the resulting conversation.
+const recoveryTerms = new Set(
+  `
+sizes size capacities finishes colours configurations chosen variants availability
+compare compared comparing comparison comparisons recommend recommendation recommended tradeoffs decide deciding
+family dad mum parent everyday kids school pictures taking shooting monochrome
+photography pictures photos videos record recording edit editing locally local
+offline cloud files lots lot games game play long sessions storage camera display
+cheaper cheapest savings borrow borrowing credit today alternatives save saving
+aside money put shopping before after spend limit per less than needs help works
+worth unboxed sealed secondhand look watch for same still care matters down
+remaining within pay afford enough changed dropped prefer only later take well
+dey make abeg fit wan wey na be small
+two three both either neither vs suggest suggesting suggested choosing torn between
+life lasting lasts endurance charges charging charged daily routine commute charger electricity
+priority priorities tradeoff tradeoffs prefer preferred work workload travel trips days shifts
+filming skits outdoors outdoor outside indoors lighting low light moving motion children
+portraits zoom recording record shoot heat warm hot reliable power drains cooler brightness
+render rendering graphics architecture architectural walkthroughs sustained processing cooling
+off grid field journalist editing heavy multitasking apps use uses everyday current switch
+memory expandable microsd support update upgrades upgrade features compatible compatibility
+fast speed reliable smooth lag longer need want why instead keep exclude except avoid
+not never without no don't doesn't can't shouldn't won't i'm I'd i'll what’s that's same
+pick earlier original former latter first last recommendation recommended useful difference
+`
+    .toLowerCase()
+    .trim()
+    .split(/\s+/u)
+);
+export function publicQuestionProjection(question: string) {
+  return question.replace(
+    /(?:₦|\bNGN\s*)\d{5,8}\b|\b\d{1,3}(?:,\d{3}){1,2}\b|[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu,
+    (part) => {
+      const word = part.toLowerCase();
+      return publicWords.has(word) ||
+        recoveryTerms.has(word) ||
+        number.test(word) ||
+        galaxyModel.test(word) ||
+        /^\d{1,6}[km]$/u.test(word) ||
+        /^(?:₦|ngn\s*|\d{1,3},)/u.test(word)
+        ? part
+        : '…';
+    }
+  );
+}

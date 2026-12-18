@@ -215,3 +215,26 @@ it('does not erase a narrower item limit when the shared budget is echoed', () =
   );
   expect(next?.query[0].budget).toEqual(lower);
 });
+it('retains a confirmed coaching limit for newly named candidates until explicitly cleared', () => {
+  const budget = { currency: 'NGN', amount: 300000, exclusive: true };
+  const state: ShoppingState = {
+    version: 1,
+    targets: [],
+    budget,
+    coaching: { priority: 'battery', missingDecisionInput: 'candidates' },
+  };
+  const request = {
+    ...lookup,
+    intent: 'recommend',
+    targets: prior.targets.map((t) => ({ ...t, anchor: 'named' })),
+  };
+  const resolve = (clearBudget: boolean) =>
+    resolveShoppingAction(
+      { ...request, clearBudget },
+      'iPhone 12 or iPhone 13?',
+      'NGN',
+      state
+    );
+  expect(resolve(false)?.plan.budget).toEqual(budget);
+  expect(resolve(true)?.plan.budget).toBeNull();
+});

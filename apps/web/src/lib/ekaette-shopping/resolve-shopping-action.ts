@@ -86,7 +86,10 @@ export function resolveShoppingAction(
   const splitLimit = action.targets.some(
     (item) =>
       (item.budget === null && item.anchor !== 'named' && !action.budget) ||
-      (item.anchor === 'named' && !action.budget && !action.needsBudget)
+      (item.anchor === 'named' &&
+        !action.budget &&
+        !action.needsBudget &&
+        !prior?.coaching)
   );
   const budget = splitLimit ? null : requestedLimit;
   if (budget && budget.currency !== currency) return null;

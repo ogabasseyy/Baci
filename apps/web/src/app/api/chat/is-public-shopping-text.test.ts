@@ -55,3 +55,10 @@ it('treats a colour as public product vocabulary even when it can also be a name
   expect(eligible('coral iphone 11')).toBe(true);
   expect(eligible('iphone 11 for coral')).toBe(false);
 });
+it('retains labelled shopping amounts while masking unlabelled identifiers', async () => {
+  const { publicQuestionProjection } = await import(
+    './is-public-shopping-text'
+  );
+  expect(publicQuestionProjection('under ₦300,000')).toBe('under ₦300,000');
+  expect(publicQuestionProjection('phone 123456')).not.toContain('123456');
+});

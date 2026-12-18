@@ -1,3 +1,4 @@
+import { publicQuestionProjection } from '@/app/api/chat/is-public-shopping-text';
 import 'server-only';
 import type { EkaetteProductSpecResult } from '@/ai/ekaette-product-research';
 import { generateObjectWithChain } from '@/ai/generate-object-with-chain';
@@ -79,8 +80,14 @@ export async function rankPhoneSpecs(
             }),
             question: sanitizePromptInput(
               incomplete
-                ? workload(restricted ? context.question : context.need)
-                : context.question,
+                ? workload(
+                    restricted
+                      ? publicQuestionProjection(context.question)
+                      : context.need
+                  )
+                : restricted
+                  ? publicQuestionProjection(context.question)
+                  : context.question,
               700
             ).value,
           }

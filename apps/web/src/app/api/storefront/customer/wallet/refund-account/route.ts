@@ -13,6 +13,7 @@ import { resolvePrimaryWalletIdentity } from '@/lib/piggyvest/primary-wallet-ide
 import { readPrimaryWalletRuntime } from '@/lib/piggyvest/primary-wallet-runtime';
 import { PRIMARY_WALLET_STATEMENTS } from '@/lib/piggyvest/primary-wallet-statements';
 import {
+  lookupRefundIdentity,
   refundAccountDigest,
   refundConfig,
   startVerification,
@@ -63,24 +64,11 @@ async function handle(request: NextRequest, submit: boolean) {
       if (!(await checkRateLimit(request)).allowed)
         return reply({ state: 'review' }, 429);
     }
-    const body = submit ? await request.json().catch(() => null) : null;
-    const payout = z
-      .strictObject({
-        action: z.literal('payout'),
-        account: z.string().regex(/^\d{10}$/),
-      })
-      .safeParse(body);
-    // Only a new verification must reproduce the original onboarding
-    // fingerprint. Existing accounts remain accessible after profile edits.
-    const verification =
-      submit && !payout.success ? verificationInput.safeParse(body) : null;
-    if (verification && !verification.success)
-      return reply({ state: 'invalid' }, 400);
     const identity = await resolvePrimaryWalletIdentity({
       supabase: auth.supabase,
       user: auth.user,
       merchantId: config.merchantId,
-      forOnboarding: verification !== null,
+      forOnboarding: false,
     });
     if (!identity) return reply({ state: 'disabled' }, submit ? 403 : 200);
     const scope = {
@@ -124,6 +112,13 @@ async function handle(request: NextRequest, submit: boolean) {
       }));
       return reply({ ...status, banks });
     }
+    const body = await request.json().catch(() => null);
+    const payout = z
+      .strictObject({
+        action: z.literal('payout'),
+        account: z.string().regex(/^\d{10}$/),
+      })
+      .safeParse(body);
     if (payout.success && payoutKey) {
       const status = await store({ action: 'read' });
       if (status.state !== 'verified') return reply({ state: 'blocked' }, 403);
@@ -141,12 +136,16 @@ async function handle(request: NextRequest, submit: boolean) {
       });
       return reply({ ...status, payoutReady: saved.ready });
     }
-    if (!verification) return reply({ state: 'invalid' }, 400);
-    if (!('name' in identity)) return reply({ state: 'disabled' }, 403);
+    const verification = verificationInput.safeParse(body);
+    if (!verification.success) return reply({ state: 'invalid' }, 400);
+    const status = await store({ action: 'read' });
+    if (status.state !== 'available') return reply(status);
+    const signup = await lookupRefundIdentity(runtime.providerToken, scope);
+    if (!signup) return reply({ state: 'review' });
     return reply(
       await startVerification(
         { scope, key, secret: config.fingerprintKey },
-        identity,
+        { ...signup, contactEmail: identity.email },
         verification.data,
         store
       )

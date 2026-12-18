@@ -15,6 +15,8 @@ const input = {
   consent: true as const,
 };
 const identity = {
+  providerId: 'provider',
+  contactEmail: 'ada@example.test',
   name: 'Ada Johnson',
   email: 'ada@example.test',
   phone: '08000000000',

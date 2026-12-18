@@ -1,8 +1,11 @@
 import 'server-only';
 import { createHmac } from 'node:crypto';
 import { z } from 'zod';
+import { piggyvestCustomerLookupSchema } from '@/schemas/piggyvest-customer-lookup';
+import { piggyvestRequest } from './client';
 import type { PrimaryWalletIntentScope } from './primary-wallet-onboarding.types';
 import { primaryWalletOnboardingFingerprints } from './primary-wallet-onboarding-fingerprint';
+import { getPrimaryWalletProviderOrigin } from './primary-wallet-provider-origin';
 
 export function refundAccountDigest(
   secret: string,
@@ -114,30 +117,81 @@ async function provider(key: string, path: string, body: object) {
     .object({ status: z.literal(true), data: z.unknown().optional() })
     .parse(await response.json()).data;
 }
+// Keep contact details out of the general customer lookup. Only this
+// server-side check needs the original values to reproduce the wallet proof.
+const listingPage = piggyvestCustomerLookupSchema.shape.paginatedPayload;
+const signupContact = listingPage.shape.edges.element.extend({
+  email: z.email(),
+  name: z.string().min(1).max(200),
+  phone: z.string().min(7).max(20),
+});
+const signupListing = z.object({
+  paginatedPayload: listingPage.extend({
+    edges: z.array(z.unknown()).max(20),
+  }),
+});
+export async function lookupRefundIdentity(
+  token: string,
+  scope: PrimaryWalletIntentScope
+) {
+  const identifier = `baci:${scope.integrationId}:${scope.customerId}`;
+  const { paginatedPayload: page } = await piggyvestRequest(
+    { token, baseUrl: getPrimaryWalletProviderOrigin(scope.environment) },
+    signupListing,
+    '/api/v1/customers',
+    { query: { third_party_identifier: identifier } }
+  );
+  if (page.pageInfo.hasNextPage || page.edges.length !== 1) return null;
+  const parsed = signupContact.safeParse(page.edges[0]);
+  if (!parsed.success || parsed.data.third_party_identifier !== identifier)
+    return null;
+  const { id, email, name, phone } = parsed.data;
+  return { providerId: id, email, name, phone };
+}
+
 export async function startVerification(
   { key, secret, scope }: Config,
-  identity: { email: string; name: string; phone: string },
+  identity: {
+    providerId: string;
+    contactEmail: string;
+    email: string;
+    name: string;
+    phone: string;
+  },
   input: Input,
   store: (
     command: Record<string, string>
   ) => Promise<{ state: string; tail?: string }>
 ) {
   const { bank, account, bvn, first, last } = input;
-  const email = identity.email.toLowerCase();
-  const fingerprints = primaryWalletOnboardingFingerprints({
-    key: secret,
-    scope,
-    identity: {
-      email,
-      name: identity.name.normalize('NFKC'),
-      phone: identity.phone,
-      bvn,
-      third_party_identifier: `baci:${scope.integrationId}:${scope.customerId}`,
-    },
-  });
+  const email = identity.contactEmail.toLowerCase();
+  const fingerprint = (phone: string) =>
+    primaryWalletOnboardingFingerprints({
+      key: secret,
+      scope,
+      identity: {
+        email: identity.email.toLowerCase(),
+        name: identity.name.normalize('NFKC'),
+        phone,
+        bvn,
+        third_party_identifier: `baci:${scope.integrationId}:${scope.customerId}`,
+      },
+    });
+  // PiggyVest can return 234… for a number originally sent as 0… or +234….
+  // Check all representations of the same number within one BVN attempt.
+  const national = /^(?:0|[+]?234)([0-9]{10})$/.exec(identity.phone)?.[1];
+  const local = national && fingerprint(`0${national}`);
+  const international = national && fingerprint(`+234${national}`);
+  const digits = national && fingerprint(`234${national}`);
   const claim = await store({
     action: 'claim',
-    ...fingerprints,
+    providerId: identity.providerId,
+    ...(digits || fingerprint(identity.phone)),
+    ...(local && { localCurrent: local.current, localLegacy: local.legacy }),
+    ...(international && {
+      internationalCurrent: international.current,
+      internationalLegacy: international.legacy,
+    }),
     bank,
     tail: account.slice(-3),
     account: refundAccountDigest(secret, scope, bank, account),

@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { OGABASSEY_MERCHANT_ID as merchantId } from '@/config/ogabassey';
+import { primaryWalletOnboardingFingerprints } from '@/lib/piggyvest/primary-wallet-onboarding-fingerprint';
 import { PRIMARY_WALLET_STATEMENTS as statements } from '@/lib/piggyvest/primary-wallet-statements';
 import { refundAccountDigest } from '@/lib/piggyvest/refund-account';
 import { GET, POST } from './route';
@@ -83,7 +84,10 @@ beforeEach(() => {
   vi.stubEnv('REFUND_ACCOUNT_VERIFICATION', 'test');
   vi.stubEnv('PAYSTACK_SECRET_KEY', 'sk_test_fixture');
   vi.stubEnv('COMMISSION_DESTINATION_KEY', 'ab'.repeat(32));
-  mocks.runtime.mockReturnValue({ onboarding: { ...scope, fingerprintKey } });
+  mocks.runtime.mockReturnValue({
+    providerToken: 'fixture',
+    onboarding: { ...scope, fingerprintKey },
+  });
   mocks.csrf.mockResolvedValue({ valid: true });
   mocks.limit.mockResolvedValue({ allowed: true });
   signIn();
@@ -121,14 +125,45 @@ it('rejects invalid enrollment and missing consent before dispatch', async () =>
   expect(mocks.execute).not.toHaveBeenCalled();
   expect(mocks.fetch).not.toHaveBeenCalled();
 });
-it('requires the original onboarding profile for new bank verification', async () => {
-  signIn({ phone: null });
-  expect((await submit(input)).status).toBe(403);
-  expect(mocks.fetch).not.toHaveBeenCalled();
-  expect(mocks.execute).not.toHaveBeenCalled();
+const identifier = `baci:integration:${customerId}`;
+const customer = {
+  id: 'provider',
+  third_party_identifier: identifier,
+  name: 'Original Name',
+  email: 'original@example.test',
+  phone: '2348000000000',
+};
+function listing(edges: object[] = [customer], hasNextPage = false) {
+  return Response.json({
+    status: true,
+    message: 'OK',
+    data: { paginatedPayload: { edges, pageInfo: { hasNextPage } } },
+  });
+}
+it.each([
+  listing([], false),
+  listing([customer], true),
+  listing([customer, customer]),
+  listing([{ ...customer, third_party_identifier: 'other' }]),
+])('does not dispatch for an incomplete or unrelated PiggyVest lookup', async (response) => {
+  results({ state: 'available' });
+  mocks.fetch.mockResolvedValueOnce(response);
+  expect(await (await submit(input)).json()).toEqual({ state: 'review' });
+  expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  expect(mocks.execute).toHaveBeenCalledTimes(1);
 });
-it('dispatches verification after binding the customer and returns only masked status', async () => {
-  results({ state: 'claimed' }, { state: 'bound' });
+it('does not contact either provider for a pending verification', async () => {
+  results({ state: 'pending', tail: '789' });
+  expect(await (await submit(input)).json()).toEqual({
+    state: 'pending',
+    tail: '789',
+  });
+  expect(mocks.fetch).not.toHaveBeenCalled();
+});
+it('uses the wallet signup details after a name, phone and email change and the current verified email for Paystack', async () => {
+  signIn({ phone: null, email: 'previous@example.test', first_name: 'Edited' });
+  results({ state: 'available' }, { state: 'claimed' }, { state: 'bound' });
+  mocks.fetch.mockResolvedValueOnce(listing());
   mocks.fetch
     .mockResolvedValueOnce(
       Response.json({
@@ -139,6 +174,28 @@ it('dispatches verification after binding the customer and returns only masked s
     .mockResolvedValueOnce(Response.json({ status: true }));
   const response = await submit(input);
   expect(response.status).toBe(200);
+  const lookup = new URL(String(mocks.fetch.mock.calls[0][0]));
+  expect(lookup.origin).toBe('https://staging.piggyvest.business');
+  expect(lookup.searchParams.get('third_party_identifier')).toBe(identifier);
+  const claim = JSON.parse(mocks.execute.mock.calls[1][1][1]);
+  const original = primaryWalletOnboardingFingerprints({
+    key: fingerprintKey,
+    scope,
+    identity: { ...customer, bvn: input.bvn, phone: '08000000000' },
+  });
+  expect(claim.providerId).toBe('provider');
+  expect(Object.values(claim)).toEqual(
+    expect.arrayContaining([original.current, original.legacy])
+  );
+  expect(JSON.parse(mocks.fetch.mock.calls[1][1].body)).toEqual({ email });
+  for (const value of [
+    input.bvn,
+    input.account,
+    customer.email,
+    customer.name,
+    customer.phone,
+  ])
+    expect(JSON.stringify(mocks.execute.mock.calls)).not.toContain(value);
   expect(await response.json()).toEqual({ state: 'pending', tail: '789' });
   expect(mocks.execute).toHaveBeenLastCalledWith(statements.refundAccount, [
     JSON.stringify(scope),
@@ -193,7 +250,7 @@ it('does not enroll an unverified account', async () => {
   expect(mocks.execute).toHaveBeenCalledTimes(1);
 });
 it('returns a safe failure when the provider is unavailable', async () => {
-  results({ state: 'claimed' });
+  results({ state: 'available' });
   mocks.fetch.mockRejectedValueOnce(new Error('private provider details'));
   const response = await submit(input);
   expect(response.status).toBe(503);

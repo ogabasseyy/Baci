@@ -13,7 +13,7 @@ do $$
 declare
  m uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); u uuid:=gen_random_uuid(); i uuid:=gen_random_uuid();
  s jsonb:=jsonb_build_object('merchantId',m,'customerId',c,'userId',u,'integrationId',i,'businessId','shop','environment','staging');
- claim jsonb:=jsonb_build_object('action','claim','current',repeat('a',64),'legacy',repeat('b',64),
+ claim jsonb:=jsonb_build_object('action','claim','providerId','provider','current',repeat('a',64),'legacy',repeat('b',64),
  'account',repeat('c',64),'tail','789','match',repeat('d',64),'bank','007');
  e jsonb:=jsonb_build_object('customer','CUS_abc','match',repeat('d',64),'state','verified','integrationId',i,'environment','staging');
 begin

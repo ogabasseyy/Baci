@@ -23,3 +23,12 @@ describe('toClientAnalyticsDomainEventName', () => {
     ).toBe('analytics.purchase.observed.v1');
   });
 });
+
+it.each([
+  'search_results',
+  'search_result_click',
+])('keeps %s first party', (type) => {
+  expect(toClientAnalyticsDomainEventName(type, 'tenant_verified_client')).toBe(
+    'analytics.client.observed.v1'
+  );
+});

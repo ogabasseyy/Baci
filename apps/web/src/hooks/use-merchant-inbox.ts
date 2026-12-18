@@ -137,6 +137,7 @@ export function useMerchantInbox() {
           for (const row of result.conversations) {
             if (
               row.id >= 4_000_000_000_000 &&
+              row.status !== 'resolved' &&
               rows.get(row.id)?.status === 'resolved'
             )
               continue;

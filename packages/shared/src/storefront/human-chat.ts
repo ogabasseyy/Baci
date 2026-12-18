@@ -24,6 +24,7 @@ const tenantHeader = 'x-baci-santa-merchant-slug';
 // Keep the bearer capability separate from analytics, shopping state and AI prompts.
 export function humanChat({ slug, load, save, uuid, send }: Options) {
   let token: string | undefined;
+  let pendingStart: Command | undefined;
   let cursor = 0;
   let restore = false;
   let polling = false;
@@ -107,7 +108,7 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
   async function drainPage() {
     const key = active();
     if (!key) return;
-    const data = await exchange({ op: 'poll', token: key, after: cursor });
+    const data = await reconcile({ op: 'poll', token: key, after: cursor });
     queued.push(
       ...data.messages.filter((m) => restore || m.sender === 'store')
     );
@@ -118,7 +119,25 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
     }
     return data.closed;
   }
+  async function reconcile(command: Command) {
+    const result = await exchange(command);
+    if (
+      result.missing &&
+      pendingStart &&
+      pendingStart.token === command.token
+    ) {
+      // The first transfer never landed. Replay it under the same idempotent
+      // capability before delivering the next staff-only turn.
+      const recovered = await exchange(pendingStart);
+      if (recovered.missing) throw new Error('Transfer unavailable');
+      pendingStart = undefined;
+      return exchange(command);
+    }
+    pendingStart = undefined;
+    return result;
+  }
   function release() {
+    pendingStart = undefined;
     token = '';
     cursor = 0;
     restore = false;
@@ -140,11 +159,13 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
     } catch {
       /* Keep the active channel in memory if storage is blocked. */
     }
-    const data = await exchange({
+    pendingStart = {
       op: 'start',
       token: key,
       messages: history.slice(-200),
-    });
+    };
+    const data = await exchange(pendingStart);
+    pendingStart = undefined;
     if (data.closed) throw new Error('Support unavailable');
     return notice(
       'Our team has your conversation. A person can reply here, so you won’t need to repeat yourself.'
@@ -164,7 +185,7 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
         if (forStaff || active()) {
           const existing = active();
           if (existing) {
-            const data = await exchange({
+            const data = await reconcile({
               op: 'send',
               token: existing,
               messages: history.slice(-1),

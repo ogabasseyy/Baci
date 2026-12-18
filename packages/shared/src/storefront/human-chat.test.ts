@@ -299,3 +299,34 @@ it('preserves the first transfer when only the retry is refused', async () => {
   expect((await chat.poll())?.messages[0].text).toBe('Hello');
   expect(send.mock.calls[2][0].token).toBe(send.mock.calls[0][0].token);
 });
+
+it('restores the pending transcript before a staff follow-up after a missing transfer', async () => {
+  const send = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(
+      Response.json({ missing: true }, { headers, status: 404 })
+    )
+    .mockImplementation(async () =>
+      Response.json({ closed: false, messages: [] }, { headers })
+    );
+  const chat = humanChat({
+    slug: 'shop',
+    load: () => '',
+    save: vi.fn(),
+    uuid: () => crypto.randomUUID(),
+    send,
+  });
+  const history = [{ role: 'user', content: 'Original request' }];
+  const ai = vi.fn(async () => new Response('Contact store', { headers }));
+  await chat.request(ai, history);
+  await chat.request(ai, latest);
+  expect(ai).toHaveBeenCalledOnce();
+  expect(
+    send.mock.calls.filter(([c]) => c.op === 'start').at(-1)?.[0].messages
+  ).toEqual(history);
+  expect(send.mock.calls.at(-1)?.[0]).toMatchObject({
+    op: 'send',
+    messages: latest,
+  });
+});

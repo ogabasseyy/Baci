@@ -119,7 +119,7 @@ export function useMerchantInboxThread({
         setThreadState((current) => (current === 'ready' ? current : 'error'));
         return;
       }
-      setReceipt(result.ownershipToken);
+      if (result.ownershipToken) setReceipt(result.ownershipToken);
       if (result.ownershipToken) {
         ownershipTokensRef.current.set(conversationId, result.ownershipToken);
       }
@@ -235,7 +235,17 @@ export function useMerchantInboxThread({
         return;
       if (result.ok) {
         if (result.ownershipToken) {
-          ownershipTokensRef.current.set(conversationId, result.ownershipToken);
+          if (conversationId >= 4_000_000_000_000) {
+            setReceipt((current) => current ?? result.ownershipToken);
+          }
+          if (
+            conversationId < 4_000_000_000_000 ||
+            !ownershipTokensRef.current.has(conversationId)
+          )
+            ownershipTokensRef.current.set(
+              conversationId,
+              result.ownershipToken
+            );
         }
         setMessages((current) => mergeUniqueMessages(current, result.messages));
         setHasOlderMessages(Boolean(result.hasOlder && result.nextBefore));

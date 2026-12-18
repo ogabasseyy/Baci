@@ -282,7 +282,10 @@ export function useInboxThread(
     fetchNextPage,
     messages,
     merchantId,
-    ownershipToken: latestPage?.ownershipToken ?? ownershipTokenRef.current,
+    ownershipToken:
+      (conversationId >= 4_000_000_000_000
+        ? query.data?.pages.find((page) => page.ownershipToken)?.ownershipToken
+        : latestPage?.ownershipToken) ?? ownershipTokenRef.current,
     refreshLatestPage,
   };
 }

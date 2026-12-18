@@ -290,6 +290,16 @@ it.skipIf(!socket)('round trip with Chatwoot offline', async () => {
         (await page.json()).messages.map((item: { text: string }) => item.text)
       ).toEqual([session.messages[0].content]);
     }
+    const waiting = async () =>
+      inboxConversationsResponseSchema.parse(
+        await (
+          await list(new NextRequest('https://demo.test/?view=needs_reply'))
+        ).json()
+      ).conversations;
+    const original = (await waiting()).find(
+      (c) => c.lastMessage?.text === 'Question 0'
+    );
+    expect(original?.waitingSince).toBeTruthy();
     const long = {
       op: 'send',
       token: sessions[0].token,
@@ -301,6 +311,9 @@ it.skipIf(!socket)('round trip with Chatwoot offline', async () => {
     expect(first).toBeGreaterThan(0);
     await humanRequest(req(), long);
     expect(m.push.mock.lastCall?.[0].directMessageId).toBe(first);
+    expect(
+      (await waiting()).find((c) => c.id === original?.id)?.waitingSince
+    ).toBe(original?.waitingSince);
   } finally {
     await db.end();
     vi.unstubAllEnvs();

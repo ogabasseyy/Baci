@@ -1,6 +1,6 @@
 'use client';
 import {storefrontSupport} from '@baci/shared/storefront';
-import {type Dispatch,type SetStateAction,useState,useEffect} from 'react';
+import {type Dispatch,type SetStateAction,useState,useEffect,useRef} from 'react';
 import type {ChatMessage} from './types';
 export function useSupportChannel({storefrontSlug,owner,isOpen,isSanta,setInput,setMessages}:{
  storefrontSlug?:string; owner:string;isOpen:boolean;isSanta:boolean;
@@ -18,8 +18,11 @@ export function useSupportChannel({storefrontSlug,owner,isOpen,isSanta,setInput,
     });
   });
   const [supportOffline,setSupportOffline]=useState(false);
+  const generation=useRef(0);
   async function leaveSupport(){
+    generation.current++;
     await channel?.reset();
+    generation.current++;
     setInput('');
     setRestoring(false);
     setSupportOffline(false);
@@ -29,7 +32,9 @@ export function useSupportChannel({storefrontSlug,owner,isOpen,isSanta,setInput,
   useEffect(() => {
     if (!isOpen || !channel || isSanta) return;
     const poll = () => {
+      const current=generation.current;
       void channel.poll().then((batch) => {
+          if(current!==generation.current)return;
         if(!batch)return;
           // A draft addressed to the team must never cross into the AI channel.
           if (batch.closed) setInput('');
@@ -45,7 +50,7 @@ export function useSupportChannel({storefrontSlug,owner,isOpen,isSanta,setInput,
           })),
           ...(batch.closed ? [{role:'model' as const,supportOnly:true,text:'Human support has ended. Your next message will go to the AI assistant.',}] : []),
         ]);
-      }).catch(() => setSupportOffline(true));
+      }).catch(() => {if(current===generation.current)setSupportOffline(true)});
     };
     poll();
     const timer = setInterval(poll, 5000);

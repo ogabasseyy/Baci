@@ -19,7 +19,7 @@ const turn = z.object({
     .string()
     .min(1)
     .max(10000)
-    .refine((v) => !v.includes('\0')),
+    .refine((v) => !v.includes('\0') && !/[\ud800-\udfff]/u.test(v)),
 });
 const schema = z.discriminatedUnion('op', [
   z.strictObject({

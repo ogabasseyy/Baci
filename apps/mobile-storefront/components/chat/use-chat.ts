@@ -62,14 +62,23 @@ export function useChat(
       slug,
       endpoint: `${API_BASE_URL}/api/chat`,
       uuid: randomUUID,
-      load: () => SecureStore.getItem(key) ?? '',
-      save: (value) => SecureStore.setItem(key, value),
+      load: () =>
+        (Platform.OS === 'web'
+          ? sessionStorage.getItem(key)
+          : SecureStore.getItem(key)) ?? '',
+      save: (value) =>
+        Platform.OS === 'web'
+          ? sessionStorage.setItem(key, value)
+          : SecureStore.setItem(key, value),
     });
   });
   const support = santaMode ? undefined : channel;
   const [supportOffline, setSupportOffline] = useState(false);
+  const generation = useRef(0);
   async function leaveSupport() {
+    generation.current++;
     await support?.reset();
+    generation.current++;
     setInput('');
     setRestoring(false);
     setSupportOffline(false);
@@ -79,9 +88,11 @@ export function useChat(
   useEffect(() => {
     if (!isChatOpen || !support) return;
     const poll = () => {
+      const current = generation.current;
       void support
         .poll()
         .then((batch) => {
+          if (current !== generation.current) return;
           if (!batch) return;
           // A draft addressed to the team must never cross into the AI channel.
           if (batch.closed) setInput('');
@@ -113,7 +124,9 @@ export function useChat(
               : []),
           ]);
         })
-        .catch(() => setSupportOffline(true));
+        .catch(() => {
+          if (current === generation.current) setSupportOffline(true);
+        });
     };
     poll();
     const timer = setInterval(poll, 5000);

@@ -25,6 +25,12 @@ export async function directAdmin(
     clientMessageId?: string;
   }
 ) {
+  if (
+    op === 'reply' &&
+    args?.content &&
+    (args.content.includes('\0') || /[\ud800-\udfff]/u.test(args.content))
+  )
+    return merchantInboxError(400, 'Invalid message text', 'invalid_request');
   const result = await directInbox(merchantId, {
     id,
     op,
@@ -62,14 +68,13 @@ export async function directAdmin(
   if (op === 'thread') {
     const messages = result.messages ?? [];
     const hasOlder = messages.length === 100;
+    const observed = messages.findLast((m) => m.sender === 'customer');
     return merchantInboxJson({
       messages,
       conversation: result.conversation,
       // Both apps echo this opaque field on read. For a direct chat it
       // carries only the observed watermark, never authorization.
-      ...(!args?.before && messages.length
-        ? { ownershipToken: `direct:${id}:${messages[messages.length - 1].id}` }
-        : {}),
+      ...(observed ? { ownershipToken: `direct:${id}:${observed.id}` } : {}),
       hasOlder,
       nextBefore: hasOlder ? messages[0].id : null,
     });

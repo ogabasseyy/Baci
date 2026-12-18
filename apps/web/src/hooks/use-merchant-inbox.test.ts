@@ -347,3 +347,22 @@ it('keeps the warning when only the older page refresh succeeds', async () => {
   });
   expect(result.current.partial).toBe(true);
 });
+
+it('refreshes the last reply on resolved rows', async () => {
+  vi.useFakeTimers();
+  const row = { ...conversation(4000000000099), status: 'resolved' };
+  api.fetchMerchantInboxConversations
+    .mockReset()
+    .mockResolvedValueOnce({ ok: true, conversations: [row], hasMore: false })
+    .mockResolvedValue({
+      ok: true,
+      conversations: [{ ...row, lastMessage: message(777) }],
+      hasMore: false,
+    });
+  const { result } = renderHook(() => useMerchantInbox());
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(INBOX_LIST_POLL_MS);
+  });
+  expect(result.current.conversations[0].lastMessage?.id).toBe(777);
+});

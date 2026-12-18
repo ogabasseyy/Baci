@@ -1,7 +1,8 @@
 'use client';
 import { usePathname } from 'next/navigation';
 import Script from 'next/script';
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
+import { socialPixelContext } from '@/lib/analytics/social-pixel-context';
 import { isAnalyticsAllowed } from '@/lib/analytics-consent';
 import {
   initializeChatgptPixel,
@@ -20,9 +21,10 @@ export function ChatgptPixel({ pixelId }: { pixelId: string }) {
     enabled: validPixelId && allowed,
     pathname,
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (validPixelId) {
       initializeChatgptPixel(pixelId, isAnalyticsAllowed());
+      return socialPixelContext.activate('chatgpt', pixelId);
     }
   }, [pixelId, validPixelId]);
   useEffect(() => {

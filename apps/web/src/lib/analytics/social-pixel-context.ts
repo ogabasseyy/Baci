@@ -1,4 +1,4 @@
-type Destination = 'tiktok' | 'snapchat';
+type Destination = 'tiktok' | 'snapchat' | 'chatgpt';
 type ActivePixel = { id: string; ready: boolean };
 const active: Partial<Record<Destination, ActivePixel>> = {};
 /** SDK globals may survive a merchant transition; only the mounted pixel owns sends. */

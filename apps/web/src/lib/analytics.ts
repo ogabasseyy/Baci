@@ -6,9 +6,16 @@ import { type EcommerceItem, productToItem } from './analytics/product-to-item';
 import { trackCartView } from './analytics/track-cart-view';
 import { trackSocialFunnel } from './analytics/track-social-funnel';
 import { isAnalyticsAllowed } from './analytics-consent';
+import { measureChatgptFunnel } from './chatgpt-ads/pixel-client';
 import { facebookCatalogEvent } from './facebook-catalog-event';
 import { sanitizeTrackingUrl } from './privacy/sanitize-tracking-url';
 import { measureXEvent } from './x-ads/pixel-client';
+
+// Cart page impressions also call trackSocialFunnel, but aren't product views.
+function trackShoppingAction(...args: Parameters<typeof trackSocialFunnel>) {
+  measureChatgptFunnel(...args);
+  trackSocialFunnel(...args);
+}
 
 // Types for analytics events
 interface ViewItemParams {
@@ -94,7 +101,7 @@ export const analytics = {
         },
       ],
     });
-    trackSocialFunnel(
+    trackShoppingAction(
       'view_item',
       [
         {
@@ -153,7 +160,7 @@ export const analytics = {
         },
       ],
     });
-    trackSocialFunnel(
+    trackShoppingAction(
       'add_to_cart',
       [{ id: product.id, name: product.name, price: product.price, quantity }],
       currency,
@@ -216,7 +223,7 @@ export const analytics = {
         num_items: quantity,
       })),
     });
-    trackSocialFunnel(
+    trackShoppingAction(
       'begin_checkout',
       products.map(({ product, quantity }) => ({
         id: product.id,

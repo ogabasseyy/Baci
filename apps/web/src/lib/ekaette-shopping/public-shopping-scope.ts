@@ -10,7 +10,7 @@ import { canonicalPhoneModel } from './canonical-phone-model';
 // Keep address and contact details on the primary path even when the
 // message also contains a public product reference.
 const privateContact =
-  /\b(?:(?:p\W*o\W*|post(?:al)?\s*(?:office\s*)?)box|box\s*\d|pmb|mailbox|postal|avenue|ave|street|st|road|rd|lane|crescent|estate|boulevard|(?:flat|block|house)\s+\w{1,4}|apartment|compound|junction|plot|postcode|zip|reside|residence|located|live at|deliver\w*|ship\w*|dispatch|courier|send (?:it |this )?to|whatsapp|telegram|sms|call me|reach me|text me|dm me|mobile number|my mobile|my number|my line|starts with|ends with|digits|surname|full name|my name|house number|landmark|\d+[a-z]?\s+(?:[a-z]+\s+){0,4}(?:drive|close))\b/iu;
+  /\b(?:(?:p\W*o\W*|post(?:al)?\s*(?:office\s*)?)box|box\s*\d|pmb|mailbox|postal|avenue|ave|street|st|road|rd|lane|crescent|estate|boulevard|(?:flat|block|house)\s+\w{1,4}|apartment|compound|junction|plot|postcode|zip|reside|residence|located|(?:live|living|stay|staying|based|home|office|workplace) (?:at|in|on|by|near)|deliver\w*|ship\w*|dispatch|courier|send (?:it |this )?to|whatsapp|telegram|sms|call me|reach me|text me|dm me|mobile number|my mobile|my number|my line|starts with|ends with|digits|surname|full name|my name|house number|landmark|\d+[a-z]?\s+(?:[a-z]+\s+){0,4}(?:drive|close))\b/iu;
 // Screen all shopper turns before public recovery. Product context is
 // required for disclosure, never used to select an intent or an answer.
 function screenNumbers(normalized: string) {

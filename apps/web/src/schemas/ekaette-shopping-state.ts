@@ -38,6 +38,12 @@ export const shoppingStateSchema = z.strictObject({
       researchFocus: true,
       missingDecisionInput: true,
     })
+    .extend({
+      pendingAxes: z
+        .array(z.enum(['storage', 'colors']))
+        .max(2)
+        .optional(),
+    })
     .optional(),
   priority: shoppingPlanSchema.shape.priority.optional(),
   suggestion: z

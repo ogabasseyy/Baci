@@ -196,6 +196,7 @@ it('supplies the initial candidate contract before there is a recommendation to 
 });
 
 it.each([
+  'Which phone should I buy? I live on 12 the green.',
   'Which phone should I buy? my PO box 128',
   'Which phone should I buy? My phone is 08 03',
   'Which iPhone should I buy? My mobile starts with 08 03',

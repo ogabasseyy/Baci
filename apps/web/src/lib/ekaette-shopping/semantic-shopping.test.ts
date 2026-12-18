@@ -395,5 +395,22 @@ it.each([
   });
   if (choice.startsWith('256'))
     expect(result?.state?.coaching?.requirements?.storage).toEqual([256]);
-  else expect(result?.state?.coaching?.unverifiedRequirements).toBe(true);
+  else {
+    expect(result?.state?.coaching?.pendingAxes).toEqual(['storage']);
+    mock.plan.mockResolvedValueOnce({
+      ...plan,
+      intent: 'clarify',
+      targets: [],
+      continuesDecision: true,
+      missingDecisionInput: 'budget',
+      requirements: { storage: [256] },
+    });
+    const confirmed = await orchestrateShoppingTurn({
+      ...options(),
+      checkpoint: result?.checkpoint,
+      messages: [user('I need 256GB')],
+    });
+    expect(confirmed?.state?.coaching?.pendingAxes).toBeUndefined();
+    expect(confirmed?.state?.coaching?.unverifiedRequirements).toBe(false);
+  }
 });

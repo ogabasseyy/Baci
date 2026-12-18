@@ -186,12 +186,15 @@ export async function orchestrateShoppingTurn(input: {
           : previous
             ? (prior?.budget ?? null)
             : null;
+      const pendingAxes = new Set(previous?.pendingAxes);
+      for (const axis of ['storage', 'colors'] as const) {
+        if (asked?.[axis] === undefined) continue;
+        if (asked[axis] === requirements?.[axis]) pendingAxes.delete(axis);
+        else pendingAxes.add(axis);
+      }
       const coaching = {
+        ...(pendingAxes.size ? { pendingAxes: [...pendingAxes] } : {}),
         unverifiedRequirements:
-          (asked?.storage !== undefined &&
-            asked.storage !== requirements?.storage) ||
-          (asked?.colors !== undefined &&
-            asked.colors !== requirements?.colors) ||
           plan.unitHealth === 'requirement' ||
           (plan.unverifiedRequirements ??
             previous?.unverifiedRequirements ??

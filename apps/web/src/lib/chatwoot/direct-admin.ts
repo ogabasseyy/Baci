@@ -42,8 +42,14 @@ export async function directAdmin(
     return merchantInboxError(404, 'Conversation not found', 'not_found');
   if (result?.conversation && result.conversation.id !== id)
     return unavailable();
+  if (op === 'resolve' && result?.stale)
+    return merchantInboxError(
+      409,
+      'Read the latest message before closing this conversation.',
+      'stale_conversation'
+    );
   if (op === 'reply' && result?.closed)
-    return merchantInboxError(409, 'Conversation is closed', 'closed');
+    return merchantInboxError(410, 'Conversation is closed', 'closed');
   if (op === 'reply' && (!result?.conversation || !result.message))
     return merchantInboxError(
       502,

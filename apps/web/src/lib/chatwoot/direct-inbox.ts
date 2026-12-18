@@ -21,6 +21,7 @@ type Result = {
   count?: number;
   fresh?: boolean;
   closed?: boolean;
+  stale?: boolean;
   missing?: boolean;
 };
 type Operation =

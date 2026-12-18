@@ -86,10 +86,13 @@ export async function humanRequest(req: Request, raw: unknown) {
     );
   const id = result.conversation?.id;
   if (command.op !== 'poll' && id && !result.closed) {
+    const directMessageId =
+      result.message?.id ?? result.conversation?.lastMessage?.id;
     const chat = { merchantId: tenant.merchantId, conversationId: id };
     scheduleMerchantInboxRealtimeNotify({ ...chat, kind: 'message' });
     if (command.op === 'send') {
       const event = {
+        directMessageId,
         ...chat,
         customerName: 'Storefront guest',
         preview: 'A customer replied in your storefront inbox.',
@@ -110,6 +113,7 @@ export async function humanRequest(req: Request, raw: unknown) {
     if (command.op === 'start')
       after(async () => {
         await alertMerchantOfHandover({
+          directMessageId,
           ...chat,
           eventKey: `direct-handover-${id}`,
           customerName: 'Storefront guest',

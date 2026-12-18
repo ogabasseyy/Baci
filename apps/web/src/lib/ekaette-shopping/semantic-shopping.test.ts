@@ -510,6 +510,7 @@ it.each([
   ['How much did you deposit?', '₦400k', null],
   ['How much was debited?', '₦400k', null],
   ['How much would you like to spend?', '500000', 500000],
+  ['How much would you like to spend?', '₦400,000', 400000],
 ] as const)('validates the conversation behind %s', async (question, answer, amount) => {
   mock.plan.mockResolvedValue({
     ...plan,
@@ -880,4 +881,40 @@ it('withdraws an unverified requirement independently of disclosure', async () =
     messages: [user('Water resistance no longer matters 😊')],
   });
   expect(result?.state?.coaching?.unverifiedRequirements).toBe(false);
+});
+it('keeps new mandatory requirements unresolved without retaining private values', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    continuesDecision: true,
+    missingDecisionInput: 'candidates',
+    unverifiedRequirements: true,
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    prior: {
+      version: 1,
+      budget: null,
+      targets: [],
+      coaching: { priority: 'battery' },
+    },
+    messages: [user('It must be water resistant 😊')],
+  });
+  expect(result?.state?.coaching?.unverifiedRequirements).toBe(true);
+});
+it('never reinterprets a foreign ceiling after projection', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    priority: 'camera',
+    missingDecisionInput: 'candidates',
+    budget: { amount: 300000, currency: 'NGN', exclusive: true },
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    messages: [user('Which phone under 300k KES?')],
+  });
+  expect(result?.state?.budget).toBeNull();
 });

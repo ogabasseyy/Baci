@@ -7,18 +7,6 @@ import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 const finishes = `black white red yellow green
 pink purple blue silver gold midnight starlight graphite titanium natural desert deep
 space gray grey light dark orange coral lavender mint`;
-const finishNames = new Set(finishes.split(/\s+/u));
-// A finish is not a trusted identifier in a partially understood request.
-// Never export or retain it when the rest of the context is opaque.
-export function ambiguousFinish(text: string) {
-  return (
-    text
-      .toLowerCase()
-      .split(/[^\p{L}]+/u)
-      .some((word) => finishNames.has(word)) &&
-    publicQuestionProjection(text).includes('…')
-  );
-}
 const publicWords = new Set(
   `
 a about actually again all also am an and any are as at be between both but by can

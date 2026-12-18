@@ -4,7 +4,6 @@ import {
 } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { hasCatalogProductCue } from '@/app/api/chat/fast-catalog-language';
 import {
-  ambiguousFinish,
   isPublicShoppingText,
   isUnambiguousProductText,
 } from '@/app/api/chat/is-public-shopping-text';
@@ -24,6 +23,11 @@ const privateContact =
 function screenNumbers(normalized: string) {
   // Check the complete number before discounting labelled capacities.
   const digits = normalized
+    // Normalize monetary groups before testing phone prefixes. Leave
+    // leading zero groups and every unlabelled number intact.
+    .replace(/(?:₦|\bNGN)\s*[1-9]\d{0,2}(?:,\d{3}){1,2}\b/giu, (amount) =>
+      amount.replaceAll(',', '')
+    )
     .replace(
       /\b(?:double|triple|quadruple)\s+(?=zero|oh|one|two|three|four|five|six|seven|eight|nine|\d)/giu,
       '00 '
@@ -59,7 +63,7 @@ function screenedShoppingInput(text: string, pendingBudget = false) {
       normalized
     ) ||
     /[\p{L}\p{N}]\.[\p{L}]|\p{L}\.\p{N}/u.test(normalized) ||
-    /\b(?:(?<!iphone )x|(?:i am|i['’]m|find me|reach me) on|on [\p{L}\p{N}]+ (?:as|under)|fb|tiktok|threads|reddit|bluesky|mastodon|wechat|tg|(?:me|us)(?: [\p{L}-]+){0,2} (?:on|at|via|through|using)|on zoom|via zoom|invite\w*|join|add|chat|meet\w*|zoom id|channel|direct|username|dm|pm|insta|message|reach|email|follow|contact|subscribe|ping|call|ring|connect|write|text|whatsapp|snap|tweet|username|social|tag|access|send|cash|money to|funds?|payouts?|receipts?|payee|beneficiary|venmo|paypal|visa|amex|mastercard|verve|expir\w*|ending|valid (?:thru|through)|mfa|2fa|mail|dot|cvc|cvv|cid|security code|id|identifier|ig|socials?|login|secret|pin|otp|password|passcode|contact)\b/iu.test(
+    /\b(?:(?<!iphone )x|(?:i am|i['’]m|find me|reach me)(?: [\p{L}\p{N}_-]+){0,3} (?:on|via|at|through)|on [\p{L}\p{N}]+ (?:as|under)|fb|tiktok|threads|reddit|bluesky|mastodon|wechat|tg|(?:me|us)(?: [\p{L}-]+){0,2} (?:on|at|via|through|using)|on zoom|via zoom|invite\w*|join|add|chat|meet\w*|zoom id|channel|direct|username|dm|pm|insta|message|reach|email|follow|contact|subscribe|ping|call|ring|connect|write|text|whatsapp|snap|tweet|username|social|tag|access|send|cash|money to|funds?|payouts?|receipts?|payee|beneficiary|venmo|paypal|visa|amex|mastercard|verve|expir\w*|ending|valid (?:thru|through)|mfa|2fa|mail|dot|cvc|cvv|cid|security code|id|identifier|ig|socials?|login|secret|pin|otp|password|passcode|contact)\b/iu.test(
       normalized
     ) ||
     /\b(?!ngn\d{5,8}\b)[a-z]{3,}\d{3,}\b/iu.test(normalized)
@@ -131,7 +135,7 @@ function screenedShoppingInput(text: string, pendingBudget = false) {
     )
   )
     return false;
-  return isUnambiguousProductText(visible) && !ambiguousFinish(visible);
+  return isUnambiguousProductText(visible);
 }
 export function safeShoppingConversation(
   messages: readonly OgabasseyChatTurn[],

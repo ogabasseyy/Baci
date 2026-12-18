@@ -192,6 +192,9 @@ it.each([
   'midnight',
   'coral',
   'silver',
+  'skits',
+  'battery',
+  'camera',
 ])('does not send ambiguous %s where the identifier owner is unknown', async (name) => {
   const request = setup();
   const { privateAdvice } = await import('./private-interpretation');

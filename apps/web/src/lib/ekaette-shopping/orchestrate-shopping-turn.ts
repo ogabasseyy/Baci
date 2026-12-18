@@ -179,10 +179,13 @@ export async function orchestrateShoppingTurn(input: {
             plan.budget &&
             !sameBudget(plan.budget, prior.budget);
           const previous = prior.coaching;
-          const withdrawUnverified =
-            previous.unverifiedRequirements &&
-            plan.unverifiedRequirements === false &&
-            plan.unitHealth !== 'requirement';
+          const unresolved =
+            plan.unitHealth === 'requirement'
+              ? true
+              : plan.unverifiedRequirements;
+          const changedRequirement =
+            unresolved !== undefined &&
+            previous.unverifiedRequirements !== unresolved;
           const unconfirmedAxes = (
             ['storage', 'conditions', 'colors'] as const
           ).filter((axis) => {
@@ -193,7 +196,7 @@ export async function orchestrateShoppingTurn(input: {
             );
           });
           if (
-            withdrawUnverified ||
+            changedRequirement ||
             confirmBudget ||
             plan.clearBudget ||
             clear?.length ||
@@ -203,7 +206,8 @@ export async function orchestrateShoppingTurn(input: {
               ...(clear ?? []),
               ...unconfirmedAxes,
             ]);
-            if (withdrawUnverified) coaching.unverifiedRequirements = false;
+            if (changedRequirement)
+              coaching.unverifiedRequirements = unresolved;
             if (unconfirmedAxes.length)
               coaching.pendingAxes = [
                 ...new Set([
@@ -285,14 +289,16 @@ export async function orchestrateShoppingTurn(input: {
         (sameBudget(plan.budget, priorLimit) ||
           // The currency parser verifies local evidence. A provider-facing
           // projection has no authority over the merchant's currency.
-          readShoppingAmounts(
-            tenant.currencyCode !== 'NGN' ||
+          (readShoppingAmounts(last.content, tenant.currencyCode).has(
+            plan.budget.amount
+          ) &&
+            (tenant.currencyCode !== 'NGN' ||
               (prior?.coaching?.missingDecisionInput === 'budget' &&
-                /^[1-9]\d{4,7}$/u.test(last.content.trim()))
-              ? last.content
-              : publicQuestionProjection(last.content),
-            tenant.currencyCode
-          ).has(plan.budget.amount));
+                /^[1-9]\d{4,7}$/u.test(last.content.trim())) ||
+              readShoppingAmounts(
+                publicQuestionProjection(last.content),
+                tenant.currencyCode
+              ).has(plan.budget.amount))));
       const budget = plan.clearBudget
         ? null
         : plan.budget

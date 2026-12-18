@@ -14,6 +14,7 @@ import {
   Paintbrush,
   Search,
   Settings,
+  ShieldCheck,
   ShoppingCart,
   Store,
   Tag,
@@ -58,6 +59,12 @@ export function buildDashboardNavItems(
       icon: ShoppingCart,
       label: 'Orders',
       badge: ordersCount > 0 ? ordersCount : undefined,
+    },
+    {
+      id: 'assurance',
+      href: '/dashboard/assurance' as Route,
+      icon: ShieldCheck,
+      label: 'Assurance',
     },
     {
       id: 'messages',

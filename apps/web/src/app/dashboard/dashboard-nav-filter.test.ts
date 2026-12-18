@@ -68,6 +68,7 @@ describe('filterDashboardNavItems', () => {
       })
     ).map((item) => item.id);
     expect(ids).not.toContain('orders');
+    expect(ids).not.toContain('assurance');
     expect(hasPermission).toHaveBeenCalledWith('orders', 'view');
   });
 

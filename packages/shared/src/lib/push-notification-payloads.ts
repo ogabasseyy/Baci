@@ -203,6 +203,10 @@ export function getStorefrontNotificationNavigationTarget(
     }
     case 'assurance_expiring':
     case 'assurance_active':
+    case 'assurance_activation_reminder':
+    case 'assurance_policy_issued':
+    case 'assurance_inspection':
+    case 'assurance_claim':
       return { screen: 'assurance' };
     case 'promotion': {
       const productSlug = readString(payload, 'productSlug', 'product_slug');

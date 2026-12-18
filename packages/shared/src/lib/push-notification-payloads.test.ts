@@ -283,12 +283,16 @@ describe('getStorefrontNotificationNavigationTarget', () => {
     ).toEqual({ screen: 'home' });
   });
 
-  it('routes assurance_expiring and assurance_active notifications to assurance', () => {
-    expect(
-      getStorefrontNotificationNavigationTarget({ type: 'assurance_expiring' })
-    ).toEqual({ screen: 'assurance' });
-    expect(
-      getStorefrontNotificationNavigationTarget({ type: 'assurance_active' })
-    ).toEqual({ screen: 'assurance' });
+  it.each([
+    'assurance_expiring',
+    'assurance_active',
+    'assurance_activation_reminder',
+    'assurance_policy_issued',
+    'assurance_inspection',
+    'assurance_claim',
+  ])('routes %s notifications to assurance', (type) => {
+    expect(getStorefrontNotificationNavigationTarget({ type })).toEqual({
+      screen: 'assurance',
+    });
   });
 });

@@ -11,6 +11,7 @@ import {
   isTerminalPolicyStatus,
   notifyActivateProtectionIfDelivered,
 } from './webhook-hosted-flows';
+import { dispatchWebhookPolicyIssuedAlert } from './webhook-lifecycle-alerts';
 import {
   getOptionBFallbackLookups,
   getPolicyExpiryDate,
@@ -18,7 +19,11 @@ import {
   getPolicyLookup,
   resolveRenewalPolicyLookup,
 } from './webhook-policy-lookups';
-import type { MyCoverUpdatedPolicy } from './webhook-types';
+
+import {
+  type MyCoverUpdatedPolicy,
+  POLICY_WEBHOOK_RETURN_COLUMNS,
+} from './webhook-types';
 
 export async function handlePolicyPurchased(
   supabase: SupabaseClient,
@@ -77,7 +82,7 @@ export async function handlePolicyPurchased(
       .eq(candidate.column, candidate.value)
       .neq('status', 'expired')
       .neq('status', 'cancelled')
-      .select('id, order_id')
+      .select(POLICY_WEBHOOK_RETURN_COLUMNS)
       .maybeSingle<MyCoverUpdatedPolicy>();
 
     if (error) {
@@ -98,7 +103,9 @@ export async function handlePolicyPurchased(
 
   const safeIdentifier = matchedLookup.value.replace(/[\r\n]/g, '');
   console.log('[MyCover Webhook] Policy confirmed:', safeIdentifier);
-
+  if (nextStatus === 'active') {
+    await dispatchWebhookPolicyIssuedAlert(supabase, updatedPolicy);
+  }
   if (hostedFlowLinks.inspection_link && updatedPolicy.order_id) {
     await notifyActivateProtectionIfDelivered(updatedPolicy.order_id);
   }
@@ -171,16 +178,12 @@ export async function handlePolicyRenewed(
   if (!updatedPolicy) {
     throw new Error('MyCover renewal webhook did not match a stored policy');
   }
-
   if (hostedFlowLinks.inspection_link && updatedPolicy.order_id) {
     await notifyActivateProtectionIfDelivered(updatedPolicy.order_id);
   }
 }
 
-/**
- * Handle `policy.updated` — chiefly certificate (re)generation, but also policy
- * detail edits. Best-effort: a policy we don't track simply matches no row.
- */
+/** Handles `policy.updated` — certificate regeneration or detail edits (best-effort). */
 export async function handlePolicyUpdated(
   supabase: SupabaseClient,
   data: MyCoverWebhookPayload['data']
@@ -290,9 +293,6 @@ export async function handlePolicyPurchaseFailed(
       );
       throw error;
     }
-
-    if (row) {
-      return;
-    }
+    if (row) return;
   }
 }

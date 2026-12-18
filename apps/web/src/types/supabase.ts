@@ -9,6 +9,83 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      assurance_lifecycle_events: {
+        Row: {
+          channel: string;
+          created_at: string;
+          dedupe_key: string;
+          event_type: string;
+          id: string;
+          merchant_id: string;
+          metadata: Json;
+          order_id: string | null;
+          order_item_id: string | null;
+          policy_id: string | null;
+          recipient_email: string | null;
+          status: string;
+          updated_at: string;
+        };
+        Insert: {
+          channel?: string;
+          created_at?: string;
+          dedupe_key: string;
+          event_type: string;
+          id?: string;
+          merchant_id: string;
+          metadata?: Json;
+          order_id?: string | null;
+          order_item_id?: string | null;
+          policy_id?: string | null;
+          recipient_email?: string | null;
+          status?: string;
+          updated_at?: string;
+        };
+        Update: {
+          channel?: string;
+          created_at?: string;
+          dedupe_key?: string;
+          event_type?: string;
+          id?: string;
+          merchant_id?: string;
+          metadata?: Json;
+          order_id?: string | null;
+          order_item_id?: string | null;
+          policy_id?: string | null;
+          recipient_email?: string | null;
+          status?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'assurance_lifecycle_events_merchant_id_fkey';
+            columns: ['merchant_id'];
+            isOneToOne: false;
+            referencedRelation: 'merchants';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'assurance_lifecycle_events_order_id_fkey';
+            columns: ['order_id'];
+            isOneToOne: false;
+            referencedRelation: 'orders';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'assurance_lifecycle_events_order_item_id_fkey';
+            columns: ['order_item_id'];
+            isOneToOne: false;
+            referencedRelation: 'order_items';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'assurance_lifecycle_events_policy_id_fkey';
+            columns: ['policy_id'];
+            isOneToOne: false;
+            referencedRelation: 'order_insurance_policies';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       merchant_ad_connections: {
         Row: {
           access_token_ciphertext: string | null;

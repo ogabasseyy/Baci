@@ -8,6 +8,7 @@ import { notifyOrderStatusChange } from '@/lib/expo-push';
 import { maybeNotifyActivateProtection } from '@/lib/insurance/notify-activate-protection';
 import { logger } from '@/lib/logger';
 import { ORDER_COLUMNS, ORDER_WITH_ITEMS_QUERY } from '@/lib/order-queries';
+import { buildOrderStatusUpdates } from '@/lib/orders/order-delivery-update';
 import {
   ensurePaidOrderInventoryConfirmed,
   rollbackOrderStatusAfterInventoryConfirmationFailure,
@@ -159,7 +160,7 @@ export async function PATCH(
     const { data: existingOrder, error: checkError } = await supabase
       .from('orders')
       .select(
-        'id, order_number, shipping_status, payment_status, payment_method, is_credit_order, customer_id, selected_quote_id, shipping_provider, shipping_funding_source, shipping_address, tracking_number, shipment_id'
+        'id, order_number, shipping_status, delivered_at, payment_status, payment_method, is_credit_order, customer_id, selected_quote_id, shipping_provider, shipping_funding_source, shipping_address, tracking_number, shipment_id'
       )
       .eq('id', id)
       .eq('merchant_id', merchantId)
@@ -258,18 +259,12 @@ export async function PATCH(
       );
     }
 
-    // Build update object with only provided fields
-    const updates: Record<string, unknown> = {};
-
-    if (payment_status !== undefined) {
-      updates.payment_status = payment_status;
-    }
-    if (shipping_status !== undefined) {
-      updates.shipping_status = shipping_status;
-    }
-    if (notes !== undefined) {
-      updates.notes = notes;
-    }
+    const updates = buildOrderStatusUpdates({
+      payment_status,
+      shipping_status,
+      notes,
+      existingDeliveredAt: existingOrder.delivered_at,
+    });
     if (shipping_address !== undefined) {
       updates.shipping_address = shipping_address;
       if (existingOrder.selected_quote_id) {

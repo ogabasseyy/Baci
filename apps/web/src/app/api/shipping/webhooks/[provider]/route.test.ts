@@ -233,6 +233,7 @@ describe('Shipping Webhooks API', () => {
     );
     expect(mocks.orderUpdate).toHaveBeenCalledWith({
       shipping_status: 'delivered',
+      delivered_at: '2026-06-16T10:45:00.000Z',
     });
     expect(mocks.orderUpdateBuilders.at(-1)?.eq).toHaveBeenCalledWith(
       'id',

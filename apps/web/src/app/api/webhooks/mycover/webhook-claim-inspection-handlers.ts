@@ -6,10 +6,17 @@ import {
 import type { MyCoverWebhookPayload } from '@/schemas/mycover-webhook';
 import { getHostedFlowLinks } from './webhook-hosted-flows';
 import {
+  dispatchWebhookClaimAlert,
+  dispatchWebhookInspectionAlert,
+} from './webhook-lifecycle-alerts';
+import {
   getExplicitPolicyId,
   isPreLossInspectionApproved,
 } from './webhook-policy-lookups';
-import type { MyCoverUpdatedPolicy } from './webhook-types';
+import {
+  type MyCoverUpdatedPolicy,
+  POLICY_WEBHOOK_RETURN_COLUMNS,
+} from './webhook-types';
 
 export async function handleInspectionCompleted(
   supabase: SupabaseClient,
@@ -48,7 +55,7 @@ export async function handleInspectionCompleted(
       updated_at: new Date().toISOString(),
     })
     .eq('mycover_policy_id', policyId)
-    .select('id')
+    .select(POLICY_WEBHOOK_RETURN_COLUMNS)
     .maybeSingle<MyCoverUpdatedPolicy>();
 
   if (error) {
@@ -75,6 +82,57 @@ export async function handleInspectionCompleted(
     '[MyCover Webhook] Pre-loss inspection completed:',
     safeIdentifier
   );
+
+  await dispatchWebhookInspectionAlert(supabase, updatedPolicy, 'completed');
+}
+
+/** Handles explicit failed/rejected pre-loss video verification events. */
+export async function handleInspectionFailed(
+  supabase: SupabaseClient,
+  data: MyCoverWebhookPayload['data'],
+  eventId?: string
+) {
+  const inspectionCategory = data.meta?.category ?? data.essential?.category;
+  if (inspectionCategory && inspectionCategory !== 'preloss') {
+    return;
+  }
+
+  const policyId =
+    data.meta?.policy_id || data.essential?.policy_id || data.policy_id;
+  if (!policyId) {
+    console.warn('[MyCover Webhook] inspection.failed without policy_id');
+    return;
+  }
+
+  const { inspection_link: inspectionLink } = getHostedFlowLinks(data);
+  const { data: updatedPolicy, error } = await supabase
+    .from('order_insurance_policies')
+    .update({
+      ...(inspectionLink ? { inspection_link: inspectionLink } : {}),
+      inspection_status: 'failed',
+      updated_at: new Date().toISOString(),
+    })
+    .eq('mycover_policy_id', policyId)
+    .or('inspection_status.is.null,inspection_status.neq.completed')
+    .select(POLICY_WEBHOOK_RETURN_COLUMNS)
+    .maybeSingle<MyCoverUpdatedPolicy>();
+
+  if (error) {
+    console.error(
+      '[MyCover Webhook] Failed to record inspection failure:',
+      error
+    );
+    throw error;
+  }
+
+  if (updatedPolicy) {
+    await dispatchWebhookInspectionAlert(
+      supabase,
+      updatedPolicy,
+      'retake',
+      eventId
+    );
+  }
 }
 
 export async function handleClaimUpdate(
@@ -118,7 +176,7 @@ export async function handleClaimUpdate(
     .from('order_insurance_policies')
     .update(updateData)
     .eq('mycover_policy_id', policyId)
-    .select('id')
+    .select(POLICY_WEBHOOK_RETURN_COLUMNS)
     .maybeSingle<MyCoverUpdatedPolicy>();
 
   if (error) {
@@ -134,5 +192,15 @@ export async function handleClaimUpdate(
     console.warn('[MyCover Webhook] claim update matched no stored policy:', {
       policyId: safePolicyId,
     });
+    return;
   }
+
+  await dispatchWebhookClaimAlert(supabase, {
+    policy: updatedPolicy,
+    token,
+    event,
+    stageLabel: stage,
+    comment: claimComment ?? undefined,
+    claimId: claimId ?? updatedPolicy.claim_id ?? undefined,
+  });
 }

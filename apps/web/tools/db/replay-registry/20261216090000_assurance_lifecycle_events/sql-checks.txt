@@ -1,0 +1,1 @@
+supabase/migrations/tests/assurance_lifecycle_events.sql

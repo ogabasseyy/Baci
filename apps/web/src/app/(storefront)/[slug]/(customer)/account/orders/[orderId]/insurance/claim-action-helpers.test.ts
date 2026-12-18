@@ -198,4 +198,36 @@ describe('resolveInsuranceCta', () => {
       })
     ).toEqual({ kind: 'claim_existing', url: null });
   });
+
+  it('blocks claims when pre-loss inspection has failed with or without links', () => {
+    expect(
+      resolveInsuranceCta({
+        inspectionStatus: 'failed',
+        inspectionLink: null,
+        claimLink: null,
+        orderDelivered: true,
+      })
+    ).toEqual({ kind: 'activation_pending' });
+
+    expect(
+      resolveInsuranceCta({
+        inspectionStatus: 'failed',
+        inspectionLink: null,
+        claimLink: 'https://mycover.ai/purchase?q=claim',
+        orderDelivered: true,
+      })
+    ).toEqual({ kind: 'activation_pending' });
+
+    expect(
+      resolveInsuranceCta({
+        inspectionStatus: 'failed',
+        inspectionLink: 'https://mycover.ai/purchase?q=retake',
+        claimLink: 'https://mycover.ai/purchase?q=claim',
+        orderDelivered: true,
+      })
+    ).toEqual({
+      kind: 'inspect',
+      url: 'https://mycover.ai/purchase?q=retake',
+    });
+  });
 });

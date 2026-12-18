@@ -323,9 +323,9 @@ it('restores the pending transcript before a staff follow-up after a missing tra
   await chat.request(ai, latest);
   expect(ai).toHaveBeenCalledOnce();
   expect(
-    send.mock.calls.filter(([c]) => c.op === 'start').at(-1)?.[0].messages
+    send.mock.calls.filter(([c]) => c.op === 'start')[1]?.[0].messages
   ).toEqual(history);
-  expect(send.mock.calls.at(-1)?.[0]).toMatchObject({
+  expect(send.mock.lastCall?.[0]).toMatchObject({
     op: 'send',
     messages: latest,
   });

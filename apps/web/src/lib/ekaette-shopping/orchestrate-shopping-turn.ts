@@ -1,4 +1,5 @@
 import { executeShoppingAction } from './execute-shopping-action';
+import { screenedShoppingInput } from './public-shopping-scope';
 import { decisionCriteria } from './resolve-shopping-action';
 import { sameBudget } from './same-budget';
 import { identifiers } from './shopping-action-identifiers';
@@ -156,6 +157,37 @@ export async function orchestrateShoppingTurn(input: {
       plan.missingDecisionInput &&
       !plan.targets.length
     ) {
+      if (
+        !screenedShoppingInput(
+          last.content,
+          prior?.coaching?.missingDecisionInput === 'budget'
+        )
+      ) {
+        if (
+          plan.continuesDecision &&
+          prior?.coaching &&
+          plan.budget &&
+          !sameBudget(plan.budget, prior.budget)
+        ) {
+          const state: ShoppingState = {
+            ...prior,
+            budget: null,
+            coaching: { ...prior.coaching, missingDecisionInput: 'budget' },
+          };
+          return {
+            state,
+            checkpoint: await store.write(state),
+            reply: { events: [], text: decisionGuidance(plan, 'budget') },
+          };
+        }
+        return {
+          reply: {
+            events: [],
+            text: decisionGuidance(plan, plan.missingDecisionInput),
+          },
+          ...(await retainChoice()),
+        };
+      }
       const previous = plan.continuesDecision ? prior?.coaching : undefined;
       const asked = plan.requirements;
       const retained = previous?.requirements;
@@ -316,7 +348,11 @@ export async function orchestrateShoppingTurn(input: {
       cartCardsEnabled: false,
     });
     if (!reply || reply.unavailable) return null;
-    const state = discoveryChoices(reply, prior);
+    const state = discoveryChoices(
+      reply,
+      prior && plan.clearBudget ? { ...prior, budget: null } : prior,
+      plan.continuesDecision
+    );
     if (!state) return { reply };
     return { reply, state, checkpoint: await store.write(state) };
   }

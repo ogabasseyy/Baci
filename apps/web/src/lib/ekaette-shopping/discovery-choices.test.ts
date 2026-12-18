@@ -33,6 +33,18 @@ it('retains the position and identity of configured titles, never their options'
   );
   if (!reply) throw Error('no cards');
   const state = discoveryChoices(reply);
+  const prior = {
+    version: 1 as const,
+    targets: [],
+    budget: { amount: 300000, currency: 'NGN', exclusive: true },
+    coaching: {
+      priority: 'battery' as const,
+      requirements: { storage: [256] },
+    },
+  };
+  expect(
+    discoveryChoices({ ...reply, searchBudget: undefined }, prior, true)
+  ).toMatchObject({ budget: prior.budget, coaching: prior.coaching });
   expect(state?.displayed).toEqual([
     null,
     { productId: id, model: 'iphone 15' },

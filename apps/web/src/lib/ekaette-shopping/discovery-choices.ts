@@ -7,7 +7,8 @@ import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 // gaps for non-device cards so the displayed order cannot silently shift.
 export function discoveryChoices(
   reply: FastCatalogReply,
-  prior?: ShoppingState
+  prior?: ShoppingState,
+  continuing = false
 ): ShoppingState | undefined {
   const displayed = reply.events
     .flatMap((event) => event.products)
@@ -19,10 +20,11 @@ export function discoveryChoices(
       return target ? { model: target.model, productId: id } : null;
     });
   const cards = displayed.some(Boolean);
-  if (!cards && !prior?.journey) return;
+  if (!cards && !prior?.journey && !(continuing && prior?.coaching)) return;
   return {
     version: 1,
-    budget: reply.searchBudget ?? null,
+    budget: reply.searchBudget ?? (continuing ? (prior?.budget ?? null) : null),
+    ...(continuing && prior?.coaching ? { coaching: prior.coaching } : {}),
     targets: [],
     ...(cards ? { displayed } : {}),
     ...(prior?.journey ? { journey: prior.journey } : {}),

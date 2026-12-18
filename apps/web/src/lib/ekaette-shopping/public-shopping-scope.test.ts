@@ -96,3 +96,30 @@ it('accepts a budget-only response after a scoped buying question', () => {
     })
   ).toBe(true);
 });
+
+it('excludes payments and opaque checkpoint values even during coaching', () => {
+  const prior = {
+    version: 1 as const,
+    targets: [],
+    budget: null,
+    coaching: { priority: null, missingDecisionInput: 'budget' as const },
+  };
+  expect(
+    publicShoppingScope(
+      [{ role: 'assistant', content: 'How much was debited?' }, user('₦400k')],
+      prior
+    )
+  ).toBe(false);
+  expect(
+    publicShoppingScope([user('₦400k')], {
+      ...prior,
+      coaching: { priority: null, missingDecisionInput: 'candidates' },
+    })
+  ).toBe(false);
+  expect(
+    publicShoppingScope([user('iPhone 12 or iPhone 13?')], {
+      ...prior,
+      coaching: { ...prior.coaching, requirements: { storage: [4922] } },
+    })
+  ).toBe(false);
+});

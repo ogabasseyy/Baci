@@ -481,3 +481,18 @@ it('does not save a proposed condition the shopper never mentioned', async () =>
   expect(result?.state?.coaching?.requirements?.conditions).toBeUndefined();
   expect(result?.state?.coaching?.pendingAxes).toEqual(['conditions']);
 });
+
+it('keeps private input out of coaching checkpoints', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    missingDecisionInput: 'candidates',
+    requirements: { storage: [4922] },
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    messages: [user('Which phone should I buy? OTP 4922.')],
+  });
+  expect(result?.state?.coaching?.requirements?.storage).toBeUndefined();
+});

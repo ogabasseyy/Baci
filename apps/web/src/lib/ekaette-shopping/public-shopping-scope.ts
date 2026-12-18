@@ -39,7 +39,7 @@ function screenNumbers(normalized: string) {
   if (fragments.replace(/\D/gu, '').length >= 9) return null;
   return digits;
 }
-function screened(text: string) {
+export function screenedShoppingInput(text: string, pendingBudget = false) {
   // Keep declarations of private attributes local regardless of the
   // service name. Product budgets are already screened as amounts below.
   const normalized = text.normalize('NFKC').replace(/\s+/gu, ' ');
@@ -48,7 +48,7 @@ function screened(text: string) {
       normalized
     ) ||
     /[\p{L}\p{N}]\.[\p{L}]|\p{L}\.\p{N}/u.test(normalized) ||
-    /\b(?:(?<!iphone )x|(?:i am|i['’]m|find me|reach me) on|on [\p{L}\p{N}]+ (?:as|under)|fb|tiktok|threads|reddit|bluesky|mastodon|wechat|tg|on zoom|via zoom|invite\w*|join|add|chat|meet\w*|zoom id|channel|direct|username|dm|pm|insta|message|reach|email|follow|contact|subscribe|ping|call|ring|connect|write|text|whatsapp|snap|tweet|username|social|tag|access|paypal|visa|amex|mastercard|verve|expir\w*|ending|valid (?:thru|through)|mfa|2fa|mail|dot|cvc|cvv|cid|security code|id|identifier|ig|socials?|login|secret|pin|otp|password|passcode|contact)\b/iu.test(
+    /\b(?:(?<!iphone )x|(?:i am|i['’]m|find me|reach me) on|on [\p{L}\p{N}]+ (?:as|under)|fb|tiktok|threads|reddit|bluesky|mastodon|wechat|tg|(?:me|us) (?:on|at|via|through|using)|on zoom|via zoom|invite\w*|join|add|chat|meet\w*|zoom id|channel|direct|username|dm|pm|insta|message|reach|email|follow|contact|subscribe|ping|call|ring|connect|write|text|whatsapp|snap|tweet|username|social|tag|access|paypal|visa|amex|mastercard|verve|expir\w*|ending|valid (?:thru|through)|mfa|2fa|mail|dot|cvc|cvv|cid|security code|id|identifier|ig|socials?|login|secret|pin|otp|password|passcode|contact)\b/iu.test(
       normalized
     ) ||
     /\b(?!ngn\d{5,8}\b)[a-z]{3,}\d{3,}\b/iu.test(normalized)
@@ -84,7 +84,7 @@ function screened(text: string) {
   for (const match of digits.matchAll(monetary)) {
     const prefix = digits.slice(0, match.index).trim();
     const suffix = digits.slice(match.index + match[0].length).trim();
-    if (!prefix && /^[.!?]*$/u.test(suffix)) continue;
+    if (!prefix && /^[.!?]*$/u.test(suffix)) return pendingBudget;
     if (
       !/\b(?:under|below|within|up to|less than|at most|max|maximum|limit|budget|spend|afford)(?: (?:is|of|about|around))?\s*[:=]?$/iu.test(
         prefix
@@ -120,7 +120,36 @@ export function publicShoppingScope(
   prior?: ShoppingState
 ) {
   const users = messages.filter((t) => t.role === 'user');
-  if (!users.length || users.some((t) => !screened(t.content))) return false;
+  if (
+    !users.length ||
+    users.some(
+      (t) =>
+        !screenedShoppingInput(
+          t.content,
+          t === users.at(-1) &&
+            prior?.coaching?.missingDecisionInput === 'budget'
+        )
+    )
+  )
+    return false;
+  if (
+    messages.some(
+      (t) =>
+        t.role === 'assistant' &&
+        /\b(?:debit|payment|transfer|invoice|refund|payable|balance|transaction|charged|repay|order|account|contact|verification|password|otp)\w*\b/iu.test(
+          t.content
+        )
+    )
+  )
+    return false;
+  const capacity = (n: number) =>
+    [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384].includes(n);
+  if (
+    prior?.coaching?.requirements?.storage?.some((n) => !capacity(n)) ||
+    prior?.targets.some((t) => t.storage.some((n) => !capacity(n))) ||
+    (prior?.suggestion && !capacity(prior.suggestion.gb))
+  )
+    return false;
   if (
     users.length > 1 &&
     !screenNumbers(

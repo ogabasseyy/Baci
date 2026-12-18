@@ -29,6 +29,7 @@ export function bindDiscovery(plan: ShoppingPlan, prior?: ShoppingState) {
       colors: [],
       storage: [],
       conditions: [],
+      ...(plan.continuesDecision ? prior.coaching?.requirements : {}),
     });
     productIds.push(card.productId);
   }

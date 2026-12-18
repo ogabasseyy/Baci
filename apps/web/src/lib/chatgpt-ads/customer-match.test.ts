@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { chatgptCustomerMatch } from './customer-match';
@@ -63,4 +64,32 @@ it('omits contact fields under limited use or contradictory consent', () => {
     {}
   );
   expect(chatgptCustomerMatch(user, true)).toEqual({ obref: 'browser' });
+});
+
+it('normalizes local and international phones in the delivery worker runtime', () => {
+  const output = execFileSync(
+    process.execPath,
+    [
+      '--import',
+      'tsx',
+      '--conditions',
+      'react-server',
+      '--input-type=module',
+      '--eval',
+      `
+      import { chatgptCustomerMatch } from './src/lib/chatgpt-ads/customer-match.ts';
+      const phones = ['0803 123 4567', '+12025550148'];
+      console.log(JSON.stringify(phones.map(phone => chatgptCustomerMatch({
+        measurement_consent: true, phone, country: 'NG',
+      }))));
+    `,
+    ],
+    { cwd: new URL('../../../', import.meta.url), encoding: 'utf8' }
+  );
+  expect(JSON.parse(output)).toEqual(
+    ['2348031234567', '12025550148'].map((phone) => ({
+      countries: ['NG'],
+      phone_numbers_sha256: hash(phone),
+    }))
+  );
 });

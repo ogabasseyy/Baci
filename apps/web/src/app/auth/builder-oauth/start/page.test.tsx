@@ -244,3 +244,15 @@ it('keeps the onboarding route private to search engines without relying on a cr
   expect(metadata.robots).toEqual({ index: false, follow: false });
   expect(metadata.referrer).toBe('origin');
 });
+
+it('names Antigravity before approving a private store', async () => {
+  const name = 'Antigravity';
+  vi.stubEnv('BACI_BUILDER_ANTIGRAVITY_ENABLED', 'true');
+  await renderPage({
+    intent: createIntent(`baci-${name.toLowerCase()}-builder-v1`),
+  });
+  expect(
+    screen.getByText(new RegExp(`${name} can view and edit`))
+  ).toBeVisible();
+  expect(screen.queryByText(/ChatGPT can view/)).toBeNull();
+});

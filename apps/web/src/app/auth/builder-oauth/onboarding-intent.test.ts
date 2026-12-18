@@ -42,6 +42,11 @@ it('accepts only a signed intent for the dedicated client and authorization URL'
   expect(readIntent(sign('baci-muse-builder-v1'))?.intent.clientId).toBe(
     'baci-muse-builder-v1'
   );
+  const partner = 'baci-antigravity-builder-v1';
+  vi.stubEnv('BACI_BUILDER_ANTIGRAVITY_ENABLED', undefined);
+  expect(readIntent(sign(partner))).toBeNull();
+  vi.stubEnv('BACI_BUILDER_ANTIGRAVITY_ENABLED', 'true');
+  expect(readIntent(sign(partner))?.intent.clientId).toBe(partner);
   expect(readIntent(sign('unknown-client'))).toBeNull();
   url.searchParams.set('prompt', 'none');
   expect(readIntent(sign())).toBeNull();

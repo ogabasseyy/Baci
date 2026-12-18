@@ -5,6 +5,7 @@ type ConnectionScope =
   | 'storefront.write'
   | 'storefront.publish';
 
+import { directoryClients } from '../../src/lib/builder-connector/directory-clients.ts';
 import { matchesPilotConnection } from './matches-pilot-connection.ts';
 import { isolateMuseSession } from './muse-session.ts';
 import {
@@ -47,6 +48,8 @@ export function createBuilderProvider(
     throw new Error('Invalid provider configuration');
   https(settings.resource);
   https(settings.callback);
+  const partners = pilot ? directoryClients() : [];
+  const partnerIds = new Set(partners.map((client) => client.id));
   const localEnabled = Boolean(pilot && settings.enableLocalCodex === true);
   const resourceScopes = pilot
     ? builderPilotScopes
@@ -55,6 +58,7 @@ export function createBuilderProvider(
     Boolean(pilot) &&
     (clientId === settings.clientId ||
       clientId === museBuilderClient.id ||
+      (clientId !== undefined && partnerIds.has(clientId)) ||
       (localEnabled && clientId === localCodexId)) &&
     scopes !== undefined &&
     scopes.size === builderPilotScopes.length + Number(scopes.has('openid')) &&
@@ -73,6 +77,10 @@ export function createBuilderProvider(
             },
           ]
         : []),
+      ...partners.map(({ id, callbacks }) => ({
+        client_id: id,
+        redirect_uris: callbacks,
+      })),
       ...(localEnabled
         ? [{ client_id: localCodexId, redirect_uris: [localCodexCallback] }]
         : []),
@@ -177,7 +185,7 @@ export function createBuilderProvider(
     },
   };
   const provider = new Provider(settings.issuer, config);
-  if (pilot) isolateMuseSession(provider);
+  if (pilot) isolateMuseSession(provider, partnerIds);
   const callback = 'https://chatgpt.com/connector_platform_oauth_redirect';
   if (pilot && settings.callback === callback) {
     provider.use(async (ctx, next) => {
@@ -186,9 +194,11 @@ export function createBuilderProvider(
       // Pin its static script across upgrades. Never hash arbitrary HTML here.
       const body = ctx.body;
       if (ctx.type !== 'text/html' || typeof body !== 'string') return;
-      const target = [callback, ...museBuilderClient.callbacks].find((uri) =>
-        body.includes(`<form method="post" action="${uri}">`)
-      );
+      const target = [
+        callback,
+        ...museBuilderClient.callbacks,
+        ...partners.flatMap((client) => client.callbacks),
+      ].find((uri) => body.includes(`<form method="post" action="${uri}">`));
       if (target) {
         const reviewHop =
           target === callback

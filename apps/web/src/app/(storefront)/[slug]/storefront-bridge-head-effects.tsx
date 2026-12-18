@@ -54,7 +54,7 @@ export function StorefrontBridgeHeadEffects({
       />
       <StorefrontMeasurementEntry settings={pixelSettings} />
       <DeferredPageViewTracker merchantId={merchant.id} />
-      <DeferredCookieConsent />
+      <DeferredCookieConsent merchantSlug={merchantSlug} />
       {isOgabassey ? (
         <StorefrontNativeChromeSlot>
           <StorefrontSpeculationRules basePath={basePath} />

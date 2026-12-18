@@ -25,6 +25,9 @@ describe('StorefrontDeferredOverlayChrome', () => {
   });
 
   it.each([
+    '/cart',
+    '/ogabassey/cart/',
+    '/ogabassey.com/cart',
     '/account/login',
     '/ogabassey/account/login',
     '/ogabassey/checkout',
@@ -65,6 +68,9 @@ describe('StorefrontDeferredOverlayChrome', () => {
   });
 
   it.each([
+    '/cart',
+    '/ogabassey/cart/',
+    '/ogabassey.com/cart',
     '/ogabassey/checkout',
     '/ogabassey/account/login',
     '/ogabassey/track-order',

@@ -275,6 +275,10 @@ got="$(jq -s --arg marker '<!-- muse-code-review sha:AAA base:BBB -->' -f "${SCR
 assert_eq "fallback-same-and-recent" "2" "${got}"
 rm -f "${dup_fix}"
 
+# --- guidance.sh root deduplication & budget ---
+if bash "${SCRIPT_DIR}/guidance.test.sh"; then got_guid="yes"; else got_guid="no"; fi
+assert_eq "guidance-dedupes-root-mirrors-keeps-scoped" "yes" "${got_guid}"
+
 # --- schema.json ---
 if jq -e '.type == "object" and .additionalProperties == false and (.required | length) == 3' "${SCRIPT_DIR}/schema.json" >/dev/null 2>&1; then got_schema="yes"; else got_schema="no"; fi
 assert_eq "schema-shape" "yes" "${got_schema}"

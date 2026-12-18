@@ -260,7 +260,7 @@ describe('useMerchantInboxThread', () => {
 
 it('waits for the customer receipt on an earlier page', async () => {
   const id = 4000000000001;
-  const row = { ...conversation(id), unreadCount: 1 };
+  const row = { ...conversation(id), status: 'open' as const, unreadCount: 1 };
   const args = {
     selectedId: id,
     realtimeConnected: false,

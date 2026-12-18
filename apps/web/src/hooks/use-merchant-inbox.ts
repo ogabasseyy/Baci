@@ -150,6 +150,8 @@ export function useMerchantInbox() {
         setListState('ready');
         return;
       }
+      if (page === 1) partialFirstPage = true;
+      else if (page <= lastPage) incompletePages.add(page);
       setPartial(true);
       const next = listStateFor(result.code);
       setListState((current) =>

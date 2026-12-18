@@ -42,7 +42,9 @@ export async function POST(
     return merchantInboxError(400, 'Invalid request', 'invalid_request');
   }
   if (isDirectThread(conversationId.data))
-    return directAdmin(resolved.merchantId, conversationId.data, 'read');
+    return directAdmin(resolved.merchantId, conversationId.data, 'read', {
+      readReceipt: parsed.data?.ownershipToken,
+    });
   if (!resolved.binding) return unavailable();
   const ownershipToken = parsed.data?.ownershipToken;
 

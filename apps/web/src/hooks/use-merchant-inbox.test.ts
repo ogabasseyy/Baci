@@ -327,3 +327,23 @@ it('drops displaced rows outside the refreshed window', async () => {
     4000000000002, 4000000000003,
   ]);
 });
+
+it('keeps the warning when only the older page refresh succeeds', async () => {
+  vi.useFakeTimers();
+  const first = { ok: true, conversations: [conversation(7)], hasMore: true };
+  const second = { ok: true, conversations: [conversation(8)], hasMore: false };
+  api.fetchMerchantInboxConversations
+    .mockResolvedValueOnce(first)
+    .mockResolvedValueOnce(second)
+    .mockResolvedValueOnce({ ok: false, code: 'temporarily_unavailable' })
+    .mockResolvedValueOnce(second);
+  const { result } = renderHook(() => useMerchantInbox());
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  await act(async () => result.current.loadMore());
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(INBOX_LIST_POLL_MS);
+  });
+  expect(result.current.partial).toBe(true);
+});

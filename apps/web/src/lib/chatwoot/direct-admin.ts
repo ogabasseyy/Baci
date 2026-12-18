@@ -17,12 +17,18 @@ export async function directAdmin(
   merchantId: string,
   id: number,
   op: 'thread' | 'read' | 'reply' | 'resolve',
-  args?: { before?: number; content?: string; clientMessageId?: string }
+  args?: {
+    readReceipt?: string;
+    before?: number;
+    content?: string;
+    clientMessageId?: string;
+  }
 ) {
   const result = await directInbox(merchantId, {
     id,
     op,
     before: args?.before,
+    ...(op === 'read' ? { readReceipt: args?.readReceipt } : {}),
     ...(op === 'reply'
       ? {
           messages: [{ content: args?.content }],
@@ -49,6 +55,11 @@ export async function directAdmin(
     return merchantInboxJson({
       messages,
       conversation: result.conversation,
+      // Both apps echo this opaque field on read. For a direct chat it
+      // carries only the observed watermark, never authorization.
+      ...(!args?.before && messages.length
+        ? { ownershipToken: `direct:${id}:${messages[messages.length - 1].id}` }
+        : {}),
       hasOlder,
       nextBefore: hasOlder ? messages[0].id : null,
     });

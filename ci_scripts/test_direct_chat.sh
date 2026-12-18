@@ -12,7 +12,7 @@ cleanup(){
 trap cleanup EXIT
 initdb -U inbox_test -D "$socket/db" --auth-local=trust --auth-host=reject --no-locale -E UTF8 >/dev/null
 pg_ctl -D "$socket/db" -o "-k $socket -h '' -p 55481" -l "$socket/log" -w start
-psql -X -U inbox_test -h "$socket" -p 55481 postgres -v ON_ERROR_STOP=1 -f - -f supabase/migrations/20261218091000_direct_chat_inbox.sql -f supabase/migrations/20261218094500_direct_chat_delivery_receipt.sql <<'SQL'
+psql -X -U inbox_test -h "$socket" -p 55481 postgres -v ON_ERROR_STOP=1 -f - -f supabase/migrations/20261218091000_direct_chat_inbox.sql -f supabase/migrations/20261218094500_direct_chat_delivery_receipt.sql -f supabase/migrations/20261218102500_direct_chat_read_receipt.sql <<'SQL'
 create schema extensions;
 create extension pgcrypto schema extensions;
 create schema private;

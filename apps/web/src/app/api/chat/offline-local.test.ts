@@ -76,6 +76,7 @@ import {
   GET,
   POST,
 } from '../merchant/inbox/conversations/[conversationId]/messages/route';
+import { POST as markRead } from '../merchant/inbox/conversations/[conversationId]/read/route';
 import { PATCH } from '../merchant/inbox/conversations/[conversationId]/route';
 import { GET as list } from '../merchant/inbox/conversations/route';
 import { GET as count } from '../merchant/inbox/waiting-count/route';
@@ -198,11 +199,24 @@ it.skipIf(!socket)('round trip with Chatwoot offline', async () => {
     expect((await shop.poll())?.messages.map((x) => x.text)).toEqual([
       reply.content,
     ]);
+    const snapshot = async () =>
+      inboxThreadResponseSchema.parse(await (await GET(req(), ctx)).json());
+    const previousRead = (await snapshot()).ownershipToken;
     const resume = make();
     expect((await resume.poll())?.messages.length).toBe(4);
     await resume.request(ai, [{ role: 'user', content: 'Thanks' }]);
     expect(ai).toHaveBeenCalledOnce();
     expect(m.push).toHaveBeenCalledOnce();
+    expect(
+      (await markRead(req({ ownershipToken: previousRead }), ctx)).status
+    ).toBe(200);
+    const refreshed = await snapshot();
+    expect(refreshed.conversation.unreadCount).toBe(1);
+    expect(
+      (await markRead(req({ ownershipToken: refreshed.ownershipToken }), ctx))
+        .status
+    ).toBe(200);
+    expect((await snapshot()).conversation.unreadCount).toBe(0);
     expect((await thread()).length).toBe(5);
     expect((await POST(req({ content: 'Welcome' }), ctx)).status).toBe(200);
     expect((await PATCH(req({ status: 'resolved' }), ctx)).status).toBe(200);

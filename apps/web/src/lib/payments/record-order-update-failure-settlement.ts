@@ -89,13 +89,12 @@ export async function recordOrderUpdateFailureSettlement(
   // Same Paystack classification as the main settlement path: a verified
   // split is history only, Baci-collected money is marked spendable, and an
   // unprovable payload records nothing (fail closed).
+  // The GIGL RPC caps remaining retention after earlier credits and settlements.
   let routing: SettlementRpcRouting;
   try {
     if (
       args.gateway === 'korapay' &&
-      Math.round(gatewayFee * 100) +
-        Math.round(platformFee * 100) +
-        Math.round(settlement.retainedShippingAmount * 100) >
+      Math.round(gatewayFee * 100) + Math.round(platformFee * 100) >
         Math.round(args.grossAmount * 100)
     )
       throw new Error('Kora settlement fees exceed gross amount');

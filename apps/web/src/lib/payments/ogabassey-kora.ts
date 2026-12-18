@@ -1,9 +1,13 @@
 import 'server-only';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { z } from 'zod';
 import { OGABASSEY_MERCHANT_ID, OGABASSEY_URL } from '@/config/ogabassey';
-import { koraMoney as money } from '@/schemas/kora-money';
+import {
+  directKoraCharge,
+  directKoraEnvelope,
+  directKoraInitialization,
+  directKoraTerminal,
+} from '@/schemas/direct-kora';
 
 const API = 'https://api.korapay.com/merchant/api/v1';
 const PREFIX = 'BAC-OGK-';
@@ -14,16 +18,6 @@ export interface DirectKoraOrder {
   orderId: string;
   amount: number;
 }
-
-const chargeSchema = z.object({
-  reference: z.string(),
-  amount: money,
-  amount_paid: money.optional(),
-  amount_accepted: money.optional(),
-  fee: money,
-  currency: z.literal(currency),
-  status: z.literal('success'),
-});
 
 function secret() {
   const key = process.env.OGABASSEY_KORAPAY_SECRET_KEY?.trim();
@@ -64,7 +58,7 @@ function evidence(
   order: DirectKoraOrder,
   response: unknown
 ) {
-  const charge = chargeSchema.safeParse(response);
+  const charge = directKoraCharge.safeParse(response);
   if (
     !matches(reference, order) ||
     !charge.success ||
@@ -97,9 +91,7 @@ async function request(path: string, init: RequestInit) {
       : AbortSignal.timeout(15000),
   });
   if (!result.ok) throw new Error('Direct Kora request failed');
-  return z
-    .object({ status: z.literal(true), data: z.unknown() })
-    .parse(await result.json()).data;
+  return directKoraEnvelope.parse(await result.json()).data;
 }
 
 // Never use the platform account for a reserved reference, even during a
@@ -178,9 +170,7 @@ export const ogabasseyKora = {
           narration: 'Payment to Ogabassey',
         }),
       });
-      const result = z
-        .object({ reference: z.literal(reference), checkout_url: z.url() })
-        .parse(data);
+      const result = directKoraInitialization(reference).parse(data);
       const url = new URL(result.checkout_url);
       if (
         url.origin !== 'https://checkout.korapay.com' ||
@@ -216,6 +206,13 @@ export const ogabasseyKora = {
         method: 'GET',
         signal,
       });
+      const terminal = directKoraTerminal.safeParse(data);
+      if (
+        terminal.success &&
+        terminal.data.reference === reference &&
+        terminal.data.amount === order.amount
+      )
+        return { success: true as const, data: terminal.data };
       return { success: true as const, data: evidence(reference, order, data) };
     } catch {
       return failure;

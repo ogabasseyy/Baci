@@ -44,7 +44,9 @@ describe('recordOrderUpdateFailureSettlement', () => {
     });
   });
 
-  it('records GIGL settlement with retained shipping when order economics load', async () => {
+  it.each([
+    10000, 1000,
+  ])('delegates remaining GIGL retention to the RPC for a charge of %i', async (grossAmount) => {
     const maybeSingle = vi.fn().mockResolvedValue({
       data: {
         shipping_funding_source: 'customer_checkout',
@@ -68,7 +70,7 @@ describe('recordOrderUpdateFailureSettlement', () => {
         gateway: 'korapay',
         gatewayReference: 'BAC-1',
         gatewayResponse: { fee: 50 },
-        grossAmount: 10000,
+        grossAmount,
         merchantId: 'merchant-1',
         orderId: 'order-1',
         platformFee: 15,

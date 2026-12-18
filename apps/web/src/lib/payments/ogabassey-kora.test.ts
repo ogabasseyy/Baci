@@ -112,3 +112,20 @@ it('reserves Ogabassey even if both dedicated settings are missing', () => {
   expect(ogabasseyKora.selected(order.merchantId)).toBe(true);
   expect(ogabasseyKora.ready()).toBe(false);
 });
+
+it.each([
+  ['failed', true],
+  ['cancelled', true],
+  ['abandoned', true],
+  ['other', false],
+] as const)('binds terminal outcome %s to this charge', async (status, valid) => {
+  vi.stubEnv('OGABASSEY_KORAPAY_SECRET_KEY', 'dedicated');
+  const data = { reference, amount: 5000, currency: 'NGN', status };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(Response.json({ status: true, data }))
+  );
+  const result = await ogabasseyKora.verify(reference, order);
+  expect(result.success).toBe(valid);
+  if (valid) expect(result).toEqual({ success: true, data });
+});

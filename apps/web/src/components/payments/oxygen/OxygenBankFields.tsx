@@ -1,5 +1,4 @@
 'use client';
-import { oxygenBankNameUpdate } from '@baci/shared/oxygen';
 import { CheckCircle2, Loader2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { fetchWithCsrf } from '@/lib/api-client';
@@ -7,6 +6,7 @@ import {
   oxygenAccountNameSchema,
   oxygenBankListSchema,
 } from '@/schemas/oxygen-bank-details';
+import { OxygenBankNameReview } from './OxygenBankNameReview';
 
 import { OxygenBankSelect } from './OxygenBankSelect';
 import { OxygenChatQuestion, oxygenBankTurns } from './OxygenChatQuestion';
@@ -48,10 +48,6 @@ export function OxygenBankFields({
   const [bank, setBank] = useState(defaults.bank_code ?? '');
   const [number, setNumber] = useState(defaults.account_number ?? '');
   const [name, setName] = useState('');
-  const [review, setReview] = useState(false);
-  const suggestion =
-    identity &&
-    oxygenBankNameUpdate(identity.first_name, identity.last_name, name);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [resolving, setResolving] = useState(false);
@@ -80,7 +76,6 @@ export function OxygenBankFields({
     };
   }, [workflowId]);
   function invalidate() {
-    setReview(false);
     generation.current++;
     onVerifiedChange?.(false);
     setName('');
@@ -261,49 +256,12 @@ export function OxygenBankFields({
             </p>
           )}
           {name && identity && onUpdateName && (
-            <div data-ph-block className="grid gap-2 text-sm">
-              {review ? (
-                (['first_name', 'last_name'] as const).map((key) => (
-                  <label key={key}>
-                    {key === 'first_name'
-                      ? 'Review first name'
-                      : 'Review last name'}
-                    <input
-                      className={field}
-                      disabled={busy}
-                      maxLength={100}
-                      required
-                      value={identity[key]}
-                      onChange={(event) =>
-                        onUpdateName({
-                          ...identity,
-                          [key]: event.target.value,
-                        })
-                      }
-                    />
-                  </label>
-                ))
-              ) : suggestion ? (
-                <>
-                  <p role="alert">
-                    Your bank account name ({name}) doesn’t match the name you
-                    entered. Oxygen requires your name to match your BVN and
-                    NIN.
-                  </p>
-                  <button
-                    type="button"
-                    className="min-h-11 font-semibold underline"
-                    disabled={busy}
-                    onClick={() => {
-                      onUpdateName(suggestion);
-                      setReview(true);
-                    }}
-                  >
-                    Update name to match bank
-                  </button>
-                </>
-              ) : null}
-            </div>
+            <OxygenBankNameReview
+              name={name}
+              identity={identity}
+              onUpdateName={onUpdateName}
+              busy={busy}
+            />
           )}
           {name && (
             <p

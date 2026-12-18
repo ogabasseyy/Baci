@@ -20,6 +20,14 @@
       "path": "components/oxygen-checkout/OxygenBirthDateInput.tsx",
       "justification": "Reviewed native monospace selection to align the editable birth date with its fixed-width format guide."
     },
+    {
+      "path": "components/oxygen-checkout/OxygenHostedSurface.tsx",
+      "justification": "The iOS selfie browser sheet has a Done control for returning to checkout."
+    },
+    {
+      "path": "components/oxygen-checkout/OxygenPhoneVerification.tsx",
+      "justification": "Explain the iOS Done control before the selfie browser opens automatically."
+    },
     "components/quiz/QuizPrizeCheckoutSimulationScreen.tsx",
     {
       "path": "components/quiz/use-quiz-music-interruption-recovery.ts",

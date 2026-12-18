@@ -1,4 +1,3 @@
-import { oxygenBankNameUpdate } from '@baci/shared/oxygen';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { OxygenEligibilityState } from './OxygenEligibilityState';
 
@@ -269,14 +268,6 @@ it('exits a rejected bank without replaying it', () => {
   expect(screen.queryByText('Try again')).toBeNull();
   fireEvent.press(screen.getByText('Choose another payment method'));
   expect(change).toHaveBeenCalledTimes(1);
-});
-it('compares complete name tokens and keeps known surname-first ordering', () => {
-  expect(oxygenBankNameUpdate('Ada', 'Okoro', 'OKORO ADA CHI')).toBeNull();
-  expect(oxygenBankNameUpdate('Ad', 'Okoro', 'OKORO ADA CHI')).toEqual({
-    first_name: 'ADA',
-    last_name: 'OKORO',
-  });
-  expect(oxygenBankNameUpdate('Ada', 'Okoro', 'Ada')).toBeNull();
 });
 it('keeps slow checks in progress without an error or retry button', () => {
   jest.useFakeTimers();

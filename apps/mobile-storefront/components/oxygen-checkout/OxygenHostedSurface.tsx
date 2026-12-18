@@ -211,7 +211,8 @@ function HostedSurface({
               }}
             >
               {kind === 'selfie'
-                ? Platform.OS === 'ios'
+                ? // Only the iOS browser sheet has a Done control.
+                  Platform.OS === 'ios'
                   ? 'After you see “Face Verification Successful”, tap Done at the top-left to return to checkout.'
                   : 'Complete your selfie on Oxygen’s secure page, then return here.'
                 : 'Complete this step on Oxygen’s secure page, then return here.'}

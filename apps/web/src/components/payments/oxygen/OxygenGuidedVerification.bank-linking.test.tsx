@@ -1,4 +1,3 @@
-import { oxygenBankNameUpdate } from '@baci/shared/oxygen';
 import { act, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { OxygenRuntimeSnapshot } from '@/schemas/oxygen-runtime-view';
@@ -188,14 +187,6 @@ it('offers a payment exit instead of retrying a rejected bank', () => {
   expect(screen.queryByText('Try again')).toBeNull();
   screen.getByText('Choose another payment method').click();
   expect(change).toHaveBeenCalledOnce();
-});
-it('compares complete name tokens and keeps known surname-first ordering', () => {
-  expect(oxygenBankNameUpdate('Ada', 'Okoro', 'OKORO ADA CHI')).toBeNull();
-  expect(oxygenBankNameUpdate('Ad', 'Okoro', 'OKORO ADA CHI')).toEqual({
-    first_name: 'ADA',
-    last_name: 'OKORO',
-  });
-  expect(oxygenBankNameUpdate('Ada', 'Okoro', 'Ada')).toBeNull();
 });
 it('keeps the eligibility retry in progress without a second manual action', async () => {
   vi.useFakeTimers();

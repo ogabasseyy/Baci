@@ -24,6 +24,7 @@ import {
 import { useOxygenCustomerTurns } from './use-oxygen-customer-turns';
 import { OXYGEN_SAVE_ERROR, useOxygenFormError } from './use-oxygen-form-error';
 import { useOxygenFormErrorFocus } from './use-oxygen-form-error-focus';
+import { useOxygenFormIdentity } from './use-oxygen-form-identity';
 export type CustomerFormProps = {
   prefill?: OxygenCustomerPrefill;
   conversational?: boolean;
@@ -61,26 +62,17 @@ export function CustomerFormFields({
   const turns = useOxygenCustomerTurns(initialDraft?.step ?? 0, conversational);
   const { step, turn, chatTurn, bankSelection, checkingAccount } = turns;
   // OxygenCustomerForm keys this entire form by workflow ID, resetting verification.
-  const [identity, setIdentity] = useState({
-    first_name: defaults.first_name ?? prefill.first_name ?? '',
-    last_name: defaults.last_name ?? prefill.last_name ?? '',
-  });
-  function updateName(next: typeof identity) {
-    const form = formRef.current;
-    if (!form) return;
-    for (const [key, value] of Object.entries(next)) {
-      const input = form.elements.namedItem(key);
-      if (input instanceof HTMLInputElement) {
-        input.value = value;
-        clearOxygenControlError(input);
-      }
-    }
-    setIdentity(next);
-    capture();
-  }
   const [bankVerified, setBankVerified] = useState(false);
   const [bankResolving, setBankResolving] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const { identity, syncIdentity, updateName } = useOxygenFormIdentity(
+    formRef,
+    capture,
+    {
+      first_name: defaults.first_name ?? prefill.first_name ?? '',
+      last_name: defaults.last_name ?? prefill.last_name ?? '',
+    }
+  );
   const reportedResume = useRef(false);
   useEffect(() => {
     if (reportedResume.current) return;
@@ -126,13 +118,7 @@ export function CustomerFormFields({
       ref={formRef}
       onChange={(event) => {
         clearOxygenControlError(event.target);
-        const input = event.target;
-        if (
-          input instanceof HTMLInputElement &&
-          (input.name === 'first_name' || input.name === 'last_name')
-        )
-          setIdentity({ ...identity, [input.name]: input.value });
-
+        syncIdentity(event.target);
         requestAnimationFrame(() => capture());
       }}
       onBlur={(event) => {

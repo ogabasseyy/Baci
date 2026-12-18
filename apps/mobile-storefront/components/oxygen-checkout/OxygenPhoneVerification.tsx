@@ -55,6 +55,7 @@ export function OxygenPhoneVerification(props: Props) {
         }}
         error={props.error}
       />
+      {/* The iOS browser sheet needs Done even after successful verification. */}
       {Platform.OS === 'ios' && snapshot.state.kyc?.selfie_status !== 'DONE' ? (
         <Text style={{ fontWeight: '600', color: colors.text }}>
           After you see “Face Verification Successful”, tap Done at the top-left

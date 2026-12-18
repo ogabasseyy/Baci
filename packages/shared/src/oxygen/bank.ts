@@ -31,7 +31,11 @@ export const oxygenLegalNameHint =
   'Enter your exact legal name as registered on your BVN and NIN.';
 export function oxygenBankNameUpdate(first = '', last = '', account = '') {
   const tokens = (text: string) =>
-    text.normalize('NFKC').trim().split(/\s+/).filter(Boolean);
+    text
+      .normalize('NFKC')
+      .trim()
+      .split(/[\s,]+/)
+      .filter(Boolean);
   const names = tokens(account).filter(
     (word) => !/^(mr|mrs|ms|miss|dr)\.?$/i.test(word)
   );
@@ -50,8 +54,9 @@ export function oxygenBankNameUpdate(first = '', last = '', account = '') {
   );
   if (matches) return null;
   const surnameFirst =
-    normalized[0] === last.trim().toLowerCase() ||
-    normalized[1] === first.trim().toLowerCase();
+    normalized[0] !== first.trim().toLowerCase() &&
+    (normalized[0] === last.trim().toLowerCase() ||
+      normalized[1] === first.trim().toLowerCase());
   return surnameFirst
     ? { first_name: names[1], last_name: names[0] }
     : { first_name: names[0], last_name: names[names.length - 1] };

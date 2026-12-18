@@ -81,7 +81,7 @@ export function OxygenIdentityFields({
       )}
       <Text style={{ color: colors.textSecondary, marginBottom: 12 }}>
         {oxygenLegalNameHint}
-      </Text>{' '}
+      </Text>
       {(
         [
           [

@@ -20,6 +20,7 @@ it('ships only the private builder tools with a dedicated public client', () => 
     mcpServers: {
       builder: {
         serverUrl: BUILDER_PILOT_RESOURCE,
+        headers: { 'X-Baci-Builder-Client': 'antigravity' },
         oauth: { clientId: client.id },
         enabledTools: expectedTools,
       },

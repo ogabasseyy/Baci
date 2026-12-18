@@ -186,7 +186,12 @@ it.each([
   await once(server, 'listening');
   const address = server.address();
   if (!address || typeof address === 'string') throw Error('fixture');
-  const get = (authority: string, path: string, origin?: string) =>
+  const get = (
+    authority: string,
+    path: string,
+    origin?: string,
+    client?: string
+  ) =>
     new Promise<{
       status?: number;
       challenge: string | undefined;
@@ -199,6 +204,7 @@ it.each([
           path,
           headers: {
             host: authority,
+            ...(client ? { 'x-baci-builder-client': client } : {}),
             ...(origin ? { origin } : {}),
           },
         },
@@ -244,6 +250,16 @@ it.each([
     ).toBe(200);
     const challenge = await get(host, '/builder/mcp');
     expect(challenge.status).toBe(401);
+    expect(challenge.challenge).toContain('scope="storefront.read"');
+    for (const client of ['antigravity', 'unknown']) {
+      const hinted = await get(host, '/builder/mcp', undefined, client);
+      expect(hinted.status).toBe(401);
+      expect(hinted.challenge).toContain(
+        pilot && client === 'antigravity'
+          ? 'scope="storefront.read storefront.write"'
+          : 'scope="storefront.read"'
+      );
+    }
     expect(challenge.challenge).toContain(
       `resource_metadata="https://${host}${BUILDER_METADATA_PATH}"`
     );

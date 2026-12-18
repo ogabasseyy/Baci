@@ -54,12 +54,15 @@ export function createBuilderMcpHttpHandler(
     });
     res.end(JSON.stringify({ error }));
   };
-  const challenge = (res: ServerResponse) => {
+  const challenge = (req: IncomingMessage, res: ServerResponse) => {
+    // A requested consent scope only. Never use this hint as identity or authorization.
+    const authoring =
+      deps.pilot && req.headers['x-baci-builder-client'] === 'antigravity';
     res.setHeader(
       'www-authenticate',
       builderAuthChallenge(
         'CONNECTION_REVOKED',
-        'list_storefronts',
+        authoring ? 'create_storefront_draft' : 'list_storefronts',
         metadataUrl
       )._meta['mcp/www_authenticate'][0]
     );
@@ -117,20 +120,20 @@ export function createBuilderMcpHttpHandler(
       let token: string | undefined;
       if (header) {
         if (header.length > 8192 || !/^Bearer [A-Za-z0-9_.-]+$/i.test(header)) {
-          challenge(res);
+          challenge(req, res);
           return;
         }
         token = header.slice(7);
         try {
           await deps.verifyAccessToken(token);
         } catch {
-          challenge(res);
+          challenge(req, res);
           return;
         }
       }
       if (req.method !== 'POST') {
         if (!token) {
-          challenge(res);
+          challenge(req, res);
           return;
         }
         res.setHeader('allow', 'POST');

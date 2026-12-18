@@ -6,10 +6,11 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { Pressable, Text } from 'react-native';
+import { Platform, Pressable, Text } from 'react-native';
 import { create as mockCreate } from 'zustand';
 import { CheckoutIdentityOverlayProvider } from '@/components/checkout/checkout-identity/CheckoutIdentityOverlayProvider';
 import { useAuthStore as mockUseAuthStore } from '@/stores/auth-store';
+import { useNativeSharedCartStore } from '@/stores/native-shared-cart-store';
 import { useCartCheckoutFlow } from './use-cart-checkout-flow';
 
 const mockRefresh = jest.fn(async () => undefined);
@@ -28,20 +29,16 @@ jest.mock('@/hooks/use-auth-guard', () => ({
   useAuthStatus: () => ({ user: mockUseAuthStore((state) => state.user) }),
 }));
 jest.mock('@/stores/native-shared-cart-store', () => ({
-  useNativeSharedCartStore: {
-    getState: () => ({
-      enabled: true,
-      status: 'ready',
-      metadataReady: true,
-      snapshot: { state: 'active', lines: [{}] },
-      refresh: mockRefresh,
-    }),
-  },
+  useNativeSharedCartStore: mockCreate(() => ({
+    writeNotice: null,
+    enabled: true,
+    status: 'ready',
+    metadataReady: true,
+    snapshot: { state: 'active', lines: [{}] },
+    refresh: () => mockRefresh(),
+  })),
 }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
-jest.mock('@/components/cart/CartWriteNotice', () => ({
-  CartWriteNotice: () => null,
-}));
 jest.mock(
   '@/components/checkout/checkout-identity/hooks/useBottomSheetAnimation',
   () => ({ useBottomSheetAnimation: () => ({}) })
@@ -97,6 +94,7 @@ function authenticate() {
 beforeEach(() => {
   jest.clearAllMocks();
   mockUseAuthStore.setState({ user: null });
+  useNativeSharedCartStore.setState({ writeNotice: null });
 });
 it('waits for Google and rechecks the selected prepaid cart before navigating once', async () => {
   render(checkout());
@@ -161,4 +159,26 @@ it('keeps the first accepted checkout group during repeated taps', async () => {
     params: { group: 'pod' },
   });
   expect(mockRefresh).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  'android',
+  'ios',
+] as const)('keeps cart failures actionable during sign-in on %s', async (platform) => {
+  const os = jest.replaceProperty(Platform, 'OS', platform);
+  try {
+    render(checkout());
+    fireEvent.press(screen.getByText('Prepaid'));
+    await screen.findByLabelText('Email address');
+    act(() =>
+      useNativeSharedCartStore.setState({ writeNotice: 'That item is gone.' })
+    );
+    expect(screen.getByText('That item is gone.')).toBeOnTheScreen();
+    fireEvent.press(screen.getByLabelText('Dismiss cart message'));
+    expect(screen.queryByText('That item is gone.')).toBeNull();
+    expect(screen.getByLabelText('Email address')).toBeOnTheScreen();
+    expect(router.push).not.toHaveBeenCalled();
+  } finally {
+    os.restore();
+  }
 });

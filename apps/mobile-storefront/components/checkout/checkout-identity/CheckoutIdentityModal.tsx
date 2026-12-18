@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CartWriteNotice } from '@/components/cart/CartWriteNotice';
 import AppKeyboardContainer from '@/components/ui/AppKeyboardContainer';
 import { useColorScheme } from '@/components/useColorScheme';
 import { getCheckoutIdentityTheme } from './colors';
@@ -172,12 +173,17 @@ function CheckoutIdentitySheet({
                   Let’s get you started
                 </Text>
                 <Text
+                  accessibilityLiveRegion="polite"
                   style={[
                     styles.identityDescription,
                     { color: theme.mutedText },
                   ]}
                 >
-                  Sign in or create an account for a faster checkout.
+                  {isOtpVerificationBusy
+                    ? 'Checking your code… Please wait.'
+                    : isSocialAuthLoading
+                      ? 'Signing in… Please wait.'
+                      : 'Sign in or create an account for a faster checkout.'}
                 </Text>
               </View>
               <Pressable
@@ -193,6 +199,7 @@ function CheckoutIdentitySheet({
                 <Ionicons name="close" size={20} color={theme.mutedText} />
               </Pressable>
             </View>
+            <CartWriteNotice inline />
             <ErrorAlert error={socialAuthError} theme={theme} />
             <CheckoutCodeForm
               onVerified={handleVerified}

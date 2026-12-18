@@ -116,6 +116,7 @@ it('blocks guest checkout while social sign-in is pending', () => {
   render(<CheckoutIdentityModal isOpen onClose={close} />);
   const guest = screen.getByRole('button', { name: 'Continue as Guest' });
 
+  expect(screen.getByText('Signing in… Please wait.')).toBeTruthy();
   expect(guest).toBeDisabled();
   fireEvent.press(guest);
   expect(close).not.toHaveBeenCalled();
@@ -192,6 +193,7 @@ it('keeps the sheet open until a pending OTP verification settles', async () => 
 
   fireEvent.press(await enterVerificationCode());
   const closeButton = screen.getByRole('button', { name: 'Close' });
+  expect(screen.getByText('Checking your code… Please wait.')).toBeTruthy();
   expect(closeButton).toBeDisabled();
   expect(close).not.toHaveBeenCalled();
   await act(async () => complete({ success: true }));

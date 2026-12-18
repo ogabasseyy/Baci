@@ -27,11 +27,8 @@ function clearOtpState(email: string) {
 }
 
 function getResendCooldown(email: string): number | null {
-  const now = Date.now();
-  pruneExpired(resendCooldownsByEmail, now);
-  pruneExpired(pendingOtpEmails, now);
   const until = resendCooldownsByEmail.get(email);
-  return until ?? null;
+  return until !== undefined && until > Date.now() ? until : null;
 }
 
 function setBoundedExpiry(
@@ -58,11 +55,8 @@ function startResendCooldown(email: string): number {
 }
 
 function hasPendingOtp(email: string): boolean {
-  const now = Date.now();
-  pruneExpired(pendingOtpEmails, now);
-  pruneExpired(resendCooldownsByEmail, now);
   const expiresAt = pendingOtpEmails.get(email);
-  return expiresAt !== undefined;
+  return expiresAt !== undefined && expiresAt > Date.now();
 }
 
 function sendOtpOnce(

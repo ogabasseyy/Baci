@@ -5,7 +5,13 @@ import Colors from '@/constants/Colors';
 import { useNativeSharedCartStore } from '@/stores/native-shared-cart-store';
 
 /** App-wide, so a rejected add from a product page is explained too; clears after the next successful edit, on dismissal, or when replaced by a newer failure. */
-export function CartWriteNotice({ hidden = false }: { hidden?: boolean }) {
+export function CartWriteNotice({
+  hidden = false,
+  inline = false,
+}: {
+  hidden?: boolean;
+  inline?: boolean;
+}) {
   const notice = useNativeSharedCartStore((state) => state.writeNotice);
   const colors = Colors[useColorScheme() ?? 'light'];
   const insets = useSafeAreaInsets();
@@ -14,7 +20,10 @@ export function CartWriteNotice({ hidden = false }: { hidden?: boolean }) {
     <View
       style={[
         styles.panel,
-        { backgroundColor: colors.background, paddingTop: insets.top + 12 },
+        !inline && [
+          styles.banner,
+          { backgroundColor: colors.background, paddingTop: insets.top + 12 },
+        ],
       ]}
     >
       <Text
@@ -36,7 +45,7 @@ export function CartWriteNotice({ hidden = false }: { hidden?: boolean }) {
   );
 }
 const styles = StyleSheet.create({
-  panel: {
+  banner: {
     position: 'absolute',
     top: 0,
     left: 0,
@@ -44,6 +53,8 @@ const styles = StyleSheet.create({
     zIndex: 1000,
     // Android stacks by elevation, not zIndex alone.
     elevation: 24,
+  },
+  panel: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,

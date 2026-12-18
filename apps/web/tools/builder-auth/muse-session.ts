@@ -4,10 +4,13 @@ import { museBuilderClient } from './pilot-policy.ts';
 const isSessionCookie = (pair: string) =>
   /^_session(?:\.sig)?=/.test(pair.trimStart());
 
-// Muse explicitly authenticates each owner. Reusing the browser's provider
+// Each isolated client explicitly authenticates its owner. Reusing the browser's provider
 // session can trigger RP logout on account change and revoke unrelated grants.
 // Keep the signed interaction and resume cookies and the server-side session.
-export function isolateMuseSession(provider: Provider) {
+export function isolateMuseSession(
+  provider: Provider,
+  partners: ReadonlySet<string> = new Set()
+) {
   provider.use(async (ctx, next) => {
     const resume = /^\/auth\/([A-Za-z0-9_-]{43})$/.exec(ctx.path);
     if (
@@ -20,7 +23,11 @@ export function isolateMuseSession(provider: Provider) {
       : ctx.path === '/auth'
         ? ctx.query.client_id
         : undefined;
-    if (client !== museBuilderClient.id) return next();
+    if (
+      client !== museBuilderClient.id &&
+      !(typeof client === 'string' && partners.has(client))
+    )
+      return next();
 
     if (ctx.req.headers.cookie) {
       ctx.req.headers.cookie = ctx.req.headers.cookie

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
 import { connectionStyles } from '../../src/lib/builder-connector/connection-design.ts';
+import { directoryClients } from '../../src/lib/builder-connector/directory-clients.ts';
 import { renderConsentPage } from './consent-page.ts';
 import type { ConsentState } from './linking.ts';
 import { localCodexCallback, museBuilderClient } from './pilot-policy.ts';
@@ -46,7 +47,9 @@ export function writeConsentPage(
         ? 'local Codex'
         : museBuilderClient.callbacks.some((uri) => uri === redirectUri)
           ? 'Muse'
-          : 'ChatGPT'
+          : (directoryClients().find((client) =>
+              client.callbacks.some((uri) => uri === redirectUri)
+            )?.name ?? 'ChatGPT')
     )
   );
 }

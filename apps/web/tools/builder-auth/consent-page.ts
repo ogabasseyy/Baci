@@ -8,7 +8,7 @@ import type { ConsentState } from './linking.ts';
 export function renderConsentPage(
   state: ConsentState,
   action: string,
-  client: 'ChatGPT' | 'Muse' | 'local Codex' = 'ChatGPT'
+  client: 'ChatGPT' | 'Muse' | 'Antigravity' | 'local Codex' = 'ChatGPT'
 ) {
   const store = state.ownedMerchantId && state.merchantName?.trim();
   // Escape for HTML text, preserving the visible spelling of names like A & B.

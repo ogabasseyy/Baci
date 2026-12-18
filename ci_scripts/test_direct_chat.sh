@@ -23,5 +23,13 @@ insert into private.chat_event_server_secrets values(repeat('x',40));
 create table public.merchants(id uuid primary key);
 insert into public.merchants values ('11111111-1111-4111-8111-111111111111'),('22222222-2222-4222-8222-222222222222');
 SQL
+# Exercise the same exact-signature permission guard as full history replay.
+psql -X -U inbox_test -h "$socket" -p 55481 postgres -v ON_ERROR_STOP=1 <<'SQL'
+BEGIN;
+SET LOCAL client_min_messages=warning;
+\ir supabase/tests/public_definer_function_exposure_allowlist.inc.sql
+\ir supabase/tests/public_definer_function_exposure_allowlist_check.inc.sql
+ROLLBACK;
+SQL
 cd apps/web
 BACI_TEST_INBOX_SOCKET="$socket" ../../node_modules/.bin/vitest run --maxWorkers=1 src/app/api/chat/offline-local.test.ts

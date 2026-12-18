@@ -677,3 +677,30 @@ it('edits constraints even after removing a once-confirmed budget', async () => 
   });
   expect(result?.state?.coaching?.requirements?.colors).toBeUndefined();
 });
+it('keeps each consecutive answer attached to its initiating prompt', async () => {
+  const messages = [
+    { role: 'assistant' as const, content: 'How much have you paid?' },
+    user('Let me check.'),
+    user('₦400k'),
+  ];
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    continuesDecision: true,
+    budget: { amount: 400000, currency: 'NGN', exclusive: false },
+    missingDecisionInput: 'candidates',
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    prior: {
+      version: 1,
+      targets: [],
+      budget: null,
+      coaching: { priority: 'battery', missingDecisionInput: 'budget' },
+    },
+    messages,
+  });
+  expect(mock.plan.mock.lastCall?.[0].admissionMessages).toEqual(messages);
+  expect(result?.state?.budget?.amount).not.toBe(400000);
+});

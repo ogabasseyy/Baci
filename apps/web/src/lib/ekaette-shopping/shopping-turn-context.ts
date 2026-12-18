@@ -10,11 +10,9 @@ export function shoppingTurnContext(source: OgabasseyChatTurn[]) {
   const boundary = transcript.length - window.length;
   const isolated = boundary > 0 || source.length !== transcript.length;
   const current = transcript.at(-1);
-  const preceding = transcript.at(-2);
-  const exchange =
-    preceding?.role === 'assistant'
-      ? transcript.slice(-2)
-      : transcript.slice(-1);
+  // One prompt can elicit multiple messages, including corrections.
+  const origin = transcript.findLastIndex((t) => t.role === 'assistant');
+  const exchange = origin < 0 ? transcript.slice(-1) : transcript.slice(origin);
   let start = boundary;
   const prompt = transcript[boundary - 1];
   if (
@@ -29,6 +27,8 @@ export function shoppingTurnContext(source: OgabasseyChatTurn[]) {
       start++;
   const messages = transcript.slice(start);
   const admissionMessages =
-    messages.length === 1 && current?.role === 'user' ? exchange : messages;
+    exchange.length > messages.length && current?.role === 'user'
+      ? exchange
+      : messages;
   return { isolated, messages, admissionMessages, exchange };
 }

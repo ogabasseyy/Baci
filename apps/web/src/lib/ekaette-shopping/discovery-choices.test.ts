@@ -75,3 +75,23 @@ it('keeps a journey but no stale cards for an empty result', () => {
     )
   ).toEqual({ version: 1, budget: null, targets: [], journey });
 });
+it('retains the revised spending limit independently of result count', async () => {
+  const reply = await buildFastCatalogReply(
+    ['Show me phones under ₦300,000'],
+    [{ id: 'phones', name: 'Smartphones', slug: 'smartphones' }],
+    async () => [],
+    'NGN'
+  );
+  if (!reply) throw Error('missing reply');
+  const next = discoveryChoices(
+    reply,
+    {
+      version: 1,
+      targets: [],
+      budget: { amount: 500000, currency: 'NGN', exclusive: true },
+      coaching: { priority: 'battery' },
+    },
+    true
+  );
+  expect(next?.budget?.amount).toBe(300000);
+});

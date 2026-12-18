@@ -59,6 +59,17 @@ export async function buildFastCatalogReply(
     };
   }
 
+  // A budget describes the search request even if no products are returned.
+  const searchContext =
+    intent.maxPrice !== undefined
+      ? {
+          searchBudget: {
+            amount: intent.maxPrice,
+            exclusive: intent.exclusiveMaxPrice === true,
+            currency: currencyCode ?? 'NGN',
+          },
+        }
+      : {};
   try {
     const products = await load(intent);
     const collector = createChatPresentationEventCollector();
@@ -69,6 +80,7 @@ export async function buildFastCatalogReply(
     if (!events.length) {
       return {
         events: [],
+        ...searchContext,
         catalogChecked: true,
         text: 'I couldn’t confirm a matching option in the items I checked. Try a different search or browse the store.',
       };
@@ -90,21 +102,14 @@ export async function buildFastCatalogReply(
       : '';
     return {
       events,
-      ...(intent.maxPrice !== undefined
-        ? {
-            searchBudget: {
-              amount: intent.maxPrice,
-              exclusive: intent.exclusiveMaxPrice === true,
-              currency: currencyCode ?? 'NGN',
-            },
-          }
-        : {}),
+      ...searchContext,
       catalogChecked: true,
       text: `Here are options from our catalog: ${names.join(', ')}.${note} Choose an option to check its current price and availability.${compatibility}`,
     };
   } catch {
     return {
       events: [],
+      ...searchContext,
       text: 'I couldn’t check the catalog right now. Please try again or browse the store.',
       unavailable: true,
     };

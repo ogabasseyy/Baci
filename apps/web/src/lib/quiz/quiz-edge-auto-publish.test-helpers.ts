@@ -64,24 +64,41 @@ export function createMockQuizAutoPublishSupabase(options: {
         let gtId: string | null = null;
         const chain = {
           select: () => chain,
+          abortSignal: () => chain,
           eq: () => chain,
           not: () => chain,
-          or: () => chain,
+          or: (expr: string) => {
+            gtId = /id\.gt\.([^)]+)\)/.exec(expr)?.[1] ?? null;
+            return chain;
+          },
           order: () => chain,
           gt: (_col: string, val: string) => {
             gtId = val;
             return chain;
           },
-          limit: async (count: number) => ({
-            data: options.customers
-              .filter((c) => Boolean(c.deleted_at) && (!gtId || c.id > gtId))
-              .slice(0, count),
-            error: null,
-          }),
+          limit: (limit: number) => {
+            const deleted = options.customers.filter(
+              (c) => Boolean(c.deleted_at) && (!gtId || c.id > gtId)
+            );
+            return Promise.resolve({
+              data: deleted.slice(0, limit),
+              error: null,
+            });
+          },
           in: async (_col: string, ids: string[]) => ({
             data: options.customers.filter((c) => ids.includes(c.id)),
             error: null,
           }),
+        };
+        return chain;
+      }
+      if (table === 'quiz_deleted_customer_tombstones') {
+        const chain = {
+          select: () => chain,
+          abortSignal: () => chain,
+          eq: () => chain,
+          order: () => chain,
+          limit: async () => ({ data: [], error: null }),
         };
         return chain;
       }

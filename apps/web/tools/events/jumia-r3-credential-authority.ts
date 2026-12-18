@@ -146,14 +146,12 @@ const reviewedSources = new Map([
     'b31b9f2cffabe6d98976e42181ba8b7deb898173878dadb40120e78bb172590c',
   ],
 ]);
-
 function hasSourceDrift(path: string, source: string): boolean {
   const expected = reviewedSources.get(path);
   return (
     !!expected && createHash('sha256').update(source).digest('hex') !== expected
   );
 }
-
 function targetFromSpecifier(specifier: string): string | undefined {
   const name =
     /(?:^|\/)(jumia-preflight-credential-rpc|jumia-preflight-credential-preparation(?:-fence)?|run-jumia-protected-preflight|jumia-single-https-attempt)(?:\.[cm]?[jt]sx?)?(?:[?#].*)?$/.exec(
@@ -246,7 +244,6 @@ function refusedEdge(
     )
   );
 }
-
 function acceptsLegacyEdge(
   path: string,
   source: string,

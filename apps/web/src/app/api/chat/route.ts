@@ -75,9 +75,10 @@ export async function POST(req: Request) {
     const realIp = headersList.get('x-real-ip');
     const clientIp = forwardedFor?.split(',')[0]?.trim() || realIp || 'unknown';
 
-    const rateLimitKey = `agentic-chat:${clientIp}`;
+    const human = req.headers.get('x-baci-human-chat');
+    const rateLimitKey = `${human === 'poll' ? 'chat-poll' : 'agentic-chat'}:${clientIp}`;
     const rateLimit = checkRateLimit(rateLimitKey, {
-      requests: 30,
+      requests: human === 'poll' ? 240 : 30,
       windowMs: 60 * 1000,
     });
 
@@ -102,6 +103,17 @@ export async function POST(req: Request) {
       });
     }
 
+    if (human) {
+      if (
+        !body ||
+        typeof body !== 'object' ||
+        !('op' in body) ||
+        body.op !== human
+      )
+        return new Response(null, { status: 400 });
+      const { humanRequest } = await import('./human');
+      return await humanRequest(req, body);
+    }
     const validation = agenticChatRequestSchema.safeParse(body);
     if (!validation.success) {
       return new Response(

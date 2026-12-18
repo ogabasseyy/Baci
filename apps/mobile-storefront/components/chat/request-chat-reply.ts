@@ -2,6 +2,7 @@ import { storefrontAgentUiContract } from '@baci/shared/contracts/storefront-age
 import { stripSantaActions } from '@baci/shared/lib';
 import { parseSantaWishWindowNotice } from '@baci/shared/lib/santa-holiday';
 import { SANTA_WISH_OFFER_MEDIA_TYPE } from '@baci/shared/lib/santa-wish-offer';
+import type { HumanChat } from '@baci/shared/storefront';
 import {
   appendStorefrontChatCardContext,
   formatEkaetteReplyText,
@@ -41,6 +42,7 @@ function boundedShoppingState(state: string | null) {
 }
 
 type RequestChatReplyArgs = {
+  support?: HumanChat;
   allowSantaLetter?: boolean;
   createMessageId: (prefix: 'ai' | 'error') => string;
   history: ChatMessage[];
@@ -53,6 +55,7 @@ type RequestChatReplyArgs = {
 };
 
 export async function requestChatReply({
+  support,
   allowSantaLetter,
   createMessageId,
   history,
@@ -120,30 +123,51 @@ export async function requestChatReply({
         );
       })?.shoppingState;
       const sendRequest = async () => {
-        const response = await expoFetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: santaMode
-              ? SANTA_WISH_OFFER_MEDIA_TYPE
-              : `${storefrontAgentUiContract.mediaType}, text/plain`,
-            'Cache-Control': 'no-cache',
-            ...(letterEnabled
-              ? { [storefrontAgentUiContract.santaLetterHeader]: '1' }
-              : {}),
-            ...(previous ? { [SHOPPING_STATE_HEADER]: previous } : {}),
-            ...(santaMode
-              ? {}
-              : {
-                  [storefrontAgentUiContract.viewOnlyCartHeader]: '1',
-                  [storefrontAgentUiContract.productSelectionHeader]: '1',
-                }),
-            [STOREFRONT_MERCHANT_SLUG_HEADER]: expectedMerchantSlug,
-          },
-          signal: controller.signal,
-          body: JSON.stringify(requestBody),
-        });
+        const ai = () =>
+          expoFetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: santaMode
+                ? SANTA_WISH_OFFER_MEDIA_TYPE
+                : `${storefrontAgentUiContract.mediaType}, text/plain`,
+              'Cache-Control': 'no-cache',
+              ...(letterEnabled
+                ? { [storefrontAgentUiContract.santaLetterHeader]: '1' }
+                : {}),
+              ...(previous ? { [SHOPPING_STATE_HEADER]: previous } : {}),
+              ...(santaMode
+                ? {}
+                : {
+                    [storefrontAgentUiContract.viewOnlyCartHeader]: '1',
+                    [storefrontAgentUiContract.productSelectionHeader]: '1',
+                  }),
+              [STOREFRONT_MERCHANT_SLUG_HEADER]: expectedMerchantSlug,
+            },
+            signal: controller.signal,
+            body: JSON.stringify(requestBody),
+          });
 
+        const response = support
+          ? await support.request(ai, [
+              ...history
+                .filter(
+                  (m) =>
+                    m.text && m.id !== 'welcome' && !m.id.startsWith('error-')
+                )
+                .map((m) => ({
+                  role: m.role === 'model' ? 'assistant' : 'user',
+                  content: m.events?.length
+                    ? appendStorefrontChatCardContext(m.text, [
+                        getChatDisplayProducts(m.events).map(
+                          ({ id, name }) => ({ id, name })
+                        ),
+                      ])
+                    : m.text.slice(0, 10000),
+                })),
+              { role: 'user', content: messageText.slice(0, 10000) },
+            ])
+          : await ai();
         if (!response.ok) {
           if (santaMode && response.status === 409) {
             const body: unknown = await response.json().catch(() => null);

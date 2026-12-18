@@ -39,7 +39,12 @@ it.each([
     />
   );
 
-  expect(useChat).toHaveBeenCalledWith(santaMode, true, undefined);
+  expect(useChat).toHaveBeenCalledWith(
+    santaMode,
+    true,
+    undefined,
+    ...(santaMode ? [] : ['guest'])
+  );
   expect(jest.mocked(ChatModal).mock.calls.at(-1)?.[0]).toMatchObject({
     visible: true,
     santaMode,
@@ -55,7 +60,7 @@ it('keeps the chat session mounted while withholding the modal on a hidden scree
     <ChatConversation hidden visible santaMode={false} onClose={jest.fn()} />
   );
 
-  expect(useChat).toHaveBeenCalledWith(false, true, undefined);
+  expect(useChat).toHaveBeenCalledWith(false, true, undefined, 'guest');
   expect(ChatModal).not.toHaveBeenCalled();
 });
 

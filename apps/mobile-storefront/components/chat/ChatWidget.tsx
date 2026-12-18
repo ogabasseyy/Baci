@@ -10,6 +10,7 @@ import { useColorScheme } from '@/components/useColorScheme';
 import Colors, { BRAND } from '@/constants/Colors';
 import { getChatWidgetBottomOffset } from '@/constants/layout';
 import { getOptionalGestureHandlerRuntime } from '@/lib/optional-gesture-handler';
+import { useAuthStore } from '@/stores/auth-store';
 import { useUIStore } from '@/stores/ui-store';
 import { ChatConversation } from './ChatConversation';
 import { EDGE_MARGIN, FAB_SIZE, isChatHiddenRoute } from './constants';
@@ -21,6 +22,7 @@ import { useProactiveNudge } from './use-proactive-nudge';
 import { useSantaLetter } from './use-santa-letter';
 
 export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
+  const owner = useAuthStore((state) => state.user?.id) ?? 'guest';
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
   const pathname = usePathname();
@@ -282,7 +284,8 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
       {launcher}
       {/* Keep both conversations until a shopper or season change. */}
       <ChatConversation
-        key={sessionKey}
+        key={JSON.stringify([sessionKey, owner])}
+        owner={owner}
         onWriteLetter={
           showSantaAvatar && chatMode === 'assistant'
             ? () => openChat(undefined, 'wish')

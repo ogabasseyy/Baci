@@ -1,0 +1,57 @@
+import { randomUUID } from 'node:crypto';
+import { directInbox } from './direct-inbox';
+import { scheduleMerchantInboxRealtimeNotify } from './merchant-inbox-realtime';
+import {
+  merchantInboxError,
+  merchantInboxJson,
+} from './merchant-inbox-request';
+
+export function unavailable() {
+  return merchantInboxError(
+    503,
+    'Messages are temporarily unavailable',
+    'temporarily_unavailable'
+  );
+}
+export async function directAdmin(
+  merchantId: string,
+  id: number,
+  op: 'thread' | 'read' | 'reply' | 'resolve',
+  args?: { before?: number; content?: string; clientMessageId?: string }
+) {
+  const result = await directInbox(merchantId, {
+    id,
+    op,
+    before: args?.before,
+    ...(op === 'reply'
+      ? {
+          messages: [{ content: args?.content }],
+          clientMessageId: args?.clientMessageId ?? randomUUID(),
+        }
+      : {}),
+  });
+  if (result?.missing)
+    return merchantInboxError(404, 'Conversation not found', 'not_found');
+  if (op === 'reply' && result?.closed)
+    return merchantInboxError(409, 'Conversation is closed', 'closed');
+  if (!result?.conversation) return unavailable();
+  if (op === 'thread') {
+    const messages = result.messages ?? [];
+    const hasOlder = messages.length === 100;
+    return merchantInboxJson({
+      messages,
+      conversation: result.conversation,
+      hasOlder,
+      nextBefore: hasOlder ? messages[0].id : null,
+    });
+  }
+  scheduleMerchantInboxRealtimeNotify({
+    merchantId,
+    conversationId: id,
+    kind: op === 'reply' ? 'message' : 'update',
+  });
+  if (op === 'reply') return merchantInboxJson({ message: result.message });
+  return merchantInboxJson(
+    op === 'read' ? { ok: true } : { conversation: result.conversation }
+  );
+}

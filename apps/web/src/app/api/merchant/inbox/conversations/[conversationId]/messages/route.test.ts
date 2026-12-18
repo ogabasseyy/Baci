@@ -72,7 +72,7 @@ describe('GET /api/merchant/inbox/conversations/[conversationId]/messages', () =
       hasOlder: true,
       nextBefore: 30,
     });
-    expect(mocks.resolve).toHaveBeenCalledWith(expect.anything(), 'view');
+    expect(mocks.resolve).toHaveBeenCalledWith(expect.anything(), 'view', true);
     expect(mocks.listMessages).toHaveBeenCalledWith(binding, {
       conversationId: 7,
       before: 40,
@@ -173,7 +173,7 @@ describe('POST /api/merchant/inbox/conversations/[conversationId]/messages', () 
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ message: { id: 45 } });
-    expect(mocks.resolve).toHaveBeenCalledWith(expect.anything(), 'edit');
+    expect(mocks.resolve).toHaveBeenCalledWith(expect.anything(), 'edit', true);
     expect(mocks.sendReply).toHaveBeenCalledWith(binding, {
       conversationId: 7,
       content: 'Yes, in stock.',

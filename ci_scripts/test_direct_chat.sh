@@ -1,0 +1,27 @@
+#!/bin/bash
+# Disposable database for the real storefront, inbox and PostgreSQL contract.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+socket="$(mktemp -d /tmp/baci-chat.XXXXXXXX)"
+cleanup(){
+  if [[ -e "$socket/db/postmaster.pid" ]]; then
+    pg_ctl -D "$socket/db" -m fast -w stop || return
+  fi
+  rm -rf -- "$socket"
+}
+trap cleanup EXIT
+initdb -U inbox_test -D "$socket/db" --auth-local=trust --auth-host=reject --no-locale -E UTF8 >/dev/null
+pg_ctl -D "$socket/db" -o "-k $socket -h '' -p 55481" -l "$socket/log" -w start
+psql -X -U inbox_test -h "$socket" -p 55481 postgres -v ON_ERROR_STOP=1 -f - -f supabase/migrations/20261218091000_direct_chat_inbox.sql <<'SQL'
+create schema extensions;
+create extension pgcrypto schema extensions;
+create schema private;
+create role anon;
+create role authenticated;
+create table private.chat_event_server_secrets(secret text);
+insert into private.chat_event_server_secrets values(repeat('x',40));
+create table public.merchants(id uuid primary key);
+insert into public.merchants values ('11111111-1111-4111-8111-111111111111'),('22222222-2222-4222-8222-222222222222');
+SQL
+cd apps/web
+BACI_TEST_INBOX_SOCKET="$socket" ../../node_modules/.bin/vitest run --maxWorkers=1 src/app/api/chat/offline-local.test.ts

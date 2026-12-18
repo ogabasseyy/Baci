@@ -6,6 +6,7 @@ import { type FC, useEffect, useId, useRef } from 'react';
 import { useDirectChatSupport } from '@/components/storefront/direct-chat-support';
 import { requestChatwootOpen } from '@/components/storefront/request-chatwoot-open';
 import { useCart } from '@/hooks/cart';
+import { useOptionalCustomerAuth } from '@/contexts/customer-auth-context';
 import { useMerchantSafe } from '@/hooks/merchant';
 import { asRoute, joinRouteBasePath } from '@/lib/routes';
 import { resolveStorefrontChatBrandSettings } from '@/lib/storefront-brand-settings';
@@ -32,7 +33,13 @@ const CHAT_MOBILE_OFFSET_ATTRIBUTES = {
   'data-mobile-offset-product': '1rem',
   'data-mobile-offset-screen': '1rem',
 } as const;
-export const ChatWidget: FC<ChatWidgetProps> = ({
+export const ChatWidget: FC<ChatWidgetProps> = (props) => {
+  const slug = useMerchantSafe()?.merchant?.slug;
+  const owner = useOptionalCustomerAuth()?.user?.id ?? 'guest';
+  return <MerchantChat key={JSON.stringify([slug, owner])} {...props} owner={owner} />;
+};
+const MerchantChat: FC<ChatWidgetProps & { owner: string }> = ({
+  owner,
   openOnMount = false,
   holidayCampaignHref,
   holidayPhase = 'off',
@@ -63,6 +70,7 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
     handleSubmit,
     handleAddSantaWishToCart,
   } = useOgabasseyChat({
+    owner,
     isSanta,
     storefrontSlug: merchant?.merchant?.slug,
     merchantName: chatBrand.merchantName,

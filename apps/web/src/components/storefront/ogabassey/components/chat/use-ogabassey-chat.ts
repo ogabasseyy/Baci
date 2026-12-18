@@ -1,5 +1,6 @@
 'use client';
 
+import {storefrontSupport} from '@baci/shared/storefront';
 import { isSantaGrantedPriceWithinCeiling } from '@baci/shared/lib';
 import { useEffect, useRef, useState } from 'react';
 import { useCart } from '@/hooks/cart';
@@ -36,9 +37,10 @@ interface UseOgabasseyChat {
   handleAddSantaWishToCart: (messageIndex: number, actionIndex?: number) => void;
 }
 
-export type UseOgabasseyChatOptions = ChatCopyOptions;
+export type UseOgabasseyChatOptions = ChatCopyOptions & { owner?: string };
 
 export function useOgabasseyChat({
+  owner = 'guest',
   isSanta,
   storefrontSlug,
   merchantName,
@@ -57,6 +59,36 @@ export function useOgabasseyChat({
   const [proactiveMsg, setProactiveMsg] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const pendingSantaActions = useRef(new Set<string>());
+
+  // ChatWidget remounts this hook on a change of shopper or merchant.
+  const [channel] = useState(() => {
+    const slug = storefrontSlug?.trim();
+    if (isSanta || !slug) return;
+    const key = JSON.stringify(['baci.support', slug, owner]);
+    return storefrontSupport({
+      slug, endpoint: '/api/chat', uuid: () => crypto.randomUUID(),
+      load: () => sessionStorage.getItem(key) ?? '',
+      save: (value) => sessionStorage.setItem(key, value),
+    });
+  });
+  useEffect(() => {
+    if (!isOpen || !channel || isSanta) return;
+    const poll = () => {
+      void channel.poll().then((batch) => {
+        if (!batch?.messages.length) return;
+        setMessages((old) => [
+          ...old,
+          ...batch.messages.map((message) => ({
+            role: message.sender === 'customer' ? 'user' as const : 'model' as const,
+            text: message.sender === 'store' ? 'Support: ' + message.text : message.text,
+          })),
+        ]);
+      }).catch(() => undefined);
+    };
+    poll();
+    const timer = setInterval(poll, 5000);
+    return () => clearInterval(timer);
+  }, [channel, isOpen, isSanta]);
 
   // Proactive Nudge Logic
   useEffect(() => {
@@ -116,7 +148,8 @@ export function useOgabasseyChat({
         isSanta,
         history,
         messageText,
-        storefrontSlug
+        storefrontSlug,
+        isSanta ? undefined : channel
       );
 
       // Check if Santa granted wishes (parse every ACTION directive).

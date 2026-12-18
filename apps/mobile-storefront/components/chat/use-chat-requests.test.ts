@@ -201,3 +201,33 @@ describe('useChat requests', () => {
     });
   });
 });
+
+it('transfers a failed turn to support and sends follow-ups without invoking AI', async () => {
+  const headers = {
+    'x-baci-santa-merchant-slug': 'ogabassey',
+    'x-baci-chat-fallback': 'static',
+  };
+  const send = jest
+    .fn()
+    .mockResolvedValueOnce(makeMockResponse('Offline', true, headers))
+    .mockImplementation(async () => ({
+      ok: true,
+      headers: new Headers(headers),
+      json: async () => ({ closed: false, messages: [] }),
+    }));
+  global.fetch = send;
+  mockChatState.isChatOpen = true;
+  const { result } = renderHook(() => useChat(false));
+  await act(async () => {
+    result.current.handleSend('Which phone?');
+  });
+  expect(result.current.messages.at(-1)?.text).toContain('team');
+  await act(async () => {
+    result.current.handleSend('Blue please');
+  });
+  expect(send.mock.calls.map(([, args]) => JSON.parse(args.body).op)).toEqual([
+    undefined,
+    'start',
+    'send',
+  ]);
+});

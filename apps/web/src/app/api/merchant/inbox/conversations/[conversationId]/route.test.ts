@@ -93,7 +93,7 @@ describe('PATCH /api/merchant/inbox/conversations/[conversationId]', () => {
         snoozedUntil: '2026-11-25T09:00:00.000Z',
       },
     });
-    expect(mocks.resolve).toHaveBeenCalledWith(expect.anything(), 'edit');
+    expect(mocks.resolve).toHaveBeenCalledWith(expect.anything(), 'edit', true);
     expect(mocks.update).toHaveBeenCalledWith(binding, {
       conversationId: 7,
       update: { status: 'resolved', addTags: ['order-issue'] },

@@ -846,3 +846,32 @@ describe('useOgabasseyChat - reply tenant attribution', () => {
     );
   });
 });
+
+it('keeps the same store and chat through a provider outage, a human response and a follow-up', async () => {
+  sessionStorage.clear();
+  vi.useFakeTimers();
+  const headers = { 'x-baci-santa-merchant-slug': 'hotel' };
+  const send = vi.fn()
+    .mockResolvedValueOnce(new Response('Offline', {headers: {...headers, 'x-baci-chat-fallback':'static'}}))
+    .mockResolvedValueOnce(Response.json({closed:false,messages:[]},{headers}))
+    .mockResolvedValueOnce(Response.json({closed:false,messages:[{id:1,sender:'store',text:'A twin room is available.'}]},{headers}))
+    .mockResolvedValueOnce(Response.json({closed:false,messages:[]},{headers}));
+  vi.stubGlobal('fetch',send);
+  const {result,unmount}=renderHook(()=>useOgabasseyChat({isSanta:false,storefrontSlug:'hotel'}));
+  try {
+    act(()=>result.current.setIsOpen(true));
+    await act(async()=>result.current.handleSend('A room for two?'));
+    expect(result.current.messages.at(-1)?.text).toContain('team');
+    await act(async()=>{ await vi.advanceTimersByTimeAsync(5000); });
+    expect(result.current.messages.at(-1)?.text).toContain('A twin room');
+    await act(async()=>result.current.handleSend('Thank you'));
+    const commands=send.mock.calls.slice(1).map(([,init])=>JSON.parse(init.body));
+    expect(commands.map(m=>m.op)).toEqual(['start','poll','send']);
+    expect(new Set(commands.map(m=>m.token)).size).toBe(1);
+  } finally {
+    unmount();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    sessionStorage.clear();
+  }
+});

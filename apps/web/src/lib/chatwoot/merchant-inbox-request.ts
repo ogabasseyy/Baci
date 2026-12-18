@@ -1,3 +1,4 @@
+import { directConfigured } from './direct-inbox';
 import 'server-only';
 
 import { type NextRequest, NextResponse } from 'next/server';
@@ -33,13 +34,10 @@ export function merchantInboxJson(body: unknown): NextResponse {
  * returns that merchant's inbox binding and the caller's session client. The
  * merchant is never chosen by the request: only the signed-in session selects it.
  */
-export async function resolveMerchantInboxRequest(
-  request: NextRequest,
-  action: 'view' | 'edit'
-): Promise<
+type InboxResolution<B> = Promise<
   | {
       ok: true;
-      binding: MerchantInboxBinding;
+      binding: B;
       /** The caller's own RLS-scoped client: reads and writes stay under their rights. */
       supabase: NonNullable<
         Awaited<ReturnType<typeof authenticateApiRequest>>['supabase']
@@ -49,7 +47,21 @@ export async function resolveMerchantInboxRequest(
       canViewOrders: boolean;
     }
   | { ok: false; response: NextResponse }
-> {
+>;
+export function resolveMerchantInboxRequest(
+  request: NextRequest,
+  action: 'view' | 'edit'
+): InboxResolution<MerchantInboxBinding>;
+export function resolveMerchantInboxRequest(
+  request: NextRequest,
+  action: 'view' | 'edit',
+  direct: true
+): InboxResolution<MerchantInboxBinding | null>;
+export async function resolveMerchantInboxRequest(
+  request: NextRequest,
+  action: 'view' | 'edit',
+  direct = false
+): InboxResolution<MerchantInboxBinding | null> {
   // Web cookie sessions and mobile-admin Bearer sessions, both under RLS.
   const { user, supabase } = await authenticateApiRequest(request);
   if (!user || !supabase) {
@@ -78,7 +90,7 @@ export async function resolveMerchantInboxRequest(
   }
 
   const binding = getMerchantInboxBinding(merchantContext.merchantId);
-  if (!binding) {
+  if (!binding && !(direct && directConfigured())) {
     return {
       ok: false,
       response: merchantInboxError(

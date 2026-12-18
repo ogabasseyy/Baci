@@ -1,0 +1,84 @@
+import { after } from 'next/server';
+import { z } from 'zod';
+import { resolveAgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
+import { sha256Hex } from '@/lib/chatwoot/chat-event-intake';
+import { alertMerchantOfHandover } from '@/lib/chatwoot/chat-handover-alert';
+import { directInbox } from '@/lib/chatwoot/direct-inbox';
+import { scheduleMerchantInboxRealtimeNotify } from '@/lib/chatwoot/merchant-inbox-realtime';
+import { withChatTenantHeader } from './chat-tenant';
+
+const token = z.string().regex(/^[0-9a-f-]{72}$/);
+const turn = z.object({
+  role: z.enum(['user', 'assistant']),
+  content: z
+    .string()
+    .min(1)
+    .max(10000)
+    .refine((v) => !v.includes('\0')),
+});
+const schema = z.discriminatedUnion('op', [
+  z.strictObject({
+    op: z.literal('start'),
+    token,
+    messages: z.array(turn).min(1).max(200),
+  }),
+  z.strictObject({
+    op: z.literal('send'),
+    token,
+    messages: z.array(turn).length(1),
+    clientMessageId: z.uuid(),
+  }),
+  z.strictObject({
+    op: z.literal('poll'),
+    token,
+    after: z.number().int().nonnegative(),
+  }),
+]);
+export async function humanRequest(req: Request, raw: unknown) {
+  const parsed = schema.safeParse(raw);
+  if (
+    !parsed.success ||
+    (parsed.data.op !== 'poll' && parsed.data.messages.at(-1)?.role !== 'user')
+  )
+    return new Response(null, { status: 400 });
+  const tenant = await resolveAgenticChatTenant(req);
+  if (
+    !tenant ||
+    tenant.merchantSlug !== req.headers.get('x-baci-storefront-slug')
+  )
+    return new Response(null, { status: 403 });
+  const { token: secret, ...command } = parsed.data;
+  const result = await directInbox(tenant.merchantId, {
+    ...command,
+    hash: sha256Hex(secret),
+  });
+  if (!result || result.missing)
+    return new Response(null, { status: result?.missing ? 404 : 503 });
+  const id = result.conversation?.id;
+  if (command.op !== 'poll' && id && !result.closed) {
+    const chat = { merchantId: tenant.merchantId, conversationId: id };
+    scheduleMerchantInboxRealtimeNotify({ ...chat, kind: 'message' });
+    if (command.op === 'start' && result.fresh)
+      after(async () => {
+        await alertMerchantOfHandover({
+          ...chat,
+          eventKey: `direct-handover-${id}`,
+          customerName: 'Storefront guest',
+        });
+      });
+  }
+  return withChatTenantHeader(
+    Response.json(
+      {
+        closed: result.closed === true,
+        messages: (result.messages ?? []).map(({ id, text, sender }) => ({
+          id,
+          text,
+          sender,
+        })),
+      },
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    ),
+    tenant.merchantSlug
+  );
+}

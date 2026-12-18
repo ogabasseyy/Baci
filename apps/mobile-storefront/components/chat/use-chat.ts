@@ -1,13 +1,20 @@
-import { storefrontChatCardContext } from '@baci/shared/storefront';
+import {
+  storefrontChatCardContext,
+  storefrontSupport,
+} from '@baci/shared/storefront';
 import type { FlashListRef } from '@shopify/flash-list';
+import { randomUUID } from 'expo-crypto';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
+import * as SecureStore from 'expo-secure-store';
 import { useEffect, useRef, useState } from 'react';
 import type { TextInputInstance } from 'react-native';
 import { Platform } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
+import { CONFIG } from '@/lib/config';
 import { santaEvents } from '@/services/santa-events';
 import { useUIStore } from '@/stores/ui-store';
+import { API_BASE_URL } from './constants';
 import { requestChatReply } from './request-chat-reply';
 import type { ChatMessage } from './types';
 import { resolveSuggestionRoute, SUGGESTIONS } from './types';
@@ -34,7 +41,8 @@ function notifyReply() {
 export function useChat(
   santaMode: boolean,
   active = true,
-  letterPhase?: 'draft' | 'open'
+  letterPhase?: 'draft' | 'open',
+  owner = 'guest'
 ) {
   const { isChatOpen, chatInitialMessage } = useUIStore(
     useShallow((state) => ({
@@ -47,6 +55,44 @@ export function useChat(
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
+  const [channel] = useState(() => {
+    const slug = CONFIG.MERCHANT_SLUG.trim();
+    const key = `baci.support.${slug}.${owner}`;
+    return storefrontSupport({
+      slug,
+      endpoint: `${API_BASE_URL}/api/chat`,
+      uuid: randomUUID,
+      load: () => SecureStore.getItem(key) ?? '',
+      save: (value) => SecureStore.setItem(key, value),
+    });
+  });
+  const support = santaMode ? undefined : channel;
+  useEffect(() => {
+    if (!isChatOpen || !support) return;
+    const poll = () => {
+      void support
+        .poll()
+        .then((batch) => {
+          if (!batch?.messages.length) return;
+          setMessages((old) => [
+            ...old,
+            ...batch.messages.map((m) => ({
+              id: `support-${m.id}`,
+              role:
+                m.sender === 'customer'
+                  ? ('user' as const)
+                  : ('model' as const),
+              text: m.sender === 'store' ? `Support: ${m.text}` : m.text,
+              timestamp: new Date(),
+            })),
+          ]);
+        })
+        .catch(() => undefined);
+    };
+    poll();
+    const timer = setInterval(poll, 5000);
+    return () => clearInterval(timer);
+  }, [isChatOpen, support]);
   const flatListRef = useRef<FlashListRef<ChatMessage>>(null);
   const inputRef = useRef<TextInputInstance>(null);
   const _msgCounter = useRef(0);
@@ -97,6 +143,7 @@ export function useChat(
         ? santaEvents.completion('santa_letter_submitted', 'chat')
         : undefined;
     void requestChatReply({
+      support,
       createMessageId: (prefix) => `${prefix}-${++_msgCounter.current}`,
       history,
       messageText: text,

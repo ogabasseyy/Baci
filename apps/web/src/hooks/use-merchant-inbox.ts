@@ -153,10 +153,18 @@ export function useMerchantInbox() {
     }
     loadMoreRef.current = () =>
       canAdvance ? void load(lastPage + 1) : retryIncomplete();
-    reloadListRef.current = () =>
+    // Refresh the newest rows plus one older page per cycle. Resolving
+    // a thread on another device does not change its sort timestamp.
+    let refreshPage = 2;
+    reloadListRef.current = () => {
+      if (inFlight) return;
       void load().then(() => {
-        if (active && !partialFirstPage) retryIncomplete();
+        if (!active || lastPage < 2 || inFlight) return;
+        const page = refreshPage;
+        refreshPage = page >= lastPage ? 2 : page + 1;
+        void load(page);
       });
+    };
     void load();
     const onVisibilityChange = () => {
       if (!document.hidden) void load();

@@ -276,3 +276,29 @@ it('keeps a resolved selected direct chat when a new row displaces it', async ()
   await act(async () => result.current.markDone(id));
   expect(result.current.selectedConversation?.status).toBe('resolved');
 });
+
+it('refreshes older loaded handovers when another admin ends support', async () => {
+  vi.useFakeTimers();
+  const older = conversation(4000000000099);
+  const first = { ok: true, conversations: [conversation(7)], hasMore: true };
+  const second = { ok: true, conversations: [older], hasMore: false };
+  api.fetchMerchantInboxConversations
+    .mockResolvedValueOnce(first)
+    .mockResolvedValueOnce(second)
+    .mockResolvedValueOnce(first)
+    .mockResolvedValueOnce({
+      ...second,
+      conversations: [{ ...older, status: 'resolved' }],
+    });
+  const { result } = renderHook(() => useMerchantInbox());
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  await act(async () => result.current.loadMore());
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(INBOX_LIST_POLL_MS);
+  });
+  expect(
+    result.current.conversations.find((row) => row.id === older.id)?.status
+  ).toBe('resolved');
+});

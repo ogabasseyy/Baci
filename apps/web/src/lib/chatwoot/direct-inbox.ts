@@ -22,6 +22,7 @@ type Result = {
   fresh?: boolean;
   closed?: boolean;
   stale?: boolean;
+  customerWatermark?: number;
   missing?: boolean;
 };
 type Operation =

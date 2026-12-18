@@ -144,7 +144,16 @@ export function useMerchantInboxThread({
         setHasOlderMessages(Boolean(result.hasOlder && result.nextBefore));
         nextBeforeRef.current = result.nextBefore ?? null;
       }
-      if (!markReadInFlight && !document.hidden) {
+      const receiptForRead =
+        result.ownershipToken ??
+        (conversationId >= 4_000_000_000_000
+          ? ownershipTokensRef.current.get(conversationId)
+          : undefined);
+      if (
+        !markReadInFlight &&
+        !document.hidden &&
+        (conversationId < 4_000_000_000_000 || receiptForRead)
+      ) {
         const plan = computeThreadReadPlan({
           conversations: conversationsRef.current,
           conversationId,
@@ -159,15 +168,17 @@ export function useMerchantInboxThread({
         }
         if (plan.shouldMarkServer) {
           markReadInFlight = true;
-          void markMerchantInboxRead(
-            conversationId,
-            result.ownershipToken
-          ).then((ok) => {
-            markReadInFlight = false;
-            if (active && ok) {
-              lastAcknowledgedId = Math.max(lastAcknowledgedId, plan.watermark);
+          void markMerchantInboxRead(conversationId, receiptForRead).then(
+            (ok) => {
+              markReadInFlight = false;
+              if (active && ok) {
+                lastAcknowledgedId = Math.max(
+                  lastAcknowledgedId,
+                  plan.watermark
+                );
+              }
             }
-          });
+          );
         }
       }
 
@@ -235,17 +246,11 @@ export function useMerchantInboxThread({
         return;
       if (result.ok) {
         if (result.ownershipToken) {
+          ownershipTokensRef.current.set(conversationId, result.ownershipToken);
           if (conversationId >= 4_000_000_000_000) {
-            setReceipt((current) => current ?? result.ownershipToken);
+            setReceipt(result.ownershipToken);
+            reloadThreadRef.current?.();
           }
-          if (
-            conversationId < 4_000_000_000_000 ||
-            !ownershipTokensRef.current.has(conversationId)
-          )
-            ownershipTokensRef.current.set(
-              conversationId,
-              result.ownershipToken
-            );
         }
         setMessages((current) => mergeUniqueMessages(current, result.messages));
         setHasOlderMessages(Boolean(result.hasOlder && result.nextBefore));

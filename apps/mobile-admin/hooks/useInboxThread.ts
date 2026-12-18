@@ -95,9 +95,11 @@ export function useInboxThread(
 
   const latestPage = query.data?.pages[0];
   const conversation = latestPage?.conversation ?? null;
-  if (latestPage?.ownershipToken) {
-    ownershipTokenRef.current = latestPage.ownershipToken;
-  }
+  const direct = conversationId >= 4_000_000_000_000;
+  const visibleReceipt = direct
+    ? query.data?.pages.find((page) => page.ownershipToken)?.ownershipToken
+    : latestPage?.ownershipToken;
+  if (visibleReceipt || direct) ownershipTokenRef.current = visibleReceipt;
 
   /** Serializes older-page fetches behind any active page-0 refresh. */
   const fetchNextPage = async (
@@ -218,6 +220,7 @@ export function useInboxThread(
     if (
       !merchantId ||
       !target ||
+      (direct && !ownershipTokenRef.current) ||
       target.unreadCount <= 0 ||
       !canAcknowledgeReadRef.current ||
       (AppState.currentState ?? 'active') !== 'active' ||
@@ -260,6 +263,7 @@ export function useInboxThread(
   useEffect(() => {
     if (
       !canAcknowledgeRead ||
+      (direct && !visibleReceipt) ||
       !merchantId ||
       !conversation ||
       conversation.id !== conversationId
@@ -271,6 +275,8 @@ export function useInboxThread(
     conversation,
     conversationId,
     latestPage?.messages,
+    visibleReceipt,
+    direct,
     merchantId,
   ]);
 
@@ -282,10 +288,7 @@ export function useInboxThread(
     fetchNextPage,
     messages,
     merchantId,
-    ownershipToken:
-      (conversationId >= 4_000_000_000_000
-        ? query.data?.pages.find((page) => page.ownershipToken)?.ownershipToken
-        : latestPage?.ownershipToken) ?? ownershipTokenRef.current,
+    ownershipToken: visibleReceipt ?? ownershipTokenRef.current,
     refreshLatestPage,
   };
 }

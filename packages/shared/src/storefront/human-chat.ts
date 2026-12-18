@@ -64,7 +64,7 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
       clearTimeout(timer);
     }
   }
-  async function exchange(command: Command) {
+  async function exchange(command: Command, replaying = false) {
     // Only writes retry, using the same conversation key and message ID.
     let ambiguous = false;
     let reply: Awaited<ReturnType<typeof dispatch>>;
@@ -85,6 +85,7 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
     // A rejected retry says nothing about the first dispatch. Reconcile
     // via a tenant-attested poll before dropping any pending capability.
     if (
+      !replaying &&
       !ambiguous &&
       command.op === 'start' &&
       ((res.status >= 400 && res.status < 500) ||
@@ -128,7 +129,7 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
     ) {
       // The first transfer never landed. Replay it under the same idempotent
       // capability before delivering the next staff-only turn.
-      const recovered = await exchange(pendingStart);
+      const recovered = await exchange(pendingStart, true);
       if (recovered.missing) throw new Error('Transfer unavailable');
       pendingStart = undefined;
       return exchange(command);

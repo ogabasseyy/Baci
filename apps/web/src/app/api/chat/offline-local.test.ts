@@ -314,6 +314,23 @@ it.skipIf(!socket)('round trip with Chatwoot offline', async () => {
     expect(
       (await waiting()).find((c) => c.id === original?.id)?.waitingSince
     ).toBe(original?.waitingSince);
+    for (let i = 0; i < 45; i++)
+      await humanRequest(req(), {
+        ...sessions[0],
+        token: crypto.randomUUID() + crypto.randomUUID(),
+      });
+    const firstPage = await waiting();
+    expect(firstPage).toHaveLength(50);
+    const secondPage = inboxConversationsResponseSchema.parse(
+      await (
+        await list(
+          new NextRequest('https://demo.test/?view=needs_reply&page=2')
+        )
+      ).json()
+    ).conversations;
+    expect(new Set([...firstPage, ...secondPage].map((c) => c.id)).size).toBe(
+      51
+    );
   } finally {
     await db.end();
     vi.unstubAllEnvs();

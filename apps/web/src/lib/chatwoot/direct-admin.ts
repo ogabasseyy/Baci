@@ -68,7 +68,9 @@ export async function directAdmin(
   if (op === 'thread') {
     const messages = result.messages ?? [];
     const hasOlder = messages.length === 100;
-    const observed = messages.findLast((m) => m.sender === 'customer');
+    const observed = messages.find(
+      (m) => m.sender === 'customer' && m.id === result.customerWatermark
+    );
     return merchantInboxJson({
       messages,
       conversation: result.conversation,

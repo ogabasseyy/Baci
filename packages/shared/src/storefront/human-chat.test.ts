@@ -330,3 +330,26 @@ it('restores the pending transcript before a staff follow-up after a missing tra
     messages: latest,
   });
 });
+
+it('does not silently release the shopper to AI on throttled replay', async () => {
+  const send = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(
+      Response.json({ missing: true }, { headers, status: 404 })
+    )
+    .mockResolvedValueOnce(new Response(null, { status: 429 }));
+  const chat = humanChat({
+    slug: 'shop',
+    load: () => '',
+    save: vi.fn(),
+    uuid: () => crypto.randomUUID(),
+    send,
+  });
+  await chat.request(
+    async () => new Response('Contact store', { headers }),
+    latest
+  );
+  await expect(chat.poll()).rejects.toThrow();
+  expect(chat.active()).toBe(true);
+});

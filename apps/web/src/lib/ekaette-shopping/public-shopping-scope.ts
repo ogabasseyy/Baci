@@ -25,6 +25,12 @@ function screenNumbers(normalized: string) {
       '0'
     );
   if (/\d(?:[\s.,?!'()₦-]*\d){8}/u.test(digits)) return null;
+  // Count otherwise unlabelled fragments even when interrupted by prose.
+  const fragments = digits.replace(
+    /\b(?:iphone|pixel|galaxy)\s+\d{1,2}\b|(?:₦|\bNGN)\s*\d[\d,]*|\b\d+(?:\.\d+)?\s*(?:gb|tb|k|m)\b|\b\d{1,3}(?:,\d{3}){1,2}\b/giu,
+    ''
+  );
+  if (fragments.replace(/\D/gu, '').length >= 9) return null;
   return digits;
 }
 function screened(text: string) {
@@ -119,6 +125,10 @@ export function publicShoppingScope(
         !canonicalPhoneModel(t.model) ||
         t.colors.some((f) => !isPublicShoppingText(f))
     )
+  )
+    return false;
+  if (
+    prior?.coaching?.requirements?.colors?.some((f) => !isPublicShoppingText(f))
   )
     return false;
   if (prior?.displayed?.some((t) => t && !canonicalPhoneModel(t.model)))

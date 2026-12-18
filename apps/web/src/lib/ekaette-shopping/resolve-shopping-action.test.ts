@@ -224,6 +224,7 @@ it('retains a confirmed coaching limit for newly named candidates until explicit
     budget,
     coaching: {
       priority: 'battery',
+      requirements: { storage: [256], colors: ['blue'], conditions: ['used'] },
       researchFocus: 'endurance',
       missingDecisionInput: 'candidates',
     },
@@ -259,6 +260,11 @@ it('retains a confirmed coaching limit for newly named candidates until explicit
   ).toMatchObject({
     topic: 'battery and charging specifications',
     researchFocus: 'endurance',
+  });
+  expect(continuation?.query.map((t) => t.storage)).toEqual([[256], [256]]);
+  expect(continuation?.saved[0]).toMatchObject({
+    colors: ['blue'],
+    conditions: ['used'],
   });
   expect(continuation?.plan.budget).toEqual(budget);
   expect(resolve(false)?.plan.budget).toEqual(budget);

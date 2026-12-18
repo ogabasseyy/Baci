@@ -232,6 +232,7 @@ it('keeps an earlier savings preference while coaching a fresh buying decision',
     intent: 'clarify',
     targets: [],
     missingDecisionInput: 'budget',
+    requirements: { storage: [256], colors: ['blue'], conditions: ['used'] },
     researchFocus: 'video',
     practicalAdvice: 'Try recording outside to see how quickly it heats up.',
   });
@@ -243,7 +244,9 @@ it('keeps an earlier savings preference while coaching a fresh buying decision',
       journey,
       budget: { amount: 300000, currency: 'NGN', exclusive: true },
     },
-    messages: [user('Which phone should I get for filming outdoors?')],
+    messages: [
+      user('Which used blue 256GB phone should I get for filming outdoors?'),
+    ],
   });
   expect(result?.reply.text).toContain('recording outside');
   expect(result?.state?.coaching?.researchFocus).toBe('video');
@@ -264,6 +267,11 @@ it('keeps an earlier savings preference while coaching a fresh buying decision',
   });
   expect(mock.plan.mock.lastCall?.[0].prior.budget).toBeNull();
   expect(second?.state?.coaching?.researchFocus).toBe('video');
+  expect(second?.state?.coaching?.requirements).toEqual({
+    storage: [256],
+    colors: ['blue'],
+    conditions: ['used'],
+  });
   expect(second?.state?.budget?.amount).toBe(400000);
   await orchestrateShoppingTurn({
     ...options(),

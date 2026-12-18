@@ -1,5 +1,6 @@
 import { executeShoppingAction } from './execute-shopping-action';
 import { decisionCriteria } from './resolve-shopping-action';
+import { identifiers } from './shopping-action-identifiers';
 import 'server-only';
 import { getSantaHolidayState } from '@baci/shared/lib/santa-holiday';
 import { isStorefrontShoppingAcknowledgement } from '@baci/shared/storefront';
@@ -155,7 +156,27 @@ export async function orchestrateShoppingTurn(input: {
       !plan.targets.length
     ) {
       const previous = plan.continuesDecision ? prior?.coaching : undefined;
+      const asked = plan.requirements;
+      const retained = previous?.requirements;
+      const evidence = identifiers(last.content, []);
+      const requirements = asked
+        ? {
+            storage: asked.storage?.every(
+              (size) => evidence.size(size) || retained?.storage?.includes(size)
+            )
+              ? asked.storage
+              : retained?.storage,
+            colors: asked.colors?.every(
+              (color) =>
+                evidence.finish(color) || retained?.colors?.includes(color)
+            )
+              ? asked.colors
+              : retained?.colors,
+            conditions: asked.conditions ?? retained?.conditions,
+          }
+        : retained;
       const coaching = {
+        ...(requirements ? { requirements } : {}),
         ...decisionCriteria(plan, prior),
         missingDecisionInput: plan.missingDecisionInput,
       };

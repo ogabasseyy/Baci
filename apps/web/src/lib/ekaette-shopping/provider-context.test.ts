@@ -293,8 +293,8 @@ it('screens the complete conversation for fragmented contact numbers', async () 
     currency: 'NGN',
     messages: [
       'Which iPhone should I buy? My mobile starts with 08 03',
-      '12 34',
-      '56 78',
+      'then 12 34',
+      'then 56 7',
     ].map((content) => ({ role: 'user' as const, content })),
     timeoutMs: 4000,
   });

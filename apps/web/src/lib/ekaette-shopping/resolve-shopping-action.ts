@@ -138,6 +138,10 @@ export function resolveShoppingAction(
       return null;
     if (index !== undefined) indices.add(index);
     const old = index === undefined ? undefined : prior?.targets[index];
+    const requirements =
+      action.continuesDecision && item.anchor === 'named'
+        ? prior?.coaching?.requirements
+        : undefined;
     const model = canonical(item.model);
     if (
       !model ||
@@ -162,10 +166,16 @@ export function resolveShoppingAction(
     const conditions = echoedCondition ? [] : item.conditions;
     if (
       !storage.every(
-        (size) => evidence.size(size) || old?.storage.includes(size)
+        (size) =>
+          evidence.size(size) ||
+          old?.storage.includes(size) ||
+          requirements?.storage?.includes(size)
       ) ||
       !item.colors.every(
-        (color) => evidence.finish(color) || old?.colors.includes(color)
+        (color) =>
+          evidence.finish(color) ||
+          old?.colors.includes(color) ||
+          requirements?.colors?.includes(color)
       )
     )
       return null;
@@ -195,7 +205,7 @@ export function resolveShoppingAction(
       axes,
       previous: old
         ? { ...attributes(old), ...(listRemaining ? { conditions: [] } : {}) }
-        : {},
+        : (requirements ?? {}),
       set: {
         ...attributes(item),
         storage,

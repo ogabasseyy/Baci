@@ -188,6 +188,8 @@ it('supplies the initial candidate contract before there is a recommendation to 
 
 it.each([
   'My CVC is 123.',
+  'My phone is zero eight zero one two three four five six seven eight.',
+  '080 1234 512GB',
   'I was debited ₦50000 twice for this phone.',
   'I transferred 500k for the phone yesterday.',
   'Visa ending in 4242 expires 09-28.',
@@ -211,6 +213,13 @@ it.each([
   ]) {
     await planShoppingTurn({ currency: 'NGN', messages, timeoutMs: 4000 });
     const opts = run.mock.lastCall?.[0];
+    if (messages.length > 1 && opts.promptForProvider) {
+      // The history boundary can remove an earlier private turn entirely.
+      for (const provider of opts.chain) {
+        expect(opts.promptForProvider(provider.name)).not.toContain(sensitive);
+      }
+      continue;
+    }
     expect(opts.chain.map((p: { name: string }) => p.name)).toEqual([
       'openai:gpt-6-sol',
     ]);

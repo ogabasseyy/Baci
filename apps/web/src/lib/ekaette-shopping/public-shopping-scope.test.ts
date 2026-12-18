@@ -39,6 +39,8 @@ it('respects admitted public uses across the entire discussion without allowing 
 it.each([
   'My priority is battery life. Which phone should I buy?',
   'My phone is an iPhone 12. Should I upgrade?',
+  'iPhone 13 128GB',
+  'Compare iPhone 13 128GB with iPhone 14 256 GB',
   'QA 4922. I am comparing two phones for battery life. Which would you suggest?',
   'I’m a field journalist. Which phone copes with unreliable electricity?',
   'I dey shoot skits outside all day, which phone go last?',

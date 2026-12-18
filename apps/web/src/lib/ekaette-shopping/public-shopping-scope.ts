@@ -45,13 +45,24 @@ function screened(text: string) {
     /(?:(?:₦|\bNGN)\s*\d{5,8}|(?:₦|\bNGN\s*)?\b(?:\d{1,3}(?:,\d{3}){1,2}|\d{1,6}(?:\.\d{1,2})?[km]))\b/giu,
     ' budget '
   );
+  // Check the complete number before discounting labelled capacities.
+  const digits = visible.replace(
+    /\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\b/giu,
+    '0'
+  );
+  if (/\d(?:[\s.,?!'()-]*\d){8}/u.test(digits)) return false;
+  const identifiers = digits.replace(
+    /\b(?:16|32|64|128|256|512|1024)\s*gb\b|\b[1248]\s*tb\b/giu,
+    ' capacity '
+  );
+  if (/\d(?:[\s.,?!'()-]*\d){4}/u.test(identifiers)) return false;
   // Refuse financial/account data and opaque numeric identifiers even
   // alongside public products. Never interpret them as purchase preferences.
   if (
     /\b(?:user\s*(?:name|id)|handle|profile|social media|(?:message|find|follow|ping|add|chat|connect|write|dm|reach|call|meet|locate) (?:with |to )?(?:me|us)|instagram|facebook|twitter|tiktok|snapchat|linkedin|wechat|signal|discord|messenger|skype|facetime|gmail|hotmail|yahoo|outlook|icloud|e-mail|mailbox|mailing)\b/iu.test(
       visible
     ) ||
-    /\b(?:auth\w*|login|log in|sign in|pass\w*|verification|code|token|reference|ref|balance|statement|credentials?|accounts?|wallet|bank\w*|cards?|bnpl|loans?|password|pin|otp|bvn|nin|address|email|contact|recipient|delivery|orders?|invoice|tracking|refund|checkout|cvv|phone number)\b|\d(?:[\s.-]*\d){4}/iu.test(
+    /\b(?:auth\w*|login|log in|sign in|pass\w*|verification|code|token|reference|ref|balance|statement|credentials?|accounts?|wallet|bank\w*|cards?|bnpl|loans?|password|pin|otp|bvn|nin|address|email|contact|recipient|delivery|orders?|invoice|tracking|refund|checkout|cvv|phone number)\b/iu.test(
       visible
     )
   )

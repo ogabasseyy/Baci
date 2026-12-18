@@ -56,3 +56,18 @@ it.each([
     publicShoppingScope([user(text), user('Which phone should I get?')])
   ).toBe(false);
 });
+it.each([
+  'Send it to 12 allen avenue ikeja.',
+  'ship to my office in agbara',
+  'I live at 42 coca cola road',
+  'My whatsapp is zero eight zero',
+  'Deliver it to Ikeja',
+  'Call me at home',
+  'Flat 2 Block C Lekki',
+])('excludes contact and destination context from the whole discussion: %s', (content) => {
+  const product = user('Which phone should I buy?');
+  expect(publicShoppingScope([user(`${product.content} ${content}`)])).toBe(
+    false
+  );
+  expect(publicShoppingScope([user(content), product])).toBe(false);
+});

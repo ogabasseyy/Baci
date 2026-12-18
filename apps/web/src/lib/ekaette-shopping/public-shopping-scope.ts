@@ -7,11 +7,16 @@ import { isPublicShoppingText } from '@/app/api/chat/is-public-shopping-text';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { canonicalPhoneModel } from './canonical-phone-model';
 
+// Keep address and contact details on the primary path even when the
+// message also contains a public product reference.
+const privateContact =
+  /\b(?:avenue|ave|street|st|road|rd|lane|crescent|estate|boulevard|(?:flat|block|house)\s+\w{1,4}|apartment|compound|junction|plot|postcode|zip|reside|residence|located|live at|deliver\w*|ship\w*|dispatch|courier|send (?:it |this )?to|whatsapp|telegram|sms|call me|reach me|text me|dm me|mobile number|surname|full name|my name|house number|landmark|\d+[a-z]?\s+(?:[a-z]+\s+){0,4}(?:drive|close))\b/iu;
 // Screen all shopper turns before public recovery. Product context is
 // required for disclosure, never used to select an intent or an answer.
 function screened(text: string) {
   const scope = classifyOgabasseyChatTurn({ role: 'user', content: text });
   if (
+    privateContact.test(text) ||
     scope.currentCommerce ||
     scope.currentPersonal ||
     scope.isolatesShoppingHistory

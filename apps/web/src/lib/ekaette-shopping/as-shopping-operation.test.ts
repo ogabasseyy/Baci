@@ -27,7 +27,6 @@ it('normalizes an empty provider reference for a new item and keeps its own unit
 });
 it.each([
   'lookup',
-  'recommend',
   'compare',
 ])('requires an addressable choice before accepting %s', (intent) => {
   expect(

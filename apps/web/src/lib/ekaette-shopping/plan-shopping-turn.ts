@@ -246,6 +246,7 @@ export async function planShoppingTurn(input: {
       providerOptions: shoppingModelOptions(),
       maxOutputTokens: 500,
     });
+  let respondingChain = providers;
   try {
     const { object: decision, providerName } = await generate(
       instructions,
@@ -256,9 +257,8 @@ export async function planShoppingTurn(input: {
       const remaining = deadline - Date.now();
       const fallback = providers.find((p) => p.name === overloaded);
       if (!fallback || remaining < 1200 || input.signal?.aborted) throw error;
-      return generate(instructions, remaining, [
-        shoppingGoogle(shoppingStandby),
-      ]);
+      respondingChain = [shoppingGoogle(shoppingStandby)];
+      return generate(instructions, remaining, respondingChain);
     });
     if (
       providerName?.startsWith('qwen:') ||
@@ -297,8 +297,10 @@ export async function planShoppingTurn(input: {
       // Retry only the provider that answered. Never replay the whole chain
       // or substitute a new action when repairing missing coaching.
       const source =
-        providers.find((p) => p.name === providerName) ??
-        (providers.length === 1 && !providerName ? providers[0] : undefined);
+        respondingChain.find((p) => p.name === providerName) ??
+        (respondingChain.length === 1 && !providerName
+          ? respondingChain[0]
+          : undefined);
       if (source) {
         const repair = await generate(
           instructions +

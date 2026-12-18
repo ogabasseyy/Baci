@@ -80,3 +80,39 @@ it('reserves standby time for a stalled Flash without attempting another primary
     generate.mock.lastCall?.[0].chain.map((p: { name: string }) => p.name)
   ).toEqual(['google:gemini-3.5-flash-lite']);
 });
+
+it('keeps an explanation repair on the actual standby after model retirement', async () => {
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake-google');
+  const clarify = { ...decision, missingDecisionInput: 'candidates' };
+  generate
+    .mockImplementationOnce(async (options) => {
+      options.onProviderError(
+        'google:gemini-3.1-flash-lite',
+        { statusCode: 404 },
+        true
+      );
+      throw Error('retired');
+    })
+    .mockResolvedValueOnce({
+      object: clarify,
+      providerName: 'google:gemini-3.5-flash-lite',
+    })
+    .mockResolvedValueOnce({
+      object: {
+        ...clarify,
+        practicalAdvice:
+          'Check how long each phone lasts during your usual commute.',
+      },
+    });
+  const answer = await planShoppingTurn({
+    currency: 'NGN',
+    messages: [
+      { role: 'user', content: 'I am comparing two phones for battery life.' },
+    ],
+    timeoutMs: 4800,
+  });
+  expect(answer?.practicalAdvice).toContain('commute');
+  expect(generate.mock.calls[2][0].chain).toEqual(
+    generate.mock.calls[1][0].chain
+  );
+});

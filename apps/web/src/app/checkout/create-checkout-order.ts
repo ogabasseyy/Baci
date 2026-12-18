@@ -1,5 +1,5 @@
 import { getAdTrackingData } from '@/lib/ad-tracking-cookies';
-import { searchCheckoutRef } from '@/lib/analytics/search-funnel';
+import { searchCheckoutRef } from '@/lib/analytics/search-checkout-ref';
 import { apiPost } from '@/lib/api-client';
 import type { buildCheckoutOrderItems } from '@/lib/checkout/build-order-items';
 import type { ShippingQuote } from '@/types/shipping-quote';

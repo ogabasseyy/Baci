@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { SearchFunnel, searchCheckoutRef } from './search-funnel';
+import { searchCheckoutRef } from './search-checkout-ref';
+import { SearchFunnel } from './search-funnel';
 
 const mocks = vi.hoisted(() => ({ send: vi.fn() }));
 function consent(analytics: boolean) {

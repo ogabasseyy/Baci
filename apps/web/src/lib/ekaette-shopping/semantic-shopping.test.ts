@@ -955,3 +955,51 @@ it('binds a subsequent budget answer to the actual clarification', async () => {
   });
   expect(result?.state?.coaching?.missingDecisionInput).toBe('budget');
 });
+it('checks configuration evidence independently of unfamiliar workload prose', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    priority: 'camera',
+    missingDecisionInput: 'budget',
+    requirements: { colors: ['blue'], storage: [256] },
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    messages: [user('Which blue 256GB phone should I buy for vlogging?')],
+  });
+  expect(result?.state?.coaching?.requirements).toMatchObject({
+    colors: ['blue'],
+    storage: [256],
+  });
+});
+it('trusts the verified catalog comparator over the proposed comparator', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    priority: 'battery',
+    missingDecisionInput: 'candidates',
+    budget: { amount: 300000, currency: 'NGN', exclusive: false },
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    messages: [user('Which phone should I buy under ₦300,000?')],
+  });
+  expect(result?.state?.budget?.exclusive).toBe(true);
+});
+it('isolates contact values following an opaque statement', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    priority: 'camera',
+    missingDecisionInput: 'budget',
+    requirements: { colors: ['midnight'] },
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    messages: [user('Which phone should I buy? my kik? midnight.')],
+  });
+  expect(result?.state?.coaching?.requirements?.colors).toBeUndefined();
+});

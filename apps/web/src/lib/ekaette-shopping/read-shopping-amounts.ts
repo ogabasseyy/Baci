@@ -91,7 +91,7 @@ export function readShoppingAmounts(text: string, currency: string) {
 
 // A currency marker proves the unit but not the purpose of a number.
 // Bind a proposed limit to the same validated search used by the catalog.
-export function verifiedBudgetAmounts(
+export function verifiedBudget(
   text: string,
   currency: string,
   pending = false
@@ -105,7 +105,7 @@ export function verifiedBudgetAmounts(
     limit.price &&
     candidates.has(limit.price.amount)
   )
-    return [limit.price.amount];
+    return { ...limit.price, currency };
   if (pending && candidates.size === 1) {
     const tokens = text.trim().split(/\s+/u);
     if (
@@ -116,7 +116,7 @@ export function verifiedBudgetAmounts(
           /^[₦]?\d[\d,.]*[km]?$/iu.test(token)
       )
     )
-      return Array.from(candidates);
+      return { amount: Array.from(candidates)[0], currency, exclusive: false };
   }
-  return [];
+  return undefined;
 }

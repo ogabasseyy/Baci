@@ -15,10 +15,7 @@ import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { asShoppingOperation } from './as-shopping-operation';
 import { adviceQuestion } from './private-interpretation';
 import { publicShoppingScope } from './public-shopping-scope';
-import {
-  readShoppingAmounts,
-  verifiedBudgetAmounts,
-} from './read-shopping-amounts';
+import { readShoppingAmounts, verifiedBudget } from './read-shopping-amounts';
 import { santaLetterBrief } from './santa-letter-brief';
 import {
   shoppingFlash,
@@ -149,7 +146,7 @@ export async function planShoppingTurn(input: {
   const amountsMentioned = [
     ...readShoppingAmounts(safeHistory.at(-1)?.content ?? '', input.currency),
   ];
-  const recoveryLimits = verifiedBudgetAmounts(
+  const recoveryBudget = verifiedBudget(
     safeHistory.at(-1)?.content ?? '',
     input.currency,
     input.prior?.coaching?.missingDecisionInput === 'budget'
@@ -209,8 +206,11 @@ export async function planShoppingTurn(input: {
           ? publicQuestionProjection(turns.at(-1)?.content ?? '')
           : turns.at(-1)?.content,
       ...(restricted
-        ? recoveryLimits.length
-          ? { amountsMentioned: recoveryLimits }
+        ? recoveryBudget
+          ? {
+              amountsMentioned: [recoveryBudget.amount],
+              verifiedBudget: recoveryBudget,
+            }
           : {}
         : amountsMentioned.length
           ? { amountsMentioned }

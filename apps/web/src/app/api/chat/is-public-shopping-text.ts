@@ -1,4 +1,5 @@
 import { expandVerifiedFamily } from '@/lib/ekaette-shopping/verifies-family-suffix';
+import { hasCatalogProductCue } from './fast-catalog-language';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 
 // Data minimisation for the initial phone pilot. This set controls which
@@ -146,17 +147,43 @@ pick earlier original former latter first last recommendation recommended useful
     .trim()
     .split(/\s+/u)
 );
-// A redacted identifier can leave other tokens with a different meaning.
-// Keep complete statements, or independently validated product references.
-export function publicQuestionProjection(question: string) {
-  return question
-    .split(/(?<=[?!;]|\.(?!\d))\s+|\n+/u)
+// When part of a message is opaque, detached values have no reliable
+// owner. Only independently grounded product statements can supply evidence.
+function shoppingStatements(question: string) {
+  const statements = question
+    .split(/(?<=[?!;]|\.(?!\d))\s*|\n+/u)
     .map((sentence) => {
       const projection = projectTokens(sentence);
-      if (!projection.includes('…')) return projection;
-      const models = matchOgabasseyPhoneModels(expandVerifiedFamily(sentence));
-      return models.length ? models.map((m) => m.model).join(' ') : '…';
-    })
+      return { sentence, projection };
+    });
+  if (!statements.some((t) => t.projection.includes('…'))) return statements;
+  return statements.filter(
+    (t) =>
+      hasCatalogProductCue(t.sentence) ||
+      matchOgabasseyPhoneModels(t.sentence).length
+  );
+}
+export function publicQuestionProjection(question: string) {
+  return (
+    shoppingStatements(question)
+      .map(({ sentence, projection }) => {
+        if (!projection.includes('…')) return projection;
+        const models = matchOgabasseyPhoneModels(
+          expandVerifiedFamily(sentence)
+        );
+        return models.length ? models.map((m) => m.model).join(' ') : '…';
+      })
+      .join(' ')
+      .trim() || '…'
+  );
+}
+export function localConfigurationEvidence(question: string) {
+  // Keep unknown workloads local while retaining independently measured
+  // attributes. Bare numbers never establish a storage requirement.
+  return shoppingStatements(question)
+    .map(({ sentence }) =>
+      projectTokens(sentence).replace(/\b\d+\b(?!\s*(?:gb|tb)\b)/giu, ' ')
+    )
     .join(' ');
 }
 function projectTokens(question: string) {

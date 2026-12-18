@@ -13,7 +13,7 @@ import {
 } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { tryFastCatalogChat } from '@/app/api/chat/fast-catalog-flow';
 import type { FastCatalogReply } from '@/app/api/chat/fast-catalog-reply';
-import { publicQuestionProjection } from '@/app/api/chat/is-public-shopping-text';
+import { localConfigurationEvidence } from '@/app/api/chat/is-public-shopping-text';
 import { resolveOgabasseyCommerceContext } from '@/app/api/chat/ogabassey-commerce-context';
 import { OGABASSEY_NEGOTIATION } from '@/app/api/chat/ogabassey-model-providers';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
@@ -27,7 +27,7 @@ import { merchantJourney } from './merchant-journey';
 import { paymentPreference } from './payment-preference';
 import { pendingContact } from './pending-contact';
 import { phoneInspectionAdvice } from './phone-inspection-advice';
-import { verifiedBudgetAmounts } from './read-shopping-amounts';
+import { verifiedBudget } from './read-shopping-amounts';
 import { recheckShoppingSelection } from './recheck-shopping-selection';
 import { requestShoppingDecision } from './request-shopping-decision';
 import { resolveFocusedPhone } from './resolve-focused-phone';
@@ -250,7 +250,10 @@ export async function orchestrateShoppingTurn(input: {
       const previous = plan.continuesDecision ? prior?.coaching : undefined;
       const asked = plan.requirements;
       const retained = previous?.requirements;
-      const evidence = identifiers(publicQuestionProjection(last.content), []);
+      const evidence = identifiers(
+        localConfigurationEvidence(last.content),
+        []
+      );
       const requirements =
         asked || plan.clearRequirements?.length
           ? {
@@ -287,23 +290,23 @@ export async function orchestrateShoppingTurn(input: {
             }
           : retained;
       const priorLimit = previous ? (prior?.budget ?? null) : null;
-      const validLimit =
-        plan.budget &&
-        plan.budget.currency === tenant.currencyCode &&
-        (sameBudget(plan.budget, priorLimit) ||
-          verifiedBudgetAmounts(
-            last.content,
-            tenant.currencyCode,
-            prior?.coaching?.missingDecisionInput === 'budget'
-          ).includes(plan.budget.amount));
+      const confirmed = verifiedBudget(
+        last.content,
+        tenant.currencyCode,
+        prior?.coaching?.missingDecisionInput === 'budget'
+      );
       const budget = plan.clearBudget
         ? null
-        : plan.budget
-          ? validLimit
-            ? plan.budget
-            : null
-          : priorLimit;
-      const needsConfirmation = !plan.clearBudget && plan.budget && !validLimit;
+        : !plan.budget
+          ? priorLimit
+          : plan.budget.currency !== tenant.currencyCode
+            ? null
+            : confirmed?.amount === plan.budget.amount
+              ? confirmed
+              : !confirmed && sameBudget(plan.budget, priorLimit)
+                ? priorLimit
+                : null;
+      const needsConfirmation = !plan.clearBudget && plan.budget && !budget;
       const pendingAxes = new Set(previous?.pendingAxes);
       for (const axis of ['storage', 'colors', 'conditions'] as const) {
         if (!asked?.[axis]?.length) continue;

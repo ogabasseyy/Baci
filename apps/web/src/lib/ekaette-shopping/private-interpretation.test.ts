@@ -209,3 +209,13 @@ it.each([
   expect.soft(request).not.toHaveBeenCalled();
   expect(publicShoppingScope(messages)).toBe(false);
 });
+it('isolates unanchored text across the entire request after an unknown reference', async () => {
+  const request = setup();
+  const { privateAdvice } = await import('./private-interpretation');
+  await privateAdvice(
+    merchantId,
+    [{ role: 'user', content: 'Which phone should I buy? my kik? midnight.' }],
+    new AbortController().signal
+  );
+  expect(JSON.stringify(request.mock.calls)).not.toContain('midnight');
+});

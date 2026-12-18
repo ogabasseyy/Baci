@@ -155,3 +155,19 @@ it('requires the corresponding shopping question for money in a transcript', () 
     )
   ).toBe(true);
 });
+it('excludes amounts with a suffix after a deposit question', () => {
+  expect(
+    publicShoppingScope(
+      [
+        { role: 'assistant', content: 'How much did you deposit?' },
+        user('50 naira'),
+      ],
+      {
+        version: 1,
+        targets: [],
+        budget: null,
+        coaching: { priority: null, missingDecisionInput: 'budget' },
+      }
+    )
+  ).toBe(false);
+});

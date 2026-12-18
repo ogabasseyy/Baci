@@ -57,7 +57,7 @@ function screenedShoppingInput(text: string, pendingBudget = false) {
     return false;
   // Do not project compound identifiers or labelled contact fragments.
   if (
-    /\b(?:my|our)\s+\S+(?:\s+\S+){0,2}\s+[-=]|\b[\p{L}]+-[\p{L}]+\b|\b(?:github|viber|slack|teams|discord|signal|mastodon|telegram)\b/iu.test(
+    /\b(?:my|our)\s+\S+(?:\s+\S+){0,2}\s+[-=]|\b(?:my|our|via|on|at) (?:[\p{L}]+ ){0,2}[\p{L}]+-[\p{L}]+\b|\b(?:github|viber|slack|teams|discord|signal|mastodon|telegram)\b/iu.test(
       normalized
     )
   )
@@ -88,7 +88,7 @@ function screenedShoppingInput(text: string, pendingBudget = false) {
   // Only disclose monetary values with budget context or as a direct
   // answer. An unexplained amount could describe a private transaction.
   const monetary =
-    /(?:(?:₦|\bNGN)\s*\d+(?:,\d{3})*(?:\.\d{1,2})?[km]?|\b(?:\d{1,3}(?:,\d{3}){1,2}|\d{1,6}(?:\.\d{1,2})?(?:[km]|\s+(?:thousand|million)(?: naira)?)))\b/giu;
+    /(?:(?:₦|\bNGN)\s*\d+(?:,\d{3})*(?:\.\d{1,2})?[km]?|\b(?:\d{1,3}(?:,\d{3}){1,2}|\d{1,6}(?:\.\d{1,2})?(?:[km]|\s+(?:thousand|million)(?: naira)?|\s+(?:naira|ngn))))\b/giu;
   for (const match of digits.matchAll(monetary)) {
     const prefix = digits.slice(0, match.index).trim();
     const suffix = digits.slice(match.index + match[0].length).trim();
@@ -102,7 +102,7 @@ function screenedShoppingInput(text: string, pendingBudget = false) {
       return false;
   }
   const visible = digits.replace(
-    /(?:(?:₦|\bNGN)\s*\d{5,8}|(?:₦|\bNGN\s*)?\b(?:\d{1,3}(?:,\d{3}){1,2}|\d{1,6}(?:\.\d{1,2})?(?:[km]|\s+(?:thousand|million)(?: naira)?)))\b/giu,
+    /(?:(?:₦|\bNGN)\s*\d{5,8}|(?:₦|\bNGN\s*)?\b(?:\d{1,3}(?:,\d{3}){1,2}|\d{1,6}(?:\.\d{1,2})?(?:[km]|\s+(?:thousand|million)(?: naira)?|\s+(?:naira|ngn))))\b/giu,
     ' budget '
   );
   const identifiers = visible.replace(
@@ -156,7 +156,7 @@ export function safeShoppingConversation(
     messages.some(
       (t) =>
         t.role === 'assistant' &&
-        /\b(?:debit|payment|transfer|invoice|refund|payable|balance|transaction|charged|repay|order|account|contact|verification|password|otp)\w*\b/iu.test(
+        /\b(?:debit|deposit|withdraw|paid|pay|send|sent|owe|debt|charge|remit|recei|transfer|invoice|refund|payable|balance|transaction|charged|repay|order|account|contact|verification|password|otp)\w*\b/iu.test(
           t.content
         )
     )

@@ -532,3 +532,36 @@ it.each([
   });
   expect(result?.state?.budget?.amount ?? null).toEqual(amount);
 });
+it('does not carry an incidental identifier as a budget and accepts a condition correction', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    missingDecisionInput: 'candidates',
+    budget: { currency: 'NGN', amount: 4922, exclusive: false },
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    messages: [user('QA 4922. I am comparing two phones for battery life.')],
+  });
+  expect(result?.state?.budget?.amount).not.toBe(4922);
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    continuesDecision: true,
+    missingDecisionInput: 'candidates',
+    requirements: { conditions: ['new'] },
+  });
+  const next = await orchestrateShoppingTurn({
+    ...options(),
+    prior: {
+      version: 1,
+      targets: [],
+      budget: null,
+      coaching: { priority: 'battery', requirements: { conditions: ['used'] } },
+    },
+    messages: [user('Actually I want a brand-new phone')],
+  });
+  expect(next?.state?.coaching?.requirements?.conditions).toEqual(['new']);
+});

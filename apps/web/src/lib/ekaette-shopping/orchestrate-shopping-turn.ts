@@ -13,6 +13,7 @@ import {
 import { tryFastCatalogChat } from '@/app/api/chat/fast-catalog-flow';
 import type { FastCatalogReply } from '@/app/api/chat/fast-catalog-reply';
 import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shopping-history';
+import { publicQuestionProjection } from '@/app/api/chat/is-public-shopping-text';
 import { resolveOgabasseyCommerceContext } from '@/app/api/chat/ogabassey-commerce-context';
 import { OGABASSEY_NEGOTIATION } from '@/app/api/chat/ogabassey-model-providers';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
@@ -227,9 +228,13 @@ export async function orchestrateShoppingTurn(input: {
         plan.budget &&
         plan.budget.currency === tenant.currencyCode &&
         (sameBudget(plan.budget, priorLimit) ||
-          readShoppingAmounts(last.content, tenant.currencyCode).has(
-            plan.budget.amount
-          ));
+          readShoppingAmounts(
+            prior?.coaching?.missingDecisionInput === 'budget' &&
+              /^[1-9]\d{4,7}$/u.test(last.content.trim())
+              ? last.content
+              : publicQuestionProjection(last.content),
+            tenant.currencyCode
+          ).has(plan.budget.amount));
       const budget = plan.clearBudget
         ? null
         : plan.budget

@@ -33,6 +33,9 @@ function screened(text: string) {
     /\b(?:(?:debit|credit|transfer|deposit|refund|withdraw|deduct|revers|transaction|paym|instalment|installment|repaid|repay|settle|remit|reimburse|purchased|borrow|resend|dispatch|dispute)\w*|charged|sent|paid|pay|bought|billed|financed|receipt|invoice|declined|pending)\b/iu.test(
       normalized
     ) ||
+    /\b(?:drop\s*(?:it\s*)?off|pick\s*(?:it\s*)?up|destination|residential|residing|resides?|location|postcode|postal|near|opposite|beside|behind|along|landmark|bring (?:it )?to|(?:to|at|from|in) (?:no\.? )?\d{1,4}[a-z]? [a-z]+\b|\d+[a-z]? (?:[a-z]+ ){1,4}(?:way|park|place|square|plaza|highway|court|gardens|terrace|layout|extension))\b/iu.test(
+      normalized
+    ) ||
     privateContact.test(normalized) ||
     scope.currentCommerce ||
     scope.currentPersonal ||
@@ -91,6 +94,7 @@ export function publicShoppingScope(
   if (prior?.displayed?.some((t) => t && !canonicalPhoneModel(t.model)))
     return false;
   return (
+    !!prior?.coaching?.missingDecisionInput ||
     !!prior?.targets.length ||
     !!prior?.displayed?.length ||
     users.some((t) => hasCatalogProductCue(t.content))

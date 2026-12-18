@@ -22,6 +22,7 @@ import { merchantJourney } from './merchant-journey';
 import { paymentPreference } from './payment-preference';
 import { pendingContact } from './pending-contact';
 import { phoneInspectionAdvice } from './phone-inspection-advice';
+import { readShoppingAmounts } from './read-shopping-amounts';
 import { recheckShoppingSelection } from './recheck-shopping-selection';
 import { requestShoppingDecision } from './request-shopping-decision';
 import { resolveFocusedPhone } from './resolve-focused-phone';
@@ -156,7 +157,13 @@ export async function orchestrateShoppingTurn(input: {
         ...(prior ?? { version: 1, targets: [] }),
         budget: plan.clearBudget
           ? null
-          : (plan.budget ?? prior?.budget ?? null),
+          : plan.budget &&
+              plan.budget.currency === tenant.currencyCode &&
+              readShoppingAmounts(last.content, tenant.currencyCode).has(
+                plan.budget.amount
+              )
+            ? plan.budget
+            : (prior?.budget ?? null),
         coaching: {
           priority: plan.priority,
           researchFocus: plan.researchFocus,

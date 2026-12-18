@@ -197,6 +197,7 @@ it('supplies the initial candidate contract before there is a recommendation to 
 
 it.each([
   'My CVC is 123.',
+  'drop it off at 12 palm way, ikeja.',
   'Ring me on zero eight zero three double one double two double three four.',
   'Please check out the iPhone 13 in my basket with coupon SAVE20.',
   'My phone is zero eight zero one two three four five six seven eight.',

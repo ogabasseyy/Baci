@@ -81,3 +81,17 @@ it.each([
   );
   expect(publicShoppingScope([user(content), product])).toBe(false);
 });
+it('accepts a budget-only response after a scoped buying question', () => {
+  expect(
+    publicShoppingScope([user('₦400k')], {
+      version: 1,
+      targets: [],
+      budget: null,
+      coaching: {
+        priority: 'camera',
+        researchFocus: 'video',
+        missingDecisionInput: 'budget',
+      },
+    })
+  ).toBe(true);
+});

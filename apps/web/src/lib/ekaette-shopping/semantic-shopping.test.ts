@@ -274,3 +274,23 @@ it.each([
   expect(result?.reply.text).not.toContain(model);
   expect(result?.reply.text).toContain('spend');
 });
+
+it.each([
+  ['NGN', 'Which phone for filming?', false],
+  ['USD', 'Which phone for filming under ₦300k?', false],
+  ['NGN', 'Which phone for filming under ₦300k?', true],
+] as const)('verifies a proposed %s limit from %s', async (currency, question, valid) => {
+  const budget = { amount: 300000, currency, exclusive: true };
+  mock.plan.mockResolvedValue({
+    ...plan,
+    intent: 'clarify',
+    targets: [],
+    missingDecisionInput: 'priority',
+    budget,
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    messages: [user(question)],
+  });
+  expect(result?.state?.budget).toEqual(valid ? budget : null);
+});

@@ -1,48 +1,10 @@
 import type { ReactNode } from 'react';
-import type { Control, FieldValues } from 'react-hook-form';
 
 jest.mock('@/components/checkout/CheckoutStepper', () => ({
   CheckoutStepper: ({ step }: { step: string }) => {
     const { Text } =
       jest.requireActual<typeof import('react-native')>('react-native');
     return <Text accessibilityLabel="checkout-step">step:{step}</Text>;
-  },
-}));
-
-jest.mock('@/components/checkout/CheckoutDeliveryLocationPicker', () => ({
-  CheckoutDeliveryLocationPicker: ({
-    control,
-    label,
-    valueName,
-  }: {
-    control: Control<FieldValues>;
-    label: 'City' | 'State';
-    valueName: 'city' | 'state';
-  }) => {
-    const { Pressable, Text } =
-      jest.requireActual<typeof import('react-native')>('react-native');
-    const { Controller } =
-      jest.requireActual<typeof import('react-hook-form')>('react-hook-form');
-    const selectedValue = label === 'State' ? 'Lagos' : 'Ikeja';
-    return (
-      <Controller
-        control={control}
-        name={valueName}
-        render={({
-          field: { onChange, value },
-        }: {
-          field: { onChange: (value: string) => void; value: string };
-        }) => (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Mock select ${label}`}
-            onPress={() => onChange(selectedValue)}
-          >
-            <Text>{value || `Select ${label.toLowerCase()}`}</Text>
-          </Pressable>
-        )}
-      />
-    );
   },
 }));
 

@@ -34,8 +34,6 @@ export function CheckoutAddressStepView({
   isContactCollapsed,
   isDark,
   isDeliveryCollapsed,
-  isLoadingCities,
-  isLoadingLocations,
   isLoadingQuotes,
   isLoadingSavedAddresses,
   merchantPickupLocation,
@@ -43,9 +41,7 @@ export function CheckoutAddressStepView({
   onAddressTextChanged,
   onChangeAccountPassword,
   onContactEmailSettled,
-  onOpenCityPicker,
   onOpenNewAddressEditor,
-  onOpenStatePicker,
   onRetryQuotes,
   onSelectDeliveryMethod,
   onSelectQuote,
@@ -63,7 +59,6 @@ export function CheckoutAddressStepView({
   selectedSavedAddress,
   selectedSavedAddressId,
   shippingQuotes,
-  showLocationPickers,
   watchedCity,
   watchedEmail,
   watchedState,
@@ -144,15 +139,10 @@ export function CheckoutAddressStepView({
               isAuthenticated={isAuthenticated}
               isCollapsed={isDeliveryCollapsed}
               isDark={isDark}
-              isLoadingCities={isLoadingCities}
-              isLoadingLocations={isLoadingLocations}
               isLoadingSavedAddresses={isLoadingSavedAddresses}
-              showLocationPickers={showLocationPickers}
               onAddressSelected={onAddressSelected}
               onAddressTextChanged={onAddressTextChanged}
-              onOpenCityPicker={onOpenCityPicker}
               onOpenNewAddressEditor={onOpenNewAddressEditor}
-              onOpenStatePicker={onOpenStatePicker}
               onToggleCollapsed={onToggleDeliveryCollapsed}
               onToggleSaveAsDefaultAddress={onToggleSaveAsDefaultAddress}
               onUseSavedAddress={onUseSavedAddress}

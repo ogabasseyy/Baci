@@ -1,5 +1,4 @@
 import React, { useRef } from 'react';
-import { Platform } from 'react-native';
 import {
   SafeAreaView,
   useSafeAreaInsets,
@@ -86,7 +85,6 @@ export function CheckoutScreenView({
     saveDetails,
     savedAddresses: savedAddressState,
     shipping,
-    watchedCity,
     watchedState,
   } = addressState;
   const { handleBack } = useCheckoutNavigation({
@@ -281,15 +279,10 @@ export function CheckoutScreenView({
         redvaultReview={redvault.redvaultReview}
         closeRedvaultReview={redvault.closeRedvaultReview}
         colors={colors}
-        isDark={isDark}
-        shipping={shipping}
-        watchedCity={watchedCity}
-        watchedState={watchedState}
         crypto={crypto}
         oxygenConflict={oxygenConflict}
         clearCart={clearCart}
         isProcessing={isProcessing}
-        removeClippedSubviews={Platform.OS === 'android'}
       />
     </AddressSuggestionsProvider>
   );

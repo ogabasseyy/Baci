@@ -142,39 +142,14 @@ describe('useCheckoutShipping', () => {
     expect(result.current.isLoadingQuotes).toBe(false);
   });
 
-  it('loads shipping states on mount and clears the loading flag', async () => {
-    const { result } = renderHook(
-      (props: ShippingParams) => useCheckoutShipping(props),
-      { initialProps: createParams() }
+  it('does not fetch carrier location lists during checkout', () => {
+    renderHook(() =>
+      useCheckoutShipping(
+        createParams({ watchedState: 'Lagos', watchedCity: 'Ikeja' })
+      )
     );
-
-    await waitFor(() =>
-      expect(result.current.shippingStates).toEqual(['Lagos'])
-    );
-
-    expect(mockFetchStates).toHaveBeenCalledWith('https://api.example.com');
-    expect(result.current.isLoadingLocations).toBe(false);
-  });
-
-  it('fetches cities when a state is selected and clears them when it is removed', async () => {
-    const { rerender, result } = renderHook(
-      (props: ShippingParams) => useCheckoutShipping(props),
-      { initialProps: createParams() }
-    );
-
-    rerender(createParams({ watchedState: 'Lagos' }));
-
-    expect(result.current.isLoadingCities).toBe(true);
-    await waitFor(() =>
-      expect(result.current.shippingCities).toEqual(['Ikeja', 'Yaba'])
-    );
-    expect(result.current.isLoadingCities).toBe(false);
-
-    rerender(createParams());
-
-    expect(result.current.shippingCities).toEqual([]);
-    expect(result.current.isLoadingCities).toBe(false);
-    expect(result.current.selectedQuoteId).toBe('');
+    expect(mockFetchStates).not.toHaveBeenCalled();
+    expect(mockFetchCities).not.toHaveBeenCalled();
   });
 
   it('requests quotes for door delivery once state and city are present', async () => {
@@ -195,55 +170,6 @@ describe('useCheckoutShipping', () => {
         state: 'Lagos',
       })
     );
-  });
-
-  it('clears the locations loading flag when the states fetch fails', async () => {
-    mockFetchStates.mockRejectedValue(new Error('states API down'));
-
-    const { result } = renderHook(
-      (props: ShippingParams) => useCheckoutShipping(props),
-      { initialProps: createParams() }
-    );
-
-    await waitFor(() => expect(result.current.isLoadingLocations).toBe(false));
-    expect(result.current.shippingStates).toEqual([]);
-  });
-
-  it('clears cities and the loading flag when the cities fetch fails', async () => {
-    mockFetchCities.mockRejectedValue(new Error('cities API down'));
-
-    const { rerender, result } = renderHook(
-      (props: ShippingParams) => useCheckoutShipping(props),
-      { initialProps: createParams() }
-    );
-
-    rerender(createParams({ watchedState: 'Lagos' }));
-
-    expect(result.current.isLoadingCities).toBe(true);
-    await waitFor(() => expect(result.current.isLoadingCities).toBe(false));
-    expect(result.current.shippingCities).toEqual([]);
-  });
-
-  it('leaves cities untouched when the cities fetch aborts', async () => {
-    const abortError = Object.assign(new Error('Aborted'), {
-      name: 'AbortError',
-    });
-    mockFetchCities.mockImplementation((_apiBaseUrl, _state, signal) => {
-      // Simulate the controller being aborted before the request settles.
-      Object.defineProperty(signal, 'aborted', { value: true });
-      return Promise.reject(abortError);
-    });
-
-    const { rerender, result } = renderHook(
-      (props: ShippingParams) => useCheckoutShipping(props),
-      { initialProps: createParams() }
-    );
-
-    rerender(createParams({ watchedState: 'Lagos' }));
-
-    await waitFor(() => expect(mockFetchCities).toHaveBeenCalled());
-    // Aborted requests must not write empty cities over a pending newer load.
-    expect(result.current.shippingCities).toEqual([]);
   });
 
   it('keeps quotes empty and the hook stable when the quotes fetch fails', async () => {

@@ -16,10 +16,8 @@ function fillAddressAndContinueToPayment() {
   fillCheckoutContact();
   fireEvent.changeText(
     screen.getByPlaceholderText('Start typing your address…'),
-    'No. 5 Example Plaza'
+    'No. 5 Example Plaza, Ikeja, Lagos'
   );
-  fireEvent.press(screen.getByRole('button', { name: 'Mock select State' }));
-  fireEvent.press(screen.getByRole('button', { name: 'Mock select City' }));
   fireEvent.press(
     screen.getByRole('button', { name: 'Select pickup station' })
   );
@@ -136,10 +134,8 @@ describe('checkout retry identity', () => {
     fillCheckoutContact();
     fireEvent.changeText(
       screen.getByPlaceholderText('Start typing your address…'),
-      '3 Example Street'
+      '3 Example Street, Ikeja, Lagos'
     );
-    fireEvent.press(screen.getByRole('button', { name: 'Mock select State' }));
-    fireEvent.press(screen.getByRole('button', { name: 'Mock select City' }));
     await waitFor(() => expect(quoteRequests).toHaveLength(1));
     await advanceAndSubmit(0);
 

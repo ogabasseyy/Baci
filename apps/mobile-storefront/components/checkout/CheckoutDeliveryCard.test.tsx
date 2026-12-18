@@ -60,16 +60,11 @@ function CheckoutDeliveryCardHarness({
   isAddingNewAddress = true,
   isCollapsed = false,
   isAuthenticated = true,
-  isLoadingCities = false,
-  isLoadingLocations = false,
   isLoadingSavedAddresses = false,
-  showLocationPickers = true,
   onAddressTextChanged = jest.fn(
     (text: string, updateAddress: (value: string) => void) =>
       updateAddress(text)
   ),
-  onOpenCityPicker = jest.fn(),
-  onOpenStatePicker = jest.fn(),
   onToggleCollapsed = jest.fn(),
   onToggleSaveAsDefaultAddress = jest.fn(),
   savedAddresses = [],
@@ -82,16 +77,11 @@ function CheckoutDeliveryCardHarness({
   isAddingNewAddress?: boolean;
   isAuthenticated?: boolean;
   isCollapsed?: boolean;
-  isLoadingCities?: boolean;
-  isLoadingLocations?: boolean;
   isLoadingSavedAddresses?: boolean;
-  showLocationPickers?: boolean;
   onAddressTextChanged?: (
     text: string,
     updateAddress: (value: string) => void
   ) => void;
-  onOpenCityPicker?: () => void;
-  onOpenStatePicker?: () => void;
   onToggleCollapsed?: () => void;
   onToggleSaveAsDefaultAddress?: () => void;
   savedAddresses?: SavedAddress[];
@@ -114,15 +104,10 @@ function CheckoutDeliveryCardHarness({
       isAuthenticated={isAuthenticated}
       isCollapsed={isCollapsed}
       isDark={false}
-      isLoadingCities={isLoadingCities}
-      isLoadingLocations={isLoadingLocations}
       isLoadingSavedAddresses={isLoadingSavedAddresses}
-      showLocationPickers={showLocationPickers}
       onAddressSelected={jest.fn()}
       onAddressTextChanged={onAddressTextChanged}
-      onOpenCityPicker={onOpenCityPicker}
       onOpenNewAddressEditor={jest.fn()}
-      onOpenStatePicker={onOpenStatePicker}
       onToggleCollapsed={onToggleCollapsed}
       onToggleSaveAsDefaultAddress={onToggleSaveAsDefaultAddress}
       onUseSavedAddress={jest.fn()}
@@ -135,20 +120,16 @@ function CheckoutDeliveryCardHarness({
 }
 
 describe('CheckoutDeliveryCard', () => {
-  it('renders the expanded new-address form and city/state picker actions', () => {
+  it('accepts a full address in one field without location selectors', () => {
     const onAddressTextChanged = jest.fn(
       (text: string, updateAddress: (value: string) => void) =>
         updateAddress(text)
     );
-    const onOpenCityPicker = jest.fn();
-    const onOpenStatePicker = jest.fn();
     const onToggleSaveAsDefaultAddress = jest.fn();
 
     render(
       <CheckoutDeliveryCardHarness
         onAddressTextChanged={onAddressTextChanged}
-        onOpenCityPicker={onOpenCityPicker}
-        onOpenStatePicker={onOpenStatePicker}
         onToggleSaveAsDefaultAddress={onToggleSaveAsDefaultAddress}
       />
     );
@@ -158,8 +139,9 @@ describe('CheckoutDeliveryCard', () => {
       screen.getByPlaceholderText('Start typing your address…'),
       '12 Marina Road'
     );
-    fireEvent.press(screen.getByRole('button', { name: 'Select city' }));
-    fireEvent.press(screen.getByRole('button', { name: 'Select state' }));
+    expect(screen.queryByText('Select city')).toBeNull();
+    expect(screen.queryByText('Select state')).toBeNull();
+    expect(screen.queryByText('Enter state and city manually')).toBeNull();
     fireEvent.press(
       screen.getByRole('checkbox', { name: 'Set as default address' })
     );
@@ -168,8 +150,6 @@ describe('CheckoutDeliveryCard', () => {
       '12 Marina Road',
       expect.any(Function)
     );
-    expect(onOpenCityPicker).toHaveBeenCalledTimes(1);
-    expect(onOpenStatePicker).toHaveBeenCalledTimes(1);
     expect(onToggleSaveAsDefaultAddress).toHaveBeenCalledTimes(1);
   });
 
@@ -222,40 +202,21 @@ describe('CheckoutDeliveryCard', () => {
     expect(onToggleSaveAsDefaultAddress).toHaveBeenCalledTimes(1);
   });
 
-  it('shows loading indicators for saved addresses and location pickers', () => {
+  it('keeps the address hint visible when Google has no usable location', () => {
     render(
       <CheckoutDeliveryCardHarness
-        hasSavedAddresses
-        isAddingNewAddress
-        isLoadingCities
-        isLoadingLocations
-        isLoadingSavedAddresses
-        savedAddresses={[homeAddress]}
+        errors={{ city: { type: 'required', message: 'City is required' } }}
       />
     );
-
-    expect(screen.getByLabelText('Loading saved addresses')).toBeTruthy();
-    expect(screen.getByLabelText('Loading cities')).toBeTruthy();
-    expect(screen.getByLabelText('Loading states')).toBeTruthy();
-  });
-
-  it('words empty city and state selector errors as choices', () => {
-    render(
-      <CheckoutDeliveryCardHarness
-        errors={{
-          city: { message: 'City is required', type: 'required' },
-          state: { message: 'State is required', type: 'required' },
-        }}
-      />
-    );
-
-    expect(screen.getByText('Choose a city')).toBeTruthy();
-    expect(screen.getByText('Choose a state')).toBeTruthy();
+    expect(screen.getByText(/12 Allen Avenue, Ikeja, Lagos/)).toBeTruthy();
+    expect(screen.queryByText('Select city')).toBeNull();
+    expect(screen.queryByText('Select state')).toBeNull();
   });
 
   it('hides manual city and state selectors for a complete Google location', () => {
-    render(<CheckoutDeliveryCardHarness showLocationPickers={false} />);
+    render(<CheckoutDeliveryCardHarness />);
 
+    expect(screen.queryByText('Enter state and city manually')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Select city' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Select state' })).toBeNull();
   });

@@ -55,7 +55,7 @@ describe('useCheckoutShipping airport switching', () => {
     });
   });
 
-  it('restores a deferred Google city when the carrier city list is unavailable', () => {
+  it('keeps a geocoded city without a carrier city list', () => {
     const setValue = jest.fn() as jest.MockedFunction<
       UseFormSetValue<ShippingAddressInput>
     >;
@@ -92,15 +92,12 @@ describe('useCheckoutShipping airport switching', () => {
       );
     });
 
-    const loadParams = mockedLoadShippingCities.mock.calls.at(-1)?.[0];
-    expect(loadParams).toBeDefined();
-    act(() => loadParams?.onCitiesUnavailable());
-
-    expect(setValue).toHaveBeenLastCalledWith('city', 'Lagos', {
+    expect(setValue).toHaveBeenCalledWith('city', 'Lagos', {
       shouldValidate: true,
     });
-
+    expect(mockedLoadShippingCities).not.toHaveBeenCalled();
     setValue.mockClear();
+
     act(() => {
       result.current.handleDeliveryAddressSelect(
         {

@@ -26,10 +26,8 @@ jest.mock('@/lib/read-piggyvest-capability-now', () => ({
 function fillLagosDeliveryAddress() {
   fireEvent.changeText(
     screen.getByPlaceholderText('Start typing your address…'),
-    'No. 5 Example Plaza'
+    'No. 5 Example Plaza, Ikeja, Lagos'
   );
-  fireEvent.press(screen.getByRole('button', { name: 'Mock select State' }));
-  fireEvent.press(screen.getByRole('button', { name: 'Mock select City' }));
 }
 
 function selectPickupAndContinueToPayment() {

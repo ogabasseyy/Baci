@@ -1,10 +1,9 @@
-import { Controller } from 'react-hook-form';
-import { View } from 'react-native';
+import { Controller, useWatch } from 'react-hook-form';
+import { Text, View } from 'react-native';
 import { AddressAutocomplete } from '@/components/ui/AddressAutocomplete';
 import { checkoutDeliveryCardStyles as styles } from './CheckoutDeliveryCard.styles';
 import type { CheckoutDeliveryCardProps } from './CheckoutDeliveryCard.types';
 import { CheckoutDeliveryDefaultCheckbox } from './CheckoutDeliveryDefaultCheckbox';
-import { CheckoutDeliveryLocationPicker } from './CheckoutDeliveryLocationPicker';
 import { CheckoutDeliveryNewAddressIntro } from './CheckoutDeliveryNewAddressIntro';
 import { CheckoutDeliverySummary } from './CheckoutDeliverySummary';
 import { SavedAddressOptions } from './SavedAddressOptions';
@@ -21,14 +20,10 @@ export function CheckoutDeliveryCard({
   isAuthenticated,
   isCollapsed,
   isDark,
-  isLoadingCities,
-  isLoadingLocations,
   isLoadingSavedAddresses,
   onAddressSelected,
   onAddressTextChanged,
-  onOpenCityPicker,
   onOpenNewAddressEditor,
-  onOpenStatePicker,
   onToggleCollapsed,
   onToggleSaveAsDefaultAddress,
   onUseSavedAddress,
@@ -36,8 +31,14 @@ export function CheckoutDeliveryCard({
   savedAddresses,
   selectedSavedAddress,
   selectedSavedAddressId,
-  showLocationPickers,
 }: CheckoutDeliveryCardProps) {
+  const [address, city, state] = useWatch({
+    control,
+    name: ['address', 'city', 'state'],
+  });
+  const needsAddressHelp = Boolean(
+    (address?.trim() && (!city || !state)) || errors.city || errors.state
+  );
   const showCollapseAction =
     hasSavedAddresses || Boolean(currentDeliverySummary);
 
@@ -99,6 +100,7 @@ export function CheckoutDeliveryCard({
               render={({ field: { onChange, value } }) => (
                 <AddressAutocomplete
                   label="Street Address"
+                  error={errors.address?.message}
                   onChangeText={(text) => onAddressTextChanged(text, onChange)}
                   onSelect={(place) => onAddressSelected(place, onChange)}
                   placeholder="Start typing your address…"
@@ -106,31 +108,16 @@ export function CheckoutDeliveryCard({
                 />
               )}
             />
-            {showLocationPickers ? (
-              <View style={styles.row}>
-                <CheckoutDeliveryLocationPicker
-                  colors={colors}
-                  control={control}
-                  error={errors.city?.message}
-                  isDark={isDark}
-                  isLoading={isLoadingCities}
-                  label="City"
-                  onPress={onOpenCityPicker}
-                  placeholder="Select city"
-                  valueName="city"
-                />
-                <CheckoutDeliveryLocationPicker
-                  colors={colors}
-                  control={control}
-                  error={errors.state?.message}
-                  isDark={isDark}
-                  isLoading={isLoadingLocations}
-                  label="State"
-                  onPress={onOpenStatePicker}
-                  placeholder="Select state"
-                  valueName="state"
-                />
-              </View>
+            {needsAddressHelp ? (
+              <Text
+                style={[
+                  styles.newAddressIntroText,
+                  { color: colors.textSecondary },
+                ]}
+              >
+                Choose a suggestion or type the full address, e.g. 12 Allen
+                Avenue, Ikeja, Lagos.
+              </Text>
             ) : null}
             {isAuthenticated ? (
               <CheckoutDeliveryDefaultCheckbox

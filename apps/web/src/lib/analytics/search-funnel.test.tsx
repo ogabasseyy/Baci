@@ -83,3 +83,11 @@ it('keeps navigation functional when storage is blocked', () => {
   expect(fireEvent.click(screen.getByText('Phone'))).toBe(true);
   expect(searchCheckoutRef('shop')).toEqual({});
 });
+it('counts a new sort or filter once even when the result count is unchanged', () => {
+  const props = { merchantId: 'shop', query: 'phone', count: 25, page: 1 };
+  const { rerender } = render(<SearchFunnel {...props} resultKey="?q=phone" />);
+  rerender(<SearchFunnel {...props} resultKey="?q=phone&sort=price" />);
+  rerender(<SearchFunnel {...props} resultKey="?q=phone&sort=price" />);
+  expect(mocks.send).toHaveBeenCalledTimes(2);
+  expect(JSON.stringify(mocks.send.mock.calls)).not.toContain('sort=price');
+});

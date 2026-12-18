@@ -24,11 +24,11 @@ import {
   resolveStorefrontZeroResultCopy,
 } from '@/lib/storefront-brand-settings';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
-import type { StorefrontSearchProductsPage } from '@/lib/storefront-search';
 import { SearchComparisonTray } from './search-comparison';
 import { SearchComparisonSession } from './search-comparison-session';
 import { SearchPageBreadcrumb } from './search-page-breadcrumb';
 import { loadSearchPageData } from './search-page-data';
+import { EMPTY_SEARCH_RESULT } from './search-page-empty-result';
 import { SearchPageErrorPanel } from './search-page-error-panel';
 import { SearchPageForm } from './search-page-form';
 import { SearchPageNoResultsPanel } from './search-page-no-results-panel';
@@ -36,7 +36,7 @@ import { getPriceFormatter } from './search-page-price';
 import { buildSearchPageSchemas } from './search-page-schema';
 import { SearchPageStartPanel } from './search-page-start-panel';
 import { SearchPageSuggestions } from './search-page-suggestions';
-import { formatSearchSummary } from './search-page-summary';
+import { formatSearchPageSummary } from './search-page-summary';
 import { searchPageTotalPages } from './search-page-total-pages';
 import { SearchResultsGrid } from './search-results-grid';
 import '../ogabassey-index.css';
@@ -49,14 +49,6 @@ export interface SearchPageProps {
     page?: string | string[];
   }>;
 }
-
-const EMPTY_SEARCH_RESULT: StorefrontSearchProductsPage = {
-  count: 0,
-  didYouMean: null,
-  productIds: [],
-  products: [],
-  query: '',
-};
 
 export async function SearchPageContent({
   params,
@@ -94,7 +86,7 @@ export async function SearchPageContent({
   }
 
   const effectiveResult = searchResult ?? EMPTY_SEARCH_RESULT;
-  const searchQuery = searchResult ? searchResult.query : query;
+  const searchQuery = searchResult?.query ?? query;
 
   const allProductsHref = `${pathPrefix}/products`;
   const contactHref = `${pathPrefix}/contact`;
@@ -129,21 +121,22 @@ export async function SearchPageContent({
   });
 
   const giftCardResultsOnly = giftCards.length > 0 && visibleCount === 0;
-  const productSummaryText = giftCardResultsOnly
-    ? 'Gift cards matching your search'
-    : searchFailed
-      ? `We couldn't load results for “${query}”.`
-      : formatSearchSummary({
-          query: searchQuery,
-          totalCount: effectiveResult.count,
-          visibleCount,
-          page,
-        });
-
-  const summaryText =
-    giftCards.length > 0 && !giftCardResultsOnly
-      ? `${productSummaryText} Gift cards also match your search.`
-      : productSummaryText;
+  const summaryText = formatSearchPageSummary({
+    hasGiftCards: giftCards.length > 0,
+    searchFailed,
+    query,
+    searchQuery,
+    totalCount: effectiveResult.count,
+    visibleCount,
+    page,
+  });
+  const attribution = {
+    merchantId: merchant.id,
+    query: searchQuery,
+    count: effectiveResult.count,
+    page,
+    resultKey: pageUrl,
+  };
 
   return (
     <V2ComparisonScope storageNamespace={merchant.id}>
@@ -213,12 +206,7 @@ export async function SearchPageContent({
                 !searchFailed &&
                 !invalidFilters &&
                 effectiveResult.count === 0 && (
-                  <SearchFunnel
-                    merchantId={merchant.id}
-                    query={searchQuery}
-                    count={0}
-                    page={page}
-                  />
+                  <SearchFunnel {...attribution} />
                 )}
               {query && !searchFailed && (
                 <SearchComparisonTray
@@ -253,12 +241,7 @@ export async function SearchPageContent({
                     />
                   ) : searchQuery ? (
                     effectiveResult.products.length > 0 ? (
-                      <SearchFunnel
-                        merchantId={merchant.id}
-                        query={searchQuery}
-                        count={effectiveResult.count}
-                        page={page}
-                      >
+                      <SearchFunnel {...attribution}>
                         <SearchResultsGrid
                           page={page}
                           merchantSlug={merchant.slug}

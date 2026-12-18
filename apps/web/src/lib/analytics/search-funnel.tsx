@@ -39,6 +39,7 @@ type Props = {
   query: string;
   count: number;
   page: number;
+  resultKey?: string;
   children?: ReactNode;
 };
 export function SearchFunnel({
@@ -46,6 +47,7 @@ export function SearchFunnel({
   query,
   count,
   page,
+  resultKey,
   children,
 }: Props) {
   const allowed = useCookieConsent()?.analytics === true;
@@ -54,7 +56,13 @@ export function SearchFunnel({
   // Avoid attaching contact details typed into search to an analytics session.
   const safe = term.length > 0 && !/@|(?:\d[\s().+-]*){7}/.test(term);
   useEffect(() => {
-    const fingerprint = JSON.stringify([merchantId, term, page, count]);
+    const fingerprint = JSON.stringify([
+      merchantId,
+      term,
+      page,
+      count,
+      resultKey,
+    ]);
     if (!allowed) {
       last.current = null;
       // Recheck live storage before clearing a reference during hydration.
@@ -70,7 +78,7 @@ export function SearchFunnel({
       results_count: count,
       custom_data: { page },
     });
-  }, [allowed, safe, merchantId, term, page, count]);
+  }, [allowed, safe, merchantId, term, page, count, resultKey]);
 
   function select(event: MouseEvent<HTMLDivElement>) {
     if (event.button !== 0 && event.button !== 1) return;

@@ -4,18 +4,11 @@ import type { AnalyticsProduct } from '@/lib/analytics/analytics-product';
 import { sendFacebookPixelEvent } from './analytics/facebook-pixel-client';
 import { type EcommerceItem, productToItem } from './analytics/product-to-item';
 import { trackCartView } from './analytics/track-cart-view';
-import { trackSocialFunnel } from './analytics/track-social-funnel';
+import { trackShoppingAction } from './analytics/track-shopping-action';
 import { isAnalyticsAllowed } from './analytics-consent';
-import { measureChatgptFunnel } from './chatgpt-ads/pixel-client';
 import { facebookCatalogEvent } from './facebook-catalog-event';
 import { sanitizeTrackingUrl } from './privacy/sanitize-tracking-url';
 import { measureXEvent } from './x-ads/pixel-client';
-
-// Cart page impressions also call trackSocialFunnel, but aren't product views.
-function trackShoppingAction(...args: Parameters<typeof trackSocialFunnel>) {
-  measureChatgptFunnel(...args);
-  trackSocialFunnel(...args);
-}
 
 // Types for analytics events
 interface ViewItemParams {

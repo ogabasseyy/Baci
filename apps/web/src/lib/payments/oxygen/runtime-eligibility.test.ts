@@ -4,6 +4,8 @@ import type {
   OxygenProviderState,
 } from '@/schemas/oxygen-runtime';
 import { oxygenProviderStateSchema } from '@/schemas/oxygen-runtime';
+import { OxygenProviderFailure } from './provider';
+import { oxygenDiagnostic } from './provider-diagnostic';
 import { refreshOxygenEligibility } from './runtime-eligibility';
 
 vi.mock('server-only', () => ({}));
@@ -250,4 +252,44 @@ it.each([
   expect(state).not.toHaveProperty('eligible');
   expect(state).not.toHaveProperty('message');
   expect(state.eligibilityProgress).toBe(progress);
+});
+
+it('rechecks an indeterminate transport failure once using the same references', async () => {
+  const failure = new OxygenProviderFailure(
+    'indeterminate',
+    undefined,
+    oxygenDiagnostic('eligibility', 'transport', 'indeterminate', Date.now())
+  );
+  const call = vi
+    .fn()
+    .mockRejectedValueOnce(failure)
+    .mockResolvedValue(response);
+  await refreshOxygenEligibility(
+    context,
+    { applicationReference: 'application' },
+    { call }
+  );
+  expect(call).toHaveBeenCalledTimes(2);
+  expect(call.mock.calls[0]).toEqual(call.mock.calls[1]);
+  call.mockReset().mockRejectedValue(failure);
+  await expect(
+    refreshOxygenEligibility(
+      context,
+      { applicationReference: 'application' },
+      { call }
+    )
+  ).rejects.toBe(failure);
+  expect(call).toHaveBeenCalledTimes(2);
+});
+it('does not replay a provider rejection', async () => {
+  const rejection = new OxygenProviderFailure('rejected');
+  const call = vi.fn().mockRejectedValue(rejection);
+  await expect(
+    refreshOxygenEligibility(
+      context,
+      { applicationReference: 'application' },
+      { call }
+    )
+  ).rejects.toBe(rejection);
+  expect(call).toHaveBeenCalledTimes(1);
 });

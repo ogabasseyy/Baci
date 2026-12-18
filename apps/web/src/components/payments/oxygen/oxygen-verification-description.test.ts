@@ -16,23 +16,23 @@ const base = {
   review: false,
 };
 
-it('instructs the customer to check email and spam/junk when pending bank linking', () => {
+it('avoids email instructions when pending bank linking', () => {
   const copy = oxygenVerificationDescription({
     ...base,
     bankStatementEmailPending: true,
   });
-  expect(copy).toMatch(/spam or junk/i);
-  expect(copy).toMatch(/bank-statement linking instructions/i);
+  expect(copy).not.toMatch(/spam or junk/i);
+  expect(copy).not.toMatch(/bank-statement linking instructions/i);
   expect(copy).toMatch(/refresh your status/i);
 });
 
-it('reminds the customer to finish emailed bank-statement steps when bank_statement progress still shows bank NOT_DONE', () => {
+it('does not imply an email when bank_statement progress still shows bank NOT_DONE', () => {
   const copy = oxygenVerificationDescription({
     ...base,
     bankStatementAwaitingConfirmation: true,
   });
   expect(copy).toMatch(/bank statement is not confirmed yet/i);
-  expect(copy).toMatch(/spam or junk/i);
+  expect(copy).not.toMatch(/spam or junk/i);
 });
 
 it('keeps checking and review descriptions when bank linking is not pending', () => {

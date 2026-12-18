@@ -122,7 +122,7 @@ it('lets a saved payment checkpoint reconcile without reopening the hosted payme
   expect(execute).toHaveBeenCalledWith({ action: 'refresh_payment_setup' });
 });
 
-it('shows bank-statement email guidance when reopening a pending eligibility check with bank_status NOT_DONE', async () => {
+it('avoids implying email delivery when reopening a pending eligibility check with bank_status NOT_DONE', async () => {
   const execute = jest.fn().mockResolvedValue(undefined);
   const controller = {
     execute,
@@ -149,8 +149,8 @@ it('shows bank-statement email guidance when reopening a pending eligibility che
   );
   await act(async () => {});
   expect(execute).not.toHaveBeenCalled();
-  expect(view.getByText('Check your email from Oxygen')).toBeTruthy();
-  expect(view.getByText(/spam or junk/i)).toBeTruthy();
+  expect(view.getByText('Bank confirmation is pending')).toBeTruthy();
+  expect(view.queryByText(/spam or junk/i)).toBeNull();
   expect(
     view.getByRole('button', { name: 'Check for an update' })
   ).toBeTruthy();

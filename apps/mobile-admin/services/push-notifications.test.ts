@@ -18,6 +18,7 @@ vi.mock('@/config/runtime-platform', () => runtimePlatformMock);
 
 vi.mock('expo-application', () => ({
   nativeBuildVersion: '42',
+  getIosPushNotificationServiceEnvironmentAsync: vi.fn(),
 }));
 
 vi.mock('@/lib/supabase', () => ({
@@ -82,6 +83,27 @@ describe('push notification native loading', () => {
     process.env.EXPO_PUBLIC_ENABLE_REMOTE_PUSH_IN_DEV = '1';
   });
 
+  it.each([
+    'development',
+    null,
+    'production',
+  ])('only registers a production APNs installation (%s)', async (env) => {
+    runtimePlatform = 'ios';
+    mockPhysicalDevice();
+    const notifications = createNotificationModule();
+    vi.doMock('expo-notifications', () => notifications);
+    const application = await import('expo-application');
+    vi.mocked(
+      application.getIosPushNotificationServiceEnvironmentAsync
+    ).mockResolvedValue(env as 'development' | 'production' | null);
+    const { registerForPushNotifications } = await import(
+      './push-notifications'
+    );
+    await registerForPushNotifications();
+    expect(notifications.getExpoPushTokenAsync).toHaveBeenCalledTimes(
+      env === 'production' ? 1 : 0
+    );
+  });
   it('skips remote token registration by default in local development', async () => {
     const notificationModule = createNotificationModule();
     delete process.env.EXPO_PUBLIC_ENABLE_REMOTE_PUSH_IN_DEV;

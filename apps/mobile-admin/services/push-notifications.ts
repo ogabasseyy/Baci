@@ -104,6 +104,18 @@ export async function registerForPushNotifications(): Promise<string | null> {
   }
 
   try {
+    // Check the signed entitlement before Expo associates this installation
+    // with our production project. Build mode alone cannot identify APNs.
+    if (
+      isRuntimePlatform('ios') &&
+      (await Application.getIosPushNotificationServiceEnvironmentAsync()) !==
+        'production'
+    ) {
+      console.warn(
+        '[Push] Skipping registration without a production APNs entitlement'
+      );
+      return null;
+    }
     // Get the Expo Push Token
     const projectId = Constants.expoConfig?.extra?.eas?.projectId;
 
@@ -116,9 +128,6 @@ export async function registerForPushNotifications(): Promise<string | null> {
     });
 
     const token = tokenResponse.data;
-    if (__DEV__) {
-      console.log('[Push] Expo Push Token:', token);
-    }
 
     // Configure Android notification channels
     if (isRuntimePlatform('android')) {

@@ -25,6 +25,8 @@ const mockUpdate = vi.fn().mockReturnThis();
 const mockEq = vi.fn().mockResolvedValue({ error: null });
 const mockTicketIn = vi.fn().mockResolvedValue({ error: null });
 const mockTokenIn = vi.fn().mockResolvedValue({ error: null });
+const lowerBound = vi.fn().mockReturnThis();
+const orderReceipts = vi.fn().mockReturnThis();
 const mockTokenUpdate = vi.fn();
 const mockRpc = vi.fn().mockResolvedValue({ error: null });
 let mockSelectResult: { data: unknown; error: unknown } = {
@@ -48,7 +50,11 @@ vi.mock('@/lib/supabase/admin', () => ({
         return {
           select: vi.fn().mockReturnValue({
             eq: vi.fn().mockReturnValue({
+              gte: lowerBound,
+              order: orderReceipts,
               lt: vi.fn().mockReturnValue({
+                gte: lowerBound,
+                order: orderReceipts,
                 limit: vi.fn().mockResolvedValue(mockSelectResult),
               }),
             }),
@@ -127,6 +133,14 @@ describe('GET /api/cron/push-receipts', () => {
 
     expect(response.status).toBe(200);
     expect(data.checked).toBe(0);
+    expect(lowerBound).toHaveBeenCalledWith('created_at', expect.any(String));
+    expect(
+      Math.abs(Date.now() - Date.parse(lowerBound.mock.calls[0][1]) - 86400000)
+    ).toBeLessThan(5000);
+    expect(orderReceipts).toHaveBeenCalledWith('checked_at', {
+      ascending: true,
+      nullsFirst: true,
+    });
     expect(data.cleaned).toBe(true);
     expect(mockRpc).toHaveBeenCalledWith('cleanup_old_push_tickets');
   });

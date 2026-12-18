@@ -34,6 +34,12 @@ export async function GET(request: NextRequest) {
     .select('id, ticket_id, push_token')
     .eq('status', 'pending')
     .lt('created_at', new Date(Date.now() - 15 * 60 * 1000).toISOString())
+    // Expo drops receipts after 24h. Never let expired or missing IDs
+    // monopolize the batch before newly eligible tickets get a first check.
+    .gte('created_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
+    .order('checked_at', { ascending: true, nullsFirst: true })
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
     .limit(1000);
 
   if (fetchError) {
@@ -73,6 +79,22 @@ export async function GET(request: NextRequest) {
   for (const chunk of chunks) {
     try {
       const receipts = await expo.getPushNotificationReceiptsAsync(chunk);
+
+      // Missing receipts are still pending. Rotate them behind unchecked tickets.
+      const missing = chunk.flatMap((id) => {
+        const ticket = ticketMap.get(id);
+        return ticket && !Object.hasOwn(receipts, id) ? [ticket.id] : [];
+      });
+      for (let offset = 0; offset < missing.length; offset += 50) {
+        const { error } = await supabase
+          .from('push_notification_tickets')
+          .update({ checked_at: new Date().toISOString() })
+          .in('id', missing.slice(offset, offset + 50));
+        if (error) {
+          chunkFailures++;
+          logger.error({ message: 'Failed to rotate missing receipts' });
+        }
+      }
 
       for (const [receiptId, receipt] of Object.entries(receipts)) {
         const ticket = ticketMap.get(receiptId);

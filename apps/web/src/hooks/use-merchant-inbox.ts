@@ -86,6 +86,7 @@ export function useMerchantInbox() {
   useEffect(() => {
     let active = true;
     let inFlight = false;
+    const pageIds = new Map<number, number[]>();
     let lastPage = 1;
     const incompletePages = new Set<number>();
     let canAdvance = false;
@@ -113,17 +114,25 @@ export function useMerchantInbox() {
           lastPage = page;
           canAdvance = page < 500 && result.hasMore;
         }
-        const keepLoaded = lastPage > 1;
+        // The latest successful source page replaces its old membership.
+        // During a partial outage retain only the unavailable source's rows.
+        const missingIds = result.partial
+          ? (pageIds.get(page) ?? []).filter(
+              (id) => id >= 4_000_000_000_000 === (result.partial === 'direct')
+            )
+          : [];
+        pageIds.set(page, [
+          ...missingIds,
+          ...result.conversations.map((row) => row.id),
+        ]);
+        const visible = new Set(Array.from(pageIds.values()).flat());
         const selected = selectedIdRef.current;
+        if (selected !== null && selected >= 4_000_000_000_000)
+          visible.add(selected);
         setConversations((old) => {
-          const retained = old.filter(
-            (row) =>
-              keepLoaded ||
-              (row.id === selected && row.id >= 4_000_000_000_000) ||
-              (result.partial &&
-                row.id >= 4_000_000_000_000 === (result.partial === 'direct'))
+          const rows = new Map(
+            old.filter((row) => visible.has(row.id)).map((row) => [row.id, row])
           );
-          const rows = new Map(retained.map((row) => [row.id, row]));
           for (const row of result.conversations) {
             if (
               row.id >= 4_000_000_000_000 &&

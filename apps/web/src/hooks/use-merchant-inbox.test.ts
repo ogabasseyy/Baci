@@ -302,3 +302,28 @@ it('refreshes older loaded handovers when another admin ends support', async () 
     result.current.conversations.find((row) => row.id === older.id)?.status
   ).toBe('resolved');
 });
+
+it('drops displaced rows outside the refreshed window', async () => {
+  vi.useFakeTimers();
+  const page = (id: number) => ({
+    ok: true,
+    conversations: [conversation(4000000000000 + id)],
+    hasMore: true,
+  });
+  api.fetchMerchantInboxConversations
+    .mockResolvedValueOnce(page(2))
+    .mockResolvedValueOnce(page(1))
+    .mockResolvedValueOnce(page(3))
+    .mockResolvedValueOnce(page(2));
+  const { result } = renderHook(() => useMerchantInbox());
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  await act(async () => result.current.loadMore());
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(INBOX_LIST_POLL_MS);
+  });
+  expect(result.current.conversations.map((row) => row.id).sort()).toEqual([
+    4000000000002, 4000000000003,
+  ]);
+});

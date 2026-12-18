@@ -10,6 +10,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('@/contexts/customer-auth-context', () => ({
+  useCustomerAuth: () => ({ isAuthenticated: false }),
   CustomerAuthProvider: vi.fn(
     ({
       children,

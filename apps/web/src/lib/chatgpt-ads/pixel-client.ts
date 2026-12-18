@@ -20,6 +20,24 @@ export function chatgptQueue(): PixelQueue | undefined {
   }
   return target.oaiq;
 }
+// A failed clear must survive the component that initiated it. Block this
+// pixel's next measurement until the SDK accepts the identity reset.
+const pendingClears = new Set<string>();
+export function clearChatgptIdentity(pixelId: string) {
+  pendingClears.add(pixelId);
+  try {
+    const queue = chatgptQueue();
+    if (!queue) return;
+    queue('init', { pixelId, user: {} });
+    pendingClears.delete(pixelId);
+  } catch {
+    /* Retry before the next event. */
+  }
+}
+export function measurementQueue(pixelId: string) {
+  if (pendingClears.has(pixelId)) clearChatgptIdentity(pixelId);
+  return pendingClears.has(pixelId) ? undefined : chatgptQueue();
+}
 export function setChatgptMeasurementConsent(allowed: boolean): void {
   chatgptQueue()?.('consent', allowed);
 }
@@ -40,7 +58,7 @@ export function initializeChatgptPixel(
 }
 export function measureChatgptPage(pixelId: string): void {
   if (!isValidChatgptPixelId(pixelId) || !isAnalyticsAllowed()) return;
-  chatgptQueue()?.('measureSingle', pixelId, 'page_viewed', {
+  measurementQueue(pixelId)?.('measureSingle', pixelId, 'page_viewed', {
     type: 'contents',
   });
 }

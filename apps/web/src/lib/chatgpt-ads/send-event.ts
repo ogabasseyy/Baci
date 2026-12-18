@@ -1,9 +1,9 @@
-import type { ChatgptPaidEvent } from './paid-event';
+import type { ChatgptPaidEvent, ChatgptSubmissionEvent } from './paid-event';
 
 export async function sendChatgptEvent(
   pixelId: string,
   key: string,
-  event: ChatgptPaidEvent,
+  event: ChatgptPaidEvent | ChatgptSubmissionEvent,
   signal?: AbortSignal
 ): Promise<{ success: boolean; error?: string; httpStatus?: number }> {
   try {

@@ -1295,6 +1295,9 @@ importers:
       jspdf-autotable:
         specifier: ^5.0.8
         version: 5.0.8(jspdf@4.2.1)
+      libphonenumber-js:
+        specifier: ^1.13.6
+        version: 1.13.6
       lowlight:
         specifier: ^3.3.0
         version: 3.3.0

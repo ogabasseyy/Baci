@@ -15,6 +15,8 @@
 # verified core fails closed, never open.
 is_postdeploy_migration() {
   case "$1" in
+    # Only produce checkout events after ingress and delivery know their schema.
+    20261218091500_chatgpt_checkout_submission) return 0 ;;
     20260827140000_enforce_storefront_order_delivery_metadata|20260828091000_harden_storefront_order_rpc_context_and_replays|20260828101000_allow_legacy_quiz_award_order_context|20260828110000_prepare_storefront_order_hash_stamping|20260828110100_finalize_storefront_order_hash_stamping|20260828120000_enforce_storefront_order_replay_route_context|20260828130000_scope_storefront_order_replay_route_context|20260828151000_enforce_storefront_airport_pickup_location|20260828190000_restore_storefront_order_delivery_metadata_enforcement|20260930160300_enable_manual_order_document_triggers|20260930160800_narrow_anon_receipt_claim_preview|20261019000000_revoke_loyalty_resolver_anon_execute)
       return 0
       ;;

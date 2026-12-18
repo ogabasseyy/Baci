@@ -1,9 +1,18 @@
 'use client';
 import { isAnalyticsAllowed } from '@/lib/analytics-consent';
 import { toChatgptMinorUnits } from './minor-units';
-import { chatgptQueue } from './pixel-client';
+import { measurementQueue } from './pixel-client';
 
 let owner: { pixelId: string; merchantId?: string } | undefined;
+const observers = new Set<() => void>();
+export function observeChatgptOwner(onChange: (current: typeof owner) => void) {
+  const update = () => onChange(owner);
+  observers.add(update);
+  update();
+  return () => {
+    observers.delete(update);
+  };
+}
 let timer: number | undefined;
 const pending: Array<{
   merchantId: string;
@@ -25,6 +34,7 @@ function discard() {
 export function activateChatgptFunnel(pixelId: string, merchantId?: string) {
   const current = { pixelId, merchantId };
   owner = current;
+  for (const update of observers) update();
   const entries = pending.splice(0);
   discard();
   for (const entry of entries) {
@@ -41,7 +51,10 @@ export function activateChatgptFunnel(pixelId: string, merchantId?: string) {
     }
   }
   return () => {
-    if (owner === current) owner = undefined;
+    if (owner === current) {
+      owner = undefined;
+      for (const update of observers) update();
+    }
   };
 }
 
@@ -78,7 +91,7 @@ export function measureChatgptFunnel(
     );
     if (!Number.isSafeInteger(amount)) return;
     const deliver = (pixelId: string) =>
-      chatgptQueue()?.(
+      measurementQueue(pixelId)?.(
         'measureSingle',
         pixelId,
         shoppingEvents[event],

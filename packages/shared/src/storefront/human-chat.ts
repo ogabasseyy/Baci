@@ -175,7 +175,15 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
                 throw new Error('Invalid session status');
             }
           }
-          return start(history.slice(-1));
+          try {
+            return await start(history.slice(-1));
+          } catch (error) {
+            // An ambiguous transfer still has a capability to reconcile.
+            if (active()) throw error;
+            return notice(
+              'Human support ended. Your message was not sent. Your next message will go to the AI assistant.'
+            );
+          }
         }
         let response: Response | undefined;
         try {

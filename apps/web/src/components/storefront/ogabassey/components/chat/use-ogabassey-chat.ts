@@ -192,7 +192,7 @@ export function useOgabasseyChat({
           role: 'model',
           text: displayText,
           santaActions,
-          ...(channel?.active() ? { supportOnly: true } : {}),
+          ...(newMessage.supportOnly || channel?.active() ? { supportOnly: true } : {}),
           ...(aiReply.events.length > 0 ? { uiEvents: aiReply.events } : {}),
           ...(aiReply.action ? { orderAction: aiReply.action } : {}),
           ...(aiReply.shoppingState ? { shoppingState: aiReply.shoppingState } : {}),

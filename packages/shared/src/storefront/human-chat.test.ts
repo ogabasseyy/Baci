@@ -250,3 +250,20 @@ it('lets the shopper explicitly reset an unreachable session', async () => {
   expect(save).toHaveBeenCalledWith('');
   expect(chat.active()).toBe(false);
 });
+it('warns before resuming AI when a closed session cannot be replaced', async () => {
+  const ai = vi.fn();
+  const chat = humanChat({
+    slug: 'shop',
+    load: () => 'saved',
+    save: vi.fn(),
+    uuid: () => crypto.randomUUID(),
+    send: async ({ op }) =>
+      op === 'start'
+        ? new Response(null, { status: 429 })
+        : Response.json({ closed: true, messages: [] }, { headers }),
+  });
+  const reply = await chat.request(ai, latest);
+  expect(await reply.text()).toMatch(/not sent.*AI assistant/);
+  expect(ai).not.toHaveBeenCalled();
+  expect(chat.active()).toBe(false);
+});

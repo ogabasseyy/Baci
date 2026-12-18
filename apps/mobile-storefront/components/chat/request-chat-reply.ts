@@ -67,6 +67,7 @@ export async function requestChatReply({
   setMessages,
 }: RequestChatReplyArgs): Promise<void> {
   try {
+    const forStaff = support?.active();
     const expectedMerchantSlug = CONFIG.MERCHANT_SLUG.trim();
     const letterEnabled =
       allowSantaLetter && !santaMode && expectedMerchantSlug === 'ogabassey';
@@ -274,7 +275,7 @@ export async function requestChatReply({
           : aiResponseText;
 
       const aiMessage: ChatMessage = {
-        ...(support?.active() ? { supportOnly: true } : {}),
+        ...(forStaff || support?.active() ? { supportOnly: true } : {}),
         id: createMessageId(chatReply.catalogUnavailable ? 'error' : 'ai'),
         role: 'model',
         text: santaMode ? displayText : formatEkaetteReplyText(displayText),

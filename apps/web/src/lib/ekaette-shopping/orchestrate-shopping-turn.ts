@@ -173,7 +173,11 @@ export async function orchestrateShoppingTurn(input: {
                 plan.budget.amount
               )
             ? plan.budget
-            : (prior?.budget ?? null),
+            : plan.missingDecisionInput === 'budget'
+              ? null
+              : previous
+                ? (prior?.budget ?? null)
+                : null,
         coaching,
       };
       return {

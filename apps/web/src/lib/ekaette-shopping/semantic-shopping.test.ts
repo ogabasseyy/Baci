@@ -237,7 +237,12 @@ it('keeps an earlier savings preference while coaching a fresh buying decision',
   });
   const result = await orchestrateShoppingTurn({
     ...options(),
-    prior: { ...prior, targets: [], journey },
+    prior: {
+      ...prior,
+      targets: [],
+      journey,
+      budget: { amount: 300000, currency: 'NGN', exclusive: true },
+    },
     messages: [user('Which phone should I get for filming outdoors?')],
   });
   expect(result?.reply.text).toContain('recording outside');
@@ -256,6 +261,7 @@ it('keeps an earlier savings preference while coaching a fresh buying decision',
     checkpoint: result?.checkpoint,
     messages: [user('₦400k')],
   });
+  expect(mock.plan.mock.lastCall?.[0].prior.budget).toBeNull();
   expect(second?.state?.coaching?.researchFocus).toBe('video');
   expect(second?.state?.budget?.amount).toBe(400000);
   await orchestrateShoppingTurn({

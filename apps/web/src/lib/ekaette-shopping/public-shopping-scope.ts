@@ -45,12 +45,8 @@ function screened(text: string) {
     return false;
   // Normalize explicit currency tokens and formatted large prices only for
   // the privacy check. The decision sees the original question.
-  const visible = normalized.replace(
-    /(?:(?:₦|\bNGN)\s*\d{5,8}|(?:₦|\bNGN\s*)?\b(?:\d{1,3}(?:,\d{3}){1,2}|\d{1,6}(?:\.\d{1,2})?[km]))\b/giu,
-    ' budget '
-  );
   // Check the complete number before discounting labelled capacities.
-  const digits = visible
+  const digits = normalized
     .replace(
       /\b(?:double|triple|quadruple)\s+(?=zero|oh|one|two|three|four|five|six|seven|eight|nine|\d)/giu,
       '00 '
@@ -59,8 +55,12 @@ function screened(text: string) {
       /\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\b/giu,
       '0'
     );
-  if (/\d(?:[\s.,?!'()-]*\d){8}/u.test(digits)) return false;
-  const identifiers = digits.replace(
+  if (/\d(?:[\s.,?!'()₦-]*\d){8}/u.test(digits)) return false;
+  const visible = digits.replace(
+    /(?:(?:₦|\bNGN)\s*\d{5,8}|(?:₦|\bNGN\s*)?\b(?:\d{1,3}(?:,\d{3}){1,2}|\d{1,6}(?:\.\d{1,2})?[km]))\b/giu,
+    ' budget '
+  );
+  const identifiers = visible.replace(
     /\b(?:16|32|64|128|256|512|1024)\s*gb\b|\b[1248]\s*tb\b/giu,
     ' capacity '
   );

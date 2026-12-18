@@ -215,6 +215,11 @@ jobs:
           chmod +x "$GITHUB_WORKSPACE/node_modules/.bin/posthog-cli" 2>/dev/null || true
           node "$POSTHOG_CLI_JS" --version
 
+          # Native ProGuard and symbol uploads launch hog by name in Gradle.
+          HOG_BIN="$GITHUB_WORKSPACE/node_modules/.bin/hog"
+          "$HOG_BIN" --version
+          dirname "$HOG_BIN" >> "$GITHUB_PATH"
+
       - name: Fix Hermes compiler path
         # RN 0.83+ ships hermesc in the hermes-compiler package, but Gradle
         # still resolves it via react-native/sdks/hermesc/. Also patch

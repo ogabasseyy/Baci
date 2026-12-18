@@ -196,6 +196,7 @@ it('supplies the initial candidate contract before there is a recommendation to 
 });
 
 it.each([
+  'Which phone should I buy? my PO box 128',
   'Which phone should I buy? My phone is 08 03',
   'Which iPhone should I buy? My mobile starts with 08 03',
   "Which phone should I buy? I'm on X under midnight.",
@@ -303,7 +304,10 @@ it('screens the complete conversation for fragmented contact numbers', async () 
   expect(run.mock.lastCall?.[0].promptForProvider).toBeUndefined();
 });
 
-it('projects compact NGN amounts and completes a partial coaching decision', async () => {
+it.each([
+  'NGN400k',
+  'NGN400000',
+])('projects compact amounts %s and completes a partial coaching decision', async (amount) => {
   vi.stubEnv('OPENAI_API_KEY', 'fake');
   vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
   run.mockResolvedValue({
@@ -319,13 +323,13 @@ it('projects compact NGN amounts and completes a partial coaching decision', asy
     messages: [
       {
         role: 'user',
-        content: 'Which phone under NGN400k with at least 256GB?',
+        content: `Which phone under ${amount} with at least 256GB?`,
       },
     ],
     timeoutMs: 4000,
   });
   expect(run.mock.lastCall?.[0].promptForProvider('google:test')).toContain(
-    'NGN400k'
+    amount
   );
   expect(run.mock.lastCall?.[0].promptForProvider('google:test')).toContain(
     'at least 256GB'

@@ -188,6 +188,10 @@ export async function orchestrateShoppingTurn(input: {
             : null;
       const coaching = {
         unverifiedRequirements:
+          (asked?.storage !== undefined &&
+            asked.storage !== requirements?.storage) ||
+          (asked?.colors !== undefined &&
+            asked.colors !== requirements?.colors) ||
           plan.unitHealth === 'requirement' ||
           (plan.unverifiedRequirements ??
             previous?.unverifiedRequirements ??

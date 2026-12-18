@@ -10,7 +10,7 @@ import { canonicalPhoneModel } from './canonical-phone-model';
 // Keep address and contact details on the primary path even when the
 // message also contains a public product reference.
 const privateContact =
-  /\b(?:avenue|ave|street|st|road|rd|lane|crescent|estate|boulevard|(?:flat|block|house)\s+\w{1,4}|apartment|compound|junction|plot|postcode|zip|reside|residence|located|live at|deliver\w*|ship\w*|dispatch|courier|send (?:it |this )?to|whatsapp|telegram|sms|call me|reach me|text me|dm me|mobile number|my mobile|my number|my line|starts with|ends with|digits|surname|full name|my name|house number|landmark|\d+[a-z]?\s+(?:[a-z]+\s+){0,4}(?:drive|close))\b/iu;
+  /\b(?:(?:p\W*o\W*|post(?:al)?\s*(?:office\s*)?)box|box\s*\d|pmb|mailbox|postal|avenue|ave|street|st|road|rd|lane|crescent|estate|boulevard|(?:flat|block|house)\s+\w{1,4}|apartment|compound|junction|plot|postcode|zip|reside|residence|located|live at|deliver\w*|ship\w*|dispatch|courier|send (?:it |this )?to|whatsapp|telegram|sms|call me|reach me|text me|dm me|mobile number|my mobile|my number|my line|starts with|ends with|digits|surname|full name|my name|house number|landmark|\d+[a-z]?\s+(?:[a-z]+\s+){0,4}(?:drive|close))\b/iu;
 // Screen all shopper turns before public recovery. Product context is
 // required for disclosure, never used to select an intent or an answer.
 function screenNumbers(normalized: string) {
@@ -51,7 +51,7 @@ function screened(text: string) {
     /\b(?:(?<!iphone )x|(?:i am|i['’]m|find me|reach me) on|on [\p{L}\p{N}]+ (?:as|under)|fb|tiktok|threads|reddit|bluesky|mastodon|wechat|tg|dm|pm|insta|message|reach|email|follow|contact|subscribe|ping|call|ring|connect|write|text|whatsapp|snap|tweet|username|social|tag|access|paypal|visa|amex|mastercard|verve|expir\w*|ending|valid (?:thru|through)|mfa|2fa|mail|dot|cvc|cvv|cid|security code|id|identifier|ig|socials?|login|secret|pin|otp|password|passcode|contact)\b/iu.test(
       normalized
     ) ||
-    /\b[a-z]{3,}\d{3,}\b/iu.test(normalized)
+    /\b(?!ngn\d{5,8}\b)[a-z]{3,}\d{3,}\b/iu.test(normalized)
   )
     return false;
   const scope = classifyOgabasseyChatTurn({ role: 'user', content: text });

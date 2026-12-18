@@ -377,3 +377,23 @@ it('starts a separate decision without carrying prior coaching or budget', async
   expect(saved.coaching.priority).toBeNull();
   expect(saved.coaching.researchFocus).toBeUndefined();
 });
+
+it.each([
+  '256GB-only phone',
+  'phone with plenty of storage',
+])('retains or flags a proposed capacity for %s', async (choice) => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    intent: 'clarify',
+    targets: [],
+    missingDecisionInput: 'budget',
+    requirements: { storage: [256] },
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    messages: [user(`Which ${choice} should I buy?`)],
+  });
+  if (choice.startsWith('256'))
+    expect(result?.state?.coaching?.requirements?.storage).toEqual([256]);
+  else expect(result?.state?.coaching?.unverifiedRequirements).toBe(true);
+});

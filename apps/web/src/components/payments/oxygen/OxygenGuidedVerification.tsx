@@ -3,9 +3,10 @@
 import {
   isOxygenBankLinkingPending,
   isOxygenBankStatementAwaitingConfirmation,
+  oxygenNeedsDifferentBank,
 } from '@baci/shared/oxygen';
 import { Camera, CloudSun } from 'lucide-react';
-import { useContext } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { oxygenEligibilityPrerequisites } from '@/lib/payments/oxygen/eligibility-prerequisites';
 import type { OxygenRuntimeSnapshot } from '@/schemas/oxygen-runtime-view';
 import { OxygenEligibilityUnavailable } from './OxygenEligibilityUnavailable';
@@ -105,6 +106,18 @@ export function OxygenGuidedVerification({
       submit,
     });
 
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (
+      !(busy || retrying) ||
+      !identityComplete ||
+      state.eligible !== undefined
+    )
+      return;
+    const timer = setTimeout(() => setSlow(true), 40000);
+    return () => clearTimeout(timer);
+  }, [busy, retrying, identityComplete, state.eligible]);
   if (!active || error) return null;
   const pendingEligibilityOnMount =
     identityComplete &&
@@ -118,9 +131,13 @@ export function OxygenGuidedVerification({
       (identityComplete &&
         !state.eligible &&
         (eligibilityAttempts >= 3 || pendingEligibilityOnMount)));
-  if (state.eligible === false)
+  const differentBank =
+    state.eligibilityStatus === 'failed' &&
+    oxygenNeedsDifferentBank(state.eligibilityFailureExplanation);
+  if (differentBank || state.eligible === false)
     return (
       <OxygenEligibilityUnavailable
+        differentBank={differentBank}
         onChooseAnotherPaymentMethod={onChooseAnotherPaymentMethod}
       />
     );
@@ -167,20 +184,22 @@ export function OxygenGuidedVerification({
       )}
       <div className="space-y-2" aria-live="polite">
         <h3 className="text-xl font-bold text-gray-900">
-          {oxygenVerificationHeading({
-            selfie: Boolean(selfie),
-            selfieConfirmed,
-            ninPending,
-            retryStatus,
-            bankPending,
-            bankStatementEmailPending,
-            review,
-            checking,
-            identityComplete,
-            bvnDone: state.kyc?.bvn_status === 'DONE',
-            eligibilityFailed,
-            eligibilityProgress,
-          })}
+          {slow
+            ? 'Oxygen is still checking your bank details…'
+            : oxygenVerificationHeading({
+                selfie: Boolean(selfie),
+                selfieConfirmed,
+                ninPending,
+                retryStatus,
+                bankPending,
+                bankStatementEmailPending,
+                review,
+                checking,
+                identityComplete,
+                bvnDone: state.kyc?.bvn_status === 'DONE',
+                eligibilityFailed,
+                eligibilityProgress,
+              })}
         </h3>
         <p className="text-sm leading-relaxed text-gray-500">
           {oxygenVerificationDescription({

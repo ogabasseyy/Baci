@@ -61,6 +61,23 @@ export function CustomerFormFields({
   const turns = useOxygenCustomerTurns(initialDraft?.step ?? 0, conversational);
   const { step, turn, chatTurn, bankSelection, checkingAccount } = turns;
   // OxygenCustomerForm keys this entire form by workflow ID, resetting verification.
+  const [identity, setIdentity] = useState({
+    first_name: defaults.first_name ?? prefill.first_name ?? '',
+    last_name: defaults.last_name ?? prefill.last_name ?? '',
+  });
+  function updateName(next: typeof identity) {
+    const form = formRef.current;
+    if (!form) return;
+    for (const [key, value] of Object.entries(next)) {
+      const input = form.elements.namedItem(key);
+      if (input instanceof HTMLInputElement) {
+        input.value = value;
+        clearOxygenControlError(input);
+      }
+    }
+    setIdentity(next);
+    capture();
+  }
   const [bankVerified, setBankVerified] = useState(false);
   const [bankResolving, setBankResolving] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -109,6 +126,13 @@ export function CustomerFormFields({
       ref={formRef}
       onChange={(event) => {
         clearOxygenControlError(event.target);
+        const input = event.target;
+        if (
+          input instanceof HTMLInputElement &&
+          (input.name === 'first_name' || input.name === 'last_name')
+        )
+          setIdentity({ ...identity, [input.name]: input.value });
+
         requestAnimationFrame(() => capture());
       }}
       onBlur={(event) => {
@@ -214,7 +238,14 @@ export function CustomerFormFields({
           <OxygenIdentityFields
             conversational={conversational}
             chatTurn={chatTurn}
-            prefill={prefill}
+            prefill={
+              conversational &&
+              prefill.first_name &&
+              prefill.last_name &&
+              prefill.email
+                ? { ...prefill, ...identity }
+                : prefill
+            }
             defaults={defaults}
             onCapture={() => requestAnimationFrame(() => capture())}
           />
@@ -225,6 +256,8 @@ export function CustomerFormFields({
           className={step === 1 ? styles.enter : undefined}
         >
           <OxygenBankFields
+            identity={identity}
+            onUpdateName={updateName}
             active={checkingAccount || step === 2}
             conversationTurn={conversational ? chatTurn : undefined}
             onVerifiedChange={setBankVerified}

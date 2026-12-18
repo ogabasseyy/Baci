@@ -288,3 +288,22 @@ describe('mapOxygenActionFailureResponse', () => {
     });
   });
 });
+it('exposes only a static timeout signal after eligibility retries', async () => {
+  const response = mapOxygenActionFailureResponse({
+    action: 'refresh_eligibility',
+    workflowId: 'wf',
+    headers,
+    failure: new OxygenActionExecutionError('private', {
+      errorKind: 'provider_indeterminate',
+      operation: 'eligibility',
+      outcome: 'failed',
+      providerCode: 'timeout',
+      providerMessage: 'private',
+    }),
+  });
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({
+    code: 'OXYGEN_ELIGIBILITY_TIMEOUT',
+    error: 'Oxygen is still checking your bank details. Check for an update.',
+  });
+});

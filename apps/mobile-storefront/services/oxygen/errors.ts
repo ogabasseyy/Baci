@@ -3,6 +3,7 @@ export class OxygenClientError extends Error {
   constructor(
     public readonly code:
       | 'auth'
+      | 'eligibility_timeout'
       | 'transport'
       | 'invalid'
       | 'http'

@@ -19,16 +19,21 @@ export const oxygenEligibilityProgressLabels: Record<
 };
 
 export const oxygenPendingBankLinkingCopy = {
-  heading: 'Check your email from Oxygen',
+  heading: 'Bank confirmation is pending',
   description:
-    'Check your email (including your spam or junk folder) for Oxygen’s bank-statement linking instructions, complete those steps, then return here to refresh your status.',
+    'Oxygen hasn’t confirmed your bank statement yet. Check for an update to refresh your status.',
 } as const;
-
 export const oxygenBankStatementUnconfirmedDescription =
-  'Your bank statement is not confirmed yet. If you haven’t finished the bank-statement linking steps emailed by Oxygen (check your spam or junk folder too), complete them and check again.';
-
+  'Your bank statement is not confirmed yet. Check for an update in a moment.';
 export const oxygenEligibilityProgressHeader = 'x-oxygen-eligibility-progress';
 
 // A saved bank flag is not a provider rejection reason or proof of email delivery.
 export const oxygenUnconfirmedBankRecovery =
-  'Your bank account was not confirmed at the last check. Look for bank-linking instructions from Oxygen in your email, including spam or junk. If you already linked your account, try again. If you can’t find the email, contact support. Your progress is saved.';
+  'Your bank account was not confirmed at the last check. Try again to re-check your bank statement or choose another payment method. Your progress is saved.';
+export function oxygenNeedsDifferentBank(explanation?: string) {
+  return /^retry with another bank details?[.!]?$/i.test(
+    explanation?.trim().replace(/\s+/g, ' ') ?? ''
+  );
+}
+export const oxygenDifferentBankMessage =
+  'Oxygen couldn’t qualify this bank account. A different account may be needed. Choose another payment method or contact support before starting a new application.';

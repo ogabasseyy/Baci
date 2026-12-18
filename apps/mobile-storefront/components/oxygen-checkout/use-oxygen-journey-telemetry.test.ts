@@ -1,5 +1,7 @@
 import type { OxygenRuntimeSnapshot } from '@baci/shared/oxygen';
 import { trackEvent } from '@/services/analytics-core';
+import { OxygenClientError } from '@/services/oxygen/errors';
+import { oxygenFailureMetrics } from '@/services/oxygen/journey-events';
 import type { OxygenWorkflowController } from '@/services/oxygen/workflow';
 import {
   createTrackedOxygenController,
@@ -157,11 +159,37 @@ describe('createTrackedOxygenController', () => {
       2,
       'oxygen_application_action_unconfirmed',
       {
+        duration_ms: expect.any(Number),
+        error_code: 'unknown',
+        http_status: null,
+        is_timeout: false,
         order_id: 'order-1',
         provider: 'oxygen',
         stage: 'plan_required',
         action: 'refresh_eligibility',
       }
     );
+  });
+});
+it('distinguishes a timed out check from a provider rejection without provider text', () => {
+  const timeout = oxygenFailureMetrics(
+    Date.now(),
+    new OxygenClientError('eligibility_timeout', 409)
+  );
+  expect(timeout).toEqual({
+    duration_ms: expect.any(Number),
+    error_code: 'eligibility_timeout',
+    http_status: 409,
+    is_timeout: true,
+  });
+  const rejected = oxygenFailureMetrics(
+    Date.now(),
+    new OxygenClientError('provider_rejected', 409, 'unknown', 'private')
+  );
+  expect(rejected).toEqual({
+    duration_ms: expect.any(Number),
+    error_code: 'provider_rejected',
+    http_status: 409,
+    is_timeout: false,
   });
 });

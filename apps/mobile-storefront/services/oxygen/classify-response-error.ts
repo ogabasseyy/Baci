@@ -24,6 +24,13 @@ export async function throwOxygenResponseError(
   if (
     response.status === 409 &&
     z
+      .object({ code: z.literal('OXYGEN_ELIGIBILITY_TIMEOUT') })
+      .safeParse(actionRejection).success
+  )
+    throw new OxygenClientError('eligibility_timeout', 409);
+  if (
+    response.status === 409 &&
+    z
       .object({ code: z.literal('OXYGEN_STATEMENT_LINK_SENT') })
       .safeParse(actionRejection).success
   ) {

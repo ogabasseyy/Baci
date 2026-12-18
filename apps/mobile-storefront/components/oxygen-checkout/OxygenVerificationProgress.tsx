@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
 import { oxygenPresentation as styles } from './oxygen-presentation';
@@ -17,12 +18,21 @@ export function OxygenVerificationProgress({
   title?: string;
   description?: string;
 }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (operation !== 'eligibility') return;
+    const timer = setTimeout(() => setSlow(true), 40000);
+    return () => clearTimeout(timer);
+  }, [operation]);
   const { colors } = useTheme();
   return (
     <View style={styles.section} accessibilityLiveRegion="polite">
       <ActivityIndicator color={colors.primary} />
       <Text style={[styles.title, { color: colors.text }]}>
-        {title ?? labels[operation]}
+        {slow
+          ? 'Oxygen is still checking your bank details…'
+          : (title ?? labels[operation])}
       </Text>
       <Text style={{ color: colors.text }}>
         {description ??

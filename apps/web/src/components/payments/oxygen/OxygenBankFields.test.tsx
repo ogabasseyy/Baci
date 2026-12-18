@@ -46,7 +46,15 @@ it('hides the account name placeholder until verification starts', async () => {
   ).not.toBeInTheDocument();
 });
 it('selects bank code/name and resolves the account name without asking users to type them', async () => {
-  render(<OxygenBankFields workflowId={id} busy={false} />);
+  const update = vi.fn();
+  render(
+    <OxygenBankFields
+      workflowId={id}
+      busy={false}
+      identity={{ first_name: 'T', last_name: 'Customer' }}
+      onUpdateName={update}
+    />
+  );
   await waitFor(() => expect(screen.getByLabelText('Bank')).toBeEnabled());
   fireEvent.keyDown(screen.getByLabelText('Bank'), { key: 'Enter' });
   fireEvent.click(await screen.findByRole('option', { name: 'Test bank' }));
@@ -56,6 +64,11 @@ it('selects bank code/name and resolves the account name without asking users to
   await waitFor(() =>
     expect(screen.getByLabelText('Account name')).toHaveValue('TEST CUSTOMER')
   );
+  fireEvent.click(screen.getByText('Update name to match bank'));
+  expect(update).toHaveBeenCalledWith({
+    first_name: 'TEST',
+    last_name: 'CUSTOMER',
+  });
   expect(screen.getByLabelText('Account name')).toHaveAttribute('readonly');
   expect(m.fetch.mock.calls[1][1].body).toContain('"bank_code":"001"');
   fireEvent.change(screen.getByLabelText('Account number'), {

@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { oxygenBankNameUpdate } from '@baci/shared/oxygen';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { OxygenEligibilityState } from './OxygenEligibilityState';
 
 jest.mock('@/components/useColorScheme', () => ({
@@ -79,7 +80,7 @@ it('shows the provider-reported stage and lets the customer check for an update'
   expect(check).toHaveBeenCalledTimes(1);
 });
 
-it('guides the customer to check email and spam/junk when pending with bank_status NOT_DONE and no progress', () => {
+it('avoids assuming email delivery when pending with bank_status NOT_DONE and no progress', () => {
   const check = jest.fn();
   const { rerender } = render(
     <OxygenEligibilityState
@@ -92,10 +93,10 @@ it('guides the customer to check email and spam/junk when pending with bank_stat
       onViewOrders={jest.fn()}
     />
   );
-  expect(screen.getByText('Check your email from Oxygen')).toBeTruthy();
-  expect(screen.getByText(/spam or junk/i)).toBeTruthy();
-  expect(screen.getByText(/bank-statement linking instructions/i)).toBeTruthy();
-  expect(screen.getByText(/Continue saved Oxygen checkout/)).toBeTruthy();
+  expect(screen.getByText('Bank confirmation is pending')).toBeTruthy();
+  expect(screen.queryByText(/spam or junk/i)).toBeNull();
+  expect(screen.queryByText(/bank-statement linking instructions/i)).toBeNull();
+  expect(screen.queryByText(/Continue saved Oxygen checkout/)).toBeNull();
   expect(
     screen.getByRole('button', { name: 'Check for an update' })
   ).toBeEnabled();
@@ -112,9 +113,9 @@ it('guides the customer to check email and spam/junk when pending with bank_stat
       onViewOrders={jest.fn()}
     />
   );
-  expect(screen.getByText('Check your email from Oxygen')).toBeTruthy();
-  expect(screen.getByText(/spam or junk/i)).toBeTruthy();
-  expect(screen.getByText(/bank-statement linking instructions/i)).toBeTruthy();
+  expect(screen.getByText('Bank confirmation is pending')).toBeTruthy();
+  expect(screen.queryByText(/spam or junk/i)).toBeNull();
+  expect(screen.queryByText(/bank-statement linking instructions/i)).toBeNull();
   expect(screen.queryByText(/taking longer/i)).toBeNull();
   fireEvent.press(screen.getByRole('button', { name: 'Check for an update' }));
   expect(check).toHaveBeenCalledTimes(1);
@@ -137,7 +138,7 @@ it('preserves bank_statement heading and adds unconfirmed reminder while bankSta
     screen.getByText('Oxygen is checking your bank statement')
   ).toBeTruthy();
   expect(screen.getByText(/bank statement is not confirmed yet/i)).toBeTruthy();
-  expect(screen.getByText(/spam or junk/i)).toBeTruthy();
+  expect(screen.queryByText(/spam or junk/i)).toBeNull();
 
   rerender(
     <OxygenEligibilityState
@@ -155,7 +156,7 @@ it('preserves bank_statement heading and adds unconfirmed reminder while bankSta
     screen.getByText('Oxygen is checking your bank statement')
   ).toBeTruthy();
   expect(screen.getByText(/bank statement is not confirmed yet/i)).toBeTruthy();
-  expect(screen.getByText(/spam or junk/i)).toBeTruthy();
+  expect(screen.queryByText(/spam or junk/i)).toBeNull();
 
   rerender(
     <OxygenEligibilityState
@@ -189,7 +190,7 @@ it('hides bank-linking email guidance when identity prerequisites are not comple
     />
   );
   expect(screen.getByText('Checking your payment options')).toBeTruthy();
-  expect(screen.queryByText('Check your email from Oxygen')).toBeNull();
+  expect(screen.queryByText('Bank confirmation is pending')).toBeNull();
 });
 
 it('displays bounded redacted failureExplanation when present instead of rubber-stamped fallback', () => {
@@ -244,10 +245,57 @@ it('explains an unconfirmed bank on a saved unexplained failure without dispatch
     />
   );
   expect(screen.getByText(/bank account.*not.*confirmed/i)).toBeTruthy();
-  expect(screen.getByText(/email/i)).toBeTruthy();
-  expect(screen.getByText(/Continue saved Oxygen checkout/)).toBeTruthy();
+  expect(screen.queryByText(/email/i)).toBeNull();
+  expect(screen.queryByText(/Continue saved Oxygen checkout/)).toBeNull();
   expect(
     screen.getByRole('button', { name: 'Check for an update' })
   ).toBeEnabled();
   expect(retry).not.toHaveBeenCalled();
+});
+it('exits a rejected bank without replaying it', () => {
+  const change = jest.fn();
+  render(
+    <OxygenEligibilityState
+      status="failed"
+      failureExplanation="Retry with another bank details"
+      delayed={false}
+      disabled={false}
+      hasError={false}
+      onRetry={jest.fn()}
+      onViewOrders={jest.fn()}
+      onChooseAnotherPaymentMethod={change}
+    />
+  );
+  expect(screen.queryByText('Try again')).toBeNull();
+  fireEvent.press(screen.getByText('Choose another payment method'));
+  expect(change).toHaveBeenCalledTimes(1);
+});
+it('compares complete name tokens and keeps known surname-first ordering', () => {
+  expect(oxygenBankNameUpdate('Ada', 'Okoro', 'OKORO ADA CHI')).toBeNull();
+  expect(oxygenBankNameUpdate('Ad', 'Okoro', 'OKORO ADA CHI')).toEqual({
+    first_name: 'ADA',
+    last_name: 'OKORO',
+  });
+  expect(oxygenBankNameUpdate('Ada', 'Okoro', 'Ada')).toBeNull();
+});
+it('keeps slow checks in progress without an error or retry button', () => {
+  jest.useFakeTimers();
+  try {
+    render(
+      <OxygenEligibilityState
+        delayed={false}
+        disabled
+        hasError={false}
+        onRetry={jest.fn()}
+        onViewOrders={jest.fn()}
+      />
+    );
+    act(() => {
+      jest.advanceTimersByTime(40000);
+    });
+    expect(screen.getByText(/still checking your bank details/)).toBeTruthy();
+    expect(screen.queryByText('Try again')).toBeNull();
+  } finally {
+    jest.useRealTimers();
+  }
 });

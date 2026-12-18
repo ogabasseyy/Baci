@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import {
   type OxygenJourneyStage,
+  oxygenFailureMetrics,
   trackOxygenJourney,
 } from '@/services/oxygen/journey-events';
 import { deriveOxygenJourneyStage } from './use-oxygen-journey-telemetry';
@@ -18,6 +19,7 @@ export function useOxygenWorkflowLifecycleTelemetry({
   hasController: boolean;
   error: unknown;
 }) {
+  const startedAt = useRef(Date.now());
   const currentStage: OxygenJourneyStage = snapshot
     ? deriveOxygenJourneyStage(snapshot)
     : 'loading';
@@ -67,7 +69,13 @@ export function useOxygenWorkflowLifecycleTelemetry({
   useEffect(() => {
     if (error && !snapshot && !trackedLoadFailureRef.current) {
       trackedLoadFailureRef.current = true;
-      trackOxygenJourney('load_failed', orderId, 'loading');
+      trackOxygenJourney(
+        'load_failed',
+        orderId,
+        'loading',
+        undefined,
+        oxygenFailureMetrics(startedAt.current, error)
+      );
     } else if (!error) {
       trackedLoadFailureRef.current = false;
     }

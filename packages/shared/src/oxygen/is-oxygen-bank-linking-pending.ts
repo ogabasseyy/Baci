@@ -10,7 +10,7 @@ export interface OxygenBankLinkingPendingInput {
 
 /**
  * Shared predicate deciding when Oxygen eligibility is waiting on the
- * customer's emailed bank-statement linking action rather than an active check.
+ * bank without reporting progress. This does not imply an email was sent.
  */
 export function isOxygenBankLinkingPending({
   identityComplete,
@@ -30,7 +30,7 @@ export function isOxygenBankLinkingPending({
 
 /**
  * Shared predicate deciding when Oxygen reports active bank-statement progress
- * while KYC still shows `bank_status === 'NOT_DONE'`, so UI keeps email guidance
+ * while KYC still shows `bank_status === 'NOT_DONE'`, so UI keeps neutral guidance
  * visible alongside the statement status heading.
  */
 export function isOxygenBankStatementAwaitingConfirmation({

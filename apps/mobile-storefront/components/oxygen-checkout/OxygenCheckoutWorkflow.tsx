@@ -10,6 +10,7 @@ import { OxygenOrderPaymentSwitch } from './OxygenOrderPaymentSwitch';
 import { OxygenOtp } from './OxygenOtp';
 import { OxygenWorkflowBody } from './OxygenWorkflowBody';
 import { OxygenWorkflowError } from './OxygenWorkflowError';
+import { oxygenPrebookingStep } from './oxygen-checkout-presentation';
 import type { OxygenFields } from './oxygen-form-utils';
 import { OxygenAction } from './oxygen-presentation';
 import { oxygenShowsInlineRecovery } from './oxygen-screen-layout';
@@ -80,9 +81,17 @@ export function OxygenCheckoutWorkflow({
     setRefreshing(showRecovery ? 'recovery' : 'progress');
     try {
       if (
-        statementLinkSent &&
+        (statementLinkSent ||
+          workflow.error?.code === 'eligibility_timeout' ||
+          workflow.error?.code === 'transport' ||
+          (workflow.error?.code === 'http' &&
+            workflow.error.status === 409 &&
+            workflow.error.dispatchState === 'unknown')) &&
         capabilities &&
-        workflow.snapshot?.stage === 'eligibility_required' &&
+        workflow.snapshot &&
+        oxygenPrebookingStep(workflow.snapshot) === 'eligibility' &&
+        !workflow.snapshot.state.bookingReference &&
+        workflow.snapshot.state.eligible === undefined &&
         workflow.snapshot.executionEnabled &&
         !workflow.snapshot.pending &&
         workflow.execute
@@ -202,6 +211,7 @@ export function OxygenCheckoutWorkflow({
               }
             >
               <OxygenWorkflowBody
+                onChooseAnotherPaymentMethod={() => setSwitchingPayment(true)}
                 orderId={orderId}
                 onStageChange={handleStageChange}
                 focused={focused}

@@ -6,15 +6,23 @@ import {
 } from '@baci/shared/oxygen';
 import { fetchWithCsrf } from '@/lib/api-client';
 import { oxygenEligibilityReasonHeader } from '@/lib/payments/oxygen/eligibility-reason-contract';
+import type { OxygenRuntimeAction } from '@/schemas/oxygen-runtime';
 
 const OXYGEN_WORKFLOW_ACTION_TIMEOUT_MS = 65_000;
 
-export function sendOxygenWorkflowAction(body: string | FormData) {
+export function sendOxygenWorkflowAction(
+  body: string | FormData,
+  action?: OxygenRuntimeAction['action']
+) {
   return fetchWithCsrf('/api/payments/oxygen/workflows/actions', {
     method: 'POST',
     body,
     cache: 'no-store',
-    signal: AbortSignal.timeout(OXYGEN_WORKFLOW_ACTION_TIMEOUT_MS),
+    signal: AbortSignal.timeout(
+      action === 'refresh_eligibility'
+        ? 100_000
+        : OXYGEN_WORKFLOW_ACTION_TIMEOUT_MS
+    ),
     headers: {
       [oxygenEligibilityReasonHeader]: '1',
       [oxygenEligibilityExplanationHeader]: '1',

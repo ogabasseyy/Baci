@@ -1,5 +1,6 @@
 'use client';
 import { type MouseEvent, type ReactNode, useEffect, useRef } from 'react';
+import { useCookieConsent } from '@/components/storefront/use-cookie-consent';
 import { isAnalyticsAllowed } from '@/lib/analytics-consent';
 import { sendTrackedEvent } from './send-tracked-event';
 
@@ -47,12 +48,19 @@ export function SearchFunnel({
   page,
   children,
 }: Props) {
+  const allowed = useCookieConsent()?.analytics === true;
   const last = useRef<string | null>(null);
   const term = query.trim().slice(0, 200);
   // Avoid attaching contact details typed into search to an analytics session.
   const safe = term.length > 0 && !/@|(?:\d[\s().+-]*){7}/.test(term);
   useEffect(() => {
     const fingerprint = JSON.stringify([merchantId, term, page, count]);
+    if (!allowed) {
+      last.current = null;
+      // Recheck live storage before clearing a reference during hydration.
+      if (!isAnalyticsAllowed()) searchCheckoutRef(merchantId);
+      return;
+    }
     if (!safe || !isAnalyticsAllowed() || last.current === fingerprint) return;
     last.current = fingerprint;
     void sendTrackedEvent({
@@ -62,7 +70,7 @@ export function SearchFunnel({
       results_count: count,
       custom_data: { page },
     });
-  }, [safe, merchantId, term, page, count]);
+  }, [allowed, safe, merchantId, term, page, count]);
 
   function select(event: MouseEvent<HTMLDivElement>) {
     if (event.button !== 0 && event.button !== 1) return;
@@ -73,6 +81,7 @@ export function SearchFunnel({
     if (
       !card ||
       !event.currentTarget.contains(card) ||
+      !allowed ||
       !safe ||
       !isAnalyticsAllowed()
     )

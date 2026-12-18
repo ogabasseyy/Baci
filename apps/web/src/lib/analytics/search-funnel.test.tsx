@@ -1,17 +1,31 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SearchFunnel, searchCheckoutRef } from './search-funnel';
 
-const mocks = vi.hoisted(() => ({ allow: vi.fn(() => true), send: vi.fn() }));
-vi.mock('@/lib/analytics-consent', () => ({ isAnalyticsAllowed: mocks.allow }));
+const mocks = vi.hoisted(() => ({ send: vi.fn() }));
+function consent(analytics: boolean) {
+  localStorage.setItem(
+    'baci-cookie-consent',
+    JSON.stringify({
+      necessary: true,
+      analytics,
+      marketing: false,
+      functional: false,
+    })
+  );
+  fireEvent(window, new Event('cookie-consent-updated'));
+}
+beforeEach(() => {
+  consent(true);
+});
 vi.mock('./send-tracked-event', () => ({ sendTrackedEvent: mocks.send }));
 afterEach(() => {
   cleanup();
   sessionStorage.clear();
   vi.clearAllMocks();
   vi.restoreAllMocks();
-  mocks.allow.mockReturnValue(true);
+  localStorage.clear();
 });
 function mount() {
   render(
@@ -44,16 +58,21 @@ it('attributes only product links and scopes checkout to this merchant and 30 mi
   expect(searchCheckoutRef('shop')).toEqual({});
 });
 it('does not track before consent or retain a reference on withdrawal', () => {
-  mocks.allow.mockReturnValue(false);
+  consent(false);
   mount();
   fireEvent.click(screen.getByText('Phone'));
   expect(mocks.send).not.toHaveBeenCalled();
-  mocks.allow.mockReturnValue(true);
+  consent(true);
+  consent(true);
+  expect(mocks.send).toHaveBeenCalledTimes(1);
+  expect(mocks.send).toHaveBeenCalledWith(
+    expect.objectContaining({ event_type: 'search_results' })
+  );
   fireEvent.click(screen.getByText('Phone'));
   expect(searchCheckoutRef('shop')).toHaveProperty('searchClickId');
-  mocks.allow.mockReturnValue(false);
+  consent(false);
   expect(searchCheckoutRef('shop')).toEqual({});
-  mocks.allow.mockReturnValue(true);
+  consent(true);
   expect(searchCheckoutRef('shop')).toEqual({});
 });
 it('keeps navigation functional when storage is blocked', () => {

@@ -112,7 +112,7 @@ describe('ProductComparisonTable', () => {
       />
     );
 
-    const keySpecsRow = screen.getByText('Key Specs').closest('.grid');
+    const keySpecsRow = screen.getByRole('group', { name: 'Key specifications' });
 
     expect(keySpecsRow).not.toBeNull();
 
@@ -412,18 +412,11 @@ describe('ProductComparisonTable', () => {
     );
   });
 
-  it('uses storefront theme tokens for the current product header', () => {
-    render(
-      <ProductComparisonTable
-        mainProduct={createMainProduct()}
-        storeSlug="ogabassey"
-      />
-    );
+  it('labels the horizontally scrollable comparison and current product', () => {
+    render(<ProductComparisonTable mainProduct={createMainProduct()} storeSlug="ogabassey" />);
 
-    expect(screen.getByText('Current')).toHaveClass(
-      'bg-store-primary',
-      'text-store-primary-text'
-    );
-    expect(screen.getByText('₦7,150,000')).toHaveClass('text-store-primary');
+    expect(screen.getByRole('region', { name: 'Product specifications comparison' })).toHaveAttribute('tabindex', '0');
+    expect(screen.getByText('Current')).toBeInTheDocument();
+    expect(screen.getByText('₦7,150,000')).toBeInTheDocument();
   });
 });

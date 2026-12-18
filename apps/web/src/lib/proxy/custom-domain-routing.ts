@@ -8,6 +8,7 @@ import { runCustomDomainApiRouting } from '@/lib/proxy/custom-domain-api-routing
 import type { CustomDomainContext } from '@/lib/proxy/custom-domain-context';
 import { isLocalhost } from '@/lib/proxy/host';
 import {
+  buildLlmMarkdownRewriteResponse,
   buildMerchantFeedPassThroughResponse,
   buildStorefrontFaviconRewriteResponse,
   buildStorefrontRootSitemapRewriteResponse,
@@ -16,10 +17,17 @@ import {
   toLlmApiPath,
 } from '@/lib/proxy/machine-responses';
 import {
+  buildNegotiatedMarkdownNotFoundResponse,
+  isExplicitMarkdownRequest,
+  isMarkdownNegotiableRequest,
+  isStorefrontMarkdownNegotiablePath,
+} from '@/lib/proxy/markdown-negotiation';
+import {
   buildProxyRequestHeaders,
   setStorefrontMetadataCacheBucketSearchParam,
 } from '@/lib/proxy/request-headers';
 import { applySecurityHeaders } from '@/lib/proxy/response-headers';
+import { INSURANCE_SDK_CLAIM_BRIDGE_PATH } from '@/lib/proxy/routing-constants';
 import {
   getRouteType,
   isPublicMachineReadablePath,
@@ -72,12 +80,6 @@ async function runCustomDomainRoutingInternal(
     normalizedRequestHost,
     requestHostHadWww,
   } = context;
-  const aliasResponse = await runCustomDomainAliasRouting(
-    request,
-    pathname,
-    context
-  );
-  if (aliasResponse) return aliasResponse;
   if (pathname === '/favicon.ico')
     return buildStorefrontFaviconRewriteResponse({
       request,
@@ -145,6 +147,16 @@ async function runCustomDomainRoutingInternal(
         userAgent
       );
   }
+  if (pathname === INSURANCE_SDK_CLAIM_BRIDGE_PATH)
+    return decorate(
+      NextResponse.next({
+        request: { headers: customHeaders(request, context) },
+      }),
+      request,
+      pathname,
+      hostname,
+      userAgent
+    );
   if (pathname === `/${domain}` || pathname.startsWith(`/${domain}/`))
     return decorate(
       NextResponse.next({
@@ -168,21 +180,75 @@ async function runCustomDomainRoutingInternal(
       userAgent
     );
   }
-  if (pathname.endsWith('.md') && domainMerchantSlug) {
-    const url = request.nextUrl.clone();
-    url.pathname = toLlmApiPath(pathname, domainMerchantSlug);
-    return NextResponse.rewrite(url, {
-      request: { headers: customHeaders(request, context) },
+  const isExplicitMarkdown = isExplicitMarkdownRequest(request, pathname);
+  const isNegotiablePath = isStorefrontMarkdownNegotiablePath(
+    pathname,
+    request.nextUrl.searchParams
+  );
+  if (isExplicitMarkdown && !isNegotiablePath) {
+    return buildNegotiatedMarkdownNotFoundResponse(
+      request,
+      pathname,
+      hostname,
+      userAgent
+    );
+  }
+  const negotiatesMarkdown =
+    isMarkdownNegotiableRequest(request, pathname) && isNegotiablePath;
+  if (isExplicitMarkdown || negotiatesMarkdown) {
+    const aliasResponse = await runCustomDomainAliasRouting(
+      request,
+      pathname,
+      context
+    );
+    if (aliasResponse) return aliasResponse;
+
+    const headers = customHeaders(request, context);
+    if (domainMerchantSlug) {
+      headers.set('x-merchant-slug', domainMerchantSlug);
+    }
+    return buildLlmMarkdownRewriteResponse({
+      request,
+      targetPathname: toLlmApiPath(pathname, domainMerchantSlug ?? domain),
+      headers,
+      pathname,
+      hostname,
+      userAgent,
     });
   }
+  let pdpConfirmedLive = false;
   const preflight = await runStorefrontPreflight({
     request,
     pathname,
     hostname,
     userAgent,
     merchantIdentifier: domainMerchantSlug ?? domain,
+    pendingCanonical: context.pendingCanonical,
+    onPdpConfirmedLive: () => {
+      pdpConfirmedLive = true;
+    },
   });
-  if (preflight) return preflight;
+  if (preflight) {
+    const aliasResponse = await runCustomDomainAliasRouting(
+      request,
+      pathname,
+      context
+    );
+    if (aliasResponse) return aliasResponse;
+    return preflight;
+  }
+
+  // Only skip retired-alias lookup when preflight positively confirmed a live
+  // 2-segment PDP; unchecked paths (e.g. /old-shop/cart) and fail-open null
+  // outcomes still run alias routing.
+  if (!pdpConfirmedLive) {
+    const aliasResponse = await runCustomDomainAliasRouting(
+      request,
+      pathname,
+      context
+    );
+    if (aliasResponse) return aliasResponse;
+  }
   const url = request.nextUrl.clone();
   url.pathname = `/${domain}${pathname}`;
   if (

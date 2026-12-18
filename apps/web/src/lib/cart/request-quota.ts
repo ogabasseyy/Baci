@@ -61,6 +61,16 @@ export interface CartQuotaResult {
 /** Ratio between a credential budget and its network backstop. */
 export const NETWORK_BACKSTOP_MULTIPLIER = 25;
 
+/**
+ * Hourly network backstop for anonymous cart creation behind shared carrier
+ * egress (Nigerian mobile CGNAT), allowing 500+ distinct shoppers on one IP
+ * per merchant when keyed by `x-baci-client-credential` while primary per-shopper
+ * creation stays capped at 10/hr. `create_network_backstop` remains fail-closed
+ * on Redis degradation; monitor `quota_exceeded` spikes on `/api/storefront/cart`
+ * and lower this constant if credential-rotation abuse is observed.
+ */
+export const CART_CREATE_NETWORK_BACKSTOP_LIMIT = 600;
+
 export const CART_QUOTA_BUDGETS: Record<
   CartQuotaOperation,
   { limit: number; windowMs: number }
@@ -87,7 +97,7 @@ export const CART_QUOTA_BUDGETS: Record<
   // A bootstrap proof should create about once; retries need headroom.
   create: { limit: 10, windowMs: 60 * 60 * 1000 },
   create_network_backstop: {
-    limit: 10 * NETWORK_BACKSTOP_MULTIPLIER,
+    limit: CART_CREATE_NETWORK_BACKSTOP_LIMIT,
     windowMs: 60 * 60 * 1000,
   },
   // Burst-friendly for quantity taps, bounded per principal.

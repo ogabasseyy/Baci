@@ -2,10 +2,9 @@
 
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { Suspense, useEffect, useState } from 'react';
+import { type ReactNode, Suspense, useEffect, useState } from 'react';
 import { AnalyticsProvider } from '@/components/analytics/analytics-provider';
 import type { V2ThemeMode } from '@/components/storefront/ogabassey/providers/v2-theme-context';
-import { StorefrontPageSkeleton } from '@/components/ui/skeletons';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import type { Product } from '@/lib/products';
 import type { TemplatePageProps } from '@/templates/registry';
@@ -19,6 +18,8 @@ const DynamicPuckStorefront = dynamic(
 );
 
 interface StorefrontWrapperProps {
+  /** Rendered on the server only for stores that use this fallback. */
+  fallback: ReactNode;
   products?: Product[];
   /** Initial theme for SSR consistency (Phase 1: Cookie-Based Theme) */
   initialTheme?: V2ThemeMode;
@@ -31,6 +32,7 @@ interface StorefrontWrapperProps {
  * Falls back to Puck storefront if no template_id is set or template not found.
  */
 export function StorefrontWrapper({
+  fallback,
   products = [],
   categories = [],
   initialTheme,
@@ -128,7 +130,7 @@ export function StorefrontWrapper({
 
   // Show loading state
   if (loading || templateLoading) {
-    return <StorefrontPageSkeleton />;
+    return fallback;
   }
 
   if (showError) {
@@ -170,7 +172,7 @@ export function StorefrontWrapper({
     return (
       <>
         <AnalyticsProvider />
-        <Suspense fallback={<StorefrontPageSkeleton />}>
+        <Suspense fallback={fallback}>
           <TemplateHome
             storeSlug={merchant?.slug}
             merchant={merchant || undefined}

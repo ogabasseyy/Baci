@@ -3,14 +3,20 @@ import {
   AGENT_READINESS_CACHE_CONTROL,
   BACI_MCP_HEALTH_URL,
 } from '@/config/agent-readiness';
+import { buildRouteRateLimitHeaders } from '@/lib/rate-limit-headers';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
 
 export function GET(request: Request): NextResponse {
   const baseUrl = buildRequestBaseUrl(request);
+  const apiAnchor = new URL('/api/agentic', baseUrl).toString();
   const body = {
     linkset: [
       {
-        anchor: new URL('/api/agentic', baseUrl).toString(),
+        anchor: new URL('/.well-known/api-catalog', baseUrl).toString(),
+        item: [{ href: apiAnchor }],
+      },
+      {
+        anchor: apiAnchor,
         'service-desc': [
           {
             href: new URL('/openapi.json', baseUrl).toString(),
@@ -39,6 +45,7 @@ export function GET(request: Request): NextResponse {
       'Content-Type': 'application/linkset+json; charset=utf-8',
       'Cache-Control': AGENT_READINESS_CACHE_CONTROL,
       'Vercel-CDN-Cache-Control': 'no-store',
+      ...buildRouteRateLimitHeaders('/.well-known/api-catalog'),
     },
   });
 }

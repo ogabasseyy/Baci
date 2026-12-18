@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { normalizeEventType } from '@/lib/analytics/send-to-ad-platforms';
 import { trustedServerAdPlatformFanout } from '@/lib/analytics/trusted-server-ad-platform-fanout';
+import { createAnalyticsContextClient } from '@/lib/events/analytics-context-client';
 import { conversionEventPayload } from '@/lib/events/conversion-event-payload';
 import { createEventIngressClient } from '@/lib/events/event-ingress-capability';
 import type { EventIngressContext } from '@/lib/events/event-ingress-context';
@@ -12,12 +13,12 @@ import {
 import { toClientAnalyticsDomainEventName } from '@/lib/events/event-route-registry';
 import { isEventTimestampWithinWindow } from '@/lib/events/event-timestamp-window';
 import { isBotUserAgent } from '@/lib/events/is-bot-user-agent';
+import { minimizeDeliveryData } from '@/lib/events/minimize-delivery-data';
 import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
 import { recordAnalyticsDomainEvent } from '@/lib/events/record-analytics-domain-event';
 import { redactStoredPageUrl } from '@/lib/events/redact-stored-page-url';
 import { generateEventId } from '@/lib/facebook-capi';
 import { logger } from '@/lib/logger';
-import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { conversionEventRequestSchema } from '@/schemas/conversion-event';
 import { resolveConversionRouteMerchantContext } from './conversion-route-merchant-context';
@@ -93,7 +94,7 @@ export async function POST(request: NextRequest) {
   const eventId = input.event_id ?? generateEventId();
   const durableEnqueue = isEventPipelineEnqueueEnabled();
   try {
-    const contextSupabase = await createServerClient();
+    const contextSupabase = createAnalyticsContextClient(request);
     const merchantContext = await resolveConversionRouteMerchantContext({
       claimedMerchantId: input.merchant_id,
       request,
@@ -144,7 +145,12 @@ export async function POST(request: NextRequest) {
       });
       try {
         await recordAnalyticsDomainEvent(eventSupabase, {
-          deliveryData: conversionEventPayload.deliveryData(input, request),
+          deliveryData: minimizeDeliveryData(
+            conversionEventPayload.deliveryData(input, request),
+            eventType,
+            pipelineContext.trustLevel,
+            conversionEventPayload.targets(input)
+          ),
           eventData: conversionEventPayload.toStoredEventData(input),
           eventName,
           eventTimestamp,

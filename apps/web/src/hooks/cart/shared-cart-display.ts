@@ -33,10 +33,12 @@ import type {
   SharedCartState,
 } from './shared-cart-state';
 
+export const MAX_AUTO_RETRIES = 5;
 export const MAX_CONFLICT_ATTEMPTS = 3;
 
 export function deriveSyncStatus(state: SharedCartState): SharedCartSyncStatus {
-  if (state.queue.some((entry) => entry.state === 'failed')) return 'retrying';
+  const failed = state.queue.find((entry) => entry.state === 'failed');
+  if (failed) return failed.attempts >= MAX_AUTO_RETRIES ? 'error' : 'retrying';
   if (state.queue.length > 0) return 'pending';
   if (state.syncError) return 'error';
   return 'synced';
@@ -70,15 +72,17 @@ export function confirmedLineToDisplay(
   products: Record<string, Product>
 ): SharedCartDisplayItem {
   const key = cartLineIdentity(line.item);
-  const product = products[key] ?? fallbackProduct(line.item.productId);
+  const catalogProduct = products[key];
+  const product = catalogProduct ?? fallbackProduct(line.item.productId);
   const options = line.item.options ?? {};
   const { color, colorValue, secondaryColor, secondaryColorValue, storage } =
     options;
   const display: SharedCartDisplayItem = {
     ...(product as CartItem),
     cartItemId: line.id,
+    catalogPlaceholder: !catalogProduct,
     condition: line.item.condition,
-    hydrationFailed: products[key] ? undefined : true,
+    hydrationFailed: catalogProduct ? undefined : true,
     id: line.item.productId,
     pendingTempId: null,
     price: minorToMajor(line.unitPriceMinor),
@@ -96,12 +100,18 @@ export function confirmedLineToDisplay(
     variantId: line.item.variantId,
   };
   // Unconditional resets: the cached product shell may carry stale
-  // negotiated or assurance fields that the server snapshot refutes.
+  // negotiated, catalog, or assurance fields that the server snapshot refutes.
+  display.catalogPrice =
+    line.catalogUnitPriceMinor != null
+      ? minorToMajor(line.catalogUnitPriceMinor)
+      : undefined;
   display.negotiatedPrice =
     line.negotiatedUnitPriceMinor != null
       ? minorToMajor(line.negotiatedUnitPriceMinor)
       : undefined;
   display.negotiationStatus = line.negotiationStatus ?? 'none';
+  display.isSantaOffer = line.isSantaOffer ? true : undefined;
+  display.santaOfferId = line.isSantaOffer ? line.santaOfferId : undefined;
   display.hasAssurance = line.hasAssurance ?? false;
   display.assuranceRate = line.assuranceRate ?? undefined;
   return display;
@@ -154,6 +164,8 @@ export function optimisticAddLine(
     condition: isCartCondition(options?.condition)
       ? options?.condition
       : undefined,
+    isSantaOffer:
+      options?.santaOffer || attachments?.isSantaOffer ? true : undefined,
     negotiatedPrice:
       attachments?.negotiatedUnitPriceMinor != null
         ? minorToMajor(attachments.negotiatedUnitPriceMinor)
@@ -198,6 +210,8 @@ export function applyIntent(
           negotiationStatus:
             intent.input?.negotiationStatus ??
             intent.attachments?.negotiationStatus,
+          isSantaOffer:
+            intent.input?.isSantaOffer ?? intent.attachments?.isSantaOffer,
         })
     );
     if (index === -1) {

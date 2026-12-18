@@ -57,12 +57,20 @@ export function identityKeyOfDisplay(item: SharedCartDisplayItem): string {
  * (negotiated price in minor units, status normalized to 'none').
  */
 export function displayLineMatchesAddLane(
-  line: SharedCartDisplayItem,
+  line: Pick<
+    SharedCartDisplayItem,
+    | 'quizVoucherToken'
+    | 'quizAwardId'
+    | 'negotiatedPrice'
+    | 'negotiationStatus'
+    | 'isSantaOffer'
+  >,
   lane: {
     voucherToken?: string;
     voucherAwardId?: string;
     negotiatedUnitPriceMinor?: number;
     negotiationStatus?: string;
+    isSantaOffer?: boolean;
   }
 ): boolean {
   const lineNegotiatedMinor =
@@ -73,6 +81,7 @@ export function displayLineMatchesAddLane(
     (line.quizVoucherToken ?? undefined) === lane.voucherToken &&
     (line.quizAwardId ?? undefined) === lane.voucherAwardId &&
     lineNegotiatedMinor === lane.negotiatedUnitPriceMinor &&
-    (line.negotiationStatus ?? 'none') === (lane.negotiationStatus ?? 'none')
+    (line.negotiationStatus ?? 'none') === (lane.negotiationStatus ?? 'none') &&
+    Boolean(line.isSantaOffer) === Boolean(lane.isSantaOffer)
   );
 }

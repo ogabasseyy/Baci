@@ -4,7 +4,7 @@ import { View } from 'react-native';
 
 type QueryOptions = {
   enabled?: boolean;
-  queryFn: () => Promise<unknown>;
+  queryFn: (context: { signal: AbortSignal }) => Promise<unknown>;
 };
 
 type SupabaseSingleResponse = {
@@ -36,6 +36,13 @@ jest.mock('@/lib/config', () => ({
   CONFIG: { MERCHANT_SLUG: 'ogabassey' },
 }));
 
+const mockFetchWithTimeout =
+  jest.fn<() => Promise<{ ok: boolean; json: () => Promise<unknown> }>>();
+
+jest.mock('@/lib/fetch-with-timeout', () => ({
+  fetchWithTimeout: () => mockFetchWithTimeout(),
+}));
+
 jest.mock('@/lib/logger', () => ({
   createLogger: () => ({ warn: jest.fn(), info: jest.fn(), error: jest.fn() }),
 }));
@@ -47,9 +54,25 @@ jest.mock('@/lib/supabase', () => ({
 describe('useMerchantReceiptInfo', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockFetchWithTimeout.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        receiptPolicyLinks: { warranty: 'https://example.com/warranty' },
+        proformaPolicyLinks: { terms: 'https://example.com/terms' },
+      }),
+    });
   });
 
-  it('reads receipt merchant info via the bounded RPC, not a raw merchants select', async () => {
+  it.each([
+    'available',
+    'stalled',
+  ] as const)('loads merchant info via the RPC when optional policy links are %s', async (policyState) => {
+    if (policyState === 'stalled') {
+      mockFetchWithTimeout.mockResolvedValueOnce({
+        ok: true,
+        json: () => new Promise(() => {}),
+      });
+    }
     const { useMerchantReceiptInfo } = await import(
       '@/hooks/use-merchant-receipt-info'
     );
@@ -85,9 +108,13 @@ describe('useMerchantReceiptInfo', () => {
 
     render(<Probe />);
     const options = mockUseQuery.mock.calls[0]?.[0] as QueryOptions;
-    const info = (await options.queryFn()) as {
+    const info = (await options.queryFn({
+      signal: new AbortController().signal,
+    })) as {
       bank_account_number: string;
       brand_colors: unknown;
+      receipt_policy_links: unknown;
+      proforma_policy_links: unknown;
     };
 
     expect(mockRpc).toHaveBeenCalledWith(
@@ -99,6 +126,16 @@ describe('useMerchantReceiptInfo', () => {
     // merchants table read (removed by S0-A).
     expect(mockFrom).not.toHaveBeenCalledWith('merchants');
     expect(info.bank_account_number).toBe('0123456789');
+    expect(info.proforma_policy_links).toEqual(
+      policyState === 'available'
+        ? { terms: 'https://example.com/terms' }
+        : undefined
+    );
+    expect(info.receipt_policy_links).toEqual(
+      policyState === 'available'
+        ? { warranty: 'https://example.com/warranty' }
+        : undefined
+    );
     expect(info.brand_colors).toEqual({
       primary: '#111111',
       accent: '#222222',
@@ -122,7 +159,9 @@ describe('useMerchantReceiptInfo', () => {
     render(<Probe />);
     const options = mockUseQuery.mock.calls[0]?.[0] as QueryOptions;
 
-    await expect(options.queryFn()).rejects.toThrow();
+    await expect(
+      options.queryFn({ signal: new AbortController().signal })
+    ).rejects.toThrow();
   });
 
   it('normalizes legacy brand colors missing accent to primary', async () => {
@@ -161,7 +200,9 @@ describe('useMerchantReceiptInfo', () => {
 
     render(<Probe />);
     const options = mockUseQuery.mock.calls[0]?.[0] as QueryOptions;
-    const info = (await options.queryFn()) as {
+    const info = (await options.queryFn({
+      signal: new AbortController().signal,
+    })) as {
       brand_colors: unknown;
     };
 
@@ -184,6 +225,8 @@ describe('useMerchantReceiptInfo', () => {
 
     render(<Probe />);
     const options = mockUseQuery.mock.calls[0]?.[0] as QueryOptions;
-    await expect(options.queryFn()).rejects.toThrow('Merchant not found');
+    await expect(
+      options.queryFn({ signal: new AbortController().signal })
+    ).rejects.toThrow('Merchant not found');
   });
 });

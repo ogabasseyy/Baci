@@ -5,10 +5,18 @@
  * Server-side signing is done via /api/payments/credit-direct/sign
  */
 import { prepareCreditDirectAmounts } from './credit-direct-products';
+import {
+  CreditDirectScriptLoadError,
+  isCreditDirectLoaded,
+  loadCreditDirectScript,
+} from './credit-direct-script-loader';
 
-// Credit Direct SDK script URL
-const CREDIT_DIRECT_SCRIPT_URL =
-  'https://checkout.creditdirect.ng/bnpl/checkout.min.js';
+export interface CreditDirectFailureDiagnostics {
+  attemptCount?: number;
+  elapsedMs?: number;
+  isOnline?: boolean;
+  preloadFailed?: boolean;
+}
 
 export interface CreditDirectProduct {
   productName: string;
@@ -49,6 +57,7 @@ export interface CreditDirectCheckoutOptions {
   onSuccess: (reference: CreditDirectCheckoutReference) => void;
   onClose: () => void;
   onError: (error: string) => void;
+  onFailureDetails?: (details: CreditDirectFailureDiagnostics) => void;
   onPopup?: (reference: CreditDirectCheckoutReference) => void;
 }
 
@@ -89,44 +98,7 @@ declare global {
   }
 }
 
-/**
- * Check if Credit Direct SDK is loaded
- */
-export function isCreditDirectLoaded(): boolean {
-  return typeof window !== 'undefined' && 'Connect' in window;
-}
-
-/**
- * Load the Credit Direct checkout script
- */
-export function loadCreditDirectScript(): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (isCreditDirectLoaded()) {
-      resolve();
-      return;
-    }
-
-    const existingScript = document.querySelector(
-      `script[src="${CREDIT_DIRECT_SCRIPT_URL}"]`
-    );
-    if (existingScript) {
-      existingScript.addEventListener('load', () => resolve());
-      existingScript.addEventListener('error', () =>
-        reject(new Error('Failed to load Credit Direct script'))
-      );
-      return;
-    }
-
-    const script = document.createElement('script');
-    script.src = CREDIT_DIRECT_SCRIPT_URL;
-    script.type = 'text/javascript';
-    script.async = true;
-    script.onload = () => resolve();
-    script.onerror = () =>
-      reject(new Error('Failed to load Credit Direct script'));
-    document.head.appendChild(script);
-  });
-}
+export { isCreditDirectLoaded, loadCreditDirectScript };
 
 /**
  * Open Credit Direct checkout popup
@@ -150,6 +122,7 @@ export async function openCreditDirectCheckout(
     onSuccess,
     onClose,
     onError,
+    onFailureDetails,
     onPopup,
   } = options;
 
@@ -262,6 +235,22 @@ export async function openCreditDirectCheckout(
     checkout.open();
   } catch (error) {
     console.error('Credit Direct checkout error:', error);
+    const isOnline =
+      typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean'
+        ? navigator.onLine
+        : undefined;
+    if (error instanceof CreditDirectScriptLoadError) {
+      onFailureDetails?.({
+        attemptCount: error.attemptCount,
+        elapsedMs: error.elapsedMs,
+        isOnline: error.isOnline ?? isOnline,
+        ...(error.preloadFailed !== undefined
+          ? { preloadFailed: error.preloadFailed }
+          : {}),
+      });
+    } else if (isOnline !== undefined) {
+      onFailureDetails?.({ isOnline });
+    }
     onError(error instanceof Error ? error.message : 'Checkout failed');
   }
 }

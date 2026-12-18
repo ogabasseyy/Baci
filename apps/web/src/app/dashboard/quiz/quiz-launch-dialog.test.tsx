@@ -34,7 +34,7 @@ const configuration = {
 };
 
 describe('QuizLaunchDialog', () => {
-  it('summarizes and confirms the launch', async () => {
+  it('defaults private tests to one Cloudflare room', async () => {
     const onConfirm = vi.fn();
     const review = { questions: [{ correctOptionId: 'a', position: 1 }] };
     const user = userEvent.setup();
@@ -54,7 +54,85 @@ describe('QuizLaunchDialog', () => {
     await user.click(
       within(dialog).getByRole('button', { name: /launch quiz/i })
     );
-    expect(onConfirm).toHaveBeenCalledWith(review);
+    expect(onConfirm).toHaveBeenCalledWith(review, undefined, {
+      backendMode: 'edge_rooms',
+      edgeRoomCount: 1,
+    });
+    await user.selectOptions(
+      within(dialog).getByRole('combobox', { name: /execution engine/i }),
+      'postgres'
+    );
+    await user.click(
+      within(dialog).getByRole('button', { name: /launch quiz/i })
+    );
+    expect(onConfirm).toHaveBeenLastCalledWith(review);
+  });
+
+  it('allows enabling retries with a custom maxAttempts count in test mode', async () => {
+    const onConfirm = vi.fn();
+    const review = { questions: [{ correctOptionId: 'a', position: 1 }] };
+    const user = userEvent.setup();
+    render(
+      <QuizLaunchDialog
+        answerKeyReview={review}
+        configuration={configuration}
+        isLaunching={false}
+        onCancel={vi.fn()}
+        onConfirm={onConfirm}
+      />
+    );
+    const dialog = screen.getByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('checkbox', { name: /allow retries/i })
+    );
+    const attemptsInput = within(dialog).getByLabelText(
+      /max attempts per player/i
+    );
+    await user.clear(attemptsInput);
+    await user.type(attemptsInput, '5');
+    await user.click(
+      within(dialog).getByRole('button', { name: /launch quiz/i })
+    );
+    expect(onConfirm).toHaveBeenCalledWith(review, undefined, {
+      backendMode: 'edge_rooms',
+      edgeRoomCount: 1,
+      maxAttempts: 5,
+    });
+  });
+
+  it('disables launch and shows an alert when retries are enabled with an empty or out-of-range count', async () => {
+    const onConfirm = vi.fn();
+    const review = { questions: [{ correctOptionId: 'a', position: 1 }] };
+    const user = userEvent.setup();
+    render(
+      <QuizLaunchDialog
+        answerKeyReview={review}
+        configuration={configuration}
+        isLaunching={false}
+        onCancel={vi.fn()}
+        onConfirm={onConfirm}
+      />
+    );
+    const dialog = screen.getByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('checkbox', { name: /allow retries/i })
+    );
+    const attemptsInput = within(dialog).getByLabelText(
+      /max attempts per player/i
+    );
+    const launchButton = within(dialog).getByRole('button', {
+      name: /launch quiz/i,
+    });
+
+    await user.clear(attemptsInput);
+    expect(launchButton).toBeDisabled();
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      /enter a whole number between 2 and 50/i
+    );
+
+    await user.type(attemptsInput, '51');
+    expect(launchButton).toBeDisabled();
+    expect(onConfirm).not.toHaveBeenCalled();
   });
 
   it('formats the scheduled window from Lagos-derived instants with the policy zone labeled', () => {
@@ -99,7 +177,7 @@ describe('QuizLaunchDialog', () => {
     ).toHaveTextContent('Launch service unavailable');
   });
 
-  it('requires documented regulatory evidence for a live launch', async () => {
+  it('defaults live launches to 16 Cloudflare rooms and keeps Postgres available', async () => {
     const onConfirm = vi.fn();
     const user = userEvent.setup();
     render(
@@ -120,10 +198,21 @@ describe('QuizLaunchDialog', () => {
     );
     await user.click(launch);
 
-    expect(onConfirm).toHaveBeenCalledWith(expect.any(Object), {
+    const compliance = {
       basis: 'free_skill_competition',
       evidenceReference: 'Free-entry rules and counsel note 2026-08',
       jurisdiction: 'NG-LA',
+    };
+    expect(onConfirm).toHaveBeenCalledWith(expect.any(Object), compliance, {
+      backendMode: 'edge_rooms',
+      edgeRoomCount: 16,
     });
+
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: /execution engine/i }),
+      'postgres'
+    );
+    await user.click(launch);
+    expect(onConfirm).toHaveBeenLastCalledWith(expect.any(Object), compliance);
   });
 });

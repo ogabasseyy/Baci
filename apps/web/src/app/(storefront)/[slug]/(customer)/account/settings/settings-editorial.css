@@ -1,0 +1,91 @@
+.ogabassey-account .oga-settings-wrap {
+  width: 100%;
+  max-width: none;
+  padding: clamp(1rem, 3vw, 2.5rem) clamp(1rem, 3vw, 2.5rem)
+    clamp(3rem, 6vw, 6rem);
+}
+
+.oga-settings-back {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.ogabassey-account .oga-settings-heading {
+  padding: clamp(1rem, 3vw, 2.5rem);
+  border: 1px solid var(--account-line);
+  border-radius: 1.5rem;
+  background: var(--account-soft);
+}
+
+.ogabassey-account .oga-settings-heading h1 {
+  margin-top: 0.375rem;
+  color: var(--account-ink);
+  font-size: clamp(2rem, 4.5vw, 3.75rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+}
+
+.ogabassey-account .oga-settings-grid {
+  display: grid;
+  gap: clamp(0.875rem, 2vw, 1.5rem);
+  align-items: start;
+}
+
+.ogabassey-account .oga-settings-grid > * {
+  min-width: 0;
+  margin: 0;
+}
+
+.ogabassey-account .oga-settings-grid h2 {
+  color: var(--account-ink);
+  font-weight: 750;
+}
+
+.ogabassey-account .oga-settings-form input,
+.ogabassey-account .oga-settings-save,
+.ogabassey-account .oga-settings-sign-out {
+  min-height: 2.75rem;
+}
+
+.ogabassey-account .oga-settings-profile-icon,
+.ogabassey-account .oga-settings-sign-out {
+  color: var(--account-accent);
+}
+
+.ogabassey-account .oga-settings-sign-out {
+  border-color: var(--account-line);
+  background: var(--account-card);
+}
+
+.ogabassey-account .oga-settings-sign-out:hover {
+  border-color: var(--account-accent);
+  color: var(--account-accent);
+}
+
+.ogabassey-account .oga-settings-stats {
+  gap: 0.75rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ogabassey-account .oga-settings-stats > div {
+  min-width: 0;
+  padding: clamp(0.625rem, 1.5vw, 1rem);
+  border: 1px solid var(--account-line);
+  border-radius: 0.875rem;
+  background: var(--account-soft);
+  overflow-wrap: anywhere;
+}
+
+.ogabassey-account .oga-settings-stats dd {
+  margin-top: 0.375rem;
+  font-weight: 750;
+}
+
+@media (min-width: 64rem) {
+  .ogabassey-account .oga-settings-grid {
+    grid-template-columns: minmax(0, 3fr) minmax(20rem, 2fr);
+  }
+}

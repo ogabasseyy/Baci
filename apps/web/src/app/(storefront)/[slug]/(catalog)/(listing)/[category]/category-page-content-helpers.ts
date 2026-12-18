@@ -22,6 +22,7 @@ import type { getPublishedClusterPosts } from '@/lib/storefront-content/get-publ
 type CategoryPageData = Awaited<ReturnType<typeof getCachedCategoryPageData>>;
 
 export type StorefrontCategoryProduct = OgabasseyProduct & {
+  description: string;
   rawPrice: number;
   category_slug: string;
   product_key_specs?: ProductKeySpecsRecord;

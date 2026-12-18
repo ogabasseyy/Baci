@@ -17,7 +17,7 @@ afterEach(() => {
   }
 });
 
-it('opens the real modal in each deterministic verification state', () => {
+it('opens the real modal in each deterministic verification state', async () => {
   render(<CryptoPaymentModalFixture />);
 
   for (const state of ['idle', 'checking', 'pending', 'confirmed', 'failed']) {
@@ -26,7 +26,7 @@ it('opens the real modal in each deterministic verification state', () => {
       screen.getByRole('button', { name: 'Open crypto payment modal' })
     );
     expect(
-      screen.getByRole('heading', { name: 'Pay with Crypto' })
+      await screen.findByRole('heading', { name: 'Pay with Crypto' })
     ).toBeVisible();
     expect(screen.getByRole('img', { name: 'Scan' })).toHaveAttribute(
       'src',
@@ -50,7 +50,7 @@ it('opens the real modal in each deterministic verification state', () => {
   }
 });
 
-it('closes from the header without invoking confirmation', () => {
+it('closes from the header without invoking confirmation', async () => {
   const confirm = vi.fn();
   vi.stubGlobal('confirm', confirm);
   render(<CryptoPaymentModalFixture />);
@@ -59,7 +59,7 @@ it('closes from the header without invoking confirmation', () => {
     screen.getByRole('button', { name: 'Open crypto payment modal' })
   );
   fireEvent.click(
-    screen.getByRole('button', { name: 'Close crypto payment modal' })
+    await screen.findByRole('button', { name: 'Close crypto payment modal' })
   );
 
   expect(confirm).not.toHaveBeenCalled();
@@ -68,14 +68,14 @@ it('closes from the header without invoking confirmation', () => {
   );
 });
 
-it('keeps the modal open when footer confirmation is canceled and closes when accepted', () => {
+it('keeps the modal open when footer confirmation is canceled and closes when accepted', async () => {
   const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
   vi.stubGlobal('confirm', confirm);
   render(<CryptoPaymentModalFixture />);
   fireEvent.click(
     screen.getByRole('button', { name: 'Open crypto payment modal' })
   );
-  const closeLater = screen.getByRole('button', {
+  const closeLater = await screen.findByRole('button', {
     name: 'Close and check order status later',
   });
 
@@ -105,7 +105,7 @@ it('copies the synthetic recipient address through the browser clipboard API', a
   fireEvent.click(
     screen.getByRole('button', { name: 'Open crypto payment modal' })
   );
-  fireEvent.click(screen.getByTitle('Copy Address'));
+  fireEvent.click(await screen.findByTitle('Copy Address'));
 
   expect(writeText).toHaveBeenCalledWith('T7WHdR7vj4i3L4575w8V5hV8tKf9w2Q3xY');
   expect(await screen.findByTitle('Copied!')).toBeVisible();
@@ -129,7 +129,7 @@ it('keeps the fixture usable when the browser clipboard rejects a copy', async (
   fireEvent.click(
     screen.getByRole('button', { name: 'Open crypto payment modal' })
   );
-  fireEvent.click(screen.getByTitle('Copy Address'));
+  fireEvent.click(await screen.findByTitle('Copy Address'));
 
   expect(writeText).toHaveBeenCalledWith('T7WHdR7vj4i3L4575w8V5hV8tKf9w2Q3xY');
   await act(async () => {
@@ -147,6 +147,6 @@ it('keeps the fixture usable when the browser clipboard rejects a copy', async (
     screen.getByRole('button', { name: 'Open crypto payment modal' })
   );
   expect(
-    screen.getByRole('heading', { name: 'Pay with Crypto' })
+    await screen.findByRole('heading', { name: 'Pay with Crypto' })
   ).toBeVisible();
 });

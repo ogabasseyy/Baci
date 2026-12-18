@@ -1,7 +1,7 @@
 'use client';
 
-import { snapchatEvents } from '@/components/analytics/snapchat-pixel';
-import { tiktokEvents } from '@/components/analytics/tiktok-pixel';
+import { snapchatEvents } from '@/components/analytics/snapchat-pixel-events';
+import { tiktokEvents } from '@/components/analytics/tiktok-pixel-events';
 import { isMarketingAllowed } from '@/lib/marketing-consent';
 import { socialPixelContext } from './social-pixel-context';
 

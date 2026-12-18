@@ -128,3 +128,7 @@ describe('loadBuilderPayload', () => {
     expect(result.data).toMatchObject({ degraded: false, canEdit: false });
   });
 });
+
+vi.mock('@/lib/website-builder/draft-storage', () => ({
+  isPrivateDraftStorage: async () => false,
+}));

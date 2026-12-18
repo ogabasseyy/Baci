@@ -12,7 +12,7 @@ import { OxygenGuidedVerification } from './OxygenGuidedVerification';
 import { OxygenLoanSummary } from './OxygenLoanSummary';
 import { OxygenPaymentReady } from './OxygenPaymentReady';
 import { OxygenPaymentRecovery } from './OxygenPaymentRecovery';
-import { OxygenPlanRequired } from './OxygenPlanRequired';
+import { OxygenPlanStage } from './OxygenPlanStage';
 import {
   type OxygenCheckoutProduct,
   OxygenProductSummary,
@@ -20,11 +20,11 @@ import {
 import { OxygenSavedPlans } from './OxygenSavedPlans';
 import { OxygenVerificationForms } from './OxygenVerificationForms';
 import { canRefreshSavedOxygenOffers } from './oxygen-offer-refresh';
+import type { ResidentialAddress } from './oxygen-residential-address';
 import type { submitOxygenVerificationForm } from './submit-oxygen-verification-form';
 import type { useOxygenApprovedPayment } from './use-oxygen-approved-payment';
 import type { useOxygenBookingProgress } from './use-oxygen-booking-progress';
 import type { useOxygenProvider } from './use-oxygen-provider';
-import type { useOxygenResidentialContext } from './use-oxygen-residential-context';
 import type { useOxygenResidentialSubmission } from './use-oxygen-residential-submission';
 
 type Provider = ReturnType<typeof useOxygenProvider>;
@@ -36,6 +36,7 @@ type Props = {
     products?: OxygenCheckoutProduct[];
     currency?: string;
     prefill?: OxygenCustomerPrefill;
+    conversational?: boolean;
     active: boolean;
     onProgress?: (stage: OxygenJourneyStage) => void;
   };
@@ -49,6 +50,7 @@ type Props = {
     addressWaiting: boolean;
     comparingPlans: boolean;
     acceptedPlanReference?: string;
+    approvalRejection?: string;
   };
   actions: {
     submit: Provider['submit'];
@@ -57,10 +59,12 @@ type Props = {
     clearError: Provider['clearError'];
     setReplacingAddress: Dispatch<SetStateAction<boolean>>;
     setComparingPlans: Dispatch<SetStateAction<boolean>>;
+    onChooseAnotherPaymentMethod?: () => void;
   };
   approval: ReturnType<typeof useOxygenApprovedPayment>;
   bookingProgress: ReturnType<typeof useOxygenBookingProgress>;
-  residentialContext: ReturnType<typeof useOxygenResidentialContext>;
+  bookingAddress?: ResidentialAddress;
+  onBookingAddressChange: (address?: ResidentialAddress) => void;
   residential: ReturnType<typeof useOxygenResidentialSubmission>;
 };
 export function OxygenProviderStages({
@@ -70,7 +74,8 @@ export function OxygenProviderStages({
   actions,
   approval,
   bookingProgress,
-  residentialContext,
+  bookingAddress,
+  onBookingAddressChange,
   residential,
 }: Props) {
   const {
@@ -79,6 +84,7 @@ export function OxygenProviderStages({
     products,
     currency,
     prefill,
+    conversational,
     active,
     onProgress,
   } = flow;
@@ -92,6 +98,7 @@ export function OxygenProviderStages({
     addressWaiting,
     comparingPlans,
     acceptedPlanReference,
+    approvalRejection,
   } = view;
   const {
     submit,
@@ -102,6 +109,7 @@ export function OxygenProviderStages({
     setComparingPlans,
   } = actions;
   const s = snapshot.state;
+  const showPlan = snapshot.stage === 'plan_required' && !activeLoanError;
   return (
     <>
       {!snapshot.executionEnabled && (
@@ -110,36 +118,35 @@ export function OxygenProviderStages({
           preserved.
         </p>
       )}
-      {snapshot.stage === 'application_required' &&
-        residentialContext.ready && (
-          <OxygenCustomerForm
-            workflowId={snapshot.workflowId}
-            prefill={prefill}
-            checkoutAddress={residentialContext.address}
-            onResidentialReady={(proof) =>
-              residential.prepare(snapshot.workflowId, proof)
-            }
-            phone={snapshot.checkoutPhone}
-            busy={disabled}
-            submit={submit}
-            onProgress={(stage, completed) => {
-              if (completed)
-                trackOxygenJourney('step_completed', orderId, completed);
-              onProgress?.(stage);
-              trackOxygenJourney('stage_reached', orderId, stage);
-            }}
-          />
-        )}
+      {snapshot.stage === 'application_required' && (
+        <OxygenCustomerForm
+          workflowId={snapshot.workflowId}
+          prefill={prefill}
+          conversational={conversational}
+          phone={snapshot.checkoutPhone}
+          busy={disabled}
+          submit={submit}
+          onProgress={(stage, completed) => {
+            if (completed)
+              trackOxygenJourney('step_completed', orderId, completed);
+            onProgress?.(stage);
+            trackOxygenJourney('stage_reached', orderId, stage);
+          }}
+        />
+      )}
       <OxygenGuidedVerification
         enabled={active}
         snapshot={snapshot}
         busy={busy}
         error={error}
         submit={submit}
+        onChooseAnotherPaymentMethod={actions.onChooseAnotherPaymentMethod}
       />
-      {snapshot.stage === 'plan_required' && !activeLoanError && (
-        <OxygenPlanRequired
-          state={s}
+      {showPlan && (
+        <OxygenPlanStage
+          snapshot={snapshot}
+          address={bookingAddress}
+          onAddressChange={onBookingAddressChange}
           productAmount={productAmount}
           disabled={disabled}
           submit={submit}
@@ -167,6 +174,8 @@ export function OxygenProviderStages({
                 : undefined
             }
             approvePlan={approval.approvePlan}
+            approvalRejection={approvalRejection}
+            onClearApprovalRejection={clearError}
             approvalBusy={disabled}
             approvalCodeStarted={snapshot.approvalOtpReady}
             cancelUnavailablePlan={() => submit({ action: 'cancel_booking' })}
@@ -233,6 +242,7 @@ export function OxygenProviderStages({
         address={{}}
         workflowId={snapshot.workflowId}
         residentialProof={replacingAddress ? undefined : residential.proof}
+        confirmedAddress={replacingAddress ? undefined : bookingAddress}
         approvalOtpReady={snapshot.approvalOtpReady}
         validated={s?.validated}
         phoneError={phoneError}

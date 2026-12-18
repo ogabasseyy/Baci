@@ -11,6 +11,8 @@ const attachments = {
   voucherAwardId: z.string().optional(),
   negotiatedUnitPriceMinor: z.number().int().nonnegative().optional(),
   negotiationStatus: z.enum(['pending', 'accepted', 'rejected']).optional(),
+  isSantaOffer: z.boolean().optional(),
+  santaOfferId: z.uuid().optional(),
 };
 const line = z.object({
   item,
@@ -100,6 +102,46 @@ const accountLink = z.object({
     .max(20)
     .optional(),
 });
+export const exclusiveOfferRecoverySchema = z.object({
+  productId: z.uuid(),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  catalogUnitPriceMinor: z.number().int().nonnegative(),
+  offeredUnitPriceMinor: z.number().int().nonnegative(),
+  discounted: z.boolean(),
+  beforeLineIds: z.array(z.string().min(1)).max(40),
+  expiresAt: z
+    .string()
+    .min(1)
+    .refine((value) => Number.isFinite(Date.parse(value))),
+});
+export type ExclusiveOfferRecoveryMeta = z.infer<
+  typeof exclusiveOfferRecoverySchema
+>;
+const santaCleanupLineSchema = z.object({
+  id: z.string().min(1),
+  item,
+  quantity: z.number().int().min(1).max(10),
+  unitPriceMinor: z.number().int().nonnegative(),
+  catalogUnitPriceMinor: z.number().int().nonnegative().optional(),
+  lineTotalMinor: z.number().int().nonnegative(),
+  negotiatedUnitPriceMinor: z.number().int().nonnegative().optional(),
+  negotiationStatus: z.enum(['pending', 'accepted', 'rejected']).optional(),
+  voucherToken: z.string().optional(),
+  voucherAwardId: z.string().optional(),
+  isSantaOffer: z.boolean().optional(),
+  santaOperationId: operationId.optional(),
+  hasAssurance: z.boolean().optional(),
+  assuranceRate: z.number().optional(),
+});
+export const santaCleanupRecoverySchema = z.object({
+  merchantId: z.uuid(),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  checkoutSessionId: z.string().optional(),
+  line: santaCleanupLineSchema,
+});
+export type SantaCleanupRecoveryMeta = z.infer<
+  typeof santaCleanupRecoverySchema
+>;
 export const pendingCartBodySchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('account'),
@@ -126,6 +168,8 @@ export const pendingCartBodySchema = z.discriminatedUnion('kind', [
       expectedVersion: z.number().int().min(1),
       command,
     }),
+    exclusiveOffer: exclusiveOfferRecoverySchema.optional(),
+    santaCleanup: santaCleanupRecoverySchema.optional(),
   }),
 ]);
 export type PendingCartBody = z.infer<typeof pendingCartBodySchema>;

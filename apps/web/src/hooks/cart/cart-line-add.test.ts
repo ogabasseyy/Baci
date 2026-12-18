@@ -7,7 +7,7 @@ const product = {
   id: 'prod-1',
   merchant_id: 'merch-1',
   name: 'Test Product',
-  price: 100,
+  price: 150000,
   manage_stock: true,
   stock: 10,
 } as Product;
@@ -22,6 +22,49 @@ const assurance = {
 const openCaps = { cappedOfferAllocation: undefined, strictPool: undefined };
 
 describe('applyStorefrontCartLineAdd', () => {
+  it('checks the cart currency when committing a Santa line', () => {
+    const santaProduct = {
+      ...product,
+      price: 100,
+      slug: 'phone',
+      max_discount_percentage: 2,
+    };
+    const previousCart: CartItem[] = [];
+    const input = {
+      previousCart,
+      product: santaProduct,
+      productForCart: santaProduct,
+      normalizedOptions: {
+        santaOffer: {
+          santaOfferId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          productId: santaProduct.id,
+          slug: santaProduct.slug,
+          name: santaProduct.name,
+          catalogPrice: 100,
+          grantedPrice: 98,
+          currency: 'NGN',
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        },
+      },
+      quantity: 1,
+      caps: openCaps,
+      assurance,
+    };
+    expect(applyStorefrontCartLineAdd(input)).toBe(previousCart);
+    expect(applyStorefrontCartLineAdd({ ...input, currency: 'USD' })).toBe(
+      previousCart
+    );
+    expect(
+      applyStorefrontCartLineAdd({ ...input, currency: 'NGN' })
+    ).toMatchObject([
+      {
+        santaOfferId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        negotiatedPrice: 98,
+        negotiationStatus: 'accepted',
+      },
+    ]);
+  });
+
   it('appends a fresh line with the default-on assurance choice', () => {
     const result = applyStorefrontCartLineAdd({
       previousCart: [],
@@ -191,4 +234,37 @@ describe('applyStorefrontCartLineAdd', () => {
 
     expect(result[0].hasAssurance).toBe(false);
   });
+});
+
+it('serializes exact variant limits and refuses to silently reprice existing units', () => {
+  const selected = { ...product, stock: 1, price: 300, image: 'yellow' };
+  const input = {
+    product: selected,
+    productForCart: selected,
+    normalizedOptions: { variantId: 'sku', verifiedVariant: true },
+    quantity: 1,
+    caps: openCaps,
+    assurance,
+  };
+  const first = applyStorefrontCartLineAdd({ ...input, previousCart: [] });
+  expect(first).toHaveLength(1);
+  expect(applyStorefrontCartLineAdd({ ...input, previousCart: first })).toBe(
+    first
+  );
+  for (const change of [{ price: 310 }, { image: 'replacement' }]) {
+    expect(
+      applyStorefrontCartLineAdd({
+        ...input,
+        productForCart: { ...selected, stock: 2, ...change },
+        previousCart: first,
+      })
+    ).toBe(first);
+  }
+  expect(
+    applyStorefrontCartLineAdd({
+      ...input,
+      previousCart: first,
+      productForCart: { ...selected, manage_stock: false },
+    })[0].quantity
+  ).toBe(2);
 });

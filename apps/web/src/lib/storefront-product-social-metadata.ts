@@ -1,3 +1,5 @@
+import { toGoogleListingCondition } from '@baci/shared/lib/product-condition';
+import { normalizeSeoCurrencyPrice } from './storefront-currency-price';
 import { getProductPriceRange } from './storefront-product-price-seo';
 import {
   getStorefrontOpenGraphImages,
@@ -102,11 +104,7 @@ function normalizeCondition(condition: string | null | undefined) {
     return undefined;
   }
 
-  if (normalized === 'open_box') {
-    return 'used';
-  }
-
-  return normalized;
+  return toGoogleListingCondition(normalized) ?? normalized;
 }
 
 export function getStorefrontProductSocialMetadata(
@@ -115,7 +113,11 @@ export function getStorefrontProductSocialMetadata(
   currency: string
 ) {
   const primaryImage = getPrimaryProductImage(product);
-  const priceAmount = getProductPriceAmount(product);
+  const rawPriceAmount = getProductPriceAmount(product);
+  const priceAmount =
+    rawPriceAmount !== null
+      ? normalizeSeoCurrencyPrice(rawPriceAmount, currency)
+      : null;
   const availability = getProductAvailability(product, priceAmount !== null);
   const condition = normalizeCondition(product.condition);
 

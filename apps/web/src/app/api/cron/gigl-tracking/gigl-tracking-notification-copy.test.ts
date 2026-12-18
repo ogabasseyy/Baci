@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { copyFor } from './gigl-tracking-notification-copy';
 
 describe('GIGL tracking notification copy', () => {
+  it('tells the customer their order reached their delivery city', () => {
+    expect(copyFor('arrived_in_city', 'provider detail')).toEqual({
+      title: 'Arrived in your city',
+      body: 'Your order has reached your delivery city. We will update you on the next step.',
+    });
+  });
+
   it('uses explicit copy for provider lifecycle kinds', () => {
     expect(copyFor('pickup_delayed', 'provider detail')).toEqual({
       title: 'Pickup delayed',
@@ -26,6 +33,26 @@ describe('GIGL tracking notification copy', () => {
   it('calls a merchant delivery a completed sale', () => {
     expect(copyFor('delivered', '', 'merchant').title).toBe('Sale complete');
     expect(copyFor('delivered', '', 'customer').title).toBe('Order delivered');
+  });
+
+  it('tells the merchant a GIG cancellation needs a rebooking', () => {
+    expect(copyFor('cancelled', '', 'merchant')).toEqual({
+      title: 'GIG shipment cancelled',
+      body: 'GIG Logistics cancelled the shipment. If the order still needs delivery, book a new shipment.',
+    });
+  });
+
+  it('tells the merchant a cancelled repair pickup needs a new pickup, not an order rebooking', () => {
+    expect(copyFor('cancelled', '', 'merchant', true)).toEqual({
+      title: 'GIG pickup cancelled',
+      body: 'GIG Logistics cancelled the repair pickup. If the device still needs collecting, book a new pickup.',
+    });
+    expect(copyFor('cancelled', '', 'merchant', false).title).toBe(
+      'GIG shipment cancelled'
+    );
+    expect(copyFor('pickup_delayed', '', 'merchant', true).title).toBe(
+      'GIG pickup delayed'
+    );
   });
 
   it('titles the merchant delayed-pickup alert', () => {

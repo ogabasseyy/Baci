@@ -66,6 +66,13 @@ describe('privacy metadata', () => {
       'https://ogabassey.com/privacy'
     );
     expect(metadata.openGraph?.url).toBe('https://ogabassey.com/privacy');
+    expect(metadata.description).toContain(
+      'customer contact, order, and payment details'
+    );
+    expect(metadata.twitter).toMatchObject({
+      card: 'summary_large_image',
+      title: 'Privacy Policy | Test Store',
+    });
     expect(metadata.robots).toEqual({ index: false, follow: false });
   });
 

@@ -20,7 +20,10 @@ describe('PaymentOptionCard', () => {
       />,
     );
 
-    await user.click(screen.getByRole('radio', { name: /paystack/i }));
+    const radio = screen.getByRole('radio', { name: /paystack/i });
+    expect(radio).toHaveAttribute('id', 'checkout-payment-paystack');
+    expect(radio).toHaveAttribute('name', 'payment');
+    await user.click(radio);
 
     expect(screen.getByText('Popular')).toBeInTheDocument();
     expect(screen.getByTestId('payment-logo')).toBeInTheDocument();

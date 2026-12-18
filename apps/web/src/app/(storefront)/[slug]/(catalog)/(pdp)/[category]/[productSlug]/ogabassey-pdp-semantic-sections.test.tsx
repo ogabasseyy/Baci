@@ -50,7 +50,7 @@ describe('OgabasseyPdpSemanticSections', () => {
   });
 
   it('builds semantic sections from deferred category inventory and guide posts', async () => {
-    render(
+    const { container } = render(
       await OgabasseyPdpSemanticSections({
         categoryName: 'Laptops',
         categorySlug: 'laptops',
@@ -92,7 +92,11 @@ describe('OgabasseyPdpSemanticSections', () => {
     expect(mockBuildProductSemanticModel).toHaveBeenCalledWith(
       expect.objectContaining({
         categorySlug: 'laptops',
-        currentProduct: expect.objectContaining({ slug: 'lenovo-legion' }),
+        currentProduct: expect.objectContaining({
+          id: 'prod-1',
+          category_id: null,
+          slug: 'lenovo-legion',
+        }),
         guidePosts: [
           { slug: 'lenovo-legion-guide', title: 'Lenovo Legion Guide' },
           { slug: 'best-laptops', title: 'Best laptops' },
@@ -123,8 +127,16 @@ describe('OgabasseyPdpSemanticSections', () => {
     expect(screen.getByLabelText('semantic sections')).not.toHaveTextContent(
       '₦3,500,000'
     );
+    expect(
+      container.querySelector('script[type="application/ld+json"]')
+    ).toBeNull();
     expect(mockProductSemanticSections).toHaveBeenCalledWith({
       model: expect.objectContaining({
+        faqs: expect.arrayContaining([
+          expect.objectContaining({
+            question: 'How much is Lenovo Legion in Nigeria?',
+          }),
+        ]),
         contextParagraphs: expect.arrayContaining([
           expect.stringContaining(
             'Lenovo Legion is listed by OgaBassey in Laptops'
@@ -181,6 +193,7 @@ describe('OgabasseyPdpSemanticSections', () => {
   it('passes the display name to the guide prefilter when a legacy slug differs', async () => {
     const legacyProduct = {
       ...product,
+      category_id: 'cat-laptops-uuid',
       slug: 'legacy-item-42',
       name: 'Lenovo Legion 5 Pro',
     } as Product;
@@ -209,5 +222,13 @@ describe('OgabasseyPdpSemanticSections', () => {
       productSlug: 'legacy-item-42',
       storeSlug: 'ogabassey',
     });
+    expect(mockBuildProductSemanticModel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        currentProduct: expect.objectContaining({
+          id: 'prod-1',
+          category_id: 'cat-laptops-uuid',
+        }),
+      })
+    );
   });
 });

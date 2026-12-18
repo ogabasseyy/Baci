@@ -6,7 +6,7 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 import QuizRoute from '@/app/quiz';
-import Colors from '@/constants/Colors';
+import { QUIZ_STAGE_COLORS } from '@/components/quiz/quiz-stage-colors';
 import {
   fetchQuizEvents,
   type QuizEvent,
@@ -29,6 +29,9 @@ jest.mock('react-native-safe-area-context', () => {
 });
 jest.mock('@/components/quiz/QuizMusicPlayer', () => ({
   QuizMusicPlayer: () => null,
+}));
+jest.mock('@/components/ui/SnowEffect', () => ({
+  SnowEffect: () => null,
 }));
 const mockQuizEventNow = Date.now();
 const mockEvents: QuizEvent[] = [
@@ -81,6 +84,7 @@ jest.mock('expo-router', () => {
         </View>
       ),
     },
+    useLocalSearchParams: () => ({}),
     useIsFocused: jest.fn(() => false),
     useRouter: () => ({ push: jest.fn() }),
   };
@@ -107,6 +111,9 @@ jest.mock('@sentry/react-native', () => ({
 }));
 jest.mock('@/components/quiz/QuizMusicPlayer', () => ({
   QuizMusicPlayer: () => null,
+}));
+jest.mock('@/components/ui/SnowEffect', () => ({
+  SnowEffect: () => null,
 }));
 jest.mock('react-native-safe-area-context', () => {
   const actual = jest.requireActual<
@@ -187,7 +194,7 @@ describe('/quiz screen', () => {
     render(<QuizRoute />);
 
     expect(
-      await screen.findByRole('header', { name: 'SuperQuiz' })
+      await screen.findByRole('header', { name: "Santa's SuperQuiz" })
     ).toBeOnTheScreen();
     expect(
       screen.getByRole('button', {
@@ -200,7 +207,7 @@ describe('/quiz screen', () => {
       )
     ).toBeOnTheScreen();
     expect(screen.getByLabelText('icon:podium-outline')).toHaveStyle({
-      color: Colors.light.primary,
+      color: QUIZ_STAGE_COLORS.warning,
     });
   });
 

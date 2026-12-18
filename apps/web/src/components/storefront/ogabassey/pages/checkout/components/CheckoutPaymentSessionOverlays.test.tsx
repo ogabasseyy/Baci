@@ -45,6 +45,7 @@ function createWalletTransferSession(
     error: null,
     intent: null,
     isChecking: false,
+    pollingExhausted: false,
     ...overrides,
   };
 }
@@ -122,7 +123,7 @@ describe('CheckoutPaymentSessionOverlays', () => {
     expect(crypto.closeSelector).toHaveBeenCalledOnce();
   });
 
-  it('maps crypto verification and close callbacks while confirming dismissal', () => {
+  it('maps crypto verification and close callbacks while confirming dismissal', async () => {
     const verifyCryptoPayment = vi.fn();
     const dismissCryptoModal = vi.fn();
     const cryptoPaymentData: CryptoPaymentData = {
@@ -157,7 +158,11 @@ describe('CheckoutPaymentSessionOverlays', () => {
     );
 
     fireEvent.click(
-      screen.getByRole('button', { name: "I've Sent the Payment" })
+      await screen.findByRole(
+        'button',
+        { name: "I've Sent the Payment" },
+        { timeout: 5000 }
+      )
     );
     fireEvent.click(
       screen.getByRole('button', { name: 'Close and check order status later' })
@@ -221,7 +226,7 @@ describe('CheckoutPaymentSessionOverlays', () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
-  it('maps DVA data, formatter, and verification callbacks into the bank transfer modal', () => {
+  it('maps DVA data, formatter, and verification callbacks into the bank transfer modal', async () => {
     const onClose = vi.fn();
     const onConfirmTransfer = vi.fn();
 
@@ -234,7 +239,9 @@ describe('CheckoutPaymentSessionOverlays', () => {
       />
     );
 
-    expect(screen.getByText('₦5,000')).toBeInTheDocument();
+    expect(
+      await screen.findByText('₦5,000', undefined, { timeout: 5000 })
+    ).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole('button', { name: 'Confirm Transfer Sent' })
     );

@@ -77,9 +77,9 @@ export const OgabasseyV2SavedItems: React.FC = () => {
               <div className="size-16 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-4">
                 <Heart className="text-red-400" size={32} />
               </div>
-              <h3 className="text-lg font-bold text-gray-900 mb-1">
+              <h2 className="text-lg font-bold text-gray-900 mb-1">
                 No saved items yet
-              </h3>
+              </h2>
               <p className="text-gray-500 text-sm mb-4">
                 Tap the heart icon on products you like to add them to your
                 wishlist.
@@ -115,9 +115,9 @@ export const OgabasseyV2SavedItems: React.FC = () => {
                 </div>
 
                 <div className="flex flex-col flex-1 pointer-events-none">
-                  <h3 className="font-bold text-gray-900 mb-1 truncate text-sm md:text-base">
+                  <h2 className="font-bold text-gray-900 mb-1 truncate text-sm md:text-base">
                     {product.name}
-                  </h3>
+                  </h2>
                   <p className="text-gray-500 text-xs mb-3 line-clamp-2 hidden md:block">
                     {product.description}
                   </p>

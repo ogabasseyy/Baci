@@ -54,7 +54,7 @@ it('keeps the committed search alive when a locality render is suspended', async
     target: { value: '12 Sample' },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Change locality' }));
-  await act(async () => vi.advanceTimersByTimeAsync(300));
+  await act(async () => vi.advanceTimersByTimeAsync(400));
   expect(fetchMock).toHaveBeenCalledOnce();
   expect(
     screen.getByRole('button', { name: /12 Sample Street/ })
@@ -94,14 +94,14 @@ it('retires a Google session when Details starts, even if the shopper types befo
   render(<AddressAutocomplete aria-label="Address" onSelect={onSelect} />);
   const input = screen.getByRole('textbox', { name: 'Address' });
   fireEvent.change(input, { target: { value: '12 Sample Street' } });
-  await act(async () => vi.advanceTimersByTimeAsync(300));
+  await act(async () => vi.advanceTimersByTimeAsync(400));
   const firstToken = requests[0].searchParams.get('sessionToken');
   expect(firstToken).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: /12 Sample Street/ }));
   expect(requests[1].searchParams.get('sessionToken')).toBe(firstToken);
 
   fireEvent.change(input, { target: { value: '14 Different Street' } });
-  await act(async () => vi.advanceTimersByTimeAsync(300));
+  await act(async () => vi.advanceTimersByTimeAsync(400));
   const nextToken = requests[2].searchParams.get('sessionToken');
   expect(nextToken).toBeTruthy();
   expect(nextToken).not.toBe(firstToken);
@@ -122,6 +122,6 @@ it('retires a Google session when Details starts, even if the shopper types befo
   expect(onSelect).not.toHaveBeenCalled();
   expect(input).toHaveValue('14 Different Street');
   fireEvent.change(input, { target: { value: '14 Different Street Lagos' } });
-  await act(async () => vi.advanceTimersByTimeAsync(300));
+  await act(async () => vi.advanceTimersByTimeAsync(400));
   expect(requests[3].searchParams.get('sessionToken')).toBe(nextToken);
 });

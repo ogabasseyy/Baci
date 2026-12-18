@@ -1,3 +1,4 @@
+import type { ProformaInvoiceDueDays } from '@baci/shared/lib';
 import type { IoniconsIconName } from '@react-native-vector-icons/ionicons';
 import type { RefObject } from 'react';
 import type { ScrollViewInstance } from 'react-native';
@@ -15,6 +16,7 @@ export type PaymentMethodType =
   | 'pay_on_delivery'
   | 'credpal'
   | 'credit_direct'
+  | 'oxygen'
   | 'klump'
   | 'juicyway'
   | 'invoice'
@@ -59,11 +61,17 @@ export interface PaymentMethodSelectorProps {
   onSavingsToggle?: (selection: SavingsSelection) => void;
   suppressedSelectedMethods?: PaymentMethodType[];
   hiddenMethods?: PaymentMethodType[];
+  klumpLimits?: {
+    minAmount?: number | null;
+    maxAmount?: number | null;
+  };
   methodBadgeOverrides?: Partial<Record<PaymentMethodType, string>>;
   methodDescriptionOverrides?: Partial<Record<PaymentMethodType, string>>;
   methodDisabledReasons?: Partial<Record<PaymentMethodType, string>>;
   methodLabelOverrides?: Partial<Record<PaymentMethodType, string>>;
   walletFundedBankTransferMode?: boolean;
+  /** PiggyVest customer: the wallet balance is labelled store credit. */
+  walletIsStoreCredit?: boolean;
   /**
    * The scrolling ancestor + its live offset, threaded from the checkout payment
    * step so the intent accordion can keep the just-selected card in view when a
@@ -73,6 +81,12 @@ export interface PaymentMethodSelectorProps {
   paymentScrollOffsetRef?: RefObject<number>;
   /** Open the intent accordion fully collapsed (all options at a glance). */
   initiallyCollapsed?: boolean;
+  /** Optional company name billed on a proforma invoice order. */
+  billingCompanyName?: string;
+  onBillingCompanyNameChange?: (value: string) => void;
+  /** Customer-selected due date preset (days) for a proforma invoice order. */
+  invoiceDueDays?: ProformaInvoiceDueDays;
+  onInvoiceDueDaysChange?: (value: ProformaInvoiceDueDays) => void;
 }
 
 export const BNPL_MIN_AMOUNT = 10000;

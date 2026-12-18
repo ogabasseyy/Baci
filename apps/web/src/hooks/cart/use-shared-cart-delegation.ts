@@ -15,6 +15,7 @@ import { useSharedCart } from './use-shared-cart';
  * focused on the legacy cart it still owns directly.
  */
 export function useSharedCartDelegation(input: {
+  awaitingTenantBinding?: boolean;
   sharedCartEnabled: boolean;
   sharedCartRealtimeEnabled: boolean;
   merchantId: string | null;
@@ -53,6 +54,7 @@ export function useSharedCartDelegation(input: {
     input.merchantSlug === input.initialMerchantSlug;
   const shared = useSharedCart({
     enabled: delegated,
+    bindingPending: Boolean(input.awaitingTenantBinding),
     realtimeEnabled: delegated && input.sharedCartRealtimeEnabled,
     merchantId: input.merchantId ?? '',
     merchantSlug: input.merchantSlug,

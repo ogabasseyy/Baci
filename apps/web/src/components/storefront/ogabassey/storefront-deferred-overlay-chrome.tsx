@@ -1,16 +1,29 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { shouldHideOgabasseyNavigation } from './storefront-layout-utils';
-import { OfflineNotice } from './components/OfflineNotice';
 import { PopupSystem } from './components/PopupSystem';
+import { SnowEffect } from './components/SnowEffect';
+import { isOgabasseyPurchasePath } from './is-ogabassey-purchase-path';
+import { shouldHideOgabasseyNavigation } from './storefront-layout-utils';
 
-export function StorefrontDeferredOverlayChrome() {
-  const hidePromotions = shouldHideOgabasseyNavigation(usePathname());
+interface StorefrontDeferredOverlayChromeProps {
+  /** Forwarded when user engagement activated the outer overlay gate. */
+  initialEngaged?: boolean;
+}
+
+export function StorefrontDeferredOverlayChrome({
+  initialEngaged = false,
+}: StorefrontDeferredOverlayChromeProps) {
+  const pathname = usePathname();
+  if (shouldHideOgabasseyNavigation(pathname) || isOgabasseyPurchasePath(pathname)) {
+    return null;
+  }
+
   return (
     <>
-      {!hidePromotions && <PopupSystem />}
-      <OfflineNotice />
+      <PopupSystem initialEngaged={initialEngaged} />
+      {/* December-only (Santa theme); renders nothing otherwise. */}
+      <SnowEffect />
     </>
   );
 }

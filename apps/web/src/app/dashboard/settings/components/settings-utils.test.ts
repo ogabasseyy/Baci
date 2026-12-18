@@ -180,6 +180,55 @@ describe('settingsSchema', () => {
       }).success
     ).toBe(false);
   });
+
+  it('validates and trims site_title (<= 60), site_tagline (<= 90), twitter handle, and registered_address', () => {
+    const valid = settingsSchema.safeParse({
+      business_name: 'My Store',
+      country: 'NG',
+      site_title: '  My Store — Phones & Accessories  ',
+      site_tagline: '  Trusted gadgets with fast nationwide delivery  ',
+      social_media_twitter: '  @mystore  ',
+      registered_address: {
+        street: '  2 Olaide Tomori St  ',
+        city: '  Ikeja  ',
+        state: '  Lagos  ',
+        postal_code: '  100271  ',
+        country: '  Nigeria  ',
+      },
+    });
+
+    expect(valid.success).toBe(true);
+    if (valid.success) {
+      expect(valid.data.site_title).toBe('My Store — Phones & Accessories');
+      expect(valid.data.site_tagline).toBe(
+        'Trusted gadgets with fast nationwide delivery'
+      );
+      expect(valid.data.social_media_twitter).toBe('@mystore');
+      expect(valid.data.registered_address).toEqual({
+        street: '2 Olaide Tomori St',
+        city: 'Ikeja',
+        state: 'Lagos',
+        postal_code: '100271',
+        country: 'Nigeria',
+      });
+    }
+
+    expect(
+      settingsSchema.safeParse({
+        business_name: 'My Store',
+        country: 'NG',
+        site_title: 'a'.repeat(61),
+      }).success
+    ).toBe(false);
+
+    expect(
+      settingsSchema.safeParse({
+        business_name: 'My Store',
+        country: 'NG',
+        site_tagline: 'a'.repeat(91),
+      }).success
+    ).toBe(false);
+  });
 });
 
 describe('createSettingsSchema', () => {

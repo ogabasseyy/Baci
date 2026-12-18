@@ -79,6 +79,16 @@ export function createStorefrontEdgeMachineWellKnownRows(
       ['GET', 'HEAD']
     ),
     machineFamily(
+      'machine:well-known-mcp',
+      STOREFRONT_AGENT_ROUTES.mcpEndpoint,
+      ['GET', 'HEAD']
+    ),
+    machineFamily(
+      'machine:well-known-mcp-json',
+      STOREFRONT_AGENT_ROUTES.mcpManifest,
+      ['GET', 'HEAD']
+    ),
+    machineFamily(
       'machine:well-known-mcp-card',
       STOREFRONT_AGENT_ROUTES.mcpServerCard,
       ['GET', 'HEAD']

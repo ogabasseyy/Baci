@@ -6,6 +6,11 @@ import { StorefrontCartProvider } from '@/hooks/cart/storefront-cart-provider';
 import type { StorefrontShellSnapshot } from '@/hooks/merchant/types';
 import { StorefrontShellFrame } from './storefront-shell-frame';
 
+const waitForPaint = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+vi.mock('@/lib/posthog/wait-for-lcp', () => ({
+  waitForLcpWindowEnd: waitForPaint,
+}));
+
 const notFound = vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
 });
@@ -38,6 +43,7 @@ vi.mock('@/components/analytics/facebook-pixel', () => ({
 
 vi.mock('next/navigation', () => ({
   notFound: () => notFound(),
+  usePathname: () => '/shop',
 }));
 
 vi.mock('@/hooks/merchant/storefront-merchant-provider', () => ({
@@ -54,6 +60,10 @@ vi.mock('@/hooks/cart/storefront-cart-provider', () => ({
 
 vi.mock('@/components/storefront/webmcp-storefront-tools', () => ({
   WebMcpStorefrontTools: () => null,
+}));
+
+vi.mock('@/components/storefront/deferred-cookie-consent', () => ({
+  DeferredCookieConsent: () => null,
 }));
 
 vi.mock('@/components/storefront/deferred-page-view-tracker', () => ({
@@ -80,6 +90,10 @@ const shellSnapshot = {
 } satisfies StorefrontShellSnapshot;
 
 describe('StorefrontShellFrame', () => {
+  beforeEach(() => {
+    waitForPaint.mockClear();
+  });
+
   it('renders children inside the merchant shell', () => {
     render(
       <StorefrontShellFrame
@@ -95,7 +109,7 @@ describe('StorefrontShellFrame', () => {
     );
   });
 
-  it('mounts the consent-aware Pixel in the persistent shell for a direct product landing and checkout navigation', () => {
+  it('mounts the consent-aware Pixel in the persistent shell for a direct product landing and checkout navigation', async () => {
     const props = {
       preloadHeroLcpImages: false,
       shellSnapshot: {
@@ -108,6 +122,7 @@ describe('StorefrontShellFrame', () => {
         <main>Product landing</main>
       </StorefrontShellFrame>
     );
+    await screen.findByTestId('chatgpt-pixel');
     expect(screen.getAllByTestId('chatgpt-pixel')).toHaveLength(1);
     expect(screen.getByTestId('chatgpt-pixel')).toHaveTextContent(
       'pixel-landing'
@@ -119,6 +134,22 @@ describe('StorefrontShellFrame', () => {
     );
     expect(screen.getAllByTestId('chatgpt-pixel')).toHaveLength(1);
     expect(screen.getByText('Checkout')).toBeInTheDocument();
+  });
+
+  it('mounts configured pixels with the homepage before the paint wait finishes', () => {
+    waitForPaint.mockReturnValueOnce(new Promise<void>(() => undefined));
+    render(
+      <StorefrontShellFrame
+        preloadHeroLcpImages={false}
+        shellSnapshot={{ ...shellSnapshot, chatgptPixelId: 'pixel-home' }}
+      >
+        <main>Homepage hero</main>
+      </StorefrontShellFrame>
+    );
+
+    expect(screen.getByText('Homepage hero')).toBeVisible();
+    expect(screen.getByTestId('chatgpt-pixel')).toHaveTextContent('pixel-home');
+    expect(waitForPaint).not.toHaveBeenCalled();
   });
 
   it('calls notFound when the shell snapshot is missing', () => {
@@ -223,7 +254,7 @@ it('wires anonymous derived capability hints into the storefront cart', () => {
   });
 });
 
-it('keeps one Meta Pixel on direct product landing and cart navigation', () => {
+it('keeps one Meta Pixel on direct product landing and cart navigation', async () => {
   const props = {
     preloadHeroLcpImages: false,
     shellSnapshot: {
@@ -240,6 +271,7 @@ it('keeps one Meta Pixel on direct product landing and cart navigation', () => {
       <main>Product</main>
     </StorefrontShellFrame>
   );
+  await screen.findByTestId('facebook-pixel');
   expect(screen.getAllByTestId('facebook-pixel')).toHaveLength(1);
   view.rerender(
     <StorefrontShellFrame {...props}>
@@ -249,7 +281,7 @@ it('keeps one Meta Pixel on direct product landing and cart navigation', () => {
   expect(screen.getAllByTestId('facebook-pixel')).toHaveLength(1);
 });
 
-it('mounts the merchant X Pixel on a direct product landing independently of the homepage', () => {
+it('mounts the merchant X Pixel on a direct product landing independently of the homepage', async () => {
   render(
     <StorefrontShellFrame
       preloadHeroLcpImages={false}
@@ -268,7 +300,7 @@ it('mounts the merchant X Pixel on a direct product landing independently of the
       <main>Direct product</main>
     </StorefrontShellFrame>
   );
-  expect(screen.getByTestId('x-pixel')).toHaveTextContent('abc');
+  expect(await screen.findByTestId('x-pixel')).toHaveTextContent('abc');
 });
 
 vi.mock('@/components/analytics/tiktok-pixel', () => ({
@@ -281,7 +313,7 @@ vi.mock('@/components/analytics/snapchat-pixel', () => ({
     <span data-testid="snapchat-pixel">{pixelId}</span>
   ),
 }));
-it('mounts all five merchant advertising pixels once across direct landing and navigation, preserving X event mapping', () => {
+it('mounts all five merchant advertising pixels once across direct landing and navigation, preserving X event mapping', async () => {
   const settings = {
     facebook_pixel_id: 'facebook-one',
     chatgpt_pixel_id: 'chatgpt-one',
@@ -308,6 +340,7 @@ it('mounts all five merchant advertising pixels once across direct landing and n
       <main>Direct product</main>
     </StorefrontShellFrame>
   );
+  await screen.findByTestId('facebook-pixel');
   for (const id of [
     'facebook-pixel',
     'chatgpt-pixel',

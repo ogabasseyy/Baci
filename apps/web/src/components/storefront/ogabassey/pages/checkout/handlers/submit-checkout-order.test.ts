@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildCheckoutOrderRequest } from '../build-checkout-order-request';
 import { getCheckoutOrderErrorMessage } from '../checkout-order-error-message';
 import { selectRejectedVoucherLines } from '../select-rejected-voucher-lines';
 import {
@@ -7,48 +6,7 @@ import {
   submitCheckoutOrder,
 } from './submit-checkout-order';
 
-function response(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status });
-}
-
-function orderRequest() {
-  return buildCheckoutOrderRequest({
-    merchantId: 'merchant-1',
-    items: [],
-    paymentMethod: 'card',
-    acceptsMarketing: false,
-    customer: {
-      name: 'Ada Customer',
-      email: 'customer@example.com',
-      phone: '08000000000',
-    },
-    money: {
-      subtotal: 4200,
-      shipping: 0,
-      tax: 0,
-      giftWrapping: 0,
-      discountAmount: 0,
-      useWalletCredit: false,
-      walletAmount: 0,
-    },
-    delivery: {
-      method: 'pickup',
-      airportType: 'delivery',
-      quoteMatchesMethod: false,
-      selectedQuoteId: '',
-      merchantRateId: null,
-      provider: null,
-      address: {
-        address: 'Store',
-        city: 'Lagos',
-        state: 'Lagos',
-        phone: '',
-        countryCode: 'NG',
-        country: 'Nigeria',
-      },
-    },
-  });
-}
+import { orderRequest, response } from './submit-checkout-order.test-support';
 
 describe('submitCheckoutOrder', () => {
   it('reuses a pending payable order without creating an idempotency key or a second order', async () => {
@@ -271,5 +229,61 @@ describe('submitCheckoutOrder', () => {
       })
     ).rejects.toThrow('Failed to create order');
     expect(onVoucherRejected).toHaveBeenCalledWith({});
+  });
+
+  it.each([
+    { code: 'INTERNATIONAL_QUOTE_ORDER_MISMATCH' },
+    { code: 'INTERNATIONAL_QUOTE_EXPIRED' },
+    { details: 'shipping_quote_required' },
+  ])('invokes onShippingRateRejected with rejection code for %j', async (payload) => {
+    const onShippingRateRejected = vi.fn();
+    await expect(
+      submitCheckoutOrder({
+        resolvedPendingOrder: { reusableOrder: null, clearStoredOrder: false },
+        getIdempotencyKey: async () => 'retained-key',
+        orderRequest: orderRequest(),
+        paymentMethod: 'paystack',
+        total: 5000,
+        onVoucherRejected: vi.fn(),
+        onPendingOrderInvalidated: vi.fn(async () => undefined),
+        onShippingRateRejected,
+        getOrderErrorMessage: getCheckoutOrderErrorMessage,
+        request: vi.fn(async () =>
+          response({ error: 'Failed to create order', ...payload }, 400)
+        ) as unknown as typeof fetch,
+      })
+    ).rejects.toThrow();
+
+    const expectedCode =
+      'code' in payload ? payload.code : payload.details.toUpperCase();
+    expect(onShippingRateRejected).toHaveBeenCalledWith(expectedCode);
+  });
+
+  it('does not invoke onShippingRateRejected on INTERNATIONAL_QUOTE_LOOKUP_FAILED', async () => {
+    const onShippingRateRejected = vi.fn();
+    await expect(
+      submitCheckoutOrder({
+        resolvedPendingOrder: { reusableOrder: null, clearStoredOrder: false },
+        getIdempotencyKey: async () => 'retained-key',
+        orderRequest: orderRequest(),
+        paymentMethod: 'paystack',
+        total: 5000,
+        onVoucherRejected: vi.fn(),
+        onPendingOrderInvalidated: vi.fn(async () => undefined),
+        onShippingRateRejected,
+        getOrderErrorMessage: getCheckoutOrderErrorMessage,
+        request: vi.fn(async () =>
+          response(
+            {
+              error: 'Lookup failed',
+              code: 'INTERNATIONAL_QUOTE_LOOKUP_FAILED',
+            },
+            500
+          )
+        ) as unknown as typeof fetch,
+      })
+    ).rejects.toThrow();
+
+    expect(onShippingRateRejected).not.toHaveBeenCalled();
   });
 });

@@ -7,7 +7,7 @@
 /*
   Catalog listing CSS entrypoint.
 
-  Keep public catalog listing routes (/products, /search, /compare, /[category],
+  Keep public catalog listing routes (/products, /compare, /[category],
   and category hub subroutes) off the broad 331 KB storefront-full.css render-
   blocking path on initial paint via StorefrontEagerListingCssLayout.
 */
@@ -20,21 +20,26 @@
 @source "../../components/themed/themed-button.tsx";
 @source "../../components/ui/button.tsx";
 @source "./[slug]/(catalog)/(listing)";
+@source "./[slug]/app/page.tsx";
 @source "./[slug]/storefront-loading-ui.tsx";
 @source "./[slug]/storefront-route-not-found-content.tsx";
 @source "../../components/storefront/blocks/ogabassey-nav.tsx";
 @source "../../components/storefront/cdn-format-image.tsx";
-@source "../../components/storefront/search-autocomplete.tsx";
+@source "../../components/storefront/search-autocomplete*.tsx";
 @source "../../components/storefront/search-refinements";
 @source "../../components/storefront/search-submission-link.tsx";
 @source "../../components/storefront/ogabassey/components/AdUnit.tsx";
 @source "../../components/storefront/ogabassey/components/ad-slot-shell.tsx";
 @source "../../components/storefront/ogabassey/components/CartSidebar.tsx";
+@source "../../components/storefront/ogabassey/components/CheckoutIdentityModal.tsx";
+@source "../../components/storefront/ogabassey/components/cart-item-badge-style.ts";
+@source "../../components/storefront/ogabassey/components/cart-item-condition-badge.ts";
 @source "../../components/storefront/ogabassey/components/cart-sidebar*.tsx";
 @source "../../components/storefront/ogabassey/components/cart-variant-details.tsx";
 @source "../../components/storefront/ogabassey/components/CategoryFiltersSidebar.tsx";
 @source "../../components/storefront/ogabassey/components/CategoryRecentCarousel.tsx";
 @source "../../components/storefront/ogabassey/components/Footer.tsx";
+@source "../../components/storefront/ogabassey/components/AppStoreBadges.tsx";
 @source "../../components/storefront/ogabassey/components/FooterAppPayments.tsx";
 @source "../../components/storefront/ogabassey/components/GadgetPattern.tsx";
 @source "../../components/storefront/ogabassey/components/LaunchCarousel.tsx";
@@ -49,10 +54,6 @@
 @source "../../components/storefront/ogabassey/components/SavedToast.tsx";
 @source "../../components/storefront/ogabassey/components/StorefrontPagination.tsx";
 @source "../../components/storefront/ogabassey/components/UpsellToast.tsx";
-@source "../../components/storefront/ogabassey/components/UtilityModal.tsx";
-@source "../../components/storefront/ogabassey/components/UtilityPaymentMethodSelector.tsx";
-@source "../../components/storefront/ogabassey/components/UtilitySuccessView.tsx";
-@source "../../components/storefront/ogabassey/components/UtilityTabs.tsx";
 @source "../../components/storefront/ogabassey/components/carousel-play-toggle.tsx";
 @source "../../components/storefront/ogabassey/components/carousel-progress-fill.tsx";
 @source "../../components/storefront/ogabassey/components/chat";
@@ -64,11 +65,12 @@
 @source "../../components/storefront/ogabassey/components/launch-slide-item.tsx";
 @source "../../components/storefront/ogabassey/components/product-slide-body.tsx";
 @source "../../components/storefront/ogabassey/components/promo-slide-body.tsx";
-@source "../../components/storefront/ogabassey/components/utility";
 @source "../../components/storefront/ogabassey/layout";
 @source "../../components/storefront/ogabassey/storefront-deferred-footer-chrome.tsx";
 @source "../../components/storefront/ogabassey/storefront-deferred-overlay-chrome.tsx";
 @source "../../components/storefront/ogabassey/storefront-layout-chrome.tsx";
+@source "../../components/storefront/ogabassey/storefront-semantic-footer-fallback.tsx";
+@source "../../components/storefront/ogabassey/pages/cart-assurance-row.tsx";
 @source "../../components/storefront/ogabassey/pages/category-page*.tsx";
 @source "../../components/storefront/ogabassey/pages/category-page*.ts";
 @source "../../components/storefront/ogabassey/providers";
@@ -88,3 +90,8 @@
 @source "../../components/ui/skeleton.tsx";
 @source "../../components/ui/skeletons.tsx";
 /* stylelint-enable scss/at-rule-no-unknown */
+
+[data-category-page-shell]:has([data-category-listing-filtered])
+  [data-category-committed-hero] {
+  display: none;
+}

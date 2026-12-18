@@ -3,7 +3,7 @@ import { journeyContextSchema } from '@/schemas/merchant-onboarding-email';
 import { toOnboardingContext } from './context';
 import { decideOnboardingEmail } from './policy';
 
-it('uses the same enable-payment action as dashboard readiness when a configured Paystack account is disabled', () => {
+it('keeps disabled Paystack mapped as a recommended payment step while day3 nudges publishing', () => {
   const context = journeyContextSchema.parse({
     merchant_id: '20000000-0000-4000-8000-000000000001',
     email: 'owner@example.com',
@@ -29,11 +29,15 @@ it('uses the same enable-payment action as dashboard readiness when a configured
     identity_verified: true,
     active_product_count: 1,
   });
-  expect(
-    decideOnboardingEmail('day3', toOnboardingContext(context))
-  ).toMatchObject({
+  const onboardingContext = toOnboardingContext(context);
+  expect(onboardingContext.facts.paymentRequirement).toMatchObject({
+    id: 'payment_method',
+    label: 'Enable a payment method',
+    completed: false,
+  });
+  expect(decideOnboardingEmail('day3', onboardingContext)).toMatchObject({
     kind: 'send',
-    action: 'Enable a payment method',
-    href: '/dashboard/settings/payments',
+    action: 'Publish and share your store',
+    href: '/dashboard',
   });
 });

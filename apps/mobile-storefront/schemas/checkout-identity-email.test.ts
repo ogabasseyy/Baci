@@ -1,3 +1,4 @@
+import { ShippingAddressSchema } from '@/lib/validation/commerce-schemas';
 import { checkoutIdentityEmailSchema } from './checkout-identity-email';
 
 describe('checkoutIdentityEmailSchema', () => {
@@ -28,4 +29,14 @@ it('accepts an address at the supported 254-character maximum', () => {
   expect(
     checkoutIdentityEmailSchema.safeParse(`${localPart}@${domain}`).success
   ).toBe(true);
+});
+
+it.each([
+  'shopper+code@example.com',
+  'buyer&partner@example.com',
+  'bad@',
+])('matches shipping validation for %s', (email) => {
+  expect(checkoutIdentityEmailSchema.safeParse(email).success).toBe(
+    ShippingAddressSchema.shape.email.safeParse(email).success
+  );
 });

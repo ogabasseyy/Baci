@@ -58,7 +58,8 @@ INSERT INTO public.customer_savings_goals (id, merchant_id, customer_id, product
   start_date, maturity_date, terms_accepted_at, non_withdrawable_accepted_at)
 SELECT goal_id::uuid, 'f3830000-0000-4000-8000-000000000002', 'f3830000-0000-4000-8000-000000000022',
   'f3830000-0000-4000-8000-000000000023', 'Gap goal', 'active', 'manual', 100000, 0, 20000, 'daily',
-  current_date, current_date + 30, now(), now()
+  (statement_timestamp() AT TIME ZONE 'Africa/Lagos')::date,
+  (statement_timestamp() AT TIME ZONE 'Africa/Lagos')::date + 30, now(), now()
 FROM unnest(ARRAY['f3830000-0000-4000-8000-000000000024', 'f3830000-0000-4000-8000-000000000025',
   'f3830000-0000-4000-8000-000000000026']) goal_id;
 SELECT set_config('request.jwt.claims', '{}', true);

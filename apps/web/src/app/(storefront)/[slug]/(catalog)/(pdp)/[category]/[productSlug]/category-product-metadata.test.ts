@@ -153,6 +153,42 @@ describe('buildCategoryProductMetadata', () => {
       follow: true,
       googleBot: { index: false, follow: true, 'max-snippet': 42 },
     });
+
+    const metadataValidVariantQuery = buildCategoryProductMetadata({
+      baseUrl: 'https://zorvexa.usebaci.com',
+      merchant: {
+        business_name: 'Zorvexa',
+        slug: 'zorvexa',
+        is_published: true,
+      } as never,
+      product: baseProduct,
+      searchParams: { variantId: 'variant-1' },
+      storeSlug: 'zorvexa',
+    });
+
+    expect(metadataValidVariantQuery.robots).toMatchObject({
+      index: false,
+      follow: true,
+      googleBot: { index: false, follow: true, 'max-snippet': 42 },
+    });
+
+    const metadataConditionAndAttributeQuery = buildCategoryProductMetadata({
+      baseUrl: 'https://zorvexa.usebaci.com',
+      merchant: {
+        business_name: 'Zorvexa',
+        slug: 'zorvexa',
+        is_published: true,
+      } as never,
+      product: baseProduct,
+      searchParams: { condition: 'new', size: 'M' },
+      storeSlug: 'zorvexa',
+    });
+
+    expect(metadataConditionAndAttributeQuery.robots).toMatchObject({
+      index: false,
+      follow: true,
+      googleBot: { index: false, follow: true, 'max-snippet': 42 },
+    });
   });
 
   it('keeps a long product title whole instead of cutting "Price in Nigeria" mid-word', () => {
@@ -182,6 +218,67 @@ describe('buildCategoryProductMetadata', () => {
 
     expect(metadata.title).toEqual({
       absolute: 'Sony Alpha a7S III Mirrorless Camera Body Price in Nigeria',
+    });
+  });
+
+  it('does not duplicate a live price prefix when meta_description already states a price', () => {
+    const metadata = buildCategoryProductMetadata({
+      baseUrl: 'https://ogabassey.com',
+      merchant: {
+        business_name: 'Ogabassey',
+        country: 'NG',
+        is_published: true,
+        slug: 'ogabassey',
+      } as never,
+      product: {
+        name: 'iPhone 13',
+        slug: 'iphone-13',
+        description: 'A15 Bionic smartphone.',
+        meta_description:
+          '₦437,500 on Ogabassey. Buy iPhone 13 with warranty, nationwide GIGL delivery, and flexible payment options across Nigeria.',
+        meta_title: null,
+        category: 'Smartphones',
+        categories: { name: 'Smartphones', slug: 'smartphones' },
+        price: 437_500,
+        stock: 5,
+        status: 'active',
+        images: ['https://cdn.example.com/iphone-13.jpg'],
+      } as never,
+      storeSlug: 'ogabassey.com',
+    });
+
+    expect(metadata.description).not.toMatch(/₦437,500.*₦437,500/);
+
+    const sameAmountNonRetailMetadata = buildCategoryProductMetadata({
+      baseUrl: 'https://ogabassey.com',
+      merchant: {
+        business_name: 'Ogabassey',
+        country: 'NG',
+        is_published: true,
+        slug: 'ogabassey',
+      } as never,
+      product: {
+        name: 'USB-C Hub',
+        slug: 'usb-c-hub',
+        description: 'Multiport USB-C adapter.',
+        meta_description:
+          'Includes ₦25,000 cashback reward and fast nationwide delivery across Nigeria for laptops and tablets.',
+        meta_title: 'USB-C Hub with ₦25,000 Cashback',
+        category: 'Accessories',
+        categories: { name: 'Accessories', slug: 'accessories' },
+        price: 25_000,
+        stock: 5,
+        status: 'active',
+        images: ['https://cdn.example.com/hub.jpg'],
+      } as never,
+      storeSlug: 'ogabassey.com',
+    });
+
+    expect(sameAmountNonRetailMetadata.description).toMatch(
+      /^₦25,000 on Ogabassey\. Includes ₦25,000 cashback reward/
+    );
+    expect(sameAmountNonRetailMetadata.title).toEqual({
+      absolute: 'USB-C Hub with ₦25,000 Cashback (₦25,000) | Ogabassey',
     });
   });
 });

@@ -1,14 +1,34 @@
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DashboardMetrics, MonthlyChartData } from './actions';
 import DashboardClientPage from './client-page';
 
-const { mockSetupChecklist, mockStoreBuildStatusCard, mockUseMerchant } =
-  vi.hoisted(() => ({
-    mockSetupChecklist: vi.fn(),
-    mockStoreBuildStatusCard: vi.fn(),
-    mockUseMerchant: vi.fn(),
-  }));
+const {
+  mockRefresh,
+  mockSetupChecklist,
+  mockStoreBuildStatusCard,
+  mockUseMerchant,
+} = vi.hoisted(() => ({
+  mockRefresh: vi.fn(),
+  mockSetupChecklist: vi.fn(),
+  mockStoreBuildStatusCard: vi.fn(),
+  mockUseMerchant: vi.fn(),
+}));
+
+vi.mock('next/link', () => ({
+  default: ({
+    children,
+    href,
+    ...props
+  }: {
+    children: React.ReactNode;
+    href: string;
+  }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
 
 vi.mock('next/dynamic', () => ({
   default: () =>
@@ -18,7 +38,7 @@ vi.mock('next/dynamic', () => ({
 }));
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ refresh: vi.fn() }),
+  useRouter: () => ({ refresh: mockRefresh }),
 }));
 
 vi.mock('@/components/dashboard/setup-checklist', () => ({
@@ -58,6 +78,7 @@ const chartData: MonthlyChartData[] = [
 
 describe('DashboardClientPage', () => {
   beforeEach(() => {
+    mockRefresh.mockClear();
     mockSetupChecklist.mockClear();
     mockStoreBuildStatusCard.mockClear();
     mockUseMerchant.mockReturnValue({
@@ -108,6 +129,7 @@ describe('DashboardClientPage', () => {
     expect(mockSetupChecklist).toHaveBeenCalledWith({
       dismissible: true,
       merchantId: 'merchant-1',
+      onPublish: expect.any(Function),
     });
   });
 
@@ -146,5 +168,105 @@ describe('DashboardClientPage', () => {
     expect(screen.queryByText('Total Revenue')).not.toBeInTheDocument();
     expect(screen.queryByText('Active Orders')).not.toBeInTheDocument();
     expect(screen.queryByText('New')).not.toBeInTheDocument();
+  });
+
+  it('preserves the launch sheet on checklist publish and reloads merchant when closed', async () => {
+    const reloadMerchant = vi.fn();
+    mockUseMerchant.mockReturnValue({
+      merchant: {
+        business_name: 'Demo Store',
+        country: 'NG',
+        id: 'merchant-1',
+        is_published: false,
+        slug: 'demo-store',
+      },
+      reloadMerchant,
+    });
+
+    render(
+      <DashboardClientPage
+        initialChartData={chartData}
+        initialMetrics={metrics}
+        initialRecentSales={[]}
+      />
+    );
+
+    await screen.findByTestId('setup-checklist');
+    const onPublish = mockSetupChecklist.mock.calls.at(-1)?.[0]?.onPublish as
+      | (() => void)
+      | undefined;
+
+    act(() => {
+      onPublish?.();
+    });
+
+    expect(reloadMerchant).not.toHaveBeenCalled();
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByText('Share your store to get your first order')
+    ).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(reloadMerchant).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the launch sheet when the active merchant changes', async () => {
+    const reloadMerchant = vi.fn();
+    mockUseMerchant.mockReturnValue({
+      merchant: {
+        business_name: 'Demo Store',
+        country: 'NG',
+        id: 'merchant-1',
+        is_published: true,
+        slug: 'demo-store',
+      },
+      reloadMerchant,
+    });
+
+    const { rerender } = render(
+      <DashboardClientPage
+        initialChartData={chartData}
+        initialMetrics={metrics}
+        initialRecentSales={[]}
+      />
+    );
+
+    await screen.findByTestId('setup-checklist');
+    const onPublish = mockSetupChecklist.mock.calls.at(-1)?.[0]?.onPublish as
+      | (() => void)
+      | undefined;
+
+    act(() => {
+      onPublish?.();
+    });
+
+    expect(reloadMerchant).not.toHaveBeenCalled();
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByText('Share your store to get your first order')
+    ).toBeVisible();
+
+    mockUseMerchant.mockReturnValue({
+      merchant: {
+        business_name: 'Unpublished Store',
+        country: 'NG',
+        id: 'merchant-2',
+        is_published: false,
+        slug: 'unpublished-store',
+      },
+      reloadMerchant: vi.fn(),
+    });
+
+    rerender(
+      <DashboardClientPage
+        initialChartData={chartData}
+        initialMetrics={metrics}
+        initialRecentSales={[]}
+      />
+    );
+
+    expect(
+      screen.queryByText('Share your store to get your first order')
+    ).not.toBeInTheDocument();
   });
 });

@@ -19,11 +19,32 @@ export interface ChunkRecoveryTelemetry {
   failedAssetDeploymentId: string | null;
 }
 
+const FALLBACK_DISTINCT_ID_STORAGE_KEY = 'baci:chunk-load-recovery:distinct-id';
+let fallbackDistinctIdCache: string | null = null;
+
 function generateAnonymousDistinctId(): string {
   try {
     return `chunk-recovery-${window.crypto.randomUUID()}`;
   } catch {
     return `chunk-recovery-${Math.random().toString(36).slice(2)}`;
+  }
+}
+
+function getFallbackAnonymousDistinctId(): string {
+  try {
+    const existing = window.sessionStorage?.getItem(
+      FALLBACK_DISTINCT_ID_STORAGE_KEY
+    );
+    if (existing) {
+      return existing;
+    }
+
+    const generated = generateAnonymousDistinctId();
+    window.sessionStorage?.setItem(FALLBACK_DISTINCT_ID_STORAGE_KEY, generated);
+    return generated;
+  } catch {
+    fallbackDistinctIdCache ??= generateAnonymousDistinctId();
+    return fallbackDistinctIdCache;
   }
 }
 
@@ -67,7 +88,7 @@ export function sendChunkRecoveryTelemetry(
         failed_asset_url: telemetry.failedAssetUrl,
         page_deployment_id: telemetry.pageDeploymentId,
         pathname: telemetry.pathname,
-        distinct_id: identity.distinctId ?? generateAnonymousDistinctId(),
+        distinct_id: identity.distinctId ?? getFallbackAnonymousDistinctId(),
         recovery_action: telemetry.action,
         runtime: 'browser',
         trigger_source: telemetry.triggerSource,

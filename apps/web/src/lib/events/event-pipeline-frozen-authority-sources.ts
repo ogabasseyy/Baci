@@ -7,7 +7,7 @@ export const frozenEventPipelineAuthoritySources = {
 
 export const eventPipelineFrozenRoutes = {
   'apps/web/src/app/api/analytics/ads/route.ts':
-    'dc74e421113d3447a816559282bcd0612c49d68d92403cafe5e9cb7001a35e50',
+    '5b988e74e349d2eb8178d1da9a06ed1d9105f52342b30279ed2ee399a5e74786',
   'apps/web/src/app/api/analytics/facebook-capi/route.ts':
     'd3f90424593ade0d945da79006044a1132779217e1144dc006056d9060f0715c',
   'apps/web/src/app/api/analytics/ga4/route.ts':
@@ -126,11 +126,35 @@ export const eventPipelineFrozenRoutes = {
   // signs server-verified claims for the existing order RPC. The rollout flag
   // defaults off; this change adds no privileged-client construction, payment,
   // notification, tenant, credential, or event-dispatch authority.
+  // Native Oxygen admission checks the authenticated order client and the
+  // resolved merchant before replay. Bank-offer creation uses the existing
+  // merchant-scoped signer and event recorder. Neither adds event authority.
+  // Re-pinned for edge_anonymous_cart server-cart checkout binding: delegates
+  // to resolveOrderCartAuthority (shared_cart or edge_anonymous_cart) on the
+  // existing caller RLS client. Adds no service-role, payment, notification,
+  // credential, or event-dispatch authority.
+  // Re-pinned for Phase 1 customizable Pay on Delivery (normalized POD method
+  // and catalog/subtotal error mapping) and optional invoice billing_company_name
+  // persistence via persistInvoiceBillingCompany (normal caller RLS client, no
+  // service-role, notification, credential, or event-dispatch authority).
+  // Re-pinned for optional invoice_due_days persistence via
+  // persistInvoicePaymentDueDate and idempotency-hash forwarding (normal caller
+  // RLS client, no service-role, notification, credential, or event-dispatch authority).
+  // Re-pinned for 409 DUPLICATE_OPEN_OXYGEN_ORDER mapping from create_storefront_order
+  // (existing caller RLS client; no privileged, payment, notification, credential,
+  // or event-dispatch authority).
+  // Re-pinned for Ogabassey Assurance item validation (validateOrderAssuranceItems)
+  // and email summary (summarizeOrderAssuranceForEmail); no privileged, payment,
+  // notification, credential, or event-dispatch authority is added.
+  // #4935 added payment_completed telemetry and order fields to the existing
+  // query. No new admin client or credential path was introduced.
   'apps/web/src/app/api/orders/route.ts':
-    'a5589c0931eb28e0e579925aa97978be7faec6246fefada2c781a9217bd38b90',
+    '45fabbd06d2b0af84a2ffb91e9dcfadc3744c8b048ceac3da8c45deac418208f',
   // Juicyway webhook settlement changed in the merchant-wallet feature. Bind
   // reviewed bytes to a content receipt so inherited-authority checks stay
   // squash-safe after merge.
+  // #4935 added payment_completed telemetry and order fields to the existing
+  // query. No new admin client or credential path was introduced.
   'apps/web/src/app/api/payments/juicyway/webhook/route.ts':
-    'a8748056acf57c8fe4aea5b5dbf6a2bbcd1599e7aa57af3130cf95c277e61ef5',
+    'edc34807c0a46fc402c5de29563e849942545b7ae278b38e926553279574ae52',
 } as const;

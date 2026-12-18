@@ -1,5 +1,9 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
+import {
+  CUSTOMER_SESSION_HINT_COOKIE,
+  CUSTOMER_SESSION_HINT_MAX_AGE_SECONDS,
+} from '@/contexts/customer-session-hint';
 import { logger } from '@/lib/logger';
 import {
   checkStorefrontOtpVerifyLockout,
@@ -159,16 +163,6 @@ export async function POST(request: Request) {
       // Don't fail the login, just log the error
     }
 
-    // Fetch the customer record
-    const { data: customer } = await supabase
-      .from('customers')
-      .select(
-        'id, full_name, email, phone, date_of_birth, saved_addresses, total_orders, total_spent'
-      )
-      .eq('merchant_id', merchant.id)
-      .eq('user_id', authData.user.id)
-      .single();
-
     // Defense-in-depth: only honor audience='native' (which returns the
     // refresh_token in the JSON body) when the request is not from a browser
     // origin. In-page scripts could otherwise spoof audience='native' to read
@@ -192,6 +186,22 @@ export async function POST(request: Request) {
       );
     }
 
+    // Native clients hydrate the linked customer under the installed session.
+    // Older clients and browser requests still receive the full profile.
+    const sessionOnly =
+      resolvedAudience === 'native' &&
+      validationResult.data.sessionOnly === true;
+    const { data: customer } = sessionOnly
+      ? { data: null }
+      : await supabase
+          .from('customers')
+          .select(
+            'id, full_name, email, phone, date_of_birth, saved_addresses, total_orders, total_spent'
+          )
+          .eq('merchant_id', merchant.id)
+          .eq('user_id', authData.user.id)
+          .single();
+
     // The native guard above already 500s when the session/tokens are absent,
     // so narrowing on `baseSession` here keeps the native fields typed as
     // strings (no spurious `| undefined`) without a non-null assertion.
@@ -210,20 +220,33 @@ export async function POST(request: Request) {
             expires_at: baseSession?.expires_at,
           };
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       success: true,
       message: 'Login successful',
       user: {
         id: authData.user.id,
         email: verifiedEmail,
       },
-      customer: customer || {
-        id: customerId,
-        email: verifiedEmail,
-        full_name: verifiedEmail.split('@')[0],
-      },
+      customer: sessionOnly
+        ? undefined
+        : customer || {
+            id: customerId,
+            email: verifiedEmail,
+            full_name: verifiedEmail.split('@')[0],
+          },
       session,
     });
+
+    if (resolvedAudience !== 'native') {
+      response.cookies.set(CUSTOMER_SESSION_HINT_COOKIE, '1', {
+        path: '/',
+        maxAge: CUSTOMER_SESSION_HINT_MAX_AGE_SECONDS,
+        sameSite: 'lax',
+        secure: new URL(request.url).protocol === 'https:',
+      });
+    }
+
+    return response;
   } catch (error) {
     logger.error({
       message: 'Verify code internal error',

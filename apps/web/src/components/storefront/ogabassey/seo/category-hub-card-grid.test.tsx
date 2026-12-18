@@ -30,18 +30,32 @@ describe('CategoryHubCardGrid', () => {
     expect(
       screen.getByRole('heading', { name: 'Best for' })
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole('link', { name: 'Best for Photography' })
-    ).toHaveAttribute('href', '/smartphones/apple-pro');
+    const primaryLink = screen.getByRole('link', {
+      name: 'Best for Photography',
+    });
+    expect(primaryLink).toHaveAttribute('href', '/smartphones/apple-pro');
+    expect(primaryLink).toHaveClass(
+      'ogabassey-category-hub-card__link',
+      'inline-flex',
+      'min-h-6',
+      'min-w-6',
+      'items-center'
+    );
     expect(screen.getByText('Strong camera options.')).toBeInTheDocument();
     expect(screen.getByText('Smartphones')).toBeInTheDocument();
-    expect(
-      screen.getByRole('link', {
-        name: 'Compare Apple Pro vs Samsung Ultra',
-      })
-    ).toHaveAttribute(
+    const compareLink = screen.getByRole('link', {
+      name: 'Compare Apple Pro vs Samsung Ultra',
+    });
+    expect(compareLink).toHaveAttribute(
       'href',
       '/smartphones/compare/apple-pro-vs-samsung-ultra'
+    );
+    expect(compareLink).toHaveClass(
+      'ogabassey-category-hub-card__link',
+      'inline-flex',
+      'min-h-6',
+      'min-w-6',
+      'items-center'
     );
   });
 

@@ -1,6 +1,8 @@
 import type { CartSnapshot } from '@baci/shared/cart';
+import type { Dispatch } from 'react';
 import { deriveDisplay } from './shared-cart-display';
 import type {
+  SharedCartAction,
   SharedCartIntent,
   SharedCartPendingEntry,
   SharedCartState,
@@ -47,7 +49,10 @@ export function adoptSnapshot(
             (!entry.silent && entry.intent.kind === 'add') ||
             ('target' in entry.intent && entry.intent.target.kind === 'temp')
         )
-        .map((entry) => ({ ...entry, state: 'queued' as const })),
+        .map(({ santaSent: _sent, ...entry }) => ({
+          ...entry,
+          state: 'queued' as const,
+        })),
       importStatus: 'skipped',
       // The terminal cart's capacity outcome no longer applies; leaving
       // it would strand the checkout capacity gate on dead recovery
@@ -137,6 +142,26 @@ export function targetTempId(intent: SharedCartIntent): string | undefined {
     return intent.target.kind === 'temp' ? intent.target.tempId : undefined;
   }
   return undefined;
+}
+
+export function settleDroppedImportOps(
+  importOpIds: Set<string>,
+  state: SharedCartState,
+  generation: number,
+  dispatch: Dispatch<SharedCartAction>
+): void {
+  if (importOpIds.size === 0) return;
+  const queued = new Set(state.queue.map((entry) => entry.operationId));
+  for (const operationId of [...importOpIds]) {
+    if (!queued.has(operationId)) importOpIds.delete(operationId);
+  }
+  if (importOpIds.size === 0 && state.importStatus === 'pending') {
+    dispatch({
+      code: state.syncError ?? 'version_conflict',
+      generation,
+      type: 'import/failed',
+    });
+  }
 }
 
 /** Clear only an adoption failure when the shopper explicitly retries linking. */

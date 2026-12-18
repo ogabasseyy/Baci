@@ -1,3 +1,4 @@
+import { QUIZ_DEFAULT_TIME_PER_QUESTION_SECONDS } from '@baci/shared/constants';
 import type { QuizEvent } from '@/services/quiz';
 import { QuizServiceError } from '@/services/quiz-types';
 
@@ -109,6 +110,37 @@ export function formatQuizClock(
   });
 }
 
+/**
+ * Clock time for a quiz window edge, with the day added when that edge is not
+ * today: a bare "Closed 12:34 AM" cannot tell a shopper which day it was.
+ */
+export function formatQuizClockWithDay(
+  value: string | null,
+  locale?: string,
+  timeZone?: string,
+  nowMs: number = Date.now()
+): string {
+  const clock = formatQuizClock(value, locale, timeZone);
+  if (!value || Number.isNaN(Date.parse(value))) return clock;
+  const resolvedLocale = locale || getFallbackLocale();
+  const dayKey = (date: Date) => getGregorianDateKey(date, timeZone);
+  const date = new Date(value);
+  if (dayKey(date) === dayKey(new Date(nowMs))) return clock;
+  const yearOf = (target: Date) =>
+    getGregorianDateKey(target, timeZone).slice(0, 4);
+  const day = date.toLocaleDateString(resolvedLocale, {
+    // Same calendar as the day comparison above: a locale whose default
+    // calendar is not Gregorian must not show a different day or year.
+    calendar: 'gregory',
+    day: 'numeric',
+    month: 'short',
+    timeZone,
+    // A quiz from another year would be ambiguous without it.
+    ...(yearOf(date) === yearOf(new Date(nowMs)) ? {} : { year: 'numeric' }),
+  });
+  return `${day}, ${clock}`;
+}
+
 export function getPrizeMomentLabel(
   event: QuizEvent,
   serverNow = new Date().toISOString(),
@@ -162,6 +194,15 @@ export function isQuizRecoveryCurrent(
   return state.status === 'ready';
 }
 
+export function quizLastEntryMs(event: QuizEvent): number {
+  if (!event.endsAt) return Number.POSITIVE_INFINITY;
+  return (
+    Date.parse(event.endsAt) -
+    (event.timePerQuestionSeconds ?? QUIZ_DEFAULT_TIME_PER_QUESTION_SECONDS) *
+      1000
+  );
+}
+
 export function canPlayAnotherQuizAttempt(
   event: QuizEvent | undefined,
   serverNow?: string | null
@@ -174,10 +215,10 @@ export function canPlayAnotherQuizAttempt(
     return false;
   }
   if (!event.endsAt) return true;
-  const endsAt = Date.parse(event.endsAt);
-  if (Number.isNaN(endsAt)) return false;
+  const lastEntry = quizLastEntryMs(event);
+  if (Number.isNaN(lastEntry)) return false;
   const authoritativeNow = serverNow ?? event.serverNow;
   if (!authoritativeNow) return true;
   const now = Date.parse(authoritativeNow);
-  return !Number.isNaN(now) && endsAt > now;
+  return !Number.isNaN(now) && now <= lastEntry;
 }

@@ -13,13 +13,11 @@ import {
   QuoteStorageUnavailable,
   resolveStorefrontQuoteSession,
 } from '@/lib/shipping/storefront-quote-attestation';
-import {
-  MERCHANT_PROVIDER_CODE,
-  type QuoteRequest,
-} from '@/lib/shipping/types';
+import { MERCHANT_PROVIDER_CODE } from '@/lib/shipping/types';
 import { createClient } from '@/lib/supabase/server';
 import { QuoteRequestSchema } from '@/schemas/shipping';
 import { postAdminOrderGiglQuote } from './admin-order-gigl-quote';
+import { buildStorefrontQuoteRequest } from './build-storefront-quote-request';
 import { loadPublicMerchantRates } from './load-public-merchant-rates';
 import { toPublicQuoteResponse } from './public-quote-response';
 import { resolveQuoteMerchantContext } from './quote-merchant-context';
@@ -173,20 +171,13 @@ export async function POST(request: NextRequest) {
       data.sessionId,
       requestedCapability
     );
-    const quoteRequest: QuoteRequest = {
+    const quoteRequest = await buildStorefrontQuoteRequest({
+      data,
       merchantId: merchantContext.merchantId,
+      quoteSession,
       sender: senderResult.sender,
-      receiver: {
-        ...data.receiver,
-        phone: data.receiver.phone || '',
-        country: data.receiver.country,
-        countryCode: data.receiver.countryCode,
-      },
-      items: data.items,
-      sessionId: quoteSession,
-      shipmentType: data.shipmentType,
-      deliveryPreference: data.deliveryPreference,
-    };
+      supabase,
+    });
 
     const merchantRateResult = await merchantQuotesPromise;
     const sourceResponse = await orchestrateQuoteSources({
@@ -198,9 +189,14 @@ export async function POST(request: NextRequest) {
       includeMerchantRateQuotes,
       sessionId: quoteSession,
       getCarrierQuotes: async (request, allowedProviderCodes) => {
-        if (quoteRequest.merchantId && allowedProviderCodes?.length !== 0)
+        const selectedProviders = data.carrier
+          ? (allowedProviderCodes?.filter(
+              (provider) => provider === data.carrier
+            ) ?? [])
+          : allowedProviderCodes;
+        if (quoteRequest.merchantId && selectedProviders?.length !== 0)
           await assertStorefrontQuoteStorage(supabase, quoteRequest.merchantId);
-        return shippingService.getQuotes(request, allowedProviderCodes);
+        return shippingService.getQuotes(request, selectedProviders);
       },
     });
 
@@ -238,7 +234,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const result = NextResponse.json(toPublicQuoteResponse(response));
+    const result = NextResponse.json({
+      ...toPublicQuoteResponse(response),
+      ...(data.shipmentType === 'domestic' &&
+      quoteRequest.receiver.countryCode === 'NG'
+        ? { receiverState: quoteRequest.receiver.state }
+        : {}),
+    });
     result.headers.set('Cache-Control', 'no-store');
     if (persistenceResults.length && quoteRequest.merchantId) {
       const capability = createQuoteReadCapability(

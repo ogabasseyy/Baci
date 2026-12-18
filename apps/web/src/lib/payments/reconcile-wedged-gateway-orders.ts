@@ -2,9 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { logger } from '@/lib/logger';
 import { finalizeOrderGatewayPayment } from '@/lib/payments/finalize-order-gateway-payment';
 import { finalizeVerifiedWedge } from '@/lib/payments/finalize-verified-wedge';
+import { handleUnverifiedWedge } from '@/lib/payments/handle-unverified-wedge';
 import { interleaveWedgeCandidates } from '@/lib/payments/interleave-wedge-candidates';
-import { normalizeCurrencyCode } from '@/lib/payments/normalize-currency-code';
-import { normalizePaymentGateway } from '@/lib/payments/normalize-payment-gateway';
 import type {
   WedgedCandidate,
   WedgedOrderSweepSummary,
@@ -18,13 +17,12 @@ import {
   buildJuicywayVerificationContext,
   type HealableGateway,
   isHealableGateway,
-  isTerminalGatewayVerificationReason,
   verifyGatewayCharge,
 } from '@/lib/payments/verify-gateway-charge';
+import { verifyWedgedGatewayEvidence } from '@/lib/payments/verify-wedged-gateway-evidence';
 
 // Reverify wedged captures; file and stamp terminal outcomes once.
 
-const AMOUNT_TOLERANCE_MAJOR_UNITS = 0.01;
 const DEFAULT_LIMIT = 10;
 // Grace period so the sweep never races a webhook that is mid-flight.
 const DEFAULT_OLDER_THAN_MINUTES = 15;
@@ -195,63 +193,16 @@ export async function reconcileWedgedGatewayOrders({
       );
 
       if (!verification.ok) {
-        summary.skipped.push({
-          reason: verification.reason,
-          transactionId: candidate.id,
-        });
-        if (isTerminalGatewayVerificationReason(verification.reason)) {
-          // Definitive gateway verdict or evidence mismatch: file for ops and
-          // retire the row. Transient/pending outcomes stay in the sweep.
-          await retireWedgeWithReview({
-            candidate,
-            reason: `Wedge sweep: ${candidate.gateway} could not safely confirm reference ${candidate.gateway_reference} (${verification.reason}${verification.gatewayStatus ? `: ${verification.gatewayStatus}` : ''}); manual reconciliation required`,
-            resolution:
-              verification.reason === 'gateway_status_not_success'
-                ? 'gateway_verification_negative'
-                : verification.reason,
-            supabase,
-          });
-        }
-        // Transient verification failures stay unstamped and retry next run.
-        continue;
-      }
-
-      const expectedAmount = Number(candidate.amount) || 0;
-      if (
-        candidate.gateway !== 'juicyway' &&
-        Math.abs(verification.amount - expectedAmount) >
-          AMOUNT_TOLERANCE_MAJOR_UNITS
-      ) {
-        summary.skipped.push({
-          reason: 'amount_mismatch',
-          transactionId: candidate.id,
-        });
-        // A real-money discrepancy must stay visible to ops after the row
-        // retires from the hourly batch.
-        await retireWedgeWithReview({
+        await handleUnverifiedWedge({
           candidate,
-          reason: `Wedge sweep: gateway verified amount ${verification.amount} does not match transaction amount ${expectedAmount} for ${candidate.gateway} reference ${candidate.gateway_reference}`,
-          resolution: 'amount_mismatch',
+          finalizePayment: finalizeOrderGatewayPayment,
+          retire: retireWedgeWithReview,
+          stamp: stampWedgeResolution,
+          scheduleAfter,
+          signal: verifySignal,
+          summary,
           supabase,
-        });
-        continue;
-      }
-      if (
-        normalizePaymentGateway(candidate.gateway) !== 'JUICYWAY' &&
-        candidate.currency &&
-        verification.currency &&
-        normalizeCurrencyCode(candidate.currency) !==
-          normalizeCurrencyCode(verification.currency)
-      ) {
-        summary.skipped.push({
-          reason: 'currency_mismatch',
-          transactionId: candidate.id,
-        });
-        await retireWedgeWithReview({
-          candidate,
-          reason: `Wedge sweep: gateway verified currency ${verification.currency} does not match transaction currency ${candidate.currency} for ${candidate.gateway} reference ${candidate.gateway_reference}`,
-          resolution: 'currency_mismatch',
-          supabase,
+          verification,
         });
         continue;
       }
@@ -263,6 +214,23 @@ export async function reconcileWedgedGatewayOrders({
         WedgedCandidate,
         'gateway' | 'gateway_reference'
       > & { gateway: HealableGateway; gateway_reference: string };
+      const evidenceOutcome = await verifyWedgedGatewayEvidence({
+        candidate: healableCandidate,
+        summary,
+        supabase,
+        verification,
+      });
+      if (!evidenceOutcome.ok) {
+        if (evidenceOutcome.retire) {
+          await retireWedgeWithReview({
+            candidate: healableCandidate,
+            reason: evidenceOutcome.retire.reason,
+            resolution: evidenceOutcome.retire.resolution,
+            supabase,
+          });
+        }
+        continue;
+      }
       const finalizeAction = await finalizeVerifiedWedge({
         candidate: healableCandidate,
         deadlineMs,

@@ -122,3 +122,33 @@ it('asserts the build merchant so unsupported builds fail closed', async () => {
     })
   );
 });
+
+it('sends the catalogue query and follow-up separately and guards double taps', async () => {
+  process.env.EXPO_PUBLIC_SEARCH_ASSIST_URL =
+    'http://localhost:3001/api/search/assist';
+  mockFetch.mockReset().mockResolvedValue({ ok: true });
+  let finish: () => void = () => {};
+  mockRead.mockReset().mockImplementation(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      })
+  );
+  const { result } = renderHook(() => useSearchAssistance('iphone 14'));
+  const question = 'Which ones are under ₦600,000?';
+  let pending: Promise<void> | undefined;
+  await act(async () => {
+    pending = result.current.ask(question);
+    await result.current.ask(question);
+  });
+  expect(mockFetch).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(mockFetch.mock.calls[0][1].body)).toEqual({
+    query: 'iphone 14',
+    question,
+    requestId: '019c6e27-e55b-73d1-87d8-4e01f1f75043',
+  });
+  await act(async () => {
+    finish();
+    await pending;
+  });
+});

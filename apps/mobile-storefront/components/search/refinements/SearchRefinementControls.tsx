@@ -5,21 +5,16 @@ import {
   SEARCH_SORT_OPTIONS,
   type SearchRefinements,
 } from '@baci/shared/lib';
+import { formatMoney } from '@baci/shared/money';
+import Ionicons from '@react-native-vector-icons/ionicons';
 import { useEffect, useRef, useState } from 'react';
 import type { ScrollViewInstance } from 'react-native';
-import {
-  Modal,
-  Pressable,
-  ScrollView,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import AppKeyboardContainer from '@/components/ui/AppKeyboardContainer';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ShortcutTileBackdrop } from '@/components/storefront/ShortcutTileBackdrop';
 import type Colors from '@/constants/Colors';
 import { useKeyboard } from '@/hooks/use-keyboard';
 import { SearchRefinementFields } from './SearchRefinementFields';
+import { SearchRefinementSheet } from './SearchRefinementSheet';
 import { SearchRefinementToolbar } from './SearchRefinementToolbar';
 import { styles } from './search-refinement-styles';
 
@@ -31,6 +26,7 @@ interface Props {
   brands: string[];
   categories: { id: string; name: string }[];
   colors: (typeof Colors)['light'];
+  currency?: string;
   onCommit: (next: SearchRefinements) => void;
   invalidFilters?: boolean;
   facetError?: string | null;
@@ -45,6 +41,7 @@ export function SearchRefinementControls({
   brands,
   categories,
   colors,
+  currency = 'NGN',
   onCommit,
   facetError,
   invalidFilters,
@@ -60,8 +57,6 @@ export function SearchRefinementControls({
   const [maximum, setMaximum] = useState('');
   const [brandQuery, setBrandQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
   const { dismissKeyboard } = useKeyboard();
   const scroll = useRef<ScrollViewInstance>(null);
   const positions = useRef<Record<string, number>>({});
@@ -103,36 +98,61 @@ export function SearchRefinementControls({
     selected = false,
     role: 'button' | 'checkbox' | 'radio' = 'button',
     key = label
-  ) => (
-    <Pressable
-      key={key}
-      accessibilityRole={role}
-      accessibilityLabel={label}
-      accessibilityState={
-        role === 'button' ? { selected } : { checked: selected }
-      }
-      onPress={onPress}
-      style={[
-        styles.choice,
-        {
-          borderColor: selected ? colors.primary : colors.border,
-          backgroundColor: selected ? colors.muted : colors.card,
-        },
-      ]}
-    >
-      <Text style={labelStyle}>
-        {selected ? '✓ ' : ''}
-        {label}
-      </Text>
-    </Pressable>
-  );
-  const chips = getSearchRefinementChips(criteria, categories);
+  ) => {
+    const isSortChoice = panel === 'sort' && role === 'radio';
+    const labelColor =
+      isSortChoice && selected ? colors.primaryForeground : colors.text;
+    return (
+      <Pressable
+        key={key}
+        accessibilityRole={role}
+        accessibilityLabel={label}
+        accessibilityState={
+          role === 'button' ? { selected } : { checked: selected }
+        }
+        onPress={onPress}
+        style={
+          isSortChoice
+            ? styles.puzzleChoice
+            : [
+                styles.choice,
+                {
+                  borderColor: selected ? colors.primary : colors.border,
+                  backgroundColor: selected ? colors.muted : colors.card,
+                },
+              ]
+        }
+      >
+        {isSortChoice && (
+          <ShortcutTileBackdrop
+            color={selected ? colors.primary : colors.input}
+            shortEdgesOnly
+            shortEdgeWidth={14}
+          />
+        )}
+        <Text
+          style={[isSortChoice && styles.headerDetail, { color: labelColor }]}
+        >
+          {selected && !isSortChoice ? '✓ ' : ''}
+          {label}
+        </Text>
+        {selected && isSortChoice && (
+          <Ionicons name="checkmark" size={20} color={labelColor} />
+        )}
+      </Pressable>
+    );
+  };
+  const formatPrice = (price: number) =>
+    formatMoney(price, currency, { minimumFractionDigits: 0 });
+  const chips = getSearchRefinementChips(criteria, categories, formatPrice);
   return (
     <>
       <SearchRefinementToolbar
         criteria={criteria}
         categories={categories}
         processors={processors}
+        brands={brands}
+        conditions={conditions}
         colors={colors}
         chipsCount={chips.length}
         filtersExpandedKey={panel === 'filters' ? group.current : null}
@@ -147,19 +167,45 @@ export function SearchRefinementControls({
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.chips}
         >
-          {chips.map((chip) =>
-            action(
-              `Remove ${chip.label} filter`,
-              () => onCommit(chip.next),
-              false,
-              'button',
-              chip.key
-            )
+          {chips.map((chip) => {
+            const label =
+              chip.key === 'price' &&
+              criteria.minPrice === undefined &&
+              criteria.maxPrice !== undefined
+                ? `Up to ${formatPrice(criteria.maxPrice)}`
+                : chip.label;
+            return (
+              <Pressable
+                key={chip.key}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${label} filter`}
+                onPress={() => onCommit(chip.next)}
+                style={[
+                  styles.appliedPill,
+                  {
+                    backgroundColor: colors.primaryLowOpacity,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <Text style={[styles.headerDetail, labelStyle]}>{label}</Text>
+                <Ionicons name="close" size={14} color={colors.icon} />
+              </Pressable>
+            );
+          })}
+          {(chips.length > 1 || invalidFilters) && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() =>
+                onCommit({ ...emptySearchRefinements(), sort: criteria.sort })
+              }
+              style={[styles.appliedPill, { borderColor: 'transparent' }]}
+            >
+              <Text style={[styles.headerDetail, { color: colors.primary }]}>
+                Clear all
+              </Text>
+            </Pressable>
           )}
-          {(chips.length > 0 || invalidFilters) &&
-            action('Clear filters', () =>
-              onCommit({ ...emptySearchRefinements(), sort: criteria.sort })
-            )}
         </ScrollView>
       )}
       {facetError && (
@@ -168,116 +214,66 @@ export function SearchRefinementControls({
           {action('Retry filters', () => onRetryFacets?.())}
         </View>
       )}
-      <Modal
-        visible={panel !== null}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setPanel(null)}
+      <SearchRefinementSheet
+        panel={panel}
+        colors={colors}
+        error={error}
+        scrollRef={scroll}
+        onClose={() => setPanel(null)}
         onShow={() =>
           scroll.current?.scrollTo({
             y: positions.current[group.current] ?? 0,
             animated: false,
           })
         }
-        accessibilityViewIsModal
+        onClear={() => {
+          setDraft({ ...emptySearchRefinements(), sort: draft.sort });
+          setMinimum('');
+          setMaximum('');
+          setError(null);
+        }}
+        onApply={apply}
       >
-        <View style={styles.overlay}>
-          <AppKeyboardContainer style={styles.keyboard}>
-            <View
-              testID="search-refinement-panel"
-              style={[
-                styles.panel,
-                {
-                  backgroundColor: colors.card,
-                  paddingTop: 12,
-                  paddingBottom: insets.bottom + 12,
-                  maxHeight: height * 0.72,
-                  height: panel === 'filters' ? height * 0.72 : undefined,
-                },
-              ]}
-              accessibilityViewIsModal
-            >
-              <View style={styles.panelHeader}>
-                <Text
-                  accessibilityRole="header"
-                  style={[styles.heading, labelStyle]}
-                >
-                  {panel === 'sort' ? 'Sort results' : 'Filters'}
-                </Text>
-                {action(panel === 'sort' ? 'Close sort' : 'Close filters', () =>
-                  setPanel(null)
-                )}
-              </View>
-              <ScrollView
-                ref={scroll}
-                style={styles.body}
-                keyboardShouldPersistTaps="handled"
-                contentContainerStyle={styles.section}
-              >
-                {panel === 'sort' ? (
-                  SEARCH_SORT_OPTIONS.map((option) =>
-                    action(
-                      option.label,
-                      () => {
-                        setPanel(null);
-                        // Commit from the prepared draft, not the stale
-                        // criteria prop: onPrepare may have committed a new
-                        // query and reset refinements for it.
-                        onCommit({ ...draft, sort: option.value });
-                      },
-                      draft.sort === option.value,
-                      'radio'
-                    )
-                  )
-                ) : (
-                  <SearchRefinementFields
-                    focusGroup={group.current}
-                    {...{
-                      brands,
-                      conditions,
-                      processors,
-                      categories,
-                      draft,
-                      setDraft,
-                      minimum,
-                      maximum,
-                      setMinimum,
-                      setMaximum,
-                      brandQuery,
-                      setBrandQuery,
-                      setError,
-                      colors,
-                      positions,
-                      action,
-                    }}
-                  />
-                )}
-              </ScrollView>
-              {panel === 'filters' && (
-                <View style={styles.footer}>
-                  {error && (
-                    <Text accessibilityRole="alert" style={labelStyle}>
-                      {error}
-                    </Text>
-                  )}
-                  <View style={styles.quick}>
-                    {action('Clear', () => {
-                      setDraft({
-                        ...emptySearchRefinements(),
-                        sort: draft.sort,
-                      });
-                      setMinimum('');
-                      setMaximum('');
-                      setError(null);
-                    })}
-                    {action('Apply filters', apply)}
-                  </View>
-                </View>
-              )}
-            </View>
-          </AppKeyboardContainer>
-        </View>
-      </Modal>
+        {panel === 'sort' ? (
+          SEARCH_SORT_OPTIONS.map((option) =>
+            action(
+              option.label,
+              () => {
+                setPanel(null);
+                // Commit from the prepared draft, not the stale
+                // criteria prop: onPrepare may have committed a new
+                // query and reset refinements for it.
+                onCommit({ ...draft, sort: option.value });
+              },
+              draft.sort === option.value,
+              'radio'
+            )
+          )
+        ) : (
+          <SearchRefinementFields
+            focusGroup={group.current}
+            currencyLabel={currency === 'NGN' ? '₦' : currency}
+            {...{
+              brands,
+              conditions,
+              processors,
+              categories,
+              draft,
+              setDraft,
+              minimum,
+              maximum,
+              setMinimum,
+              setMaximum,
+              brandQuery,
+              setBrandQuery,
+              setError,
+              colors,
+              positions,
+              action,
+            }}
+          />
+        )}
+      </SearchRefinementSheet>
     </>
   );
 }

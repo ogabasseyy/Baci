@@ -35,7 +35,8 @@ export function CheckoutStepSection({
   }, [active, focusOnActivate]);
   return (
     <div
-      className={`bg-white rounded-2xl shadow-sm border ${active ? 'border-store-primary ring-1 ring-store-primary/20' : 'border-gray-100'} transition-all duration-300`}
+      data-active={active}
+      className={`ogabassey-checkout-page__step bg-white rounded-2xl shadow-sm border ${active ? 'border-store-primary ring-1 ring-store-primary/20' : 'border-gray-100'} transition-all duration-300`}
     >
       <h2>
         <button
@@ -44,7 +45,6 @@ export function CheckoutStepSection({
           type="button"
           onClick={onOpen}
           disabled={disabled}
-          aria-label={title}
           aria-describedby={
             completed && !active && summary ? `${id}-summary` : undefined
           }
@@ -63,18 +63,24 @@ export function CheckoutStepSection({
               {title}
             </span>
             {completed && !active && summary && (
-              <span
-                id={`${id}-summary`}
-                className="block mt-1 pl-8 text-xs font-normal text-gray-500 truncate"
-              >
-                {summary}
-              </span>
+              <>
+                {' '}
+                <span
+                  id={`${id}-summary`}
+                  className="block mt-1 pl-8 text-xs font-normal text-gray-500 truncate"
+                >
+                  {summary}
+                </span>
+              </>
             )}
           </span>
           {completed && !active && (
-            <span className="text-sm font-semibold text-store-primary underline-offset-4 hover:underline shrink-0">
-              Edit
-            </span>
+            <>
+              {' '}
+              <span className="text-sm font-semibold text-store-primary underline-offset-4 hover:underline shrink-0">
+                Edit
+              </span>
+            </>
           )}
         </button>
       </h2>

@@ -1,3 +1,4 @@
+import { normalizeStorefrontBrandSettings } from '@baci/shared';
 import type { MerchantData } from '@/hooks/use-merchant';
 import type { CachedMerchant } from '@/lib/cached-data';
 import { parseXEventIds } from '@/lib/x-ads/parse-x-event-ids';
@@ -57,6 +58,7 @@ const PUBLIC_FEATURE_SETTING_KEYS = [
   'loyalty_enabled',
   'low_stock_threshold',
   'order_tracking_enabled',
+  'oxygen_enabled',
   'pay_on_delivery_enabled',
   'paystack_enabled',
   'wallet_paystack_dva_enabled',
@@ -184,6 +186,9 @@ export function toTemplateMerchantData(merchant: CachedMerchant): MerchantData {
     user_id: '',
     business_name: merchant.business_name,
     business_type: merchant.business_type,
+    site_title: merchant.site_title,
+    site_tagline: merchant.site_tagline,
+    site_description: merchant.site_description,
     email: merchant.email,
     phone: merchant.phone,
     logo_url: merchant.logo_url,
@@ -216,6 +221,10 @@ export function toTemplateMerchantData(merchant: CachedMerchant): MerchantData {
     registered_address: merchant.registered_address,
     tax_identification_number: merchant.tax_identification_number,
     trust_profile: merchant.trust_profile,
+    storefront_brand_settings:
+      merchant.storefront_brand_settings != null
+        ? normalizeStorefrontBrandSettings(merchant.storefront_brand_settings)
+        : merchant.storefront_brand_settings,
     is_published: merchant.is_published,
     feature_settings: pickPublicFeatureSettings(merchant.feature_settings),
     template_id: merchant.template_id,
@@ -224,8 +233,6 @@ export function toTemplateMerchantData(merchant: CachedMerchant): MerchantData {
     published_config: merchant.published_config,
     vat_registration_status: merchant.vat_registration_status,
     vat_rate: merchant.vat_rate,
-    hero_slides: merchant.hero_slides,
-    mobile_hero_slides: merchant.mobile_hero_slides,
     about_page: merchant.about_page,
     faq_items: merchant.faq_items,
   };

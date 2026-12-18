@@ -3,12 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Database } from '@/types/supabase';
 import { persistPaystackDvaAssignment } from './persist-paystack-dva-assignment';
 
-const { mockLoggerError } = vi.hoisted(() => ({
+const { mockLoggerError, mockLoggerWarn } = vi.hoisted(() => ({
   mockLoggerError: vi.fn(),
+  mockLoggerWarn: vi.fn(),
 }));
 
 vi.mock('@/lib/logger', () => ({
-  logger: { error: mockLoggerError },
+  logger: { error: mockLoggerError, warn: mockLoggerWarn },
 }));
 
 vi.mock('@/env', () => ({
@@ -126,5 +127,39 @@ describe('persistPaystackDvaAssignment', () => {
     expect(await result?.json()).toMatchObject({
       code: 'DVA_PERSISTENCE_FAILED',
     });
+  });
+
+  it('returns 409 PAYSTACK_DVA_IN_USE with wallet guidance on wallet_conflict', async () => {
+    const { client } = createSupabase('wallet_conflict');
+
+    const result = await persistPaystackDvaAssignment(client, assignment);
+
+    expect(result?.status).toBe(409);
+    expect(await result?.json()).toEqual({
+      code: 'PAYSTACK_DVA_IN_USE',
+      error:
+        'Your bank transfer account is already linked to your store wallet. Please choose Card or another payment method to complete this order.',
+    });
+    expect(mockLoggerWarn).toHaveBeenCalledWith({
+      message: 'Paystack DVA reservation conflicted with an active account',
+      orderId: assignment.orderId,
+      reservationStatus: 'wallet_conflict',
+    });
+    expect(mockLoggerError).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['conflict', null],
+    [null, { message: 'PAYSTACK_DVA_ALIAS_CONFLICT' }],
+  ] as const)('returns 409 PAYSTACK_DVA_IN_USE on %s order conflict', async (reservationStatus, error) => {
+    const { client } = createSupabase(reservationStatus, error);
+
+    const result = await persistPaystackDvaAssignment(client, assignment);
+
+    expect(result?.status).toBe(409);
+    expect(await result?.json()).toMatchObject({
+      code: 'PAYSTACK_DVA_IN_USE',
+    });
+    expect(mockLoggerError).not.toHaveBeenCalled();
   });
 });

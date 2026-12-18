@@ -3,6 +3,7 @@ import { OgabasseyV2HelpSupport } from '@/components/storefront/ogabassey/pages/
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
 import { toTemplateMerchantData } from '@/lib/merchant-template-data';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { ContentPageCrawlSummary } from '../content-page-crawl-summary';
 import { FAQPageClient } from '../pages/faq/faq-page-client';
 import { resolveStorefrontFaqItems } from './resolve-faq-items';
@@ -17,6 +18,10 @@ export async function FAQContent({ params }: FAQContentProps) {
 
   if (!merchant) {
     notFound();
+  }
+
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
   }
 
   const faqItems = resolveStorefrontFaqItems(merchant);

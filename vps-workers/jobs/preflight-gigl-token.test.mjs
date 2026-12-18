@@ -10,6 +10,8 @@ import { getDirectWorkerPreflightProblems } from './preflight-direct-web-workers
 const commonEnv = {
   BACI_REPO_DIR: fileURLToPath(new URL('../..', import.meta.url)),
   BACI_WEB_BASE_URL: 'https://usebaci.com',
+  CRON_SECRET: 'test-cron-secret',
+  NEXT_PUBLIC_APP_URL: 'https://usebaci.com',
   GIGL_BASE_URL: 'https://gigl.example.com',
   GIGL_EMAIL: 'worker@example.com',
   GIGL_PASSWORD: 'provider-password',
@@ -23,6 +25,9 @@ const commonEnv = {
   PETROCK_ENABLED: 'true',
   PETROCK_ENABLED_TIERS: 'blacklist',
   PETROCK_REMEDIATION_ENABLED: 'true',
+  QUIZ_EDGE_WORKER_URL:
+    'https://baci-quiz-room-prototype.ogabassey-ai.workers.dev',
+  QUIZ_EDGE_PUBLICATION_SECRET: 'a'.repeat(64),
   QUIZ_PHASE: '1a',
   QUIZ_PRODUCTION_APPROVED: 'false',
   SUPABASE_SERVICE_ROLE_KEY: 'service-role-key',

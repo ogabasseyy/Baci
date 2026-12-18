@@ -146,7 +146,7 @@ function renderView(
     ...overrides,
   };
 
-  return render(<SearchScreenView {...props} />);
+  return { ...render(<SearchScreenView {...props} />), props };
 }
 
 it('places the bottom composer flush above the keyboard without subtracting the top inset', () => {
@@ -180,7 +180,10 @@ it('puts tappable suggestions inside the keyboard dock and applies one without a
     query: 'iphone',
     committedQuery: 'iphone',
     onApplyAssistance: apply,
-    products: [{ id: 'p1', price: 250000, condition: 'used' } as Product],
+    products: [
+      { id: 'p1', price: 250000, condition: 'used' } as Product,
+      { id: 'p2', price: 310000, condition: 'new' } as Product,
+    ],
   });
   const suggestion = screen.getByRole('button', {
     name: 'Search suggestion: Used iphone',
@@ -204,7 +207,10 @@ it('hides the suggestion row when the keyboard closes', () => {
     query: 'iphone',
     committedQuery: 'iphone',
     onApplyAssistance: jest.fn(),
-    products: [{ id: 'p1', price: 250000, condition: 'used' } as Product],
+    products: [
+      { id: 'p1', price: 250000, condition: 'used' } as Product,
+      { id: 'p2', price: 310000, condition: 'new' } as Product,
+    ],
   });
   expect(screen.queryByTestId('search-suggestion-row')).toBeNull();
 });
@@ -257,4 +263,30 @@ it('keeps the final cards above an enlarged keyboard search surface', () => {
     nativeEvent: { layout: { height: 240 } },
   });
   expect(mockResultsEvents.bottomSpace).toBe(594);
+});
+
+it('leaves typing above the same dock and shows result filters after the keyboard closes', () => {
+  mockKeyboard.isKeyboardVisible = true;
+  mockKeyboard.keyboardTop = 500;
+  mockKeyboard.keyboardHeight = 300;
+  const view = renderView({
+    hasSearchQuery: true,
+    committedQuery: 'iphone',
+    query: 'iphone 14',
+    refinements: { brands: [], sort: 'relevance' },
+    onRefinementsChange: jest.fn(),
+  });
+  expect(screen.getByLabelText('Searching catalog')).toBeTruthy();
+  expect(
+    screen.queryByTestId('search-toolbar-reveal', {
+      includeHiddenElements: true,
+    })
+  ).toBeNull();
+  expect(screen.getByDisplayValue('iphone 14')).toBeTruthy();
+
+  mockKeyboard.isKeyboardVisible = false;
+  view.rerender(
+    <SearchScreenView {...view.props} committedQuery="iphone 14" />
+  );
+  expect(screen.getByLabelText('Filters')).toBeTruthy();
 });

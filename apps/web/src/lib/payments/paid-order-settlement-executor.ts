@@ -28,7 +28,7 @@ const settlementGrossAmountSchema = z.union([
 const settlementArgsSchema = z.object({
   allocatedGatewayFeeNgn: z.number().finite().min(0).optional(),
   externalGatewayReference: z.string().trim().min(1),
-  settlementGateway: z.enum(['juicyway', 'korapay', 'paystack']),
+  settlementGateway: z.enum(['juicyway', 'korapay', 'paystack', 'piggyvest']),
   supabase: z.custom<ServiceRoleClient>(
     (value) =>
       value !== null &&
@@ -95,7 +95,7 @@ function throwSettlementRpcError(error: unknown): never {
 export function buildSettlementExecutor(args: {
   allocatedGatewayFeeNgn?: number;
   externalGatewayReference: string;
-  settlementGateway: 'juicyway' | 'korapay' | 'paystack';
+  settlementGateway: 'juicyway' | 'korapay' | 'paystack' | 'piggyvest';
   supabase: ServiceRoleClient;
   transaction: PaidOrderSideEffectTransaction;
   orderPaymentMethod?: string | null;
@@ -118,6 +118,35 @@ export function buildSettlementExecutor(args: {
     );
     if (grossAmount <= 0) {
       throw new Error('Settlement amount must be positive');
+    }
+    if (validatedArgs.settlementGateway === 'piggyvest') {
+      // The money already sits in the merchant's own PiggyVest wallet: book
+      // an informational direct settlement, never a Baci-held balance, with
+      // no gateway or platform fee.
+      const { error: directError } = await validatedArgs.supabase.rpc(
+        'record_merchant_settlement_v2',
+        {
+          p_description: 'Order payment via piggyvest (direct to merchant)',
+          p_gateway: 'piggyvest',
+          p_gateway_fee: 0,
+          p_gateway_reference: validatedArgs.externalGatewayReference,
+          p_gross_amount: grossAmount,
+          p_merchant_id: validatedArgs.transaction.merchant_id,
+          p_metadata: {
+            piggyvest_reference: validatedArgs.externalGatewayReference,
+          },
+          p_platform_fee: 0,
+          p_settlement_type: 'direct_to_merchant',
+          p_source_id: validatedArgs.transaction.order_id,
+          p_source_type: 'order',
+        }
+      );
+      if (directError) throwSettlementRpcError(directError);
+      return {
+        gateway_fee: 0,
+        gross_amount: grossAmount,
+        platform_fee: 0,
+      };
     }
     const gatewayFee =
       validatedArgs.settlementGateway === 'juicyway'

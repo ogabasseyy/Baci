@@ -212,3 +212,21 @@ describe('buildFastCatalogReply', () => {
     expect(result?.events).toEqual([]);
   });
 });
+
+it('binds the verified search ceiling and comparator to visible cards', async () => {
+  const { discoveryChoices } = await import(
+    '@/lib/ekaette-shopping/discovery-choices'
+  );
+  const reply = await buildFastCatalogReply(
+    ['Show me phones under ₦400,000'],
+    categories,
+    async () => [{ ...product, id: '22222222-2222-4222-8222-222222222222' }],
+    'NGN'
+  );
+  if (!reply) throw Error('missing cards');
+  expect(discoveryChoices(reply)?.budget).toEqual({
+    amount: 400000,
+    currency: 'NGN',
+    exclusive: true,
+  });
+});

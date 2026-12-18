@@ -72,6 +72,10 @@ vi.mock('@/hooks/useWebsiteAnalytics', () => ({
 }));
 vi.mock('expo-router', () => ({
   router: { push: vi.fn(), replace: vi.fn() },
+  useNavigation: () => ({
+    addListener: () => () => undefined,
+    isFocused: () => true,
+  }),
 }));
 vi.mock('react-native-reanimated', async () => {
   const React = await import('react');

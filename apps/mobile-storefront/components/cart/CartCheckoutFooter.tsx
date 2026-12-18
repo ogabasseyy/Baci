@@ -15,6 +15,7 @@ interface CartCheckoutFooterProps {
   hasAcceptedNegotiation: boolean;
   hasNonNegotiableItem?: boolean;
   isPreparingCheckout?: boolean;
+  isSplitPodCart?: boolean;
   onCheckout: () => void;
   onCheckoutPressIn: () => void;
   onNegotiateTotal: () => void;
@@ -30,6 +31,7 @@ export default function CartCheckoutFooter({
   hasAcceptedNegotiation,
   hasNonNegotiableItem = false,
   isPreparingCheckout = false,
+  isSplitPodCart = false,
   onCheckout,
   onCheckoutPressIn,
   onNegotiateTotal,
@@ -56,7 +58,9 @@ export default function CartCheckoutFooter({
           color={colors.textSecondary}
         />
         <Text style={[styles.bulkHintText, { color: colors.textSecondary }]}>
-          Individual item negotiations take precedence over cart-wide discounts.
+          {isSplitPodCart
+            ? '1 delivery fee · Online payment for all items in your cart.'
+            : 'Individual item negotiations take precedence over cart-wide discounts.'}
         </Text>
       </View>
       <View style={styles.footerActions}>
@@ -102,7 +106,11 @@ export default function CartCheckoutFooter({
           }}
           onPress={onCheckout}
           accessibilityRole="button"
-          accessibilityLabel={`Proceed to checkout, total ${formatPrice(grandTotal)}`}
+          accessibilityLabel={
+            isSplitPodCart
+              ? `Prepay for all items, total ${formatPrice(grandTotal)}`
+              : `Proceed to checkout, total ${formatPrice(grandTotal)}`
+          }
         >
           <View
             style={[
@@ -122,7 +130,11 @@ export default function CartCheckoutFooter({
                 { color: colors.primaryForeground },
               ]}
             >
-              {isPreparingCheckout ? 'Syncing cart…' : 'Checkout'}
+              {isPreparingCheckout
+                ? 'Syncing cart…'
+                : isSplitPodCart
+                  ? 'Prepay for All'
+                  : 'Checkout'}
             </Text>
             <View
               style={[

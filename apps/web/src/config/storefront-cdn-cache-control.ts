@@ -25,10 +25,11 @@
 //     origin errors during revalidation.
 //   * The CDN-visible value must NOT contain `s-maxage` or `must-revalidate` —
 //     either one disables `stale-while-revalidate`/`stale-if-error` at the edge.
-//   * Vercel's layer keeps a SHORT fresh window (300s) so a mutated/removed
-//     product is re-fetched from origin quickly; Cloudflare's longer window
-//     (3600s) is bounded by the active purge-on-mutation chain (#2935 / #3003).
-//     Do NOT raise these past the window the purge design covers.
+//   * Vercel's layer matches the purge-on-mutation coverage per document kind:
+//     3600s for `cacheable` storefront docs (home, listing, blog) and 1800s for
+//     `cacheable-pdp` (covered by exact + durable broad purge chains), while
+//     `cacheable-self-healing` stays at 300s when durable purge is disabled.
+//     Do NOT raise any tier past the window its purge design covers.
 //   * Explicitly qualified PDP policies use 1800s downstream freshness rather
 //     than the fallback 300s. Exact invalidation followed by the durable broad
 //     hostname purge owns all product mutations, including bulk updates.
@@ -39,7 +40,17 @@
 // can never retain a private/non-canonical response.
 
 const CACHEABLE_BROWSER_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
+const IMEI_DOCUMENT_VERCEL_CACHE_CONTROL = 'private, no-store';
+// Keep the freshness and background refresh windows within five minutes so
+// a missed release purge has a short fallback for price and link changes.
+// Omit stale-if-error so an origin outage cannot extend that window.
+const IMEI_DOCUMENT_CDN_CACHE_CONTROL =
+  'max-age=270, stale-while-revalidate=30';
 const CACHEABLE_VERCEL_CDN_CACHE_CONTROL =
+  'max-age=3600, stale-while-revalidate=86400';
+const CACHEABLE_PDP_VERCEL_CDN_CACHE_CONTROL =
+  'max-age=1800, stale-while-revalidate=86400';
+const CACHEABLE_SELF_HEALING_VERCEL_CDN_CACHE_CONTROL =
   'max-age=300, stale-while-revalidate=86400';
 const CACHEABLE_CDN_CACHE_CONTROL =
   'max-age=3600, stale-while-revalidate=86400, stale-if-error=86400';
@@ -47,14 +58,22 @@ const CACHEABLE_SELF_HEALING_CDN_CACHE_CONTROL =
   'max-age=300, stale-while-revalidate=86400, stale-if-error=86400';
 const CACHEABLE_PDP_CDN_CACHE_CONTROL =
   'max-age=1800, stale-while-revalidate=86400, stale-if-error=86400';
+// Next.js htmlLimitedBots renders bypass Vercel's PPR shell (`x-vercel-cache: BYPASS`)
+// and emit `Cache-Control: private, no-cache, no-store`. Cloudflare honors
+// `CDN-Cache-Control` over `Cache-Control` without varying by User-Agent, so
+// bot responses MUST send `private, no-store` to prevent poisoning human bfcache.
+const METADATA_BLOCKING_BOT_CDN_CACHE_CONTROL = 'private, no-store';
 const NON_CACHEABLE_BROWSER_CACHE_CONTROL =
   'private, no-store, max-age=0, must-revalidate';
 
 export type StorefrontDocumentCacheKind =
   | 'cacheable'
+  | 'cacheable-imei-document'
+  | 'cacheable-utility-document'
   | 'cacheable-pdp'
   | 'cacheable-self-healing'
   | 'cacheable-vercel-only'
+  | 'metadata-blocking-bot'
   | 'non-cacheable';
 
 export type StorefrontDocumentCacheHeaders = {
@@ -76,10 +95,23 @@ export type StorefrontDocumentCacheHeaders = {
 export function buildStorefrontDocumentCacheHeaders(
   kind: StorefrontDocumentCacheKind
 ): StorefrontDocumentCacheHeaders {
+  if (
+    kind === 'cacheable-imei-document' ||
+    kind === 'cacheable-utility-document'
+  ) {
+    return {
+      cacheControl: CACHEABLE_BROWSER_CACHE_CONTROL,
+      // Vercel can reuse a prerendered document before the proxy checks cookies.
+      // Keep Vercel's CDN private while Cloudflare honors CDN-Cache-Control
+      // only for eligible anonymous browser document navigations.
+      vercelCdnCacheControl: IMEI_DOCUMENT_VERCEL_CACHE_CONTROL,
+      cdnCacheControl: IMEI_DOCUMENT_CDN_CACHE_CONTROL,
+    };
+  }
   if (kind === 'cacheable-pdp') {
     return {
       cacheControl: CACHEABLE_BROWSER_CACHE_CONTROL,
-      vercelCdnCacheControl: CACHEABLE_VERCEL_CDN_CACHE_CONTROL,
+      vercelCdnCacheControl: CACHEABLE_PDP_VERCEL_CDN_CACHE_CONTROL,
       cdnCacheControl: CACHEABLE_PDP_CDN_CACHE_CONTROL,
     };
   }
@@ -94,7 +126,7 @@ export function buildStorefrontDocumentCacheHeaders(
   if (kind === 'cacheable-self-healing') {
     return {
       cacheControl: CACHEABLE_BROWSER_CACHE_CONTROL,
-      vercelCdnCacheControl: CACHEABLE_VERCEL_CDN_CACHE_CONTROL,
+      vercelCdnCacheControl: CACHEABLE_SELF_HEALING_VERCEL_CDN_CACHE_CONTROL,
       cdnCacheControl: CACHEABLE_SELF_HEALING_CDN_CACHE_CONTROL,
     };
   }
@@ -102,8 +134,16 @@ export function buildStorefrontDocumentCacheHeaders(
   if (kind === 'cacheable-vercel-only') {
     return {
       cacheControl: CACHEABLE_BROWSER_CACHE_CONTROL,
-      vercelCdnCacheControl: CACHEABLE_VERCEL_CDN_CACHE_CONTROL,
+      vercelCdnCacheControl: CACHEABLE_SELF_HEALING_VERCEL_CDN_CACHE_CONTROL,
       cdnCacheControl: null,
+    };
+  }
+
+  if (kind === 'metadata-blocking-bot') {
+    return {
+      cacheControl: NON_CACHEABLE_BROWSER_CACHE_CONTROL,
+      vercelCdnCacheControl: null,
+      cdnCacheControl: METADATA_BLOCKING_BOT_CDN_CACHE_CONTROL,
     };
   }
 

@@ -6,18 +6,19 @@ import {
 } from '@/components/storefront/ogabassey/types';
 import type { VariantAttributeSource } from '@/components/storefront/ogabassey/variant-attributes';
 import {
-  getRenderableVariantAxes,
   mergeVariantAxisOptions,
   normalizeVariantAttributes,
 } from '@/components/storefront/ogabassey/variant-attributes';
 import type { CurrencyConfig } from '@/lib/currency';
 import type { Product } from '@/lib/products';
+import { getRenderableAxesFromOptions } from '@/lib/storefront-specs/variant-attributes';
 import { getPdpPriceFormatter } from './pdp-price-formatter';
 
 /** Converts server-side Product data to the Ogabassey template format. */
 export function toOgabasseyProduct(
   product: Product,
-  currency: CurrencyConfig
+  currency: CurrencyConfig,
+  derivedSpecData?: ReturnType<typeof buildOgabasseyProductSpecData>
 ): OgabasseyProduct {
   // Format price in the merchant's own currency AND locale.
   const formatter = getPdpPriceFormatter(currency);
@@ -35,10 +36,12 @@ export function toOgabasseyProduct(
     rawVariantAttributes,
     product.condition
   );
-  const { detailedSpecs, specs } = buildOgabasseyProductSpecData({
-    ...product,
-    variant_attributes: normalizedVariantAttributes,
-  });
+  const { detailedSpecs, specs } =
+    derivedSpecData ??
+    buildOgabasseyProductSpecData({
+      ...product,
+      variant_attributes: normalizedVariantAttributes,
+    });
 
   // Derive storage options - check multiple sources.
   // Priority: explicit storage_options > normalized variant attributes > variants.
@@ -50,11 +53,9 @@ export function toOgabasseyProduct(
   // Compute attributeAxes from both denormalized metadata and actual variants.
   // This keeps selectors visible when variant rows are incomplete, while still
   // allowing public storefront queries to enrich pricing/availability once RLS permits them.
-  const attributeAxes = getRenderableVariantAxes(
-    product.variants,
-    rawVariantAttributes,
-    product.condition
-  );
+  const attributeAxes = getRenderableAxesFromOptions(mergedVariantAxisOptions);
+
+  const isArchived = product.status === 'archived';
 
   return {
     id: product.id,
@@ -75,14 +76,17 @@ export function toOgabasseyProduct(
     categorySlug: product.category_slug,
     condition: (product.condition || 'new') as OgabasseyProduct['condition'],
     brand: product.brand,
-    stock: product.stock,
-    manage_stock: product.manage_stock,
+    stock: isArchived ? 0 : product.stock,
+    manage_stock: isArchived ? true : product.manage_stock,
     // Strict-pool aggregate cap reads these: without them a simple
     // serialized product added from this PDP never identifies its pool
     // and sibling lines over-claim until order creation rejects.
-    stock_quantity: product.stock_quantity ?? undefined,
-    inventory_tracking_policy: product.inventory_tracking_policy,
-    effective_policy: product.effective_policy,
+    stock_quantity: isArchived ? 0 : (product.stock_quantity ?? undefined),
+    inventory_tracking_policy: isArchived
+      ? 'off'
+      : product.inventory_tracking_policy,
+    effective_policy: isArchived ? 'off' : product.effective_policy,
+    available_units: isArchived ? 0 : product.available_units,
     storage: storageOptions,
     colors: product.colors,
     variant_attributes: normalizedVariantAttributes,
@@ -99,6 +103,8 @@ export function toOgabasseyProduct(
           price_override?: number;
           price_modifier?: number;
           inventory_tracking_policy?: string | null;
+          effective_policy?: string | null;
+          available_units?: number | null;
           primary_image?: string | null;
           stock_quantity?: number;
           images?: string[];
@@ -119,11 +125,15 @@ export function toOgabasseyProduct(
             attributes: v.attributes,
             price_override: v.price_override,
             price_modifier: v.price_modifier,
-            inventory_tracking_policy: v.inventory_tracking_policy,
+            inventory_tracking_policy: isArchived
+              ? 'off'
+              : v.inventory_tracking_policy,
+            effective_policy: isArchived ? 'off' : v.effective_policy,
+            available_units: isArchived ? 0 : v.available_units,
             primary_image: v.primary_image,
             // Keep legacy `stock` and canonical `stock_quantity` consumers in sync.
-            stock: v.stock_quantity,
-            stock_quantity: v.stock_quantity,
+            stock: isArchived ? 0 : v.stock_quantity,
+            stock_quantity: isArchived ? 0 : v.stock_quantity,
             images: v.images,
           };
         }

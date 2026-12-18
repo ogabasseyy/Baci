@@ -1,4 +1,7 @@
-import type { OrderPaymentAccountLike } from '@baci/shared';
+import {
+  type OrderPaymentAccountLike,
+  toCustomerFacingOrderAccountProvider,
+} from '@baci/shared';
 import type { StorefrontCustomerPaymentAccount } from './storefront-customer-payment-accounts';
 
 export function toOrderPaymentAccount(
@@ -13,6 +16,6 @@ export function toOrderPaymentAccount(
     created_at: account.created_at,
     expires_at: account.expires_at,
     id: account.id,
-    provider: account.provider,
+    provider: toCustomerFacingOrderAccountProvider(account.provider),
   };
 }

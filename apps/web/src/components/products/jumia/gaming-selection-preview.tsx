@@ -1,20 +1,26 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
+import { useAuthSafe } from '@/contexts/auth-context';
+import type { BatchStagingDestination } from '@/schemas/jumia/verified-batch-handoff';
 import { jumiaPreviewMessages } from './constants';
 import { GamingSelectionDraft } from './gaming-selection-draft';
 import type { JumiaMappingDraft } from './jumia-mapping-draft-types';
 import { useGamingSelectionPreview } from './use-gaming-selection-preview';
+import { VerifiedBatchReview } from './verified-batch-review';
 
 export function GamingSelectionPreview({
   merchantId,
   integrationId = '',
   mapping = null,
+  destination,
 }: {
   merchantId: string;
   integrationId?: string;
   mapping?: JumiaMappingDraft | null;
+  destination?: BatchStagingDestination;
 }) {
+  const actorId = useAuthSafe()?.user?.id;
   const {
     snapshot,
     loading,
@@ -23,6 +29,27 @@ export function GamingSelectionPreview({
     createPreview,
     goToPage,
   } = useGamingSelectionPreview(merchantId);
+  const review =
+    snapshot &&
+    !loading &&
+    !error &&
+    snapshot.total > 0 &&
+    snapshot.total <= 500 &&
+    typeof snapshot.sourceCategoryId === 'string' &&
+    mapping?.categoryConfirmed &&
+    mapping.merchantId === merchantId &&
+    mapping.integrationId === integrationId &&
+    mapping.countryCode === 'NG' &&
+    destination?.id === integrationId &&
+    destination.marketplace_key === mapping.businessClientCode
+      ? {
+          merchantId,
+          integrationId,
+          selectionId: snapshot.selectionId,
+          sourceCategoryId: snapshot.sourceCategoryId,
+          jumiaCategoryCode: String(mapping.category.code),
+        }
+      : null;
 
   return (
     <section
@@ -98,6 +125,15 @@ export function GamingSelectionPreview({
             integrationId={integrationId}
             mapping={mapping}
           />
+          {review && destination && actorId && (
+            <VerifiedBatchReview
+              key={JSON.stringify([actorId, review, destination, mapping])}
+              actorId={actorId}
+              reference={review}
+              businessClientCode={destination.marketplace_key}
+              shopId={destination.shop_id}
+            />
+          )}
         </>
       ) : null}
     </section>

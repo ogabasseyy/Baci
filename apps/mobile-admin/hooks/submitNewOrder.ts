@@ -1,4 +1,8 @@
-import type { OrderSource, PaymentStatus } from '@baci/shared';
+import {
+  normalizeBillingCompanyName,
+  type OrderSource,
+  type PaymentStatus,
+} from '@baci/shared';
 import type { QueryClient } from '@tanstack/react-query';
 import type { MutableRefObject } from 'react';
 import { Alert } from 'react-native';
@@ -24,6 +28,7 @@ import {
 import { supabase } from '@/lib/supabase';
 
 interface SubmitNewOrderParams {
+  billingCompanyName?: string;
   customer: CustomerInfo;
   deliveryInfo: DeliveryInfo;
   discount: number;
@@ -51,6 +56,7 @@ interface SubmitNewOrderParams {
 }
 
 export async function submitNewOrder({
+  billingCompanyName,
   customer,
   deliveryInfo,
   discount,
@@ -76,23 +82,18 @@ export async function submitNewOrder({
   userId,
   submittingRef,
 }: SubmitNewOrderParams) {
-  if (submittingRef.current) {
-    return;
-  }
+  if (submittingRef.current) return;
   if (!customer.id || !customer.name) {
-    Alert.alert('Required', 'Please select a customer for this order');
-    return;
+    return Alert.alert('Required', 'Please select a customer for this order');
   }
   if (!merchantId) {
-    Alert.alert(
+    return Alert.alert(
       'Unavailable',
       'Merchant information is still loading. Please try again.'
     );
-    return;
   }
   if (orderItems.length === 0) {
-    Alert.alert('Required', 'Please add at least one product');
-    return;
+    return Alert.alert('Required', 'Please add at least one product');
   }
 
   submittingRef.current = true;
@@ -207,6 +208,9 @@ export async function submitNewOrder({
                 ? total
                 : 0,
           branch_id: validatedBranchId,
+          billing_company_name: normalizeBillingCompanyName(
+            sanitizeText(billingCompanyName ?? '', 200)
+          ),
           currency: orderCurrency,
           customer_email: sanitizedCustomerEmail,
           customer_id: customer.id,
@@ -241,18 +245,19 @@ export async function submitNewOrder({
       }
     );
 
-    queryClient.invalidateQueries({ queryKey: ['orders'] });
-    queryClient.invalidateQueries({ queryKey: ['order-counts'] });
-    queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
-    queryClient.invalidateQueries({
-      queryKey: ['monthly-transaction-count', merchantId],
-    });
-    queryClient.invalidateQueries({
-      queryKey: ['transaction-review', merchantId],
-    });
-    queryClient.invalidateQueries({ queryKey: ['analytics-overview'] });
-    queryClient.invalidateQueries({ queryKey: ['analytics-detail'] });
-    queryClient.invalidateQueries({ queryKey: ['top-selling-products'] });
+    const queryKeys = [
+      ['orders'],
+      ['order-counts'],
+      ['dashboard-stats'],
+      ['monthly-transaction-count', merchantId],
+      ['transaction-review', merchantId],
+      ['analytics-overview'],
+      ['analytics-detail'],
+      ['top-selling-products'],
+    ];
+    for (const queryKey of queryKeys) {
+      queryClient.invalidateQueries({ queryKey });
+    }
 
     setLastOrderId(createdOrder.id);
     setShowSuccessModal(true);
@@ -274,9 +279,7 @@ async function validateSelectedBranch(
   selectedBranchId: string | null | undefined,
   merchantId: string
 ) {
-  if (!selectedBranchId) {
-    return null;
-  }
+  if (!selectedBranchId) return null;
 
   const { data, error } = await supabase
     .from('branches')
@@ -286,12 +289,9 @@ async function validateSelectedBranch(
     .eq('active', true)
     .maybeSingle();
 
-  if (error) {
-    throw new Error('Failed to validate selected branch');
-  }
+  if (error) throw new Error('Failed to validate selected branch');
   if (!data) {
     throw new Error('Selected branch is not available for this merchant');
   }
-
   return data.id;
 }

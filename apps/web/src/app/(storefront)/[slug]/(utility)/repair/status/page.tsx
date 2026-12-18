@@ -1,10 +1,13 @@
+import { Wrench } from 'lucide-react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { repairsPageStyles } from '@/components/storefront/ogabassey/pages/repairs-page-styles';
 import {
   getCachedMerchant,
   getCachedMerchantByDomain,
 } from '@/lib/cached-data';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
@@ -62,17 +65,29 @@ export default async function RepairStatusPage({
     notFound();
   }
 
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
+
   return (
-    <div className="container mx-auto px-4 py-12">
-      <div className="mx-auto max-w-lg">
-        <div className="mb-8 text-center">
-          <h1 className="mb-3 font-bold text-3xl">Check your repair status</h1>
+    <div className="ogabassey-repairs-surface min-h-[70vh] px-4 pt-9 pb-20 sm:px-6 sm:pt-14">
+      <style href="ogabassey-repairs-design" precedence="default">
+        {repairsPageStyles}
+      </style>
+      <div className="mx-auto max-w-xl">
+        <div className="mb-6">
+          <span className="mb-4 inline-flex size-12 items-center justify-center rounded-xl bg-store-background">
+            <Wrench size={22} aria-hidden="true" />
+          </span>
+          <h1 className="mb-3 font-bold text-3xl sm:text-5xl">
+            Check your repair status
+          </h1>
           <p className="text-store-background-text/70">
             Enter your ticket number and the email you used to book to see the
             latest on your repair with {merchant.business_name}.
           </p>
         </div>
-        <div className="rounded-xl border border-store-border bg-store-background-text/5 p-6 shadow-sm">
+        <div className="rounded-3xl border border-store-border bg-store-background p-5 sm:p-8">
           {/* Pass the URL slug straight through: the lookup route resolves it
               (subdomain or custom domain) exactly as this page did. */}
           <RepairStatusLookup

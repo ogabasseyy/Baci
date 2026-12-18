@@ -1,5 +1,7 @@
 /* Initial handoff geometry for the PDP description island. Keep this separate
    from the broader critical shell so the shell can remain easy to audit. */
+@import "./storefront-pdp-tabs-contrast.css";
+
 @layer components {
   [data-ogabassey-pdp-deferred-description-container] {
     margin: 2rem auto 0;

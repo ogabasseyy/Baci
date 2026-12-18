@@ -57,6 +57,11 @@ export const bvnVerifySchema = z.object({
   merchantId: merchantIdParamSchema,
   bvn: z.string().regex(/^\d{11}$/),
   firstName: z.string().trim().min(1).max(100).transform(sanitize),
+  middleName: z.preprocess(
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
+    z.string().trim().min(1).max(100).transform(sanitize).optional()
+  ),
   lastName: z.string().trim().min(1).max(100).transform(sanitize),
   dateOfBirth: dateOfBirthSchema,
   mobileNo: z.preprocess(

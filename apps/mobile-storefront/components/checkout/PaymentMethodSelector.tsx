@@ -3,6 +3,8 @@ import { View } from 'react-native';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors, { palette } from '@/constants/Colors';
 import { formatPrice } from '@/stores/cart-store';
+import { resolvePaymentSelectorSavingsSummary } from './checkout-store-credit';
+import { buildCreditToggleHandlers } from './payment-method-selector/credit-toggle-handlers';
 import { InstrumentRows } from './payment-method-selector/InstrumentRows';
 import { PaymentIntentAccordion } from './payment-method-selector/PaymentIntentAccordion';
 import { PaymentMethodStatusPanels } from './payment-method-selector/PaymentMethodStatusPanels';
@@ -48,14 +50,20 @@ export function PaymentMethodSelector({
   onSavingsToggle,
   suppressedSelectedMethods = [],
   hiddenMethods = [],
+  klumpLimits,
   methodBadgeOverrides = {},
   methodDescriptionOverrides = {},
   methodDisabledReasons = {},
   methodLabelOverrides = {},
   walletFundedBankTransferMode = false,
+  walletIsStoreCredit = false,
   paymentScrollRef,
   paymentScrollOffsetRef,
   initiallyCollapsed = false,
+  billingCompanyName = '',
+  onBillingCompanyNameChange,
+  invoiceDueDays,
+  onInvoiceDueDaysChange,
 }: PaymentMethodSelectorProps) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
@@ -79,6 +87,7 @@ export function PaymentMethodSelector({
   } = usePaymentMethodAvailability({
     enabledMethods,
     hiddenMethods,
+    klumpLimits,
     methodDisabledReasons,
     orderTotal,
     selectedMethod,
@@ -106,25 +115,24 @@ export function PaymentMethodSelector({
     onSelectTab,
   ]);
 
-  const savingsShouldRender =
-    Boolean(savingsGoalId) &&
-    savingsBalance > 0 &&
-    orderTotal > 0 &&
-    selectedTab === 'full' &&
-    supportsPartialPayment;
-  const savingsCoversFully =
-    savingsShouldRender && savingsBalance >= orderTotal;
-  const savingsPortion = savingsShouldRender
-    ? Math.min(savingsBalance, orderTotal)
-    : 0;
-  const savingsResidualToGateway = savingsShouldRender
-    ? Math.max(orderTotal - savingsBalance, 0)
-    : 0;
-  const savingsIsActive =
-    savingsSelection?.use === true &&
-    Boolean(savingsGoalId) &&
-    savingsSelection.goalId === savingsGoalId;
-  const activeSavingsAmount = savingsIsActive ? savingsPortion : 0;
+  const {
+    activeSavingsAmount,
+    savingsCoversFully,
+    savingsIsActive,
+    savingsPortion,
+    savingsResidualToGateway,
+    savingsShouldRender,
+    walletIsActive,
+  } = resolvePaymentSelectorSavingsSummary({
+    orderTotal,
+    savingsBalance,
+    savingsGoalId,
+    savingsSelection,
+    selectedTab,
+    supportsPartialPayment,
+    walletBalance,
+    walletSelection,
+  });
   const savingsGoalDisplayName = savingsGoalTitle ?? savingsFallbackTitle;
   const savingsAccessibilityLabel = savingsCoversFully
     ? `Pay with device savings, ${formatPrice(savingsBalance)} available`
@@ -168,10 +176,6 @@ export function PaymentMethodSelector({
   const walletResidualToCard = walletShouldRender
     ? Math.max(walletEffectiveTotal - walletBalance, 0)
     : 0;
-  const walletIsActive = walletSelection?.use === true;
-  const walletAccessibilityLabel = walletCoversFully
-    ? `Pay with wallet, ${formatPrice(walletBalance)} available`
-    : `Use wallet credit, ${formatPrice(walletPortion)} of ${formatPrice(walletEffectiveTotal)}`;
 
   // Selecting an intent projects onto the existing (tab, method) state. For the
   // two terminal `pay_later` intents we also pin the specific method, because
@@ -206,6 +210,18 @@ export function PaymentMethodSelector({
     walletStatusShouldRender ||
     savingsShouldRender;
 
+  const { handleSavingsToggle, handleWalletToggle } = buildCreditToggleHandlers(
+    {
+      onSavingsToggle,
+      onWalletToggle,
+      savingsGoalId,
+      savingsIsActive,
+      savingsPortion,
+      walletIsActive,
+      walletPortion,
+    }
+  );
+
   return (
     <View style={styles.container}>
       <PaymentIntentAccordion
@@ -224,9 +240,13 @@ export function PaymentMethodSelector({
           selectedMethod && selectedTab ? (
             <>
               <PaymentMethodStatusPanels
+                billingCompanyName={billingCompanyName}
                 colors={colors}
                 hasValidTotal={hasValidTotal}
+                invoiceDueDays={invoiceDueDays}
                 isBNPLEligible={isBNPLEligible}
+                onBillingCompanyNameChange={onBillingCompanyNameChange}
+                onInvoiceDueDaysChange={onInvoiceDueDaysChange}
                 orderTotal={orderTotal}
                 selectedMethod={selectedMethod}
                 selectedTab={selectedTab}
@@ -239,30 +259,8 @@ export function PaymentMethodSelector({
               {showCreditSection ? (
                 <PaymentMethodStoreCreditRows
                   colors={colors}
-                  onSavingsToggle={
-                    onSavingsToggle
-                      ? () =>
-                          onSavingsToggle(
-                            savingsIsActive
-                              ? { use: false, goalId: null, amount: 0 }
-                              : {
-                                  use: true,
-                                  goalId: savingsGoalId ?? null,
-                                  amount: savingsPortion,
-                                }
-                          )
-                      : undefined
-                  }
-                  onWalletToggle={
-                    onWalletToggle
-                      ? () =>
-                          onWalletToggle(
-                            walletIsActive
-                              ? { use: false, amount: 0 }
-                              : { use: true, amount: walletPortion }
-                          )
-                      : undefined
-                  }
+                  onSavingsToggle={handleSavingsToggle}
+                  onWalletToggle={handleWalletToggle}
                   savingsAccessibilityLabel={savingsAccessibilityLabel}
                   savingsCoversFully={savingsCoversFully}
                   savingsGoalDisplayName={savingsGoalDisplayName}
@@ -271,9 +269,10 @@ export function PaymentMethodSelector({
                   savingsResidualToGateway={savingsResidualToGateway}
                   savingsShouldRender={savingsShouldRender}
                   savingsTotalBalance={savingsBalance}
-                  walletAccessibilityLabel={walletAccessibilityLabel}
+                  walletEffectiveTotal={walletEffectiveTotal}
                   walletCoversFully={walletCoversFully}
                   walletInfoShouldRender={walletInfoShouldRender}
+                  walletIsStoreCredit={walletIsStoreCredit}
                   walletIsActive={walletIsActive}
                   walletIsLoading={walletIsLoading}
                   walletPortion={walletPortion}

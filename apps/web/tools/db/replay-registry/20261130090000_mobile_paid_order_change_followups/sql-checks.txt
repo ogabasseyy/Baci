@@ -1,0 +1,3 @@
+supabase/tests/paid_order_amendment_search_eligibility.sql
+supabase/tests/paid_order_amendment_scenario_key_validation.sql
+supabase/tests/paid_order_amendment_bound_evidence_admission.sql

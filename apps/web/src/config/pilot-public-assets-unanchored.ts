@@ -39,20 +39,36 @@ export function unanchoredCandidatePublicDirs(): string[] {
       return null;
     }
   };
+  // Every cwd path below is a string literal on purpose. This module is
+  // reachable from instrumentation.ts, and joining a variable file name
+  // to the cwd makes Turbopack trace the WHOLE app directory
+  // (src, public, tools, stray images) into every server function,
+  // which pushed a Vercel function past its 250 MB limit. A file directly
+  // in the cwd still counts as whole-project to Turbopack (the CI build
+  // warned at next.config.ts), and these are runtime existence checks
+  // only, so they opt out of tracing with Turbopack's ignore comment.
+  // Checked with a minimal Next 16.4.5 Turbopack build: the comment inside
+  // join() silences the warning, also through the stats() wrapper, and
+  // the same join without it warns.
   if (
     stats(join(cwd, 'public'))?.isDirectory() ||
-    [
-      'next.config.ts',
-      'next.config.mjs',
-      'next.config.js',
-      'next.config.cjs',
-    ].some((file) => stats(join(cwd, file))?.isFile())
+    stats(join(/* turbopackIgnore: true */ cwd, 'next.config.ts'))?.isFile() ||
+    stats(join(/* turbopackIgnore: true */ cwd, 'next.config.mjs'))?.isFile() ||
+    stats(join(/* turbopackIgnore: true */ cwd, 'next.config.js'))?.isFile() ||
+    stats(join(/* turbopackIgnore: true */ cwd, 'next.config.cjs'))?.isFile()
   ) {
     candidates.push(join(cwd, 'public'));
   }
+  // The server-adjacent candidate is not rooted at the project, and no
+  // build log has warned about it so far. It is a runtime existence
+  // check too, so it carries the same opt-out to be safe whatever
+  // Turbopack infers from argv (pinned by the trace-scope test).
   const entry = process.argv[1];
   if (entry) {
-    const adjacent = join(dirname(resolve(entry)), 'public');
+    const adjacent = join(
+      /* turbopackIgnore: true */ dirname(resolve(entry)),
+      'public'
+    );
     if (adjacent !== candidates[0] && stats(adjacent)?.isDirectory()) {
       candidates.push(adjacent);
     }

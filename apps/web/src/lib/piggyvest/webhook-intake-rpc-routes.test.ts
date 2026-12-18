@@ -8,7 +8,9 @@ describe('rpcRoutes', () => {
       [
         'allocate_plan_transfer_contribution',
         'apply_staging_wallet_restriction',
+        'attach_piggyvest_order_account',
         'capture_piggyvest_webhook_delivery',
+        'claim_piggyvest_order_account_inflow',
         'claim_piggyvest_webhook_event',
         'resolve_piggyvest_webhook_capture',
         'resolve_piggyvest_webhook_event',

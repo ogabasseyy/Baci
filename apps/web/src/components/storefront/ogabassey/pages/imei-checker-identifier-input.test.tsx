@@ -75,4 +75,34 @@ describe('ImeiCheckerIdentifierInput', () => {
       '490154203237518'
     );
   });
+
+  it('wires explicit id, name, and htmlFor label association across all identifier modes', () => {
+    const cases = [
+      { identifier: 'imei', label: 'IMEI number', expectedName: 'imei' },
+      { identifier: 'serial', label: 'Serial number', expectedName: 'serial' },
+      {
+        identifier: 'both',
+        label: 'IMEI or serial number',
+        expectedName: 'deviceIdentifier',
+      },
+    ] as const;
+
+    for (const { identifier, label, expectedName } of cases) {
+      const { container, unmount } = render(
+        <ImeiCheckerIdentifierInput
+          identifier={identifier}
+          onChange={vi.fn()}
+          value=""
+        />
+      );
+
+      const input = screen.getByLabelText(label);
+      expect(input).toHaveAttribute('id');
+      expect(input.getAttribute('id')).toBeTruthy();
+      expect(input).toHaveAttribute('name', expectedName);
+      const labelEl = container.querySelector(`label[for="${input.id}"]`);
+      expect(labelEl).toHaveTextContent(label);
+      unmount();
+    }
+  });
 });

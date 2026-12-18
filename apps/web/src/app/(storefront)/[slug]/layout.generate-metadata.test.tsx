@@ -52,6 +52,7 @@ describe('storefront layout metadata', () => {
     expect(metadata.metadataBase?.toString()).toBe('https://ogabassey.com/');
     expect(metadata.other).toEqual({
       'apple-itunes-app': 'app-id=6472735367',
+      'baci-merchant-slug': 'ogabassey',
     });
   });
 
@@ -72,7 +73,10 @@ describe('storefront layout metadata', () => {
     expect(metadata.metadataBase?.toString()).toBe(
       'https://template-test-store.usebaci.com/'
     );
-    expect(metadata.other).toBeUndefined();
+    expect(metadata.other).toEqual({
+      'baci-merchant-slug': 'template-test-store',
+    });
+    expect(metadata.other?.['apple-itunes-app']).toBeUndefined();
   });
 
   it('falls back to the slug-based storefront URL when no custom domain exists', async () => {

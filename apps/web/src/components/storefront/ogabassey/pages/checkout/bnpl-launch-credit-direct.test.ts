@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { captureCreditDirectInitFailed } from './capture-credit-direct-init-failed';
 import type { BnplLaunchOrderContext } from './bnpl-launch-context';
 import { launchCreditDirectCheckout } from './bnpl-launch-credit-direct';
 
@@ -19,6 +20,10 @@ vi.mock('./credit-direct-client-completion', () => ({
   })),
 }));
 
+vi.mock('./capture-credit-direct-init-failed', () => ({
+  captureCreditDirectInitFailed: vi.fn(),
+}));
+
 vi.mock('./native-bnpl-bridge', () => ({
   bridgeOpenedAttemptError: vi.fn(() => false),
   notifyNativeBnplClose: vi.fn(() => false),
@@ -27,6 +32,14 @@ vi.mock('./native-bnpl-bridge', () => ({
 
 type OpenArgs = {
   onSuccess: (data: { checkoutTransactionId?: string; sessionId: string }) => void;
+  onPopup?: (data: { checkoutTransactionId?: string; sessionId: string }) => Promise<void> | void;
+  onFailureDetails?: (details: {
+    attemptCount?: number;
+    elapsedMs?: number;
+    isOnline?: boolean;
+    preloadFailed?: boolean;
+  }) => void;
+  onError: (error: string) => void;
   onClose: () => void;
 };
 
@@ -100,6 +113,120 @@ describe('launchCreditDirectCheckout', () => {
     expect(ctx.setStatus).toHaveBeenCalledWith('error');
     expect(ctx.setErrorMessage).toHaveBeenCalledWith(
       'Payment cancelled. Please try again.'
+    );
+  });
+
+  it('passes the net remaining amount to Credit Direct when store credit was applied', async () => {
+    const ctx = baseContext();
+    ctx.order = {
+      id: 'order-1',
+      total: 50_000,
+      amount_paid: 15_000,
+      tracking_token: 'tok-1',
+      items: [{ product_name: 'Phone', price: 50_000, quantity: 1 }],
+    };
+
+    await launchCreditDirectCheckout(ctx);
+
+    expect(mockOpenCreditDirectCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 35_000 })
+    );
+  });
+
+  it('rejects Credit Direct launch when store credit covers 100% of the order', async () => {
+    const ctx = baseContext();
+    ctx.order = {
+      id: 'order-1',
+      total: 50_000,
+      amount_paid: 50_000,
+      tracking_token: 'tok-1',
+      items: [{ product_name: 'Phone', price: 50_000, quantity: 1 }],
+    };
+
+    await expect(launchCreditDirectCheckout(ctx)).rejects.toThrow(
+      'Invalid order total for Credit Direct checkout.'
+    );
+    expect(mockOpenCreditDirectCheckout).not.toHaveBeenCalled();
+  });
+
+  it('passes net remaining amount from ledger credit when order amount_paid is zero', async () => {
+    const ctx = baseContext();
+    ctx.order = {
+      id: 'order-1',
+      total: 50_000,
+      amount_paid: 0,
+      wallet_amount_used: 0,
+      wallet_ledger_used: 10_000,
+      savings_ledger_used: 5_000,
+      tracking_token: 'tok-1',
+      items: [{ product_name: 'Phone', price: 50_000, quantity: 1 }],
+    };
+
+    await launchCreditDirectCheckout(ctx);
+
+    expect(mockOpenCreditDirectCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 35_000 })
+    );
+  });
+
+  it('captures pre-popup init failure telemetry without triggering native opened bridge', async () => {
+    const ctx = baseContext();
+    await launchCreditDirectCheckout(ctx);
+    const args = mockOpenCreditDirectCheckout.mock.calls[0][0] as OpenArgs;
+
+    args.onError('Failed to load Credit Direct script');
+
+    expect(captureCreditDirectInitFailed).toHaveBeenCalledWith({
+      amount: 5000,
+      currency: undefined,
+      merchantSlug: 'test-store',
+      orderId: 'order-1',
+      orderNumber: undefined,
+      reason: 'Failed to load Credit Direct script',
+      source: 'bnpl_launcher',
+    });
+    expect(ctx.setStatus).toHaveBeenCalledWith('error');
+    expect(ctx.setErrorMessage).toHaveBeenCalledWith(
+      'Failed to load Credit Direct script'
+    );
+  });
+
+  it('does not emit pre-popup init failure when an error arrives after onPopup opened', async () => {
+    const ctx = baseContext();
+    await launchCreditDirectCheckout(ctx);
+    const args = mockOpenCreditDirectCheckout.mock.calls[0][0] as OpenArgs;
+
+    await args.onPopup?.({
+      checkoutTransactionId: 'txn-1',
+      sessionId: 'sess-1',
+    });
+    args.onError('SDK failed after popup');
+
+    expect(captureCreditDirectInitFailed).not.toHaveBeenCalled();
+  });
+
+  it('forwards script-load failure diagnostics into init-failed telemetry', async () => {
+    const ctx = baseContext();
+    await launchCreditDirectCheckout(ctx);
+    const args = mockOpenCreditDirectCheckout.mock.calls[0][0] as OpenArgs;
+
+    args.onFailureDetails?.({
+      attemptCount: 3,
+      elapsedMs: 2600,
+      isOnline: true,
+      preloadFailed: true,
+    });
+    args.onError('Failed to load Credit Direct script');
+
+    expect(captureCreditDirectInitFailed).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attemptCount: 3,
+        elapsedMs: 2600,
+        isOnline: true,
+        preloadFailed: true,
+        reason: 'Failed to load Credit Direct script',
+        source: 'bnpl_launcher',
+      })
     );
   });
 });

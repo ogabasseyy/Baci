@@ -13,6 +13,7 @@ import {
   CheckoutStepComposition,
   type CheckoutStepCompositionSession,
 } from './CheckoutStepComposition';
+import { checkoutScreenStyles } from './checkout-screen-styles';
 import { DeferredCheckoutAuthModal as CheckoutAuthModal } from './DeferredCheckoutAuthModal';
 import { DesktopOrderSummary } from './DesktopOrderSummary';
 
@@ -21,6 +22,11 @@ export interface CheckoutScreenProps extends OxygenCheckoutSlots {
     onReturnToCart: () => void;
     merchantName?: string | null;
     formatCurrency: (amount: number) => string;
+    checkoutGroupBanner?: {
+      group: 'pod' | 'prepaid';
+      activeCount: number;
+      remainingCount: number;
+    } | null;
   };
   auth: ComponentProps<typeof CheckoutAuthModal>;
   overlays: Omit<
@@ -49,6 +55,7 @@ export function CheckoutScreen({
 
   return (
     <div className="ogabassey-checkout-page min-h-screen bg-gray-50/50 pb-20 flex flex-col">
+      <style>{checkoutScreenStyles}</style>
       <CheckoutHeader onReturnToCart={page.onReturnToCart} />
       {auth.isOpen && (
         <CheckoutAuthModal
@@ -62,10 +69,39 @@ export function CheckoutScreen({
         merchantName={page.merchantName}
         formatCurrency={page.formatCurrency}
       />
-      <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="ogabassey-checkout-page__content w-full px-4 sm:px-6 lg:px-8 py-8">
         <CheckoutPageHeading />
+        {page.checkoutGroupBanner && (
+          <div
+            role="status"
+            className="mb-4 rounded-2xl border border-store-primary/25 bg-store-primary/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-store-background-text"
+          >
+            <span>
+              Checking out{' '}
+              <strong>
+                {page.checkoutGroupBanner.activeCount}{' '}
+                {page.checkoutGroupBanner.group === 'pod'
+                  ? 'Pay on Delivery'
+                  : 'online-only'}{' '}
+                {page.checkoutGroupBanner.activeCount === 1 ? 'item' : 'items'}
+              </strong>{' '}
+              — {page.checkoutGroupBanner.remainingCount}{' '}
+              {page.checkoutGroupBanner.remainingCount === 1 ? 'item' : 'items'}{' '}
+              will remain in your cart.
+            </span>
+            <button
+              type="button"
+              onClick={page.onReturnToCart}
+              className="font-bold text-store-primary underline underline-offset-2 hover:opacity-85 transition-opacity"
+            >
+              Switch group
+            </button>
+          </div>
+        )}
         {oxygenStep
-          ? oxygenMobileSummary
+          ? oxygenMobileSummary && (
+              <div className="lg:hidden">{oxygenMobileSummary}</div>
+            )
           : presentation.showMobile && (
               <MobileOrderSummary {...presentation.mobile} />
             )}
@@ -90,7 +126,11 @@ export function CheckoutScreen({
             <CheckoutStepComposition session={steps} />
           )}
           {oxygenSummary ? (
-            <div className="lg:col-span-4">{oxygenSummary}</div>
+            <div
+              className={`${oxygenMobileSummary ? 'hidden lg:block' : ''} lg:col-span-4`}
+            >
+              {oxygenSummary}
+            </div>
           ) : (
             <DesktopOrderSummary {...presentation.desktop} />
           )}

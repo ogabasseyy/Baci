@@ -22,6 +22,7 @@ type DelegatedActions = ReturnType<
 
 /** Cart clearing and merchant-slug binding for the provider. */
 export function useStorefrontCartSessionHandlers({
+  awaitingTenantBindingRef,
   bumpSessionGeneration,
   cartWideNegotiationActive,
   cartRef,
@@ -37,6 +38,7 @@ export function useStorefrontCartSessionHandlers({
   setMerchantSlugState,
   sharedCartEnabled,
 }: {
+  awaitingTenantBindingRef?: RefObject<boolean>;
   bumpSessionGeneration: () => void;
   cartWideNegotiationActive: boolean;
   cartRef: RefObject<CartItem[]>;
@@ -53,6 +55,7 @@ export function useStorefrontCartSessionHandlers({
   sharedCartEnabled: boolean;
 }) {
   const clearCart = () => {
+    if (awaitingTenantBindingRef?.current) return;
     if (delegated) {
       // Server clear retains the cart identity, so the merchant binding
       // stays: only the group flag resets alongside the lines.
@@ -79,6 +82,7 @@ export function useStorefrontCartSessionHandlers({
   };
 
   const setMerchantSlug = (slug: string) => {
+    if (awaitingTenantBindingRef?.current) return;
     if (merchantSlugRef.current === slug) {
       saveMerchantSlugToStorage(slug);
       return;
@@ -111,7 +115,12 @@ export function useStorefrontCartSessionHandlers({
     expectedSlug: string,
     lines: OxygenPurchasedCartLine[]
   ) => {
-    if (delegated || merchantSlugRef.current !== expectedSlug || !lines.length)
+    if (
+      awaitingTenantBindingRef?.current ||
+      delegated ||
+      merchantSlugRef.current !== expectedSlug ||
+      !lines.length
+    )
       return;
     // Refuse to overwrite a newer or not-yet-persisted local snapshot.
     if (

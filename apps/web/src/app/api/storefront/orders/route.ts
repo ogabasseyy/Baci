@@ -94,6 +94,7 @@ export async function GET(request: NextRequest) {
         firs_irn,
         firs_csid,
         fulfillment_details,
+        billing_company_name,
         customer_name,
         customer_email,
         customer_phone,

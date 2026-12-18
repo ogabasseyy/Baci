@@ -1,5 +1,6 @@
 import { headers } from 'next/headers';
 import { Suspense } from 'react';
+import { StorefrontPdpSemanticStyle } from '@/app/(storefront)/storefront-pdp-semantic-style';
 import { JsonLd } from '@/components/seo/json-ld';
 import { ExperienceServerBoundary } from '@/components/storefront/experience/experience-server-boundary';
 import { ProductSemanticSections } from '@/components/storefront/ogabassey/seo/product-semantic-sections';
@@ -9,18 +10,10 @@ import {
   getCachedProductRatingStats,
   getCachedProductReviews,
 } from '@/lib/cached-data';
-import { generateStorefrontProductSchema } from '@/lib/generate-storefront-product-schema';
-import { isKorapayConfigured } from '@/lib/korapay';
-import { isPaystackConfigured } from '@/lib/paystack';
+import { toTemplateMerchantData } from '@/lib/merchant-template-data';
 import { getProductUrl } from '@/lib/product-url';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
-import {
-  buildStorefrontAcceptedPaymentMethods,
-  generateBreadcrumbSchema,
-  generateFAQSchema,
-  generateSlug,
-  getValidatedProductUrl,
-} from '@/lib/seo-utils';
+import { generateSlug, getValidatedProductUrl } from '@/lib/seo-utils';
 import { buildRequestScopedStoreUrl } from '@/lib/store-url';
 import type { SupportedClusterCategory } from '@/lib/storefront-content/content-cluster-types';
 import { loadPublishedClusterPostsSafely } from '@/lib/storefront-content/load-published-cluster-posts-safely';
@@ -33,12 +26,16 @@ import {
   PDP_BRAND_HUB_ELIGIBILITY_BELOW_FOLD_TIMEOUT_MS,
 } from '@/lib/storefront-product/load-pdp-brand-hub-eligibility-inventory-safely';
 import { resolveSemanticCandidateStock } from '@/lib/storefront-product/resolve-semantic-candidate-stock';
+import { resolveSemanticInventoryTracking } from '@/lib/storefront-product/resolve-semantic-inventory-tracking';
 import { resolveStorefrontProductCategoryName } from '@/lib/storefront-product-category-name';
 import { buildProductPriceSeoCopy } from '@/lib/storefront-product-price-seo';
+import { STOREFRONT_SPECIAL_COLLECTION_SLUGS } from '@/lib/storefront-special-collection-slugs';
 import { isUnsupportedSpecValue } from '@/lib/storefront-specs/is-unsupported-spec-value';
 import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
+import { isDomainIdentifier } from '@/lib/validation';
 import type { FAQItem } from '@/types/faq';
 import ProductDetailClient from './product-detail-client';
+import { buildProductPageSchemas } from './product-page-schemas';
 import type { ProductPageRuntimeProps } from './product-page-types';
 import { buildProductReviewEnhancementSchema } from './product-review-enhancement-schema';
 
@@ -68,40 +65,19 @@ export async function ProductPageRuntime({
   const currency = resolveMerchantCurrencyConfig(merchant).code;
   const productUrl = getValidatedProductUrl(product, baseUrl, merchant.slug);
 
-  // Built from `product` alone: carries offers (price/availability) and product
-  // identity for crawlers on the critical path. Live review signals
-  // (aggregateRating + review) are NOT inlined here — they stream below as a
-  // url-matched enhancement so this block never awaits the reviews query.
-  const productSchema = generateStorefrontProductSchema(
-    product,
-    merchant.business_name || 'Baci Store',
-    currency,
-    merchant.country || 'NG',
-    merchant.logo_url,
-    trustProfile,
-    {
-      acceptedPaymentMethods: buildStorefrontAcceptedPaymentMethods(merchant, {
-        korapayConfigured: isKorapayConfigured(),
-        paystackConfigured: isPaystackConfigured(),
-        currency,
-      }),
-      merchantBaseUrl: baseUrl,
-      productUrl,
-    }
-  );
-
-  const categoryUrl = `${baseUrl}/${categorySlug}`;
-  const breadcrumbItems = [
-    { name: merchant.business_name || 'Home', url: baseUrl },
-    { name: categoryName, url: categoryUrl },
-    { name: product.name, url: productUrl },
-  ];
-  const breadcrumbSchema = generateBreadcrumbSchema(breadcrumbItems);
   const productFaqs = (product as unknown as { faqs?: FAQItem[] }).faqs;
-  const faqSchema =
-    productFaqs && productFaqs.length > 0
-      ? generateFAQSchema(productFaqs)
-      : null;
+  const { breadcrumbSchema, faqSchema, productSchema } =
+    buildProductPageSchemas({
+      baseUrl,
+      categoryName,
+      categorySlug,
+      currency,
+      merchant,
+      product,
+      productFaqs,
+      productUrl,
+      trustProfile,
+    });
 
   return (
     <ExperienceServerBoundary
@@ -112,7 +88,12 @@ export async function ProductPageRuntime({
           <JsonLd data={productSchema} />
           <JsonLd data={breadcrumbSchema} />
           {faqSchema && <JsonLd data={faqSchema} />}
-          <ProductDetailClient product={product} faqs={productFaqs} />
+          <ProductDetailClient
+            product={product}
+            faqs={productFaqs}
+            initialMerchant={toTemplateMerchantData(merchant)}
+            initialRoutingMode={isDomainIdentifier(slug) ? 'domain' : 'path'}
+          />
           {/* Stream SEO enrichment and the repairs link below the visible PDP
               shell so late content never hides or shifts it. */}
           <Suspense fallback={null}>
@@ -168,9 +149,18 @@ export async function ProductPageBelowFold({
     categorySlug in CONTENT_CLUSTER_SUPPORT
       ? (categorySlug as SupportedClusterCategory)
       : null;
-  // The repair-device link is independent of every other read here, so it
-  // runs inside this batch: a slow optional read (including the hub scan
-  // below) must not hold it up serially.
+  const isSpecialCollection = STOREFRONT_SPECIAL_COLLECTION_SLUGS.includes(
+    categorySlug
+      .trim()
+      .toLowerCase() as (typeof STOREFRONT_SPECIAL_COLLECTION_SLUGS)[number]
+  );
+  // getCachedCategoryPageShellData only sets `isCollection: true` for
+  // STOREFRONT_SPECIAL_COLLECTION_SLUGS (`isSpecialCollection`), and
+  // loadPdpBrandHubEligibilityInventorySafely also exits synchronously with
+  // zero I/O when `categorySlug` has no brandAuthorityTaxonomy entry. Running
+  // it inside the main Promise.all therefore eliminates the serial waterfall
+  // without speculative collection DB reads; keeping `scopedInventory.isCollection`
+  // below acts as an invariant guard.
   // Awaited directly (not rendered as `<PdpRepairDeviceLink />`) because this
   // is an async component: React's client renderer (used by
   // @testing-library/react in tests) cannot invoke async components as JSX,
@@ -181,6 +171,7 @@ export async function ProductPageBelowFold({
     scopedInventory,
     guidePosts,
     repairDeviceLink,
+    rawHubEligibilityInventory,
   ] = await Promise.all([
     getCachedProductRatingStats(product.id),
     getCachedProductReviews(product.id, { limit: 10 }),
@@ -205,20 +196,19 @@ export async function ProductPageBelowFold({
         merchant,
         productId: product.id,
       }))(),
+    isSpecialCollection
+      ? Promise.resolve([])
+      : loadPdpBrandHubEligibilityInventorySafely({
+          merchantId: merchant.id,
+          categorySlug,
+          productBrand: product.brand,
+          timeoutMs: PDP_BRAND_HUB_ELIGIBILITY_BELOW_FOLD_TIMEOUT_MS,
+        }),
   ]);
 
-  // Hub eligibility is discarded for collection scopes, so only pay the
-  // brand-authority inventory scan for real categories. This deferred
-  // below-fold read runs after the parallel batch; the inventory is the
-  // destination's cached read, so the serial tail is normally milliseconds.
   const hubEligibilityInventory = scopedInventory.isCollection
     ? []
-    : await loadPdpBrandHubEligibilityInventorySafely({
-        merchantId: merchant.id,
-        categorySlug,
-        productBrand: product.brand,
-        timeoutMs: PDP_BRAND_HUB_ELIGIBILITY_BELOW_FOLD_TIMEOUT_MS,
-      });
+    : rawHubEligibilityInventory;
 
   const reviewEnhancementSchema = buildProductReviewEnhancementSchema({
     productName: product.name,
@@ -245,15 +235,17 @@ export async function ProductPageBelowFold({
         category_slug: categorySlug,
       }));
   const currentProduct = {
+    id: String(product.id || ''),
     slug: product.slug || String(product.id),
     name: product.name,
     brand: product.brand,
     condition: product.condition,
     price: product.price,
     stock: resolveSemanticCandidateStock(product),
+    category_id: product.category_id ?? product.categories?.id ?? null,
     category_slug: product.category_slug ?? categorySlug,
     product_key_specs: product.product_key_specs,
-    manage_stock: product.manage_stock,
+    manage_stock: resolveSemanticInventoryTracking(product),
     has_condition_offers: product.has_condition_offers,
   };
   const semanticModel = buildProductSemanticModel({
@@ -279,6 +271,7 @@ export async function ProductPageBelowFold({
   return (
     <>
       {reviewEnhancementSchema && <JsonLd data={reviewEnhancementSchema} />}
+      <StorefrontPdpSemanticStyle />
       <ProductSemanticSections
         model={{
           ...semanticModel,

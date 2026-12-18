@@ -1,20 +1,25 @@
 'use client';
 
+import '@/app/(storefront)/storefront-cart-drawer.css';
+
 import { ShoppingBag, X } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { useCart } from '@/hooks/cart';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
+import { resolveStorefrontConditionLabelPreset } from '@/lib/storefront-brand-settings';
 import { analytics } from '@/lib/analytics';
 import { asRoute } from '@/lib/routes';
-import { AdUnit } from './AdUnit';
-// import { ActionTooltip } from './Tooltip';
+import { usePayOnDeliveryEligibility } from '../hooks/use-pay-on-delivery-eligibility';
+import { AssuranceOptOutModal } from './AssuranceOptOutModal';
+import { CartSidebarBody } from './cart-sidebar-body';
 import { hasCartMerchantContext } from './cart-sidebar-merchant-context';
 import { CartSidebarFooter } from './cart-sidebar-footer';
 import { CheckoutIdentityModal } from './CheckoutIdentityModal';
 import { useCartCheckout } from './use-cart-checkout';
-import { CartSidebarLineItem } from './cart-sidebar-line-item';
-import { EmptyState } from './empty-state';
+import { CartSidebarStyles } from './cart-sidebar-styles';
+import { useCartSidebarFocus } from './cart-sidebar-focus';
+import { useAssuranceOptOut } from './use-assurance-opt-out';
 import {
   deriveCartLineNegotiationProps,
   NegotiationModal,
@@ -33,6 +38,7 @@ export const CartSidebar: React.FC = () => {
     isCartOpen,
     setIsCartOpen,
     cart,
+    addToCart,
     removeFromCart,
     updateQuantity,
     applyNegotiatedPrice,
@@ -72,10 +78,31 @@ export const CartSidebar: React.FC = () => {
       !isProductNegotiable({ brand: item.brand, name: item.name })
   );
 
-  const getHref = (path: string) =>
-    path.startsWith('http') ? path : `${basePath || ''}${path === '/' ? '' : path}`;
+  const { partitioned: podPartitioned } = usePayOnDeliveryEligibility({
+    merchantId: merchant?.id,
+    merchantSlug: merchant?.slug ?? cartMerchantSlug,
+    podMasterEnabled: Boolean(
+      isCartOpen &&
+        cartMerchantContextMatches &&
+        merchant?.feature_settings?.pay_on_delivery_enabled === true
+    ),
+    currency: merchant?.payout_currency ?? 'NGN',
+    items: displayCart,
+  });
 
-  const { closeCart, handleCheckout, isCheckoutLoading, isIdentityOpen, setIsIdentityOpen } = useCartCheckout(isCartOpen, setIsCartOpen, getHref('/checkout'));
+  const getHref = (path: string) =>
+    path.startsWith('http')
+      ? path
+      : `${basePath || ''}${path === '/' ? '' : path}`;
+
+  const {
+    closeCart,
+    handleCheckout,
+    isCheckoutLoading,
+    isIdentityOpen,
+    setIsIdentityOpen,
+    checkoutError,
+  } = useCartCheckout(isCartOpen, setIsCartOpen, getHref('/checkout'));
 
   const {
     negotiationState,
@@ -92,154 +119,162 @@ export const CartSidebar: React.FC = () => {
     clearNegotiatedPrice,
   });
 
-  /* eslint-enable @typescript-eslint/no-unused-vars */
+  const titleId = useId();
+  const { isOpen: isOptOutOpen, handleToggleAssurance, modalProps } =
+    useAssuranceOptOut({
+      displayCart,
+      cart,
+      merchantId: merchant?.id,
+      toggleAssurance,
+      addToCart,
+    });
+  const showNegotiation = Boolean(
+    negotiationState?.isOpen && cartMerchantContextMatches && merchant?.id
+  );
+  const hasNestedDialog = isIdentityOpen || showNegotiation || isOptOutOpen;
+  const { closeRef, panelRef, lastDrawerFocus, handleKeyDown } =
+    useCartSidebarFocus(isCartOpen, hasNestedDialog, closeCart);
+  const itemCount = displayCart.reduce((n, item) => n + item.quantity, 0);
 
-  // Track a logical cart once per open drawer; catalog hydration can replace row objects.
   const lastCartView = useRef<string | null>(null);
   useEffect(() => {
     if (!isCartOpen || displayCart.length === 0) {
       lastCartView.current = null;
       return;
     }
-    if (
-      isCartOpen &&
-      displayCart.length > 0 &&
-      cartMerchantContextMatches
-    ) {
-      const fingerprint = JSON.stringify([
-        merchant?.id, merchant?.payout_currency ?? 'NGN',
-        displayCart.map(item => JSON.stringify([item.id, item.variantId ?? null,
-          item.offerId ?? null, item.condition ?? null,
-          Object.entries(item.variantAttributes ?? {}).sort(([a], [b]) => a.localeCompare(b)),
-          item.selectedColor ?? null, item.selectedStorage ?? null,
-          item.quantity, item.price,
-        ])).sort(),
-      ]);
-      if (lastCartView.current === fingerprint) return;
-      lastCartView.current = fingerprint;
-      // Cart items already satisfy the Product shape analytics expects.
-      const analyticsProducts = displayCart.map((item) => ({
-        product: item,
-        quantity: item.quantity,
-      }));
-
-      analytics.viewCart(
-        analyticsProducts,
-        merchant?.payout_currency ?? 'NGN',
-        {
-          merchantId: merchant?.id || '',
-          // If we had user data context, we would pass it here
-          // userData: { email: user?.email, ... }
-        }
-      );
-    }
-  }, [
-    isCartOpen,
-    cart,
-    cartMerchantContextMatches,
-    merchant?.id,
-    merchant?.payout_currency,
-  ]);
+    if (!cartMerchantContextMatches) return;
+    const fingerprint = JSON.stringify([
+      merchant?.id,
+      merchant?.payout_currency ?? 'NGN',
+      displayCart
+        .map((item) =>
+          JSON.stringify([
+            item.id,
+            item.variantId ?? null,
+            item.offerId ?? null,
+            item.condition ?? null,
+            Object.entries(item.variantAttributes ?? {}).sort(([a], [b]) =>
+              a.localeCompare(b)
+            ),
+            item.selectedColor ?? null,
+            item.selectedStorage ?? null,
+            item.quantity,
+            item.price,
+          ])
+        )
+        .sort(),
+    ]);
+    if (lastCartView.current === fingerprint) return;
+    lastCartView.current = fingerprint;
+    analytics.viewCart(
+      displayCart.map((item) => ({ product: item, quantity: item.quantity })),
+      merchant?.payout_currency ?? 'NGN',
+      { merchantId: merchant?.id || '' }
+    );
+  }, [isCartOpen, cart, cartMerchantContextMatches, merchant?.id, merchant?.payout_currency]);
 
   if (!isCartOpen) return null;
 
-  const handleClose = closeCart;
-
   return (
     <>
-      {/* Keep all cart actions above the mobile footer (z-70). */}
-      <div className="fixed inset-0 z-80 overflow-hidden">
-        {/* Backdrop */}
+      <CartSidebarStyles />
+      <div
+        className="ogab-cart-drawer z-80"
+        aria-hidden={hasNestedDialog || undefined}
+        inert={hasNestedDialog}
+      >
         <button
           type="button"
           aria-label="Dismiss cart backdrop"
           tabIndex={-1}
-          className="absolute inset-0 border-0 bg-black/50 p-0 backdrop-blur-xs transition-opacity"
+          className="ogab-cart-drawer__backdrop"
           onClick={closeCart}
         />
 
-        {/* Sidebar Panel - SWIPES FROM RIGHT */}
-        <div className="absolute inset-y-0 right-0 max-w-full flex">
-          <div className="w-screen max-w-md bg-white shadow-2xl flex flex-col h-full animate-in slide-in-from-right duration-300">
-            {/* Header */}
-            <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-white shrink-0">
-              <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-                <ShoppingBag className="text-store-primary" />
+        <div
+          ref={panelRef}
+          role="dialog"
+          aria-modal={hasNestedDialog ? undefined : true}
+          aria-labelledby={titleId}
+          className="ogab-cart-drawer__panel"
+          onKeyDown={handleKeyDown}
+          onFocus={(event) => {
+            if (event.target instanceof HTMLElement) {
+              lastDrawerFocus.current = event.target;
+            }
+          }}
+        >
+          <header className="ogab-cart-drawer__header">
+            <span className="ogab-cart-drawer__bag">
+              <ShoppingBag aria-hidden="true" size={21} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h2 id={titleId} className="ogab-cart-drawer__title">
                 Your Cart
-                <span className="text-sm font-medium text-gray-500 ml-2">
-                  ({displayCart.length} items)
-                </span>
               </h2>
-              <button type="button"
-                onClick={closeCart}
-                className="p-2 hover:bg-gray-100 rounded-full transition-colors text-gray-500 hover:text-store-primary"
-                aria-label="Close cart"
-              >
-                <X size={24} />
-              </button>
+              <p className="ogab-cart-drawer__muted text-sm" aria-live="polite">
+                {itemCount} {itemCount === 1 ? 'item' : 'items'}
+              </p>
             </div>
-
-            {/* Cart Items List */}
-            <div
-              className={`flex-1 overflow-y-auto p-6 ${displayCart.length === 0 ? 'flex flex-col' : 'space-y-6'}`}
+            <button
+              ref={closeRef}
+              type="button"
+              onClick={closeCart}
+              className="ogab-cart-drawer__icon"
+              aria-label="Close cart"
             >
-              {displayCart.length === 0 ? (
-                <div className="flex-1 flex items-center justify-center">
-                  <EmptyState
-                    variant="cart"
-                    title="Your cart is empty"
-                    description="Add an item to your cart and it will appear here."
-                    actionLabel="Start Shopping"
-                    onAction={closeCart}
-                  />
-                </div>
-              ) : (
-                <>
-                  {displayCart.map((item) => (
-                    <CartSidebarLineItem
-                      key={item.cartItemId}
-                      item={item}
-                      basePath={basePath}
-                      hasPriceNegotiation={hasPriceNegotiation}
-                      cartMerchantContextMatches={cartMerchantContextMatches}
-                      merchantSlug={merchant?.slug}
-                      shippingInsuranceEnabled={
-                        merchant?.feature_settings
-                          ?.shipping_insurance_enabled
-                      }
-                      onRemove={removeFromCart}
-                      onUpdateQuantity={updateQuantity}
-                      onNegotiate={openItemNegotiation}
-                      onToggleAssurance={toggleAssurance}
-                    />
-                  ))}
+              <X aria-hidden="true" size={20} />
+            </button>
+          </header>
 
-                  {/* Dynamic Ad Placement in Cart */}
-                  <div className="mt-8 border-t border-gray-100 pt-4">
-                    <AdUnit placementKey="CART_MPU" />
-                  </div>
-                </>
-              )}
-            </div>
+          <CartSidebarBody
+            basePath={basePath}
+            cartHref={getHref('/cart')}
+            cartMerchantContextMatches={cartMerchantContextMatches}
+            closeRef={closeRef}
+            conditionPreset={
+              merchant
+                ? resolveStorefrontConditionLabelPreset(merchant)
+                : undefined
+            }
+            displayCart={displayCart}
+            hasPriceNegotiation={hasPriceNegotiation}
+            merchantSlug={merchant?.slug}
+            onClose={closeCart}
+            onNegotiate={openItemNegotiation}
+            onRemove={removeFromCart}
+            onToggleAssurance={handleToggleAssurance}
+            onUpdateQuantity={updateQuantity}
+            podItemsCount={podPartitioned.podItems.length}
+            podMode={podPartitioned.mode}
+            shippingInsuranceEnabled={
+              merchant?.feature_settings?.shipping_insurance_enabled
+            }
+          />
 
-            {/* Cart totals; delivery costs are handled in checkout. */}
-            {displayCart.length > 0 && (
-              <CartSidebarFooter
-                total={displayCartTotal}
-                hasPriceNegotiation={hasPriceNegotiation}
-                hasNonNegotiableCartItem={hasNonNegotiableCartItem}
-                isCheckoutLoading={isCheckoutLoading}
-                cartHref={asRoute(getHref('/cart'))}
-                onNegotiateTotal={openTotalNegotiation}
-                onCheckout={handleCheckout}
-                onClose={handleClose}
-              />
-            )}
-          </div>
+          {/* Cart totals; delivery costs are handled in checkout. */}
+          {displayCart.length > 0 && (
+            <CartSidebarFooter
+              total={displayCartTotal}
+              hasPriceNegotiation={hasPriceNegotiation}
+              hasNonNegotiableCartItem={hasNonNegotiableCartItem}
+              isCheckoutLoading={isCheckoutLoading}
+              checkoutError={checkoutError}
+              cartHref={asRoute(getHref('/cart'))}
+              onNegotiateTotal={openTotalNegotiation}
+              onCheckout={handleCheckout}
+              onClose={closeCart}
+            />
+          )}
         </div>
       </div>
 
-      <CheckoutIdentityModal isOpen={isIdentityOpen} onClose={() => setIsIdentityOpen(false)} checkoutUrl={getHref('/checkout')} onProceed={closeCart} />
+      <CheckoutIdentityModal
+        isOpen={isIdentityOpen}
+        onClose={() => setIsIdentityOpen(false)}
+        checkoutUrl={getHref('/checkout')}
+        onProceed={closeCart}
+      />
       {/* Negotiation Modal — only render when merchant context is available */}
       {negotiationState && cartMerchantContextMatches && merchant?.id && (
         <NegotiationModal
@@ -257,6 +292,8 @@ export const CartSidebar: React.FC = () => {
             : {})}
         />
       )}
+
+      <AssuranceOptOutModal {...modalProps} />
     </>
   );
 };

@@ -6,6 +6,7 @@ const { mockSend, mockAnalytics } = vi.hoisted(() => ({
     viewItem: vi.fn(),
     addToCart: vi.fn(),
     beginCheckout: vi.fn(),
+    pageView: vi.fn(),
   },
 }));
 
@@ -48,7 +49,8 @@ describe('trackEvent', () => {
       2,
       'NGN',
       undefined,
-      eventId
+      eventId,
+      'merchant-1'
     );
   });
 
@@ -68,7 +70,8 @@ describe('trackEvent', () => {
     expect(mockAnalytics.viewItem).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'prod-1' }),
       'NGN',
-      mockSend.mock.calls[0][0].event_id
+      mockSend.mock.calls[0][0].event_id,
+      'merchant-1'
     );
   });
 
@@ -91,5 +94,20 @@ describe('trackEvent', () => {
       })
     );
     expect(mockAnalytics.beginCheckout).toHaveBeenCalledOnce();
+  });
+
+  it('bugfix: page_view events leave out order tokens and shopper details', () => {
+    trackEvent.pageView(
+      'merchant-1',
+      '/track-order?trackingToken=abc&customerPhone=0801&orderId=1#top',
+      'Track'
+    );
+
+    expect(mockSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event_type: 'page_view',
+        page_url: '/track-order?orderId=1',
+      })
+    );
   });
 });

@@ -7,6 +7,7 @@ import {
   getCachedMerchantByDomain,
 } from '@/lib/cached-data';
 import { getCurrentSlugForAlias } from '@/lib/slug-alias-cache';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
@@ -32,6 +33,9 @@ export default async function UnlockOrdersPage({
   const merchant = isDomainIdentifier(slug)
     ? await getCachedMerchantByDomain(lookupKey)
     : await getCachedMerchant(lookupKey);
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
   if (merchant?.template_id !== 'ogabassey') {
     // The proxy cannot resolve a merchant template before its retired-slug
     // prefix strip. If this exact custom-domain path is a retired alias, retain

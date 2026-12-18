@@ -33,8 +33,8 @@ export const PLATFORM_PRIMARY_LINKS: readonly LlmsLink[] = [
   },
   {
     title: 'Developers',
-    path: '/developers/submit',
-    note: 'Integration and partner entry point',
+    path: '/developers',
+    note: 'API, MCP, rate limits, deprecation policy, and storefront template submissions',
   },
   {
     title: 'OpenAPI',
@@ -123,7 +123,7 @@ export const STOREFRONT_PRIMARY_LINKS: readonly LlmsLink[] = [
   {
     title: 'Reviews',
     path: '/reviews',
-    note: 'Customer review surface',
+    note: 'Signed-in customer order review portal',
   },
   {
     title: 'Blog',
@@ -131,6 +131,29 @@ export const STOREFRONT_PRIMARY_LINKS: readonly LlmsLink[] = [
     note: 'Merchant editorial and content marketing',
   },
 ];
+
+export const STOREFRONT_FEATURE_LINKS = {
+  repairs: {
+    title: 'Repairs',
+    path: '/repairs',
+    note: 'Bookable device repair services, diagnostics, and upfront quotes to keep electronics working longer',
+  },
+  swap: {
+    title: 'Swap & Trade-In',
+    path: '/swap',
+    note: 'Device trade-in and upgrade valuation flow to put an existing device toward a replacement',
+  },
+  imeiCheck: {
+    title: 'IMEI Check',
+    path: '/imei-check',
+    note: 'Pre-purchase phone IMEI verification and blacklist safety check before buying, swapping, repairing, or reselling',
+  },
+  business: {
+    title: 'For Business (Corporate Buyback & Fleet Repair)',
+    path: '/business',
+    note: 'Corporate device buyback, trade-in, and business fleet repair enquiries',
+  },
+} as const satisfies Record<string, LlmsLink>;
 
 export const STOREFRONT_OPTIONAL_LINKS: readonly LlmsLink[] = [
   {

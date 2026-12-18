@@ -19,13 +19,17 @@ jest.mock('@/components/ui/ModalSheet', () => ({
     visible: boolean;
   }) => (visible ? children : null),
 }));
-jest.mock('@/services/orders-auth', () => ({
-  resolveCheckoutAuth: async () => ({
+jest.mock('@/services/orders-auth', () => {
+  const result = {
     authorizationHeaders: { Authorization: 'Bearer customer-token' },
     canValidateUser: false,
     session: null,
-  }),
-}));
+  };
+  return {
+    resolveCheckoutAuth: async () => result,
+    resolveCheckoutAuthDetailed: async () => ({ result }),
+  };
+});
 jest.mock('@/services/read-checkout-stored-session', () => ({
   readCheckoutStoredSession: async () => ({ session: null, timedOut: false }),
 }));

@@ -21,12 +21,8 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-vi.mock('../components/empty-state', () => ({
-  EmptyState: ({ title }: { title: string }) => <div>{title}</div>,
-}));
-
 describe('NavbarNotificationsPanel', () => {
-  it('renders an accessible notifications region with the empty state', () => {
+  it('renders an accessible notifications region with a link to the inbox', () => {
     render(
       <NavbarNotificationsPanel basePath="/ogabassey" onClose={vi.fn()} />
     );
@@ -37,16 +33,18 @@ describe('NavbarNotificationsPanel', () => {
     expect(
       screen.getByRole('heading', { name: 'Notifications' })
     ).toBeInTheDocument();
-    expect(screen.getByText('No Notifications')).toBeInTheDocument();
     expect(
-      screen.getByRole('region', { name: /notifications/i })
-    ).toHaveClass('w-[min(20rem,calc(100vw-2rem))]');
-    expect(
-      screen.getByRole('region', { name: /notifications/i })
-    ).toHaveClass('md:w-80');
+      screen.getByText('View your savings updates in your account.')
+    ).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: /notifications/i })).toHaveClass(
+      'w-[min(20rem,calc(100vw-2rem))]'
+    );
+    expect(screen.getByRole('region', { name: /notifications/i })).toHaveClass(
+      'md:w-80'
+    );
   });
 
-  it('links to the account page and closes after selection', async () => {
+  it('links to the notifications page and closes after selection', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
 
@@ -56,7 +54,10 @@ describe('NavbarNotificationsPanel', () => {
 
     const viewAllLink = screen.getByRole('link', { name: 'View All' });
 
-    expect(viewAllLink).toHaveAttribute('href', '/ogabassey/account');
+    expect(viewAllLink).toHaveAttribute(
+      'href',
+      '/ogabassey/account/notifications'
+    );
 
     await user.click(viewAllLink);
 

@@ -1,8 +1,9 @@
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fallbackAccess = vi.fn();
 const merchantContext = vi.fn();
+const requireMerchantFeatureAccess = vi.fn();
 vi.mock('@/lib/api-auth', () => ({
   getUserAccess: (...args: unknown[]) => fallbackAccess(...args),
 }));
@@ -13,12 +14,17 @@ vi.mock('@/lib/get-merchant-for-api-request', () => ({
     permissions: {},
   }),
 }));
+vi.mock('@/lib/merchant-feature-gates', () => ({
+  requireMerchantFeatureAccess: (...args: unknown[]) =>
+    requireMerchantFeatureAccess(...args),
+}));
 
 import { resolveAdsMerchantAccess } from './merchant-context';
 
 describe('resolveAdsMerchantAccess', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    requireMerchantFeatureAccess.mockResolvedValue(null);
   });
 
   it('binds an authorized selected merchant header instead of an unordered fallback merchant', async () => {
@@ -106,5 +112,56 @@ describe('resolveAdsMerchantAccess', () => {
     });
 
     expect(result.access?.merchantId).toBe('callback-merchant');
+  });
+
+  it('returns 402 when a Free merchant lacks growth_integrations entitlement', async () => {
+    merchantContext.mockResolvedValue({ merchantId: 'free-merchant' });
+    requireMerchantFeatureAccess.mockResolvedValueOnce(
+      NextResponse.json(
+        {
+          code: 'requires_upgrade',
+          error: 'Growth integrations require Baci Pro',
+        },
+        { status: 402 }
+      )
+    );
+
+    const result = await resolveAdsMerchantAccess({
+      request: new NextRequest(
+        'https://usebaci.com/api/integrations/ads/meta/connect?merchantId=550e8400-e29b-41d4-a716-446655440000'
+      ),
+      source: 'query',
+      supabase: {} as never,
+      userId: 'user',
+    });
+
+    expect(requireMerchantFeatureAccess).toHaveBeenCalledWith(
+      expect.anything(),
+      'free-merchant',
+      'growth_integrations'
+    );
+    expect(result.access).toBeNull();
+    expect(result.response?.status).toBe(402);
+  });
+
+  it('skips growth_integrations gating when explicitly opted out for status or disconnect', async () => {
+    merchantContext.mockResolvedValue({ merchantId: 'downgraded-merchant' });
+
+    const result = await resolveAdsMerchantAccess({
+      request: new NextRequest(
+        'https://usebaci.com/api/integrations/ads/meta/disconnect',
+        {
+          headers: {
+            'x-baci-merchant-id': '550e8400-e29b-41d4-a716-446655440000',
+          },
+        }
+      ),
+      requireGrowthIntegrations: false,
+      supabase: {} as never,
+      userId: 'user',
+    });
+
+    expect(requireMerchantFeatureAccess).not.toHaveBeenCalled();
+    expect(result.access?.merchantId).toBe('downgraded-merchant');
   });
 });

@@ -81,7 +81,31 @@ describe('readStorefrontEdgeSourceAuthority', () => {
       'apps/web/src/app/api/events/route.ts',
       'apps/web/src/app/api/orders/route.ts',
     ]);
-    expect(snapshot.routeSources).toHaveLength(106);
+    expect(snapshot.routeSources).toHaveLength(121);
+    expect(snapshot.routeSources).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          sourcePath:
+            'apps/web/src/app/(storefront)/[slug]/(catalog)/(listing)/[category]/catalog/pages/page.tsx',
+        }),
+        expect.objectContaining({
+          sourcePath:
+            'apps/web/src/app/(storefront)/[slug]/(commerce)/gift-cards/buy/[giftCardSlug]/page.tsx',
+        }),
+        expect.objectContaining({
+          sourcePath:
+            'apps/web/src/app/(storefront)/[slug]/(commerce)/gift-cards/orders/[orderId]/page.tsx',
+        }),
+        expect.objectContaining({
+          sourcePath:
+            'apps/web/src/app/(storefront)/[slug]/(utility)/imei-check/[serviceSlug]/page.tsx',
+        }),
+        expect.objectContaining({
+          sourcePath:
+            'apps/web/src/app/(storefront)/[slug]/santa-savings/page.tsx',
+        }),
+      ])
+    );
     expect(snapshot.routingInputSources).toHaveLength(
       STOREFRONT_EDGE_INVENTORY_POLICY.routingInputPaths.length
     );

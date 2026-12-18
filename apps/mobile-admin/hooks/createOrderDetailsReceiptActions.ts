@@ -1,8 +1,18 @@
-import type { ReceiptMerchant, ReceiptOrder } from '@baci/shared';
-import { generateReceiptHtml, sanitizeSvg } from '@baci/shared';
+import {
+  generateReceiptHtml,
+  itemizeReceiptAssurance,
+  type ReceiptOrder,
+  resolveInvoiceTypeCode,
+} from '@baci/shared';
 import { Alert } from 'react-native';
 import type { OrderDetailsRecord } from '@/components/orders/order-details.types';
 import { supabase } from '@/lib/supabase';
+import {
+  buildOrderReceiptMerchant,
+  type ReceiptMerchantDetails,
+} from './buildOrderReceiptMerchant';
+import { loadOrderReceiptPolicyLinks } from './loadOrderReceiptPolicyLinks';
+import { resolveOrderReceiptLogo } from './resolveOrderReceiptLogo';
 import { resolveOrderReceiptVirtualAccount } from './resolveOrderReceiptVirtualAccount';
 import { resolveReceiptItemFulfillmentDetails } from './resolveReceiptItemFulfillmentDetails';
 
@@ -24,28 +34,6 @@ async function loadNativeModules() {
   } catch {
     console.debug('[OrderDetails] Native export modules unavailable');
   }
-}
-
-interface ReceiptMerchantDetails {
-  bank_account_name?: string | null;
-  bank_account_number?: string | null;
-  bank_code?: string | null;
-  brand_colors?: ReceiptMerchant['brand_colors'];
-  business_address?: string | null;
-  business_name?: string | null;
-  cac_rc_number?: string | null;
-  email?: string | null;
-  id: string;
-  legal_entity_name?: string | null;
-  logo_url?: string | null;
-  pages?: Record<string, unknown> | null;
-  phone?: string | null;
-  social_media?: ReceiptMerchant['social_media'];
-  support_email?: string | null;
-  support_phone?: string | null;
-  tax_identification_number?: string | null;
-  vat_rate?: number | null;
-  vat_registration_status?: string | null;
 }
 
 interface CreateOrderDetailsReceiptActionsParams {
@@ -74,14 +62,6 @@ function resolveMerchantPages(
   return null;
 }
 
-function isSvgLogoUrl(logoUrl: string) {
-  try {
-    return new URL(logoUrl).pathname.toLowerCase().endsWith('.svg');
-  } catch {
-    return false;
-  }
-}
-
 function getOrderReceiptDate(order: OrderDetailsRecord | undefined) {
   const orderDateValue =
     order?.invoice_issue_date ?? order?.transaction_date ?? order?.created_at;
@@ -89,6 +69,33 @@ function getOrderReceiptDate(order: OrderDetailsRecord | undefined) {
   return orderDate && Number.isFinite(orderDate.getTime())
     ? orderDate
     : new Date();
+}
+
+function getDocumentDetails(order: OrderDetailsRecord | undefined) {
+  const paymentStatus =
+    typeof order?.payment_status === 'string'
+      ? order.payment_status.trim().toLowerCase()
+      : 'unpaid';
+  const isPaid = paymentStatus === 'paid';
+  const invoiceTypeCode = resolveInvoiceTypeCode({
+    paymentMethod: order?.payment_method,
+    isPaid,
+    wasPaid: paymentStatus === 'refunded',
+    paymentStatus,
+    amountPaid: order?.amount_paid,
+    storedTypeCode: order?.invoice_type_code,
+  });
+  // Ordinary settled orders get receipts. An explicitly stored commercial
+  // subtype, such as a credit note, keeps its invoice identity after payment.
+  const hasCommercialSubtype =
+    invoiceTypeCode !== '380' && invoiceTypeCode !== '325';
+  const kind =
+    isPaid && !hasCommercialSubtype
+      ? 'receipt'
+      : !isPaid && invoiceTypeCode === '325'
+        ? 'proforma'
+        : 'invoice';
+  return { kind, invoiceTypeCode, paymentStatus } as const;
 }
 
 export function createOrderDetailsReceiptActions({
@@ -101,6 +108,7 @@ export function createOrderDetailsReceiptActions({
   setShowReceiptPreview,
   storeUrl,
 }: CreateOrderDetailsReceiptActionsParams) {
+  const document = getDocumentDetails(order);
   const handleSendReceipt = async () => {
     if (!order || !merchant || isGeneratingReceipt) {
       return;
@@ -116,6 +124,7 @@ export function createOrderDetailsReceiptActions({
       const receiptOrder: ReceiptOrder = {
         amount_paid: Number(order.amount_paid) || 0,
         balance: Number(order.balance) || 0,
+        billing_company_name: order.billing_company_name ?? null,
         created_at: order.created_at,
         transaction_date: order.transaction_date ?? null,
         invoice_issue_date: order.invoice_issue_date ?? null,
@@ -126,20 +135,26 @@ export function createOrderDetailsReceiptActions({
         discount_amount: Number(order.discount_amount) || 0,
         fulfillment_details: order.fulfillment_details ?? null,
         is_credit_order: order.is_credit_order ?? false,
-        items: (order.items ?? []).map((item) => ({
-          description: item.details ?? null,
-          fulfillment_details: resolveReceiptItemFulfillmentDetails(
-            order.fulfillment_details,
-            item
-          ),
-          price: Number(item.price) || 0,
-          product_name: item.product_name || item.name || 'Product',
-          quantity: item.quantity,
-          variant_name: item.variant_name,
-        })),
+        items: itemizeReceiptAssurance(
+          (order.items ?? []).map((item) => ({
+            assurance_fee: item.assurance_fee,
+            condition: item.condition,
+            description: item.details ?? null,
+            line_extension_amount: item.line_extension_amount,
+            sellers_item_id: item.sellers_item_id,
+            fulfillment_details: resolveReceiptItemFulfillmentDetails(
+              order.fulfillment_details,
+              item
+            ),
+            price: Number(item.price) || 0,
+            product_name: item.product_name || item.name || 'Product',
+            quantity: item.quantity,
+            variant_name: item.variant_name,
+          }))
+        ),
         order_number: order.order_number,
         payment_method: order.payment_method ?? null,
-        payment_status: order.payment_status,
+        payment_status: document.paymentStatus,
         shipping_fee: Number(order.shipping_fee) || 0,
         subtotal: Number(order.subtotal) || Number(order.total) || 0,
         tax_amount: Number(order.tax_amount) || 0,
@@ -164,63 +179,25 @@ export function createOrderDetailsReceiptActions({
         // Ignore merchant-page refresh failures and fall back to the local merchant payload.
       }
 
-      let logoUrl = merchant.logo_url ?? null;
-      let svgXml: string | undefined;
-
-      if (logoUrl?.startsWith('https://')) {
-        if (isSvgLogoUrl(logoUrl)) {
-          try {
-            const response = await fetch(logoUrl);
-            if (response.ok) {
-              svgXml = sanitizeSvg(await response.text());
-            }
-          } catch (error) {
-            console.warn('[OrderDetails] SVG fetch failed', error);
-          }
-        } else {
-          try {
-            const { File, Paths } = await import('expo-file-system');
-            const destination = new File(
-              Paths.cache,
-              `receipt_logo_${Date.now()}.png`
-            );
-            const downloaded = await File.downloadFileAsync(
-              logoUrl,
-              destination,
-              {
-                idempotent: true,
-              }
-            );
-            const base64 = await downloaded.base64();
-            logoUrl = `data:${downloaded.type || 'image/png'};base64,${base64}`;
-          } catch {
-            logoUrl = null;
-          }
-        }
-      }
-
-      const receiptMerchant: ReceiptMerchant = {
-        bank_account_number: merchant.bank_account_number ?? null,
-        bank_code: merchant.bank_code ?? null,
-        brand_colors: merchant.brand_colors ?? undefined,
-        business_address: merchant.business_address ?? null,
-        business_name: merchant.business_name || 'Baci',
-        cac_rc_number: merchant.cac_rc_number ?? null,
-        email: merchant.email || '',
-        legal_entity_name: merchant.legal_entity_name ?? null,
-        logo_url: logoUrl,
-        pages: merchantPages,
-        phone: merchant.phone ?? null,
-        social_media: merchant.social_media ?? null,
-        support_email: merchant.support_email ?? null,
-        support_phone: merchant.support_phone ?? null,
-        tax_identification_number: merchant.tax_identification_number ?? null,
-        vat_rate: merchant.vat_rate ?? null,
-        vat_registration_status: merchant.vat_registration_status ?? null,
-      };
+      const policySlug = merchant.slug;
+      const [{ logoUrl, svgXml }, policyLinks] = await Promise.all([
+        resolveOrderReceiptLogo(merchant.logo_url),
+        policySlug && document.kind !== 'invoice'
+          ? loadOrderReceiptPolicyLinks(policySlug)
+          : undefined,
+      ]);
+      const receiptMerchant = await buildOrderReceiptMerchant(
+        merchant,
+        logoUrl,
+        merchantPages ?? undefined,
+        document.paymentStatus !== 'paid' && receiptOrder.balance > 0
+      );
 
       setReceiptHtml(
         generateReceiptHtml(receiptOrder, receiptMerchant, {
+          documentKind: document.kind,
+          invoiceTypeCode: document.invoiceTypeCode,
+          ...policyLinks,
           storeUrl,
           svgXml,
         })
@@ -250,7 +227,11 @@ export function createOrderDetailsReceiptActions({
       }
 
       const documentType =
-        order?.payment_status === 'paid' ? 'Receipt' : 'Invoice';
+        document.kind === 'receipt'
+          ? 'Receipt'
+          : document.kind === 'proforma'
+            ? 'Proforma-Invoice'
+            : 'Invoice';
       const businessName = (merchant?.business_name || 'Baci').replace(
         /[^a-zA-Z0-9]/g,
         '-'

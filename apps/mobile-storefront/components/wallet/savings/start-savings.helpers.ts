@@ -56,8 +56,24 @@ export function getSavingsReminderScheduledAt({
   );
 }
 
+const savingsDateFormatter = new Intl.DateTimeFormat('en-GB', {
+  day: '2-digit',
+  month: '2-digit',
+  timeZone: 'Africa/Lagos',
+  year: 'numeric',
+});
+
 export function getTodayIsoDate() {
-  return formatLocalDate(new Date());
+  const now = new Date();
+  const parts = savingsDateFormatter.formatToParts(now);
+  const year = parts.find((part) => part.type === 'year')?.value;
+  const month = parts.find((part) => part.type === 'month')?.value;
+  const day = parts.find((part) => part.type === 'day')?.value;
+
+  if (year && month && day) return `${year}-${month}-${day}`;
+
+  // Lagos uses West Africa Time (UTC+1) year-round.
+  return new Date(now.getTime() + 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
 function parseLocalDate(dateIso: string) {
@@ -162,25 +178,22 @@ export function calculateMaturityDate({
 }
 
 export function getEffectiveInitialContribution({
-  contributionAmount,
-  fundingOption,
   initialContributionAmount,
   initialContributionEnabled,
 }: {
-  contributionAmount: number;
-  fundingOption: SavingsFundingOption;
+  /** Kept for callers; no longer decides the up-front amount. */
+  contributionAmount?: number;
+  /** Kept for callers; a hidden funding choice never adds a payment. */
+  fundingOption?: SavingsFundingOption;
   initialContributionAmount: number;
   initialContributionEnabled: boolean;
 }) {
-  if (initialContributionEnabled && initialContributionAmount > 0) {
-    return initialContributionAmount;
-  }
-
-  if (fundingOption === 'bank_transfer') {
-    return contributionAmount;
-  }
-
-  return 0;
+  // The funding choice only exists for a head start the customer turned on:
+  // with the head start off, nothing moves up front, whatever a stale
+  // (hidden) funding choice says.
+  return initialContributionEnabled && initialContributionAmount > 0
+    ? initialContributionAmount
+    : 0;
 }
 
 export function getRequiredTopUp({

@@ -153,6 +153,54 @@ export const paymentMethodSelectorStyles = StyleSheet.create({
     alignItems: 'center',
     flexShrink: 0,
   },
+  invoiceFieldsGroup: {
+    gap: SPACING.sm,
+  },
+  invoiceCompanyContainer: {
+    marginTop: SPACING.xs,
+    gap: 6,
+  },
+  invoiceCompanyLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  invoiceCompanyOptional: {
+    fontWeight: '400',
+  },
+  invoiceCompanyInput: {
+    borderWidth: 1,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 10,
+    fontSize: 14,
+  },
+  invoiceCompanyHint: {
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  invoiceDueDateContainer: {
+    gap: 6,
+  },
+  invoiceDueChipRow: {
+    flexDirection: 'row',
+    gap: SPACING.xs,
+  },
+  invoiceDueChip: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: RADIUS.md,
+    paddingVertical: 9,
+    paddingHorizontal: 6,
+  },
+  invoiceDueChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  invoiceDueDateStrong: {
+    fontWeight: '600',
+  },
 });
 
 export const paymentIntentAccordionStyles = StyleSheet.create({

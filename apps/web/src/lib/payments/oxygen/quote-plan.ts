@@ -83,6 +83,7 @@ export async function quoteOxygenPlan(
     action: 'book' as const,
     equityPercentage: input.equityPercentage,
     tenure: input.tenure,
+    ...(input.homeAddress ? { homeAddress: input.homeAddress } : {}),
   };
   const restrict = (source: OxygenProvider): OxygenProvider => {
     const bind = source.forCommand;

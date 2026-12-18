@@ -56,6 +56,10 @@ function setAuthorizedMerchantAndSupabase() {
         })),
       })),
     })),
+    rpc: vi.fn().mockResolvedValue({
+      data: { bvn_verified: false },
+      error: null,
+    }),
   };
   mocks.authenticateApiRequest.mockResolvedValue({
     error: null,
@@ -90,6 +94,7 @@ describe('POST /api/merchant/verify-bvn rate-limit ordering', () => {
     preflightEndpoint: 'verify-bvn-preflight',
     providerEndpoint: 'verify-bvn',
     providerMaxRequests: 3,
+    providerWindowMinutes: 60,
     setAuthorizedMerchantAndSupabase,
     userId: 'user-1',
   });

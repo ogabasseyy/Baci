@@ -1,5 +1,6 @@
 export interface StorefrontOrderData {
   id: string;
+  account_document_eligible?: false;
   // Terminal immediate-order after() delivery (invoice artifacts built
   // and proforma emailed). Optional: older responses omit it.
   notification_delivered?: boolean;
@@ -12,6 +13,8 @@ export interface StorefrontOrderData {
   shipping_address?: Record<string, unknown>;
   payment_status?: string;
   payment_method?: string;
+  inventory_confirmed?: boolean;
+  source?: string | null;
   external_source?: string | null;
   import_job_id?: string | null;
   shipping_status?: string;

@@ -1,6 +1,13 @@
 'use client';
 
-import { isProductNegotiable } from '@baci/shared/lib';
+import {
+  isAccessoryOrGiftItem,
+  isAssuranceEligibleItem,
+} from '@baci/shared/insurance';
+import {
+  isProductNegotiable,
+  type ProductConditionLabelPreset,
+} from '@baci/shared/lib';
 import {
   Check,
   HandCoins,
@@ -21,11 +28,13 @@ import { DEFAULT_ASSURANCE_RATE } from '@/lib/checkout/constants';
 import { asRoute } from '@/lib/routes';
 import { getStorefrontProductHref } from '@/lib/storefront-product-href';
 import { CartAssuranceRow } from '../pages/cart-assurance-row';
+import { getCartItemConditionBadge } from './cart-item-condition-badge';
 import { CartVariantDetails } from './cart-variant-details';
 
 export function CartSidebarLineItem({
   item,
   basePath,
+  conditionPreset,
   hasPriceNegotiation,
   cartMerchantContextMatches,
   merchantSlug,
@@ -37,6 +46,7 @@ export function CartSidebarLineItem({
 }: {
   item: CartItem;
   basePath: string | undefined;
+  conditionPreset?: ProductConditionLabelPreset;
   hasPriceNegotiation: boolean;
   cartMerchantContextMatches: boolean;
   merchantSlug?: string;
@@ -53,18 +63,42 @@ export function CartSidebarLineItem({
   const assuranceRate = item.assuranceRate ?? DEFAULT_ASSURANCE_RATE;
   const assuranceRateLabel = `${Number((assuranceRate * 100).toFixed(2))}%`;
   const assuranceCost = itemTotal * assuranceRate;
+  const assuranceInput = {
+    name: item.name,
+    brand: item.brand,
+    category: item.category ?? item.categories?.name ?? null,
+    categorySlug: item.category_slug ?? item.categories?.slug ?? null,
+    price: priceToUse,
+    isQuizGift,
+  };
+  const showAssuranceControl =
+    Boolean(item.hasAssurance) ||
+    (Boolean(shippingInsuranceEnabled) &&
+      !isAccessoryOrGiftItem(assuranceInput) &&
+      isAssuranceEligibleItem(assuranceInput));
+
+  const conditionBadge = getCartItemConditionBadge(item, conditionPreset);
 
   return (
-    <div className="flex gap-4 animate-in fade-in duration-300 border-b border-gray-50 pb-6 last:border-0 last:pb-0">
+    <div className="ogab-cart-drawer__line">
       <Link
         href={productHref}
-        className="ogabassey-product-card-image-surface relative size-24 bg-gray-50 rounded-lg border border-gray-100 p-2 shrink-0 self-start mt-1 block group/image"
+        className="ogab-cart-drawer__image ogabassey-product-card-image-surface"
+        tabIndex={-1}
       >
+          {conditionBadge && (
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute top-1 left-1 z-10 px-1.5 py-0.5 rounded-full text-[10px] leading-none font-bold uppercase tracking-wider shadow-2xs ${conditionBadge.badgeClassName}`}
+            >
+              {conditionBadge.label}
+            </span>
+          )}
         <CdnFormatImage
           src={item.image || '/placeholder.png'}
           alt={item.name}
           fill
-          sizes="96px"
+          sizes="80px"
           className="object-contain mix-blend-multiply p-1"
           onError={(e) => {
             e.currentTarget.onerror = null;
@@ -72,39 +106,39 @@ export function CartSidebarLineItem({
           }}
         />
       </Link>
-      <div className="flex-1 flex flex-col justify-between min-h-[100px]">
+      <div className="min-w-0">
         <div>
-          <div className="flex justify-between items-start">
+          <div className="flex items-start justify-between gap-1">
             <Link
               href={productHref}
-              className="font-bold text-gray-900 line-clamp-1 text-sm hover:text-store-primary transition-colors"
+              className="ogab-cart-drawer__name self-center"
             >
               {item.name}
             </Link>
             <button
               type="button"
               onClick={() => onRemove(item.cartItemId)}
-              className="text-gray-400 hover:text-store-primary p-1 -mt-1 -mr-1"
+              className="ogab-cart-drawer__icon -mt-1 -mr-1"
               aria-label="Remove item"
             >
               <Trash2 size={16} />
             </button>
           </div>
 
-          <CartVariantDetails item={item} />
+          <CartVariantDetails item={item} presentation="chips" className="ogab-cart-drawer__muted" />
         </div>
 
         {/* BOTTOM ROW: Quantity/Negotiate (Left) | Price (Right) */}
-        <div className="flex items-end justify-between mt-3">
+        <div className="ogab-cart-drawer__line-action-row">
           <div className="flex flex-col gap-3">
             {/* Quantity */}
-            <div className="flex items-center border border-gray-200 rounded-md w-fit">
+            <div className="ogab-cart-drawer__quantity">
               <button
                 type="button"
                 onClick={() =>
                   onUpdateQuantity(item.cartItemId, item.quantity - 1)
                 }
-                className="p-1 px-2 hover:bg-gray-50 text-gray-500"
+                className="ogab-cart-drawer__step"
                 disabled={item.quantity <= 1 || isQuizGift}
                 aria-label="Decrease quantity"
               >
@@ -118,7 +152,7 @@ export function CartSidebarLineItem({
                 onClick={() =>
                   onUpdateQuantity(item.cartItemId, item.quantity + 1)
                 }
-                className="p-1 px-2 hover:bg-gray-50 text-gray-500"
+                className="ogab-cart-drawer__step"
                 disabled={isQuizGift}
                 aria-label="Increase quantity"
               >
@@ -130,7 +164,7 @@ export function CartSidebarLineItem({
             {hasPriceNegotiation &&
               !isQuizGift &&
               (item.negotiationStatus === 'accepted' ? (
-                <div className="flex items-center gap-1 text-[10px] font-bold text-store-primary bg-store-primary/5 px-1.5 py-0.5 rounded-md w-fit border border-store-primary/15">
+                <div className="ogab-cart-drawer__accent flex w-fit items-center gap-1 text-xs font-semibold">
                   <Check size={10} strokeWidth={3} />
                   <span>
                     Matched @ ₦{item.negotiatedPrice?.toLocaleString()}
@@ -143,13 +177,13 @@ export function CartSidebarLineItem({
                 <button
                   type="button"
                   onClick={() => onNegotiate(item)}
-                  className="flex items-center gap-1.5 text-[10px] font-bold text-store-primary hover:text-store-primary transition-colors"
+                  className="ogab-cart-drawer__accent flex min-h-11 items-center gap-1.5 text-xs font-semibold hover:underline"
                 >
                   <HandCoins size={14} />
                   <span>Negotiate</span>
                 </button>
               ) : (
-                <div className="flex items-center gap-1 text-[10px] font-bold text-gray-500 bg-gray-50 px-1.5 py-0.5 rounded-md w-fit border border-gray-200">
+                <div className="ogab-cart-drawer__muted flex w-fit items-center gap-1 text-xs font-semibold">
                   <Check size={10} strokeWidth={3} />
                   <span>Best price</span>
                 </div>
@@ -158,75 +192,73 @@ export function CartSidebarLineItem({
 
           <div className="text-right pb-0.5">
             {isQuizGift ? (
-              <div className="font-bold text-store-primary text-sm">
+              <div className="ogab-cart-drawer__accent font-bold text-sm">
                 Free gift
               </div>
             ) : item.negotiatedPrice ? (
               <div className="flex flex-col items-end">
-                <span className="text-[10px] text-store-background-text/45 line-through decoration-store-primary/40">
+                <span className="ogab-cart-drawer__muted text-xs line-through">
                   ₦{(item.price * item.quantity).toLocaleString()}
                 </span>
-                <span className="font-bold text-store-primary text-sm">
+                <span className="ogab-cart-drawer__accent font-bold text-sm">
                   ₦{itemTotal.toLocaleString()}
                 </span>
               </div>
             ) : (
-              <div className="font-bold text-gray-900 text-sm">
+              <div className="font-bold text-sm">
                 ₦{itemTotal.toLocaleString()}
               </div>
             )}
           </div>
         </div>
-
-        {/* Assurance/Insurance Toggle: a line that already carries
+      </div>
+      {/* Assurance/Insurance Toggle: a line that already carries
             assurance keeps its removal control even when the merchant
             has since disabled the setting, so the fee can never be
             charged without a pre-checkout opt-out. */}
-        {cartMerchantContextMatches &&
-          (shippingInsuranceEnabled || item.hasAssurance) && (
-            <div className="mt-4 pt-3 border-t border-gray-50">
-              {merchantSlug === 'ogabassey' ? (
-                <CartAssuranceRow
-                  hasAssurance={item.hasAssurance}
-                  assuranceCost={assuranceCost}
-                  assuranceRateLabel={assuranceRateLabel}
-                  cartItemId={item.cartItemId}
-                  onToggle={onToggleAssurance}
-                />
-              ) : (
-                <label className="flex items-start gap-2 cursor-pointer group">
-                  <span className="relative flex items-center mt-0.5">
-                    <input
-                      type="checkbox"
-                      checked={item.hasAssurance || false}
-                      onChange={() => onToggleAssurance?.(item.cartItemId)}
-                      className="peer sr-only"
-                    />
-                    <span className="block w-9 h-5 bg-store-background-text/20 peer-focus:outline-hidden peer-focus:ring-2 peer-focus:ring-store-primary rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-store-primary-text after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-store-background after:border-store-border after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-store-primary" />
-                  </span>
-                  <span className="flex-1">
-                    <span className="flex justify-between items-center">
-                      <span className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
-                        <ShieldCheck size={12} className="text-store-primary" />
-                        Order Protection
+      {cartMerchantContextMatches && showAssuranceControl && (
+          <div className="ogab-cart-drawer__assurance">
+            {merchantSlug === 'ogabassey' ? (
+              <CartAssuranceRow
+                hasAssurance={item.hasAssurance}
+                assuranceCost={assuranceCost}
+                assuranceRateLabel={assuranceRateLabel}
+                cartItemId={item.cartItemId}
+                onToggle={onToggleAssurance}
+              />
+            ) : (
+              <label className="flex items-start gap-2 cursor-pointer group">
+                <span className="relative flex items-center mt-0.5">
+                  <input
+                    type="checkbox"
+                    checked={item.hasAssurance || false}
+                    onChange={() => onToggleAssurance?.(item.cartItemId)}
+                    className="peer sr-only"
+                  />
+                  <span className="block w-9 h-5 bg-store-background-text/20 peer-focus:outline-hidden peer-focus:ring-2 peer-focus:ring-store-primary rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-store-primary-text after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-store-background after:border-store-border after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-store-primary" />
+                </span>
+                <span className="flex-1">
+                  <span className="flex justify-between items-center">
+                    <span className="text-xs font-bold flex items-center gap-1.5">
+                      <ShieldCheck size={12} className="text-store-primary" />
+                      Order Protection
+                    </span>
+                    {item.hasAssurance && (
+                      <span className="text-xs font-bold">
+                        +₦{assuranceCost.toLocaleString('en-NG')}
                       </span>
-                      {item.hasAssurance && (
-                        <span className="text-xs font-bold text-gray-900">
-                          +₦{assuranceCost.toLocaleString('en-NG')}
-                        </span>
-                      )}
-                    </span>
-                    <span className="block text-[10px] text-gray-500 leading-tight mt-0.5">
-                      {item.hasAssurance
-                        ? 'Standard Shipping Protection'
-                        : `Safety & Shipping Coverage (+${assuranceRateLabel})`}
-                    </span>
+                    )}
                   </span>
-                </label>
-              )}
-            </div>
-          )}
-      </div>
+                  <span className="ogab-cart-drawer__muted block text-xs leading-tight mt-0.5">
+                    {item.hasAssurance
+                      ? 'Standard Shipping Protection'
+                      : `Safety & Shipping Coverage (+${assuranceRateLabel})`}
+                  </span>
+                </span>
+              </label>
+            )}
+          </div>
+        )}
     </div>
   );
 }

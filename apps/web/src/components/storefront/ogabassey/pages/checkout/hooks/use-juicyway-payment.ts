@@ -38,6 +38,7 @@ export interface UseJuicywayPaymentOptions {
   clearCheckoutSession: () => void;
   clearPendingCheckoutOrder: () => void;
   clearCart: () => void;
+  clearCartForOrder?: (orderId: string) => void;
   routerPush: (url: string) => void;
   getHref: (path: string) => string;
 }
@@ -69,6 +70,7 @@ export function useJuicywayPayment({
   clearCheckoutSession,
   clearPendingCheckoutOrder,
   clearCart,
+  clearCartForOrder,
   routerPush,
   getHref,
 }: UseJuicywayPaymentOptions) {
@@ -162,7 +164,11 @@ export function useJuicywayPayment({
     );
     clearPendingCheckoutOrder();
     clearCheckoutSession();
-    clearCart();
+    if (clearCartForOrder) {
+      clearCartForOrder(cryptoPaymentData.orderId);
+    } else {
+      clearCart();
+    }
     const successQuery = new URLSearchParams({
       type: 'crypto',
       orderId: cryptoPaymentData.orderId,

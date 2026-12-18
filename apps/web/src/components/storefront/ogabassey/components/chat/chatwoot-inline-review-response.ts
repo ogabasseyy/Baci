@@ -1,3 +1,4 @@
+import { isOxygenStorefrontStagingEnabled } from '@/config/oxygen-storefront-staging';
 import { buildChatwootInlineReview } from '@/components/storefront/ogabassey/components/chat/chatwoot-inline-review';
 
 type ReviewResponse = {
@@ -7,6 +8,7 @@ type ReviewResponse = {
   cartVersion?: number;
   currency?: string;
   subtotalMinor?: number;
+  paySmallSmallAvailable?: true;
   items?: Array<{
     name: string;
     quantity: number;
@@ -19,7 +21,8 @@ export function buildChatwootInlineReviewResponse(
   requestId: string,
   snapshot: unknown,
   sessionExpiresAt: number,
-  now = Date.now()
+  now = Date.now(),
+  oxygenAvailable = isOxygenStorefrontStagingEnabled()
 ): ReviewResponse {
   const review = buildChatwootInlineReview(snapshot);
   const remainingTtlMs = Math.min(30 * 60 * 1000, sessionExpiresAt * 1000 - now);
@@ -33,6 +36,9 @@ export function buildChatwootInlineReviewResponse(
     cartVersion: review.cartVersion,
     currency: review.currency,
     subtotalMinor: review.itemsSubtotalMinor,
+    ...(review.currency === 'NGN' && oxygenAvailable
+      ? { paySmallSmallAvailable: true as const }
+      : {}),
     items: review.items.map((item) => ({
       name: item.name,
       quantity: item.quantity,

@@ -1,12 +1,17 @@
+import type { ProformaInvoiceDueDays } from '@baci/shared';
 import { getAdTrackingData } from '@/lib/ad-tracking-cookies';
 import type { CheckoutOrderItem } from '@/lib/checkout/build-order-items';
 import { getForwardableSelectedQuoteId } from './get-forwardable-selected-quote-id';
+import type { BankCardOfferSelection } from './preview-bank-card-offer';
 import type { DeliveryMethod, SharedCartOrderBinding } from './types';
 
 export interface CheckoutOrderRequestInput {
   merchantId: string;
   items: CheckoutOrderItem[];
   paymentMethod: string;
+  billingCompanyName?: string;
+  invoiceDueDays?: ProformaInvoiceDueDays;
+  bankCardOffer?: BankCardOfferSelection;
   acceptsMarketing: boolean;
   customer: { name: string; email: string; phone: string; userId?: string };
   money: {
@@ -45,25 +50,46 @@ export function buildCheckoutOrderRequest({
   merchantId,
   items,
   paymentMethod,
+  billingCompanyName,
+  invoiceDueDays,
+  bankCardOffer,
   acceptsMarketing,
   customer,
   money,
   delivery,
   sharedCart,
 }: CheckoutOrderRequestInput) {
-  const expectedTotal = Math.max(
-    0,
-    money.subtotal +
-      money.shipping +
-      money.giftWrapping +
-      money.tax -
-      money.discountAmount
-  );
+  const expectedTotal = bankCardOffer
+    ? bankCardOffer.payableKobo / 100
+    : Math.max(
+        0,
+        money.subtotal +
+          money.shipping +
+          money.giftWrapping +
+          money.tax -
+          money.discountAmount
+      );
+  const trimmedBillingCompanyName =
+    !bankCardOffer && paymentMethod === 'invoice'
+      ? billingCompanyName?.trim() || ''
+      : '';
+  const invoiceDueDaysForOrder =
+    !bankCardOffer &&
+    paymentMethod === 'invoice' &&
+    invoiceDueDays !== undefined
+      ? invoiceDueDays
+      : undefined;
   return {
     merchant_id: merchantId,
     customer_email: customer.email,
     customer_name: customer.name,
     customer_phone: customer.phone,
+    ...(trimmedBillingCompanyName
+      ? { billing_company_name: trimmedBillingCompanyName }
+      : {}),
+    ...(invoiceDueDaysForOrder !== undefined
+      ? { invoice_due_days: invoiceDueDaysForOrder }
+      : {}),
     items,
     subtotal: money.subtotal,
     shipping_fee: money.shipping,
@@ -73,7 +99,8 @@ export function buildCheckoutOrderRequest({
     expected_total: expectedTotal,
     client_total: expectedTotal,
     ...(money.discountCode ? { discount_code: money.discountCode } : {}),
-    payment_method: paymentMethod,
+    payment_method: bankCardOffer ? 'bank_card_offer' : paymentMethod,
+    ...(bankCardOffer ? { bank_card_offer_id: bankCardOffer.id } : {}),
     payment_status: 'unpaid' as const,
     shipping_status: 'pending' as const,
     shipping_address: delivery.address,

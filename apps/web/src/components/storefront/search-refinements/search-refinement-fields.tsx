@@ -1,10 +1,20 @@
 'use client';
 import type { SearchRefinements } from '@baci/shared/lib';
 import { deduplicateFacetChoices, isSameFacetChoice } from '@baci/shared/lib';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { getSearchCurrencyFormatter } from './search-currency';
 import type { RefinementDraft } from './search-refinement-draft';
+import {
+  buildSearchRefinementBrandIds,
+  getSearchRefinementFieldIds,
+} from './search-refinement-field-ids';
 import { RefinementGroup } from './search-refinement-group';
+
+const CONDITION_LABELS: Record<
+  NonNullable<SearchRefinements['condition']>,
+  string
+> = { new: 'New', used: 'Used', open_box: 'Open Box' };
+
 export function SearchRefinementFields({
   currency = 'NGN',
   processors = [],
@@ -26,6 +36,8 @@ export function SearchRefinementFields({
   categories: { id: string; name: string }[];
   onPriceApply?: () => void;
 }) {
+  const fieldPrefix = useId();
+  const fieldIds = getSearchRefinementFieldIds(fieldPrefix);
   const symbol =
     getSearchCurrencyFormatter(currency)
       .formatToParts(0)
@@ -39,30 +51,40 @@ export function SearchRefinementFields({
   const [brandQuery, setBrandQuery] = useState('');
   // Facet spellings first so draft values resolve to the returned
   // spelling; the SQL filter folds case, so the choices must too.
-  const visible = deduplicateFacetChoices([...brands, ...draft.brands]).filter(
-    (brand) => brand.toLowerCase().includes(brandQuery.toLowerCase())
+  const allBrands = deduplicateFacetChoices([...brands, ...draft.brands]);
+  const brandOptionIds = buildSearchRefinementBrandIds(fieldPrefix, allBrands);
+  const visible = allBrands.filter((brand) =>
+    brand.toLowerCase().includes(brandQuery.toLowerCase())
   );
   const visibleProcessors = deduplicateFacetChoices([
     ...processors,
     ...(draft.processor ? [draft.processor] : []),
   ]);
+  const groupProps = (group: string, title: string) => ({
+    group,
+    title,
+    open: !focusGroup || expanded === group,
+    onToggle: focusGroup
+      ? () => setExpanded(expanded === group ? '' : group)
+      : undefined,
+  });
+  const toggleBrand = (brand: string) =>
+    onChange({
+      ...draft,
+      brands: draft.brands.some((b) => isSameFacetChoice(b, brand))
+        ? draft.brands.filter((b) => !isSameFacetChoice(b, brand))
+        : [...draft.brands, brand],
+    });
   const inputClass =
     'min-h-11 w-full rounded-lg border border-store-background-text/20 bg-store-background px-3 py-2 text-store-background-text';
   return (
     <div className="space-y-6">
-      <RefinementGroup
-        group="category"
-        title="Category"
-        open={!focusGroup || expanded === 'category'}
-        onToggle={
-          focusGroup
-            ? () => setExpanded(expanded === 'category' ? '' : 'category')
-            : undefined
-        }
-      >
-        <label>
+      <RefinementGroup {...groupProps('category', 'Category')}>
+        <label htmlFor={fieldIds.category}>
           <span className="sr-only">Category</span>
           <select
+            id={fieldIds.category}
+            name="category"
             className={inputClass}
             value={draft.categoryId ?? ''}
             onChange={(e) =>
@@ -89,20 +111,13 @@ export function SearchRefinementFields({
           </select>
         </label>
       </RefinementGroup>
-      <RefinementGroup
-        group="price"
-        title="Price"
-        open={!focusGroup || expanded === 'price'}
-        onToggle={
-          focusGroup
-            ? () => setExpanded(expanded === 'price' ? '' : 'price')
-            : undefined
-        }
-      >
+      <RefinementGroup {...groupProps('price', 'Price')}>
         <div className="space-y-2">
-          <label className="block text-sm">
+          <label htmlFor={fieldIds.minPrice} className="block text-sm">
             Minimum price ({symbol})
             <input
+              id={fieldIds.minPrice}
+              name="minPrice"
               className={inputClass}
               inputMode="decimal"
               value={draft.minimum}
@@ -111,9 +126,11 @@ export function SearchRefinementFields({
               }
             />
           </label>
-          <label className="block text-sm">
+          <label htmlFor={fieldIds.maxPrice} className="block text-sm">
             Maximum price ({symbol})
             <input
+              id={fieldIds.maxPrice}
+              name="maxPrice"
               className={inputClass}
               inputMode="decimal"
               value={draft.maximum}
@@ -133,20 +150,13 @@ export function SearchRefinementFields({
           )}
         </div>
       </RefinementGroup>
-      <RefinementGroup
-        group="brand"
-        title="Brand"
-        open={!focusGroup || expanded === 'brand'}
-        onToggle={
-          focusGroup
-            ? () => setExpanded(expanded === 'brand' ? '' : 'brand')
-            : undefined
-        }
-      >
+      <RefinementGroup {...groupProps('brand', 'Brand')}>
         {(brands.length > 6 || brandQuery !== '') && (
-          <label>
+          <label htmlFor={fieldIds.brandSearch}>
             <span className="sr-only">Search brands</span>
             <input
+              id={fieldIds.brandSearch}
+              name="brandSearch"
               className={inputClass}
               type="search"
               value={brandQuery}
@@ -161,42 +171,39 @@ export function SearchRefinementFields({
           </p>
         )}
         <div className="mt-2 space-y-1">
-          {visible.map((brand) => (
-            <label key={brand} className="flex min-h-11 items-center gap-2">
-              <input
-                type="checkbox"
-                checked={draft.brands.some((b) => isSameFacetChoice(b, brand))}
-                onChange={() =>
-                  onChange({
-                    ...draft,
-                    brands: draft.brands.some((b) =>
-                      isSameFacetChoice(b, brand)
-                    )
-                      ? draft.brands.filter((b) => !isSameFacetChoice(b, brand))
-                      : [...draft.brands, brand],
-                  })
-                }
-              />
-              {brand.trim()}
-            </label>
-          ))}
+          {visible.map((brand) => {
+            const brandOptionId =
+              brandOptionIds.get(brand) ?? `${fieldPrefix}-brand-option`;
+            return (
+              <label
+                key={brand}
+                htmlFor={brandOptionId}
+                className="flex min-h-11 items-center gap-2"
+              >
+                <input
+                  id={brandOptionId}
+                  name="brand"
+                  value={brand}
+                  type="checkbox"
+                  checked={draft.brands.some((b) =>
+                    isSameFacetChoice(b, brand)
+                  )}
+                  onChange={() => toggleBrand(brand)}
+                />
+                {brand.trim()}
+              </label>
+            );
+          })}
           {!visible.length && <p>No brands match this text.</p>}
         </div>
       </RefinementGroup>
       {(processors.length > 0 || !!draft.processor) && (
-        <RefinementGroup
-          group="processor"
-          title="Processor"
-          open={!focusGroup || expanded === 'processor'}
-          onToggle={
-            focusGroup
-              ? () => setExpanded(expanded === 'processor' ? '' : 'processor')
-              : undefined
-          }
-        >
-          <label>
+        <RefinementGroup {...groupProps('processor', 'Processor')}>
+          <label htmlFor={fieldIds.processor}>
             <span className="sr-only">Processor</span>
             <select
+              id={fieldIds.processor}
+              name="processor"
               className={inputClass}
               value={
                 visibleProcessors.find(
@@ -219,19 +226,12 @@ export function SearchRefinementFields({
           </label>
         </RefinementGroup>
       )}
-      <RefinementGroup
-        group="condition"
-        title="Condition"
-        open={!focusGroup || expanded === 'condition'}
-        onToggle={
-          focusGroup
-            ? () => setExpanded(expanded === 'condition' ? '' : 'condition')
-            : undefined
-        }
-      >
-        <label>
+      <RefinementGroup {...groupProps('condition', 'Condition')}>
+        <label htmlFor={fieldIds.condition}>
           <span className="sr-only">Condition</span>
           <select
+            id={fieldIds.condition}
+            name="condition"
             className={inputClass}
             value={draft.condition ?? ''}
             onChange={(e) =>
@@ -250,29 +250,18 @@ export function SearchRefinementFields({
               ]),
             ].map((value) => (
               <option key={value} value={value}>
-                {value === 'new'
-                  ? 'New'
-                  : value === 'used'
-                    ? 'Used'
-                    : 'Open Box'}
+                {CONDITION_LABELS[value]}
               </option>
             ))}
           </select>
         </label>
       </RefinementGroup>
-      <RefinementGroup
-        group="rating"
-        title="Rating"
-        open={!focusGroup || expanded === 'rating'}
-        onToggle={
-          focusGroup
-            ? () => setExpanded(expanded === 'rating' ? '' : 'rating')
-            : undefined
-        }
-      >
-        <label>
+      <RefinementGroup {...groupProps('rating', 'Rating')}>
+        <label htmlFor={fieldIds.minRating}>
           <span className="sr-only">Rating</span>
           <select
+            id={fieldIds.minRating}
+            name="minRating"
             className={inputClass}
             value={draft.minRating?.toString() ?? ''}
             onChange={(e) =>

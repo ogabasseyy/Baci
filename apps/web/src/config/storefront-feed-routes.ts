@@ -10,6 +10,8 @@
  * - agentRepairs: structured JSONL feed of repair services for agent readers.
  */
 export const STOREFRONT_FEED_ROUTES = {
+  openaiBusinessHubGzip: '/feeds/openai-products.jsonl.gz',
+  openaiBusinessHub: '/feeds/openai-products.jsonl',
   openaiProductFeed: '/feeds/openai.jsonl',
   agentProducts: '/feeds/agent-products.jsonl',
   googleMerchantXml: '/feeds/google-merchant.xml',

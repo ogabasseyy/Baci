@@ -102,7 +102,8 @@ export const STOREFRONT_CWV_GUARD_BUDGETS: StorefrontCwvGuardBudgets = {
       home: 2,
       category: 2,
       brandHub: 2,
-      pdp: 4,
+      // Includes storefront-pdp-critical-summary-dark.css split out in #4592 (bundled into the same PDP segment chunk).
+      pdp: 5,
       blogPost: 3,
     },
     requireAuthorityHubLcpCopyLock: false,

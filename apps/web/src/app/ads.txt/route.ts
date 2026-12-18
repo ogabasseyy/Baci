@@ -1,3 +1,5 @@
+import { normalizeAdTxtHost } from '@/lib/ad-txt-host';
+
 // Single source of truth for `/ads.txt` across the platform apex, every
 // *.usebaci.com merchant subdomain, and merchant custom domains. Served as a
 // root Route Handler (not a static public/ads.txt) so the body can be
@@ -20,20 +22,8 @@ const NO_SELLERS_BODY =
 // individually approved in AdSense.
 const OWNED_AD_HOSTS = new Set(['ogabassey.com', 'www.ogabassey.com']);
 
-function normalizeHost(hostHeader: string | null): string {
-  if (!hostHeader) {
-    return '';
-  }
-  try {
-    // Parsing via URL strips the port and handles IPv6 literals correctly.
-    return new URL(`http://${hostHeader}`).hostname.toLowerCase();
-  } catch {
-    return '';
-  }
-}
-
 function isOwnedAdHost(hostHeader: string | null): boolean {
-  const host = normalizeHost(hostHeader);
+  const host = normalizeAdTxtHost(hostHeader);
   if (!host) {
     return false;
   }

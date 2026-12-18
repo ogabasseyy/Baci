@@ -26,6 +26,7 @@ export type MerchantTrustProfileShippingFeeType =
   (typeof TRUST_PROFILE_SHIPPING_FEE_TYPES)[number];
 
 export interface MerchantTrustProfileDraft {
+  receipt_policy_links?: { warranty?: boolean; returns?: boolean };
   founded_year?: number | null;
   customer_service?: {
     whatsapp_number?: string | null;

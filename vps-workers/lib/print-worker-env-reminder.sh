@@ -31,6 +31,7 @@ print_worker_env_reminder() {
   echo "         JUMIA_CLIENT_ID=..."
   echo "         JUMIA_AUTHORIZATION_ENCRYPTION_KEY=..."
   echo "         BACI_WEB_BASE_URL=..."
+  echo "         NEXT_PUBLIC_APP_URL=https://usebaci.com"
   echo "         CRON_SECRET=..."
   echo "         VERCEL_ERROR_LOG_PATH=$remote_dir/logs/vercel-drain.jsonl"
   echo "         BACI_REMEDIATION_OUTPUT_DIR=$remote_dir/logs/vercel-error-remediator"

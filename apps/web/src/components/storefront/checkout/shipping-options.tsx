@@ -16,6 +16,8 @@ interface ShippingOptionsProps {
   receiverPhone: string;
   receiverName: string;
   cartItems: {
+    id?: string | number;
+    product_id?: string | number;
     name: string;
     quantity: number;
     price: number;

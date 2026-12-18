@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { StorefrontDatabase } from '@/types/storefront-database';
 import type { Json } from '@/types/supabase';
+import { reconcilePdpCatalog } from './storefront-pdp-catalog-consistency';
+import { withPdpVariantImages } from './storefront-pdp-variant-images';
 import {
   resolveStorefrontReadResult,
   type StorefrontReadResult,
@@ -27,7 +29,7 @@ function isJsonObject(value: Json | null): value is Record<string, Json> {
 }
 
 export type StorefrontPdpCoreSnapshot =
-  | { kind: 'product'; product: Record<string, Json> }
+  | { kind: 'product'; product: Record<string, Json>; mediaIncomplete?: true }
   | { kind: 'redirect'; target: Record<string, Json> };
 
 export async function readStorefrontPdpCoreSnapshot(
@@ -36,10 +38,12 @@ export async function readStorefrontPdpCoreSnapshot(
     branchId = null,
     merchantId,
     productSlug,
+    signal,
   }: {
     branchId?: string | null;
     merchantId: string;
     productSlug: string;
+    signal?: AbortSignal;
   }
 ): Promise<StorefrontReadResult<StorefrontPdpCoreSnapshot>> {
   // p_branch_id is OMITTED (never passed as null) when no branch is selected:
@@ -53,9 +57,13 @@ export async function readStorefrontPdpCoreSnapshot(
   // Keep one deadline across the initial attempt and the explicitly bounded
   // retry. A transient pool response can recover without extending the route's
   // existing eight-second runtime budget.
-  const runtimeDeadline = boundedBuild
+  const localDeadline = boundedBuild
     ? undefined
     : AbortSignal.timeout(pdpCoreSnapshotDeadlineMs());
+  const runtimeDeadline =
+    signal && localDeadline
+      ? AbortSignal.any([signal, localDeadline])
+      : (signal ?? localDeadline);
   const createBoundedQuery = () => {
     const query = client.rpc(
       'get_storefront_pdp_core_v2',
@@ -159,7 +167,15 @@ export async function readStorefrontPdpCoreSnapshot(
     }
     return {
       status: 'found',
-      value: { kind: 'product', product: row.product_data },
+      value: {
+        kind: 'product',
+        ...(await withPdpVariantImages(
+          client,
+          merchantId,
+          reconcilePdpCatalog(merchantId, row.product_data),
+          runtimeDeadline
+        )),
+      },
     };
   }
   if (row.resolution_status === 'redirect') {

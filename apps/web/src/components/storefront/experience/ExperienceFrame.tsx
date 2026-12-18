@@ -5,6 +5,7 @@ import type {
   PortBinding,
 } from '@baci/shared/experience';
 import { useEffect, useRef, useState } from 'react';
+import { ExperienceFrameFailure } from './ExperienceFrameFailure';
 import { ExperienceNavigationPresentation } from './ExperienceNavigationPresentation';
 import { ExperiencePreviewNavigation } from './ExperiencePreviewNavigation';
 import type { AdmissionStamp } from './experience-admission';
@@ -30,8 +31,11 @@ export function ExperienceFrame({
     null
   );
   const frame = useRef<HTMLIFrameElement>(null);
-  const [expiredInstance, setExpiredInstance] = useState<string | null>(null);
-  const error = expiredInstance === launch.instanceId;
+  const [failure, setFailure] = useState<{
+    instanceId: string;
+    expired: boolean;
+  } | null>(null);
+  const error = failure?.instanceId === launch.instanceId;
   const readyInstance = useRef<string | null>(null);
   const [link, setLink] = useState<PresentedCanonicalLink | null>(null);
   const sameTab = useRef<((href: string) => void) | null>(null);
@@ -79,6 +83,7 @@ export function ExperienceFrame({
             p.canonicalPath ? [p.canonicalPath] : []
           ) ?? []),
       ],
+      privatePreview: !host,
       state: () => ({ ...state() }),
       now: Date.now,
     });
@@ -156,7 +161,10 @@ export function ExperienceFrame({
         routes.destroy();
         setLink(null);
         setConnectedInstance(null);
-        setExpiredInstance(launch.instanceId);
+        setFailure({
+          instanceId: launch.instanceId,
+          expired: Date.now() >= launch.expiresAt,
+        });
         host?.failed?.();
         element.removeAttribute('src');
       },
@@ -246,20 +254,17 @@ export function ExperienceFrame({
       aria-hidden={hidden || undefined}
       inert={hidden}
     >
-      {!host && <p>Private preview · synthetic commerce</p>}
       {!host && (
         <ExperiencePreviewNavigation
           canonicalBase={launch.canonicalBase}
           routes={launch.routes}
+          products={launch.bootstrap.catalog.products}
+          initialRoute={launch.bootstrap.route}
           onNavigate={(href) => sameTab.current?.(href)}
         />
       )}
       {error ? (
-        <p role="alert">
-          {host
-            ? 'Custom storefront unavailable. Continue in the native store.'
-            : 'Preview expired. Create a fresh owner launch.'}
-        </p>
+        <ExperienceFrameFailure host={!!host} expired={!!failure?.expired} />
       ) : (
         <iframe
           ref={frame}

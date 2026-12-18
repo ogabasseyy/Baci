@@ -15,17 +15,23 @@ export interface AiInsightsResponse {
   insights: AiInsight[];
 }
 
-export function useAiInsights() {
+export interface UseAiInsightsOptions {
+  enabled?: boolean;
+}
+
+export function useAiInsights(options?: UseAiInsightsOptions) {
   const { session, user, isLoading: isAuthLoading } = useAuth();
   const { merchant, isLoading: isMerchantLoading } = useMerchant();
   const merchantId = merchant?.id;
   const userId = user?.id;
+  const callerEnabled = options?.enabled ?? true;
 
   return useQuery<AiInsightsResponse>({
     queryKey: ['ai-insights', merchantId, userId],
     queryFn: () => apiClient<AiInsightsResponse>('/api/analytics/insights'),
     enabled: Boolean(
-      session?.access_token &&
+      callerEnabled &&
+        session?.access_token &&
         merchantId &&
         userId &&
         !isAuthLoading &&

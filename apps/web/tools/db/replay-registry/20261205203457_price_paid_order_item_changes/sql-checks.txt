@@ -1,0 +1,2 @@
+supabase/tests/paid_order_amendment_merchant_recorded.sql
+supabase/tests/paid_order_amendment_pricing.sql

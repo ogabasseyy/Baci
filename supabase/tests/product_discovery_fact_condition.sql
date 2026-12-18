@@ -5,21 +5,23 @@ BEGIN;
 SET LOCAL ROLE service_role;
 SELECT pg_catalog.set_config('request.jwt.claim.role', 'service_role', true);
 
-INSERT INTO public.merchants (id, email, business_name, slug, is_published)
+INSERT INTO public.merchants (id, email, business_name, slug, is_published, plan_tier)
 VALUES
   (
     'cb58d110-0000-4000-8000-000000000604',
     'fact-condition-test@example.test',
     'Fact Condition Test Merchant',
     'fact-condition-test-merchant',
-    true
+    true,
+    'pro'
   ),
   (
     'cb58d110-0000-4000-8000-000000000606',
     'fact-availability-test@example.test',
     'Fact Availability Test Merchant',
     'fact-availability-test-merchant',
-    true
+    true,
+    'pro'
   );
 
 INSERT INTO public.products

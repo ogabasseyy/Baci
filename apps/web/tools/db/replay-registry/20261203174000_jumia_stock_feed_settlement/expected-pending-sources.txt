@@ -1,0 +1,1 @@
+17c34be17afcb1976879b7ee11f8dd3a3aa4b6a61ad48649b6a365f3ec16a606 20261203174000_jumia_stock_feed_settlement.sql

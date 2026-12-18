@@ -36,8 +36,16 @@ export function TrackOrderDetailsContent({
     estimated_delivery,
     merchant,
   } = data;
-  const statusMeta = getCustomerOrderStatusMeta(order.status, merchant?.name);
-  const badge = getTrackOrderBadge(order.status);
+  const paymentContext = {
+    paymentStatus: order.payment_status,
+    paymentMethod: order.payment_method,
+  };
+  const statusMeta = getCustomerOrderStatusMeta(
+    order.status,
+    merchant?.name,
+    paymentContext
+  );
+  const badge = getTrackOrderBadge(order.status, paymentContext);
 
   return (
     <>

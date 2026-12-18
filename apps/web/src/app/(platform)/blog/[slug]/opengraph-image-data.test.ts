@@ -1,16 +1,33 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockGetPlatformBlogPost, mockFetch } = vi.hoisted(() => ({
-  mockGetPlatformBlogPost: vi.fn(),
-  mockFetch: vi.fn(),
-}));
+const { mockGetPlatformBlogPost, mockFetch, originalEnv } = vi.hoisted(() => {
+  const prev = {
+    NEXT_PUBLIC_BLOG_MEDIA_CDN_ORIGIN:
+      process.env.NEXT_PUBLIC_BLOG_MEDIA_CDN_ORIGIN,
+    NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+  };
+  process.env.NEXT_PUBLIC_BLOG_MEDIA_CDN_ORIGIN = 'https://usebaci.com';
+  process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://project.supabase.co';
+  return {
+    mockGetPlatformBlogPost: vi.fn(),
+    mockFetch: vi.fn(),
+    originalEnv: prev,
+  };
+});
 
-vi.mock('@/env', () => ({
-  env: {
-    NEXT_PUBLIC_BLOG_MEDIA_CDN_ORIGIN: 'https://usebaci.com',
-    NEXT_PUBLIC_SUPABASE_URL: 'https://project.supabase.co',
-  },
-}));
+afterAll(() => {
+  if (originalEnv.NEXT_PUBLIC_BLOG_MEDIA_CDN_ORIGIN === undefined) {
+    delete process.env.NEXT_PUBLIC_BLOG_MEDIA_CDN_ORIGIN;
+  } else {
+    process.env.NEXT_PUBLIC_BLOG_MEDIA_CDN_ORIGIN =
+      originalEnv.NEXT_PUBLIC_BLOG_MEDIA_CDN_ORIGIN;
+  }
+  if (originalEnv.NEXT_PUBLIC_SUPABASE_URL === undefined) {
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  } else {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = originalEnv.NEXT_PUBLIC_SUPABASE_URL;
+  }
+});
 
 vi.mock('@/lib/platform-blog', () => ({
   PLATFORM_BLOG_CONTEXT: {

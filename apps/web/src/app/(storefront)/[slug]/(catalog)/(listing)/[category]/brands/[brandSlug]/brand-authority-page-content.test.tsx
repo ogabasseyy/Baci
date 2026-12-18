@@ -5,8 +5,21 @@ import type { BrandAuthorityPageContentModel } from './brand-authority-page-cont
 vi.mock(
   '@/app/(storefront)/[slug]/(catalog)/(listing)/products/product-index-card',
   () => ({
-    ProductIndexCard: ({ product }: { product: { name: string } }) => (
-      <div>{product.name}</div>
+    ProductIndexCard: ({
+      imageLoading,
+      imagePriority,
+      product,
+    }: {
+      imageLoading?: 'eager' | 'lazy';
+      imagePriority?: boolean;
+      product: { name: string };
+    }) => (
+      <div
+        data-loading={imageLoading ?? 'default'}
+        data-priority={String(Boolean(imagePriority))}
+      >
+        {product.name}
+      </div>
     ),
   })
 );
@@ -24,7 +37,7 @@ const page = {
   categoryName: 'Smartphones',
   categoryUrl: 'https://ogabassey.com/smartphones',
   brand: { displayName: 'Samsung' },
-  merchant: { country: 'NG', payout_currency: 'NGN' },
+  merchant: { country: 'NG', payout_currency: 'NGN', slug: 'ogabassey' },
   breadcrumbItems: [
     { name: 'Ogabassey', url: 'https://ogabassey.com' },
     { name: 'Smartphones', url: 'https://ogabassey.com/smartphones' },
@@ -76,13 +89,19 @@ describe('BrandAuthorityPageContent', () => {
     );
     const { container } = render(<BrandAuthorityPageContent page={page} />);
 
+    expect(screen.getByRole('main')).toHaveAttribute(
+      'data-ogabassey-index',
+      'brand'
+    );
     expect(
       screen.getByRole('heading', {
         level: 1,
         name: 'Samsung Phones and Prices in Nigeria',
       })
     ).toBeInTheDocument();
-    expect(screen.getByText('Samsung Galaxy A56')).toBeInTheDocument();
+    expect(
+      screen.getByText('Samsung Galaxy A56', { selector: '[data-priority]' })
+    ).toBeInTheDocument();
     expect(
       screen.getByText('Compare six active Samsung phones.')
     ).toHaveAttribute('data-cwv-lcp-copy', 'authority-hub');
@@ -113,6 +132,14 @@ describe('BrandAuthorityPageContent', () => {
               item: expect.objectContaining({
                 '@type': 'Product',
                 name: 'Samsung Galaxy A56',
+                offers: expect.objectContaining({
+                  '@type': 'Offer',
+                  hasMerchantReturnPolicy: expect.objectContaining({
+                    '@type': 'MerchantReturnPolicy',
+                    applicableCountry: 'NG',
+                    merchantReturnDays: 14,
+                  }),
+                }),
               }),
             }),
           ],
@@ -151,4 +178,107 @@ describe('BrandAuthorityPageContent', () => {
       screen.queryByRole('heading', { name: 'Shop by model family' })
     ).not.toBeInTheDocument();
   });
+
+  it('prioritizes card 0 and marks first two cards eager only for ogabassey', async () => {
+    const { BrandAuthorityPageContent } = await import(
+      './brand-authority-page-content'
+    );
+    const threeProducts = [
+      page.products[0],
+      {
+        ...page.products[0],
+        id: 'product-2',
+        name: 'Samsung Galaxy A36',
+        slug: 'samsung-galaxy-a36',
+      },
+      {
+        ...page.products[0],
+        id: 'product-3',
+        name: 'Samsung Galaxy A26',
+        slug: 'samsung-galaxy-a26',
+      },
+    ];
+
+    const { rerender } = render(
+      <BrandAuthorityPageContent page={{ ...page, products: threeProducts }} />
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Compare Samsung prices' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Samsung Galaxy A56', { selector: '[data-priority]' })
+    ).toHaveAttribute('data-priority', 'true');
+    expect(
+      screen.getByText('Samsung Galaxy A56', { selector: '[data-priority]' })
+    ).toHaveAttribute('data-loading', 'eager');
+    expect(
+      screen.getByText('Samsung Galaxy A36', { selector: '[data-priority]' })
+    ).toHaveAttribute('data-priority', 'false');
+    expect(
+      screen.getByText('Samsung Galaxy A36', { selector: '[data-priority]' })
+    ).toHaveAttribute('data-loading', 'eager');
+    expect(
+      screen.getByText('Samsung Galaxy A26', { selector: '[data-priority]' })
+    ).toHaveAttribute('data-priority', 'false');
+    expect(
+      screen.getByText('Samsung Galaxy A26', { selector: '[data-priority]' })
+    ).toHaveAttribute('data-loading', 'default');
+
+    rerender(
+      <BrandAuthorityPageContent
+        page={{
+          ...page,
+          merchant: { ...page.merchant, slug: 'other-store' },
+          products: threeProducts,
+        }}
+      />
+    );
+    expect(
+      screen.getByText('Samsung Galaxy A56', { selector: '[data-priority]' })
+    ).toHaveAttribute('data-priority', 'false');
+    expect(
+      screen.getByText('Samsung Galaxy A56', { selector: '[data-priority]' })
+    ).toHaveAttribute('data-loading', 'default');
+  });
+});
+
+it('keeps the Pixel search heading, introduction and first product intact', async () => {
+  const { BrandAuthorityPageContent } = await import(
+    './brand-authority-page-content'
+  );
+  const heading = 'Google Pixel Phones and Prices in Nigeria';
+  const intro = 'Explore Google Pixel phones from Ogabassey.';
+  const products = ['Google Pixel 9', 'Google Pixel 8'].map((name, index) => ({
+    ...page.products[0],
+    id: String(index),
+    name,
+    slug: `google-pixel-${9 - index}`,
+    price: 510000 - index * 100000,
+  }));
+  const { container } = render(
+    <BrandAuthorityPageContent
+      page={{
+        ...page,
+        heading,
+        intro,
+        products,
+        canonicalUrl: 'https://ogabassey.com/smartphones/brands/google',
+        brand: { displayName: 'Google Pixel' },
+      }}
+    />
+  );
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(heading);
+  expect(screen.getByText(intro)).toHaveAttribute(
+    'data-cwv-lcp-copy',
+    'authority-hub'
+  );
+  expect(container.querySelector('[data-priority="true"]')).toHaveTextContent(
+    'Google Pixel 9'
+  );
+  expect(
+    screen.getByRole('link', { name: /Compare 2 listings/ })
+  ).toHaveAttribute('href', '#compare-listed-prices');
+  expect(
+    screen.getByText('What should I check before buying a phone?')
+  ).toBeInTheDocument();
 });

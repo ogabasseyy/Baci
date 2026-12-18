@@ -173,3 +173,20 @@ describe('parseApiResponse', () => {
     );
   });
 });
+
+test('retains the customer merchant binding used by Oxygen staging admission', () => {
+  const merchantId = '11111111-1111-4111-8111-111111111111';
+  expect(
+    CustomerRowSchema.parse({ ...validCustomer, merchant_id: merchantId })
+  ).toHaveProperty('merchant_id', merchantId);
+});
+
+test('parses numeric and string payment balances on OrderRowSchema while preserving null', () => {
+  const parsed = OrderRowSchema.parse({
+    ...validOrder,
+    amount_paid: '40000.50',
+    wallet_amount_used: null,
+  });
+  expect(parsed.amount_paid).toBe(40000.5);
+  expect(parsed.wallet_amount_used).toBeNull();
+});

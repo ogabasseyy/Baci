@@ -1,6 +1,5 @@
 import { cartLineIdentity } from '@baci/shared/cart';
-import * as WebBrowser from 'expo-web-browser';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -8,6 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { CheckoutIdentityOverlayContext } from '@/components/checkout/checkout-identity/CheckoutIdentityOverlayContext';
 import { ModalSheet } from '@/components/ui/ModalSheet';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
@@ -20,6 +20,7 @@ import {
 } from '@/lib/cart/pairing-link';
 import { createNativeCartClient } from '@/lib/cart/shared-cart-client';
 import { CONFIG } from '@/lib/config';
+import { openInAppBrowser } from '@/lib/open-in-app-browser';
 import { useCartStore } from '@/stores/cart-store';
 import { useNativeSharedCartStore } from '@/stores/native-shared-cart-store';
 import { markSharedCartIntent } from '@/stores/shared-cart-writer';
@@ -31,6 +32,7 @@ import { retryPairingSync } from './retry-pairing-sync';
 import { usePairingOperation } from './use-pairing-operation';
 
 export function NativeCartPairingPanel() {
+  const identity = useContext(CheckoutIdentityOverlayContext);
   const operation = usePairingOperation(dismissPairingLink);
   const revision = useSyncExternalStore(
     subscribeCartPairing,
@@ -91,7 +93,8 @@ export function NativeCartPairingPanel() {
       alive = false;
     };
   }, [revision, retryTick]);
-  if (!link) return null;
+  // Keep the handoff queued without presenting a native window over sign-in.
+  if (!link || identity?.isOpen) return null;
   const ready = preview.revision === revision && preview.status === 'ready';
   const busy =
     operation.running ||
@@ -121,7 +124,7 @@ export function NativeCartPairingPanel() {
       return;
     markSharedCartIntent();
     try {
-      await WebBrowser.openBrowserAsync(current.browserUrl);
+      await openInAppBrowser(current.browserUrl);
     } catch {
       setFailed(true);
     }

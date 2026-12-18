@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import { checkoutResidentialSuggestion } from '@/lib/payments/oxygen/checkout-residential-suggestion';
 import { readOxygenResidentialDraft } from '@/lib/payments/oxygen/draft-store';
+import { isOxygenPickup } from '@/lib/payments/oxygen/is-oxygen-pickup';
 
 const headers = {
   'Cache-Control': 'no-store',
@@ -34,7 +35,7 @@ export async function GET(request: NextRequest) {
     );
   const order = await auth.supabase
     .from('orders')
-    .select('shipping_address, delivery_method')
+    .select('shipping_address, delivery_method, airport_type')
     .eq('id', workflow.data.order_id)
     .eq('merchant_id', workflow.data.merchant_id)
     .eq('customer_id', workflow.data.customer_id)
@@ -64,6 +65,12 @@ export async function GET(request: NextRequest) {
             order.data.shipping_address
           ),
       source: fromDraft ? 'saved' : 'checkout',
+      // Collection copy is for known pickup modes. Unknown fulfillment still
+      // receives no checkout address to reuse and requires a home address.
+      pickup: isOxygenPickup(
+        order.data.delivery_method,
+        order.data.airport_type
+      ),
     },
     { headers }
   );

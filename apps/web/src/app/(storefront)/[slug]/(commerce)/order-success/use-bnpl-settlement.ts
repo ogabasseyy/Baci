@@ -15,7 +15,7 @@ import { useBnplSettlementCapture } from './use-bnpl-settlement-capture';
 // while the shopper waits. Bounded so a guest waiting on a slow approval
 // is never stuck polling forever. Each lookup is abort-bounded so one
 // hung request cannot stall the lane permanently.
-const PENDING_BNPL_TYPES = ['credpal', 'klump'] as const;
+const PENDING_BNPL_TYPES = ['credpal', 'klump', 'credit_direct'] as const;
 type PendingBnplType = (typeof PENDING_BNPL_TYPES)[number];
 const BNPL_SETTLEMENT_POLL_INTERVAL_MS = 3000;
 const BNPL_SETTLEMENT_FAST_POLL_ATTEMPTS = 20;
@@ -26,6 +26,21 @@ const BNPL_SETTLEMENT_LOOKUP_TIMEOUT_MS = 10000;
 function isPendingBnplType(value: string | null): value is PendingBnplType {
   return (
     value !== null && (PENDING_BNPL_TYPES as readonly string[]).includes(value)
+  );
+}
+
+function isSettledBnplOrder(
+  bnplType: PendingBnplType,
+  order:
+    | Pick<StorefrontOrderData, 'payment_status' | 'inventory_confirmed'>
+    | null
+    | undefined
+): boolean {
+  return (
+    order?.payment_status === 'paid' ||
+    (bnplType === 'credit_direct' &&
+      order?.payment_status === 'bnpl_approved' &&
+      order?.inventory_confirmed === true)
   );
 }
 
@@ -70,11 +85,15 @@ export function useBnplSettlement({
   // conversion the launcher deliberately skipped. Revisits/refreshes are
   // safe: capture is once-guarded per order.
   const orderPaymentStatus = order?.payment_status;
+  const orderInventoryConfirmed = order?.inventory_confirmed;
   const needsSettlementPoll =
     bnplType !== null &&
     Boolean(orderId && orderToken) &&
     !loading &&
-    orderPaymentStatus !== 'paid';
+    !isSettledBnplOrder(bnplType, {
+      inventory_confirmed: orderInventoryConfirmed,
+      payment_status: orderPaymentStatus,
+    });
   useEffect(() => {
     if (!needsSettlementPoll || !orderId || !bnplType) {
       return;
@@ -150,7 +169,7 @@ export function useBnplSettlement({
         setOrder(data);
       }
       if (
-        data?.payment_status === 'paid' ||
+        isSettledBnplOrder(bnplType, data) ||
         attempts >= BNPL_SETTLEMENT_POLL_MAX_ATTEMPTS
       ) {
         return;

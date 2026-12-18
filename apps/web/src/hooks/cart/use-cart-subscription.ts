@@ -1,10 +1,9 @@
 'use client';
 import { readCartChangeEvent, shouldRefreshCart } from '@baci/shared/cart';
 import { useEffect, useRef, useState } from 'react';
-import {
-  type CartReceiveConnection,
-  type CartSubscriptionDeps,
-  cartSubscriptionDeps,
+import type {
+  CartReceiveConnection,
+  CartSubscriptionDeps,
 } from './cart-realtime-client';
 
 export interface CartSubscriptionOptions {
@@ -27,7 +26,7 @@ export interface CartSubscriptionOptions {
 /** Notifications only request an authorized refetch; they never edit UI lines. */
 export function useCartSubscription(
   options: CartSubscriptionOptions,
-  deps: CartSubscriptionDeps = cartSubscriptionDeps
+  deps?: CartSubscriptionDeps
 ): boolean {
   const [connected, setConnected] = useState(false);
   const latest = useRef(options);
@@ -113,7 +112,10 @@ export function useCartSubscription(
       if (!isLive() || run !== epoch || document.visibilityState === 'hidden')
         return;
       try {
-        const access = await deps.loadAccess(options.merchantSlug);
+        const resolvedDeps =
+          deps ?? (await import('./cart-realtime-client')).cartSubscriptionDeps;
+        if (!isLive() || run !== epoch || document.hidden) return;
+        const access = await resolvedDeps.loadAccess(options.merchantSlug);
         if (
           !alive ||
           run !== epoch ||
@@ -123,7 +125,7 @@ export function useCartSubscription(
           return;
         const ttl = Date.parse(access.expiresAt) - Date.now();
         if (!Number.isFinite(ttl) || ttl < 1000 || ttl > 301000) return;
-        const joined = await deps.connect(
+        const joined = await resolvedDeps.connect(
           access,
           (value) => {
             if (!isLive() || run !== epoch) return;

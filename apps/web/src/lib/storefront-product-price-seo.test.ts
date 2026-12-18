@@ -119,6 +119,34 @@ describe('getProductPriceRange', () => {
       })
     ).toBeNull();
   });
+
+  it('returns null for archived standalone products so unavailable PDPs do not advertise active SERP prices', () => {
+    expect(
+      getProductPriceRange({
+        name: 'Tecno Spark Slim',
+        status: 'archived',
+        price: 215000,
+        manage_stock: false,
+      })
+    ).toBeNull();
+  });
+
+  it('keeps tracked-unlimited (continue / serialized_then_unlimited) items advertisable at 0 shelf units', () => {
+    expect(
+      getProductPriceRange({
+        name: 'iPhone 16',
+        price: 1250000,
+        manage_stock: true,
+        inventory_tracking_policy: 'continue',
+        stock: 0,
+        stock_quantity: 0,
+      })
+    ).toEqual({
+      min: 1250000,
+      max: 1250000,
+      hasRange: false,
+    });
+  });
 });
 
 describe('formatProductPriceRange', () => {
@@ -148,6 +176,30 @@ describe('formatProductPriceRange', () => {
         'en-US'
       )
     ).toBe('$199.99 - $249.50');
+  });
+
+  it('preserves fractional NGN prices while rounding zero-decimal currencies like JPY', () => {
+    expect(
+      formatProductPriceRange(
+        { min: 443181.82, max: 443181.82, hasRange: false },
+        'NGN',
+        'en-NG'
+      )
+    ).toBe('₦443,181.82');
+    expect(
+      formatProductPriceRange(
+        { min: 99.5, max: 520499.4, hasRange: true },
+        'NGN',
+        'en-NG'
+      )
+    ).toBe('₦99.50 - ₦520,499.40');
+    expect(
+      formatProductPriceRange(
+        { min: 12999.8, max: 12999.8, hasRange: false },
+        'JPY',
+        'ja-JP'
+      )
+    ).toBe('￥13,000');
   });
 });
 

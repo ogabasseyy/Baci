@@ -30,7 +30,7 @@ const defaultProps = {
   redvaultOrderReady: false,
 };
 
-it('keeps collapsed payment controls out of the accessibility tree and focuses the opened step', () => {
+it('keeps collapsed payment controls out of the accessibility tree and focuses the opened step', async () => {
   const { rerender } = render(
     <PaymentStep {...defaultProps} currentStep="contact" />
   );
@@ -41,7 +41,9 @@ it('keeps collapsed payment controls out of the accessibility tree and focuses t
     screen.getByRole('button', { name: 'Payment Method' })
   ).toHaveAttribute('aria-expanded', 'false');
   rerender(<PaymentStep {...defaultProps} currentStep="payment" />);
-  expect(screen.getByRole('radio', { name: /paystack/i })).toBeInTheDocument();
+  expect(
+    await screen.findByRole('radio', { name: /paystack/i }, { timeout: 5000 })
+  ).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Payment Method' })).toHaveFocus();
 });
 
@@ -57,4 +59,10 @@ it('prevents placement when restored delivery validation fails', () => {
   expect(placeOrder).toBeDisabled();
   fireEvent.click(placeOrder);
   expect(defaultProps.handlePlaceOrder).not.toHaveBeenCalled();
+
+  const newsletter = screen.getByRole('checkbox', {
+    name: /email me with exclusive offers/i,
+  });
+  expect(newsletter).toHaveAttribute('id', 'newsletter-mobile-opt-in');
+  expect(newsletter).toHaveAttribute('name', 'newsletterOptIn');
 });

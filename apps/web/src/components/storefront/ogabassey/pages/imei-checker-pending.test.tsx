@@ -18,9 +18,8 @@ describe('ImeiCheckerPending', () => {
   it('announces an active async check', () => {
     render(<ImeiCheckerPending paused={false} />);
 
-    expect(screen.getByRole('status')).toHaveTextContent(
-      /usually under a minute/i
-    );
+    expect(screen.getByRole('status')).toHaveTextContent(/we're checking/i);
+    expect(screen.getByRole('status')).not.toHaveTextContent(/under a minute/i);
   });
 
   it('sets expectations after foreground polling pauses', () => {

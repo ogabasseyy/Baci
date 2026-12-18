@@ -72,18 +72,58 @@ afterEach(() => {
 });
 
 describe('PostHogClientBootstrap navigation', () => {
-  it('waits for the first LCP candidate before booting on idle', async () => {
-    vi.stubGlobal('location', { pathname: '/', href: 'https://usebaci.com/' });
-    const { PostHogClientBootstrap } = await importPostHogClientBootstrap();
+  it('waits for the first LCP candidate and staggers past UI island hydration before booting on idle', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('location', {
+        pathname: '/',
+        href: 'https://usebaci.com/',
+      });
+      const { PostHogClientBootstrap } = await importPostHogClientBootstrap();
 
-    render(<PostHogClientBootstrap />);
+      render(<PostHogClientBootstrap />);
 
-    fireDeferredBoot('idle');
+      fireDeferredBoot('idle');
 
-    await vi.waitFor(() => {
+      await vi.advanceTimersByTimeAsync(499);
+      expect(mocks.waitForLcpWindowEnd).toHaveBeenCalledOnce();
+      expect(mocks.initializePostHogBrowser).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1);
       expect(mocks.initializePostHogBrowser).toHaveBeenCalledOnce();
-    });
-    expect(mocks.waitForLcpWindowEnd).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('skips the post-LCP stagger when user interaction ends the LCP wait', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveLcpWindow: () => void = () => undefined;
+      mocks.waitForLcpWindowEnd.mockImplementationOnce(
+        () =>
+          new Promise<undefined>((resolve) => {
+            resolveLcpWindow = () => resolve(undefined);
+          })
+      );
+      vi.stubGlobal('location', {
+        pathname: '/',
+        href: 'https://usebaci.com/',
+      });
+      const { PostHogClientBootstrap } = await importPostHogClientBootstrap();
+
+      render(<PostHogClientBootstrap />);
+      fireDeferredBoot('idle');
+
+      // Shopper interacts while LCP wait is still pending, resolving it.
+      window.dispatchEvent(new Event('pointerdown'));
+      resolveLcpWindow();
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(mocks.initializePostHogBrowser).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('skips the LCP wait when the boot is triggered by an early interaction', async () => {

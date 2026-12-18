@@ -39,6 +39,7 @@ function makeSearchParams(query = '') {
 
 function renderBuyAction(
   overrides: {
+    awaitingTenantBinding?: boolean;
     query?: string;
     routeResolvedVariantSelection?: Parameters<
       typeof useProductDetailsBuyAction
@@ -53,20 +54,27 @@ function renderBuyAction(
   const toast = vi.fn();
   const checkoutRedirectTimeoutRef = { current: null as number | null };
 
-  const utils = renderHook(() =>
-    useProductDetailsBuyAction({
-      addToCart,
-      basePath: '/ogabassey',
-      checkoutRedirectTimeoutRef,
-      productData,
-      routeResolvedVariantSelection:
-        overrides.routeResolvedVariantSelection ?? null,
-      routerPush,
-      searchParams: makeSearchParams(overrides.query),
-      selectedCondition: overrides.selectedCondition ?? 'new',
-      serverProduct,
-      toast: toast as unknown as BuyActionArgs['toast'],
-    })
+  const utils = renderHook(
+    (props?: { awaitingTenantBinding?: boolean }) =>
+      useProductDetailsBuyAction({
+        addToCart,
+        awaitingTenantBinding: props?.awaitingTenantBinding ?? false,
+        basePath: '/ogabassey',
+        checkoutRedirectTimeoutRef,
+        productData,
+        routeResolvedVariantSelection:
+          overrides.routeResolvedVariantSelection ?? null,
+        routerPush,
+        searchParams: makeSearchParams(overrides.query),
+        selectedCondition: overrides.selectedCondition ?? 'new',
+        serverProduct,
+        toast: toast as unknown as BuyActionArgs['toast'],
+      }),
+    {
+      initialProps: {
+        awaitingTenantBinding: overrides.awaitingTenantBinding ?? false,
+      },
+    }
   );
 
   return { ...utils, addToCart, routerPush, toast, checkoutRedirectTimeoutRef };
@@ -176,5 +184,26 @@ describe('useProductDetailsBuyAction', () => {
     unmount();
 
     expect(checkoutRedirectTimeoutRef.current).toBeNull();
+  });
+
+  it('defers action=buy until awaitingTenantBinding settles and then adds to cart', () => {
+    const { addToCart, rerender, routerPush, toast } = renderBuyAction({
+      awaitingTenantBinding: true,
+      query: 'action=buy',
+    });
+
+    expect(addToCart).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
+
+    rerender({ awaitingTenantBinding: false });
+
+    expect(addToCart).toHaveBeenCalledOnce();
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Added to cart' })
+    );
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(routerPush).toHaveBeenCalledWith('/ogabassey/cart');
   });
 });

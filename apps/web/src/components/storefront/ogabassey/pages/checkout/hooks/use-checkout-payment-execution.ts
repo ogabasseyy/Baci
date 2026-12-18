@@ -9,6 +9,7 @@ import { useCheckoutDvaSession } from './use-checkout-dva-session';
 import type { useCheckoutFormSession } from './use-checkout-form-session';
 import { useCheckoutOrderSubmission } from './use-checkout-order-submission';
 import { useCheckoutRedvaultAvailability } from './use-checkout-redvault-availability';
+import { useOpenOxygenConflictDialog } from './use-open-oxygen-conflict-dialog';
 import { useOxygenStorefrontAvailability } from './use-oxygen-storefront-availability';
 import { useStorefrontCustomerSession } from './use-storefront-customer-session';
 import { useWalletFundedBankTransfer } from './use-wallet-funded-bank-transfer';
@@ -26,6 +27,7 @@ export interface CheckoutPaymentExecutionOptions {
     session: ReturnType<typeof useCheckoutFormSession>['form'];
     account: ReturnType<typeof useCheckoutFormSession>['account'];
     user: Submission['account']['user'];
+    openAuthModal?: () => void;
   };
   cart: Submission['cart'];
   delivery: Omit<
@@ -91,6 +93,7 @@ export function useCheckoutPaymentExecution({
   const dva = useCheckoutDvaSession({
     checkoutCart: cart.checkoutCart,
     clearCart: cart.clearCart,
+    clearCartForOrder: cart.clearCartForOrder,
     clearCheckoutSession: form.session.clear,
     clearPendingCheckoutOrder: attempt.clearPendingCheckoutOrder,
     currencyCode: identity.currencyCode,
@@ -102,14 +105,17 @@ export function useCheckoutPaymentExecution({
     clearCheckoutSession: form.session.clear,
     clearPendingCheckoutOrder: attempt.clearPendingCheckoutOrder,
     clearCart: cart.clearCart,
+    clearCartForOrder: cart.clearCartForOrder,
     getHref: navigation.getHref,
     isOrderInFlightRef: attempt.isOrderInFlightRef,
   });
   const completeWalletFundedOrder = useWalletFundedOrderCompletion({
     clearCart: cart.clearCart,
+    clearCartForOrder: cart.clearCartForOrder,
     clearCheckoutSession: form.session.clear,
     clearPendingCheckoutOrder: attempt.clearPendingCheckoutOrder,
     getHref: navigation.getHref,
+    merchantSlug: identity.merchantSlug,
     paymentMethod: payment.session.method,
   });
   const walletFundedTransfer = useWalletFundedBankTransfer({
@@ -168,12 +174,14 @@ export function useCheckoutPaymentExecution({
         payment.session.method === 'uba_redvault' &&
         ready
     );
+  const oxygenConflict = useOpenOxygenConflictDialog();
   const { handlePlaceOrder } = useCheckoutOrderSubmission({
     account: {
       createAccount: form.account.createAccount,
       password: form.account.password,
       user: form.user,
       waitForResolvedCustomerAuth: customerSession.waitForResolvedAuthenticated,
+      openAuthModal: form.openAuthModal,
     },
     cart,
     contact: {
@@ -215,6 +223,7 @@ export function useCheckoutPaymentExecution({
     payment: {
       ...payment,
       redvaultAvailable,
+      openOxygenConflictResolver: oxygenConflict.resolveConflict,
     },
     resumed: {
       order: attempt.resumedOrder,
@@ -236,6 +245,7 @@ export function useCheckoutPaymentExecution({
     dva,
     handlePlaceOrder,
     oxygenAllowed,
+    oxygenConflict,
     redvaultAvailable,
     walletFundedTransfer,
   };

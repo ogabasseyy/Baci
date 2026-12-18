@@ -27,6 +27,7 @@ export interface BuilderGatewayDependencies {
     tool: ImplementedBuilderTool,
     input: unknown
   ) => Promise<unknown>;
+  metadataUrl?: string;
   audit?: (entry: GatewayAuditEntry) => void | Promise<void>;
   limits?: { perUser: number; perConnection: number };
 }
@@ -48,7 +49,8 @@ export function createBuilderGateway(
       if (status === 401 || status === 403)
         headers['WWW-Authenticate'] = builderAuthChallenge(
           status === 401 ? 'CONNECTION_REVOKED' : 'INSUFFICIENT_SCOPE',
-          isImplementedBuilderTool(tool) ? tool : 'list_storefronts'
+          isImplementedBuilderTool(tool) ? tool : 'list_storefronts',
+          deps.metadataUrl
         )._meta['mcp/www_authenticate'][0];
       if (status === 429) headers['Retry-After'] = '60';
       // Best-effort request telemetry only; effects retain their transactional SQL evidence.

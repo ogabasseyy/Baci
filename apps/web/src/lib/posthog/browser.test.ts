@@ -12,9 +12,18 @@ const mocks = vi.hoisted(() => {
   const posthogReloadFeatureFlags = vi.fn();
   const posthogRemoteConfigLoad = vi.fn();
   const posthogSetConfig = vi.fn();
+  const posthogStartSessionRecording = vi.fn();
+  const posthogStopSessionRecording = vi.fn();
+  const posthogSessionRecordingStarted = vi.fn(() => false);
   const webVitalsStartIfEnabled = vi.fn();
+  const scrollResetContext = vi.fn(() => ({ maxScrollY: 10 }));
+  const scrollStartMeasuring = vi.fn();
   const buildPostHogClientConfig = vi.fn(
-    (_env: unknown, _token: unknown, options?: { lightweight?: boolean }) => ({
+    (
+      _env: unknown,
+      _token: unknown,
+      options?: { lightweight?: boolean; sessionRecording?: boolean }
+    ) => ({
       advanced_disable_flags: options?.lightweight === true,
       api_host: '/baci-relay',
       loaded: clientConfigLoaded,
@@ -26,7 +35,14 @@ const mocks = vi.hoisted(() => {
     captureException: posthogCaptureException,
     init: posthogInit,
     reloadFeatureFlags: posthogReloadFeatureFlags,
+    scrollManager: {
+      resetContext: scrollResetContext,
+      startMeasuringScrollPosition: scrollStartMeasuring,
+    },
+    sessionRecordingStarted: posthogSessionRecordingStarted,
     set_config: posthogSetConfig,
+    startSessionRecording: posthogStartSessionRecording,
+    stopSessionRecording: posthogStopSessionRecording,
     _remoteConfigLoader: {
       load: posthogRemoteConfigLoad,
     },
@@ -44,7 +60,12 @@ const mocks = vi.hoisted(() => {
     posthogInit,
     posthogReloadFeatureFlags,
     posthogRemoteConfigLoad,
+    posthogSessionRecordingStarted,
     posthogSetConfig,
+    posthogStartSessionRecording,
+    posthogStopSessionRecording,
+    scrollResetContext,
+    scrollStartMeasuring,
     webVitalsStartIfEnabled,
   };
 });
@@ -92,6 +113,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
   mocks.posthogClient.__loaded = false;
+  mocks.posthogClient.scrollManager.resetContext = mocks.scrollResetContext;
+  mocks.posthogClient.scrollManager.startMeasuringScrollPosition =
+    mocks.scrollStartMeasuring;
   vi.clearAllMocks();
   vi.resetModules();
 });
@@ -110,7 +134,7 @@ describe('initializePostHogBrowser', () => {
     expect(mocks.buildPostHogClientConfig).toHaveBeenLastCalledWith(
       env,
       'ph_project_token',
-      { lightweight: false }
+      { lightweight: false, sessionRecording: false }
     );
     expect(mocks.posthogInit).toHaveBeenCalledOnce();
     expect(mocks.posthogInit).toHaveBeenCalledWith(
@@ -198,7 +222,7 @@ describe('initializePostHogBrowser', () => {
     expect(mocks.buildPostHogClientConfig).toHaveBeenCalledWith(
       env,
       'ph_project_token',
-      { lightweight: true }
+      { lightweight: true, sessionRecording: false }
     );
     expect(mocks.posthogInit).toHaveBeenCalledOnce();
     expect(mocks.posthogInit.mock.calls[0]?.[1]).not.toHaveProperty(
@@ -279,7 +303,7 @@ describe('initializePostHogBrowser', () => {
     expect(mocks.buildPostHogClientConfig).toHaveBeenLastCalledWith(
       env,
       'ph_project_token',
-      { lightweight: true }
+      { lightweight: true, sessionRecording: false }
     );
     expect(mocks.posthogSetConfig).toHaveBeenCalledOnce();
     expect(mocks.posthogSetConfig).toHaveBeenCalledWith({
@@ -317,7 +341,7 @@ describe('initializePostHogBrowser', () => {
     expect(mocks.buildPostHogClientConfig).toHaveBeenLastCalledWith(
       env,
       'ph_project_token',
-      { lightweight: false }
+      { lightweight: false, sessionRecording: false }
     );
     expect(mocks.posthogSetConfig).toHaveBeenCalledTimes(2);
     expect(mocks.posthogSetConfig).toHaveBeenNthCalledWith(1, {
@@ -340,6 +364,187 @@ describe('initializePostHogBrowser', () => {
     expect(mocks.webVitalsStartIfEnabled).not.toHaveBeenCalled();
 
     vi.unstubAllGlobals();
+  });
+
+  it('records nothing on a checkout path that no store declared recordable', async () => {
+    const env = { NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: 'ph_project_token' };
+    try {
+      for (const [hostname, pathname] of [
+        ['other-store.com', '/checkout'],
+        ['usebaci.com', '/other-store/checkout'],
+        ['ogabassey.com', '/checkout'],
+      ]) {
+        vi.stubGlobal('location', {
+          hostname,
+          pathname,
+          href: `https://${hostname}${pathname}`,
+        });
+        const { initializePostHogBrowser } = await importBrowserInitializer();
+
+        initializePostHogBrowser(env);
+
+        expect(mocks.buildPostHogClientConfig).toHaveBeenLastCalledWith(
+          env,
+          'ph_project_token',
+          { lightweight: false, sessionRecording: false }
+        );
+      }
+      expect(mocks.posthogStartSessionRecording).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('starts once the checkout is declared after PostHog has booted', async () => {
+    const env = { NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: 'ph_project_token' };
+    try {
+      vi.stubGlobal('location', {
+        hostname: 'usebaci.com',
+        pathname: '/ogabassey/checkout',
+        href: 'https://usebaci.com/ogabassey/checkout',
+      });
+      const { initializePostHogBrowser } = await importBrowserInitializer();
+      const { declareRecordableCheckout } = await import(
+        '@/lib/posthog/checkout-recording-boundary'
+      );
+      initializePostHogBrowser(env);
+      expect(mocks.posthogStartSessionRecording).not.toHaveBeenCalled();
+
+      const withdraw = declareRecordableCheckout();
+      expect(mocks.posthogStartSessionRecording).toHaveBeenCalledOnce();
+
+      withdraw();
+      expect(mocks.posthogStopSessionRecording).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('starts and stops session recording only on checkout route transitions', async () => {
+    const env = {
+      NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: 'ph_project_token',
+    };
+    try {
+      vi.stubGlobal('location', {
+        hostname: 'ogabassey.com',
+        pathname: '/products/iphone',
+        href: 'https://ogabassey.com/products/iphone',
+      });
+      const { initializePostHogBrowser } = await importBrowserInitializer();
+      (
+        await import('@/lib/posthog/checkout-recording-boundary')
+      ).declareRecordableCheckout();
+
+      initializePostHogBrowser(env);
+      expect(mocks.buildPostHogClientConfig).toHaveBeenLastCalledWith(
+        env,
+        'ph_project_token',
+        { lightweight: false, sessionRecording: false }
+      );
+      expect(mocks.posthogStartSessionRecording).not.toHaveBeenCalled();
+
+      initializePostHogBrowser(env, console, {
+        lightweight: false,
+        pathname: '/checkout',
+        hostname: 'ogabassey.com',
+      });
+      expect(mocks.buildPostHogClientConfig).toHaveBeenLastCalledWith(
+        env,
+        'ph_project_token',
+        { lightweight: false, sessionRecording: true }
+      );
+      expect(mocks.posthogStartSessionRecording).toHaveBeenCalledWith();
+
+      initializePostHogBrowser(env, console, {
+        lightweight: false,
+        pathname: '/checkout/bnpl',
+        hostname: 'ogabassey.com',
+      });
+      expect(mocks.posthogStopSessionRecording).not.toHaveBeenCalled();
+
+      mocks.posthogSessionRecordingStarted.mockReturnValue(false);
+      initializePostHogBrowser(env, console, {
+        lightweight: false,
+        pathname: '/orders',
+        hostname: 'ogabassey.com',
+      });
+      expect(mocks.buildPostHogClientConfig).toHaveBeenLastCalledWith(
+        env,
+        'ph_project_token',
+        { lightweight: false, sessionRecording: false }
+      );
+      expect(mocks.posthogStopSessionRecording).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('stops recording at the route boundary and restarts on return to checkout', async () => {
+    const env = {
+      NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: 'ph_project_token',
+    };
+    try {
+      vi.stubGlobal('location', {
+        hostname: 'ogabassey.com',
+        pathname: '/checkout',
+        href: 'https://ogabassey.com/checkout',
+      });
+      const { initializePostHogBrowser } = await importBrowserInitializer();
+      (
+        await import('@/lib/posthog/checkout-recording-boundary')
+      ).declareRecordableCheckout();
+      const { stopCheckoutRecordingBeforeLeaving } = await import(
+        '@/lib/posthog/checkout-recording-boundary'
+      );
+      initializePostHogBrowser(env);
+
+      stopCheckoutRecordingBeforeLeaving('/account');
+      expect(mocks.posthogStopSessionRecording).toHaveBeenCalledOnce();
+
+      // The later reconfigure must not stop twice, and returning restarts.
+      initializePostHogBrowser(env, console, {
+        lightweight: false,
+        pathname: '/account',
+        hostname: 'ogabassey.com',
+      });
+      initializePostHogBrowser(env, console, {
+        lightweight: false,
+        pathname: '/checkout',
+        hostname: 'ogabassey.com',
+      });
+      expect(mocks.posthogStopSessionRecording).toHaveBeenCalledOnce();
+      expect(mocks.posthogStartSessionRecording).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('enables session recording on initial load of a checkout route', async () => {
+    const env = {
+      NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: 'ph_project_token',
+    };
+    try {
+      vi.stubGlobal('location', {
+        hostname: 'ogabassey.com',
+        pathname: '/checkout',
+        href: 'https://ogabassey.com/checkout',
+      });
+      const { initializePostHogBrowser } = await importBrowserInitializer();
+      (
+        await import('@/lib/posthog/checkout-recording-boundary')
+      ).declareRecordableCheckout();
+
+      initializePostHogBrowser(env);
+
+      expect(mocks.buildPostHogClientConfig).toHaveBeenCalledOnce();
+      expect(mocks.buildPostHogClientConfig).toHaveBeenCalledWith(
+        env,
+        'ph_project_token',
+        { lightweight: false, sessionRecording: true }
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('queues pageviews until PostHog finishes loading', async () => {
@@ -772,5 +977,101 @@ describe('capturePostHogWebVitals', () => {
     });
 
     expect(mocks.posthogCapture).not.toHaveBeenCalled();
+  });
+
+  it('disables PostHog scrollManager geometry reflows on init and loaded callback', async () => {
+    mocks.buildPostHogClientConfig.mockImplementationOnce(() => ({
+      advanced_disable_flags: false,
+      api_host: '/baci-relay',
+      capture_heatmaps: false,
+      disable_scroll_properties: true,
+      loaded: mocks.clientConfigLoaded,
+    }));
+    const { initializePostHogBrowser } = await importBrowserInitializer();
+
+    initializePostHogBrowser({
+      NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: 'ph_project_token',
+    });
+
+    expect(mocks.posthogInit).toHaveBeenCalledWith(
+      'ph_project_token',
+      expect.objectContaining({
+        disable_scroll_properties: true,
+      })
+    );
+    expect(mocks.posthogClient.scrollManager.resetContext()).toBeUndefined();
+    expect(
+      mocks.posthogClient.scrollManager.startMeasuringScrollPosition()
+    ).toBeUndefined();
+    expect(mocks.scrollResetContext).not.toHaveBeenCalled();
+    expect(mocks.scrollStartMeasuring).not.toHaveBeenCalled();
+
+    // Restore original spies before verifying the loaded callback re-applies
+    // the guard cleanly too.
+    mocks.posthogClient.scrollManager.resetContext = mocks.scrollResetContext;
+    mocks.posthogClient.scrollManager.startMeasuringScrollPosition =
+      mocks.scrollStartMeasuring;
+    loadPostHogClient();
+
+    expect(mocks.posthogClient.scrollManager.resetContext()).toBeUndefined();
+    expect(mocks.scrollResetContext).not.toHaveBeenCalled();
+  });
+
+  it('flushes queued sendInstantly conversion events when __loaded flips without a queued pageview', async () => {
+    vi.useFakeTimers();
+    try {
+      const { captureClientEvent } = await import('./capture-client-event');
+      const { initializePostHogBrowser } = await importBrowserInitializer();
+
+      captureClientEvent(
+        'payment_completed',
+        { order_id: 'order-no-pv', payment_status: 'paid' },
+        { sendInstantly: true }
+      );
+      initializePostHogBrowser({
+        NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: 'ph_project_token',
+      });
+      expect(mocks.posthogCapture).not.toHaveBeenCalled();
+
+      // Simulate posthog.__loaded flipping without invoking the loaded callback
+      // while pendingPostHogPageviews is empty.
+      mocks.posthogCapture.mockReturnValueOnce({ event: 'payment_completed' });
+      mocks.posthogClient.__loaded = true;
+      await vi.advanceTimersByTimeAsync(250);
+
+      expect(mocks.posthogCapture).toHaveBeenCalledWith(
+        'payment_completed',
+        {
+          app_surface: 'web',
+          order_id: 'order-no-pv',
+          payment_status: 'paid',
+        },
+        { send_instantly: true }
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('routes non-throwing PostHog capture rejection (undefined return, e.g. rate limit) to onDropped', async () => {
+    const { captureClientEvent } = await import('./capture-client-event');
+    const { initializePostHogBrowser } = await importBrowserInitializer();
+    const onDelivered = vi.fn();
+    const onDropped = vi.fn();
+
+    initializePostHogBrowser({
+      NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: 'ph_project_token',
+    });
+    loadPostHogClient();
+
+    mocks.posthogCapture.mockReturnValueOnce(undefined);
+    captureClientEvent(
+      'payment_completed',
+      { order_id: 'order-rate-limited', payment_status: 'paid' },
+      { sendInstantly: true, onDelivered, onDropped }
+    );
+
+    expect(onDelivered).not.toHaveBeenCalled();
+    expect(onDropped).toHaveBeenCalledTimes(1);
   });
 });

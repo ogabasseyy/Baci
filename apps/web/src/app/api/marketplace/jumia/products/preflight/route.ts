@@ -5,8 +5,10 @@ import {
   getMerchantForApiRequest,
   toUserAccess,
 } from '@/lib/get-merchant-for-api-request';
+import { bindRetainedJumiaWebClient } from '@/lib/jumia/bind-retained-jumia-web-client';
 import { JumiaClient } from '@/lib/jumia/client';
 import { resolveJumiaMarketplaceCurrency } from '@/lib/jumia/jumia-marketplace-currency';
+import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
 import {
   loadProductPreflightMetadata,
   loadProductPreflightPage,
@@ -40,7 +42,6 @@ export async function POST(request: NextRequest) {
   const parsed = jumiaProductPreflightRequestSchema.safeParse(body);
   if (!parsed.success) return safeError('Invalid preflight input', 400);
   const input = parsed.data;
-
   const merchantContext = await getMerchantForApiRequest(
     auth.supabase,
     auth.user.id,
@@ -73,7 +74,6 @@ export async function POST(request: NextRequest) {
       'Selected products are unavailable or stale on this page',
       409
     );
-
   const parsedProjections = loaded.products.map((product) => ({
     ...product,
     parsed: jumiaCanonicalProductProjectionSchema.safeParse(product.projection),
@@ -96,7 +96,6 @@ export async function POST(request: NextRequest) {
       projection.success ? [[productId, projection.data] as const] : []
     )
   );
-
   let jumia: JumiaClient;
   try {
     // Exact integration lookup is constrained by merchant, platform and active state.
@@ -115,13 +114,16 @@ export async function POST(request: NextRequest) {
     jumia.countryCode?.trim().toUpperCase() !== 'NG'
   )
     return safeError('An exact active Nigeria Jumia shop is required', 409);
-
   let shopMatches: Awaited<ReturnType<JumiaClient['getShops']>>;
   try {
+    bindRetainedJumiaWebClient(jumia, 'product-preflight', request.signal);
     const shops = await jumia.getShops();
     shopMatches = shops.filter((shop) => shop.id === jumia.shopId);
-  } catch {
-    return safeError('Jumia destination metadata unavailable', 502);
+  } catch (error) {
+    return safeError(
+      'Jumia destination metadata unavailable',
+      error instanceof JumiaRetainedTransportError ? error.status : 502
+    );
   }
   if (shopMatches.length !== 1)
     return safeError('Connected Jumia shop could not be verified', 409);

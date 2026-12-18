@@ -604,6 +604,37 @@ describe('zeptomail audit logging', () => {
     expect(sendMailMock).toHaveBeenCalledTimes(1);
   });
 
+  it('logs only the provider error code when redaction is requested', async () => {
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    sendMailMock.mockRejectedValue({
+      error: {
+        message: 'Recipient secret@example.com rejected',
+        code: 'TM_4001',
+        details: [{ target: 'secret@example.com' }],
+      },
+    });
+    const { sendEmail } = await import('./zeptomail');
+
+    const result = await sendEmail({
+      to: 'support@usebaci.com',
+      subject: 'Redacted Test',
+      htmlContent: '<p>Hello</p>',
+      maxAttemptsPerSender: 1,
+      redactProviderErrorLog: true,
+    });
+
+    expect(result.success).toBe(false);
+    expect(consoleError).toHaveBeenCalledWith(
+      'ZeptoMail email error:',
+      'TM_4001'
+    );
+    const logged = JSON.stringify(consoleError.mock.calls);
+    expect(logged).not.toContain('secret@example.com');
+    consoleError.mockRestore();
+  });
+
   it('runs the platform fallback when the remaining budget fits it', async () => {
     getActiveMerchantSendingDomainMock.mockResolvedValue('ogabassey.com');
     sendMailMock.mockImplementation((args: { from?: { address?: string } }) => {
@@ -777,5 +808,106 @@ describe('zeptomail audit logging', () => {
 
     expect(result.success).toBe(false);
     expect(result).not.toHaveProperty('deliveryOutcome');
+  });
+
+  it('summarizes transient socket errors cleanly when audit logging fails', async () => {
+    const errSpy = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    sendMailMock.mockResolvedValue({ request_id: 'zepto-ok' });
+    const adminModule = await import('@/lib/supabase/admin');
+    vi.mocked(adminModule.createAdminClient).mockImplementation((() => ({
+      from: () => ({
+        insert: () => ({
+          select: () =>
+            Promise.resolve({
+              data: null,
+              error: {
+                message: 'TypeError: fetch failed',
+                details:
+                  'TypeError: fetch failed\nCaused by: SocketError: other side closed (UND_ERR_SOCKET)\n    at TLSSocket.onHttpSocketEnd',
+                code: '',
+              },
+            }),
+        }),
+        update: () => ({ in: () => Promise.resolve({ error: null }) }),
+      }),
+    })) as never);
+    const { sendEmail } = await import('./zeptomail');
+
+    const result = await sendEmail({
+      to: 'customer@example.com',
+      subject: 'Test',
+      htmlContent: '<p>Hello</p>',
+    });
+
+    expect(result).toEqual({ success: true, messageId: 'zepto-ok' });
+    expect(errSpy).toHaveBeenCalledWith('Failed to log email attempts:', {
+      message: 'TypeError: fetch failed',
+      cause: 'SocketError: other side closed (UND_ERR_SOCKET)',
+    });
+
+    errSpy.mockClear();
+    vi.mocked(adminModule.createAdminClient).mockImplementation((() => ({
+      from: () => ({
+        insert: () => ({
+          select: () =>
+            Promise.resolve({
+              data: null,
+              error: {
+                code: '42501',
+                message: 'new row violates row-level security policy',
+                details:
+                  'Failing row contains (attempt-2, customer@example.com).',
+                hint: 'Check merchant_id claim.',
+              },
+            }),
+        }),
+        update: () => ({ in: () => Promise.resolve({ error: null }) }),
+      }),
+    })) as never);
+
+    await sendEmail({
+      to: 'customer@example.com',
+      subject: 'Test',
+      htmlContent: '<p>Hello</p>',
+    });
+
+    expect(errSpy).toHaveBeenCalledWith('Failed to log email attempts:', {
+      code: '42501',
+      message: 'new row violates row-level security policy',
+      hint: 'Check merchant_id claim.',
+    });
+    expect(JSON.stringify(errSpy.mock.calls)).not.toContain('Failing row');
+    expect(JSON.stringify(errSpy.mock.calls)).not.toContain(
+      'customer@example.com'
+    );
+
+    errSpy.mockClear();
+    vi.mocked(adminModule.createAdminClient).mockImplementation((() => ({
+      from: () => ({
+        insert: () => ({
+          select: () =>
+            Promise.reject(
+              Object.assign(new Error('audit failed\n  at line 1'), {
+                cause: new Error('socket closed\n\tat internal'),
+              })
+            ),
+        }),
+        update: () => ({ in: () => Promise.resolve({ error: null }) }),
+      }),
+    })) as never);
+
+    await sendEmail({
+      to: 'customer@example.com',
+      subject: 'Test',
+      htmlContent: '<p>Hello</p>',
+    });
+
+    expect(errSpy).toHaveBeenCalledWith('Failed to log email attempts:', {
+      message: 'audit failed at line 1',
+      cause: 'socket closed at internal',
+    });
+    errSpy.mockRestore();
   });
 });

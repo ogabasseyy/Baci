@@ -4,6 +4,7 @@ import {
   SEARCH_SORT_OPTIONS,
   type SearchRefinements,
 } from '@baci/shared/lib';
+import { useId } from 'react';
 import {
   Sheet,
   SheetContent,
@@ -52,6 +53,7 @@ export function SearchRefinementSheet({
   conditions,
   apply,
 }: Props) {
+  const sortIdPrefix = useId();
   return (
     <Sheet
       open={panel !== null}
@@ -93,21 +95,26 @@ export function SearchRefinementSheet({
         </button>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {panel === 'sort' ? (
-            SEARCH_SORT_OPTIONS.map((option) => (
-              <label
-                key={option.value}
-                className="flex min-h-12 items-center gap-3"
-              >
-                <input
-                  type="radio"
-                  name="search-sort"
-                  value={option.value}
-                  checked={criteria.sort === option.value}
-                  onChange={() => commit({ ...criteria, sort: option.value })}
-                />
-                {option.label}
-              </label>
-            ))
+            SEARCH_SORT_OPTIONS.map((option) => {
+              const optionId = `${sortIdPrefix}-${option.value}`;
+              return (
+                <label
+                  key={option.value}
+                  htmlFor={optionId}
+                  className="flex min-h-12 items-center gap-3"
+                >
+                  <input
+                    id={optionId}
+                    type="radio"
+                    name="search-sort"
+                    value={option.value}
+                    checked={criteria.sort === option.value}
+                    onChange={() => commit({ ...criteria, sort: option.value })}
+                  />
+                  {option.label}
+                </label>
+              );
+            })
           ) : (
             <SearchRefinementFields
               currency={currency}

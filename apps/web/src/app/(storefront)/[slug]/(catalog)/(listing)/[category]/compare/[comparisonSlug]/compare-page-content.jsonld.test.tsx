@@ -50,7 +50,19 @@ describe('ComparePageContent JSON-LD schemas', () => {
     expect(schemaScripts[0]?.textContent).toContain('"@type":"BreadcrumbList"');
     expect(schemaScripts[1]?.textContent).toContain('"@type":"ItemList"');
     expect(schemaScripts[1]?.textContent).toContain('"@type":"Product"');
+    expect(schemaScripts[1]?.textContent).toContain(
+      '"@type":"MerchantReturnPolicy"'
+    );
     expect(schemaScripts[1]?.textContent).not.toContain('"@type":"FAQPage"');
+    const parsedItemList = JSON.parse(schemaScripts[1]?.textContent ?? '{}');
+    expect(
+      parsedItemList.itemListElement[0]?.item.offers.hasMerchantReturnPolicy
+    ).toMatchObject({
+      '@type': 'MerchantReturnPolicy',
+      applicableCountry: 'NG',
+      merchantReturnDays: 14,
+      returnFees: 'https://schema.org/FreeReturn',
+    });
   });
 
   it('uses the resolved merchant currency in product ItemList JSON-LD offers', async () => {

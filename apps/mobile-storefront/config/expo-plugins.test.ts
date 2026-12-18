@@ -104,6 +104,41 @@ describe('createExpoPlugins', () => {
         ),
       },
     });
+    expect(buildPropertiesPlugin?.[1]).toMatchObject({
+      android: {
+        extraProguardRules: expect.stringContaining(
+          '-keep class com.google.ads.mediation.** { *; }'
+        ),
+      },
+    });
+    expect(plugins).toContain('./config/withGoogleMobileAdsMediation.js');
+    expect(buildPropertiesPlugin?.[1]).toMatchObject({
+      android: {
+        extraProguardRules: expect.stringContaining(
+          '-keep class com.margelo.nitro.splashmotion.** { *; }'
+        ),
+      },
+    });
+    expect(buildPropertiesPlugin?.[1]).toMatchObject({
+      android: {
+        extraProguardRules: expect.stringContaining(
+          '-keep class * extends com.margelo.nitro.core.HybridObject { public <init>(...); }'
+        ),
+      },
+    });
+    const androidProguard = readFileSync(
+      resolve(__dirname, '../android/app/proguard-rules.pro'),
+      'utf8'
+    );
+    expect(androidProguard).toContain(
+      '-keep class com.google.ads.mediation.** { *; }'
+    );
+    expect(androidProguard).toContain(
+      '-keep class com.margelo.nitro.splashmotion.** { *; }'
+    );
+    expect(androidProguard).toContain(
+      '-keep class * extends com.margelo.nitro.core.HybridObject { public <init>(...); }'
+    );
     expect(plugins).toContainEqual([
       'expo-audio',
       { enableBackgroundPlayback: false },
@@ -169,5 +204,29 @@ describe('createExpoPlugins', () => {
           Array.isArray(plugin) && plugin[0] === '@baci/tiktok-business/plugin'
       )
     ).toBe(false);
+  });
+
+  it('configures PostHog Android native symbols to skip existing chunk conflicts', () => {
+    const plugins = createExpoPlugins({
+      facebookSdkPlugin: null,
+      sentryPlugin: null,
+      tiktokBusinessPlugin: null,
+    });
+
+    expect(plugins).toContainEqual([
+      'posthog-react-native/expo',
+      {
+        skipOnConflict: true,
+        uploadNativeSymbols: true,
+      },
+    ]);
+
+    const appBuildGradle = readFileSync(
+      resolve(__dirname, '../android/app/build.gradle'),
+      'utf8'
+    );
+    expect(appBuildGradle).toMatch(
+      /posthog\s*\{[\s\S]*uploadNativeSymbols\s*=\s*true[\s\S]*skipOnConflict\s*=\s*true[\s\S]*\}/
+    );
   });
 });

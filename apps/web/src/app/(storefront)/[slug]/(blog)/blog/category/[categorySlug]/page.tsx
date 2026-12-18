@@ -208,8 +208,8 @@ export default async function BlogCategoryPage({
   params,
   searchParams,
 }: BlogCategoryPageProps) {
-  // Deterministic, cache-safe hub validation before any streaming so unknown
-  // clean categories return a real 404 (not a streamed 200).
+  // Document preflight resolves the status before streaming. Validate here
+  // too for client navigation and requests where preflight falls through.
   const { slug, categorySlug } = await params;
   // Over-long / repeatedly-encoded bot slugs can never match a category; bail
   // before the `'use cache'` resolveBlogCategoryHub lookup runs with an

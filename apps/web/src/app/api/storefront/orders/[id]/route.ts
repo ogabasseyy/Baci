@@ -1,20 +1,13 @@
-import {
-  getPaystackDvaAccountNumberFromTransactions,
-  selectPreferredOrderPaymentAccount,
-} from '@baci/shared';
+import { selectPreferredOrderPaymentAccount } from '@baci/shared';
 import { cookies } from 'next/headers';
 import { type NextRequest, NextResponse } from 'next/server';
-import { sanitizePublicOrder } from '@/lib/public-fulfillment-sanitizer';
 import { isValidUuid, sanitizeForLog } from '@/lib/sanitize-core';
-import { toOrderPaymentAccount } from '@/lib/storefront-customer-payment-account-adapter';
-import { loadStorefrontCustomerPaymentAccounts } from '@/lib/storefront-customer-payment-accounts';
-import { loadStorefrontCustomerTransactions } from '@/lib/storefront-customer-transactions';
 import { createAnonClient } from '@/lib/supabase/anon';
 import { createClient } from '@/lib/supabase/server';
 import { buildGuestOrderResponse } from './build-guest-order-response';
-import { fetchAuthenticatedDeliveryFlag } from './fetch-authenticated-delivery-flag';
 import { fetchOrderInventoryProof } from './fetch-inventory-proof';
 import { fetchProductRouteDetails } from './fetch-product-route-details';
+import { buildAuthenticatedOrderResponse } from './load-authenticated-order-extras';
 import { mapOrderItemsWithRoutes } from './map-order-items-with-routes';
 import { mapTrackingPaymentAccounts } from './map-tracking-payment-accounts';
 import { orderDetailSelect } from './order-detail-select';
@@ -85,104 +78,23 @@ export async function GET(
           }
         }
 
-        const paymentAccountsResult =
-          await loadStorefrontCustomerPaymentAccounts(supabase, [order.id]);
-        if (paymentAccountsResult.error) {
-          console.error(
-            '[API/Orders] Payment-account fetch error (session):',
-            paymentAccountsResult.error
-          );
-          return NextResponse.json(
-            { error: 'Failed to fetch payment accounts' },
-            { status: 500 }
-          );
-        }
-
         console.log(
           '[API/Orders] Found order %s via session lookup.',
           sanitizeForLog(id)
         );
-        const { data: items, error: itemsError } = await supabase
-          .from('order_items')
-          .select(
-            `
-              id,
-              product_id,
-              condition,
-              image_url,
-              variant_name,
-              product_name:name,
-              quantity,
-              price,
-              products:products!order_items_product_id_fkey (
-                slug,
-                gtin,
-                category,
-                categories:categories (
-                  name,
-                  slug
-                )
-              )
-            `
-          )
-          .eq('order_id', order.id);
-
-        if (itemsError) {
-          console.error(
-            '[API/Orders] Items fetch error (session):',
-            itemsError
+        const result = await buildAuthenticatedOrderResponse({
+          supabase,
+          order,
+          token,
+          email,
+        });
+        if (!result.ok) {
+          return NextResponse.json(
+            { error: result.error },
+            { status: result.status }
           );
         }
-
-        const isPaidOrder =
-          order.payment_status?.trim().toLowerCase() === 'paid';
-        const transactionsResult = isPaidOrder
-          ? await loadStorefrontCustomerTransactions(supabase, [order.id])
-          : { data: [], error: null };
-        const { data: transactions, error: transactionsError } =
-          transactionsResult;
-        if (transactionsError) {
-          console.error(
-            '[API/Orders] Transaction fetch error (session):',
-            transactionsError
-          );
-        }
-
-        const orderForResponse = {
-          ...order,
-        } as typeof order & { order_payment_accounts?: unknown };
-        delete orderForResponse.order_payment_accounts;
-
-        // biome-ignore format: compact call preserves the 300-line route gate.
-        const notificationDelivered = await fetchAuthenticatedDeliveryFlag(supabase, order.id);
-        // biome-ignore format: compact call preserves the 300-line route gate.
-        const inventoryConfirmed = await fetchOrderInventoryProof(supabase, order.id, token ?? null, email ?? null);
-
-        return NextResponse.json(
-          sanitizePublicOrder({
-            ...orderForResponse,
-            notification_delivered: notificationDelivered,
-            inventory_confirmed: inventoryConfirmed,
-            shipping_cost: order.shipping_fee,
-            short_id: order.order_number,
-            items: mapOrderItemsWithRoutes(items || []),
-            virtual_account:
-              isPaidOrder && transactionsError
-                ? null
-                : selectPreferredOrderPaymentAccount(
-                    paymentAccountsResult.data.map(toOrderPaymentAccount),
-                    new Date(),
-                    {
-                      allowExpiredPaystackAccount: isPaidOrder,
-                      preferredPaystackAccountNumber: isPaidOrder
-                        ? getPaystackDvaAccountNumberFromTransactions(
-                            transactions
-                          )
-                        : null,
-                    }
-                  ) || null,
-          })
-        );
+        return NextResponse.json(result.payload);
       }
     }
     if (!merchantSlug) {

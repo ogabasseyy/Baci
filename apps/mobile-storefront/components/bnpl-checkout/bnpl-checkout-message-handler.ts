@@ -13,6 +13,10 @@ export function logBNPLCheckoutDebug(eventName: string, details: unknown) {
 interface BNPLWebViewMessageHandlerOptions {
   onCloseMessage?: () => void;
   onNavigationMessage?: (url: string) => void;
+  onOpenExternalBrowserMessage?: (input: {
+    gateway?: string;
+    orderId?: string;
+  }) => void;
   onProviderOpenedMessage?: (input: {
     gateway?: string;
     orderId?: string;
@@ -81,12 +85,20 @@ export function createBNPLWebViewMessageHandler(
         payload.type === 'bnpl_success' ||
         payload.type === 'bnpl_error' ||
         payload.type === 'bnpl_close' ||
+        payload.type === 'bnpl_open_external_browser' ||
         payload.type === 'bnpl_provider_opened' ||
         payload.type === 'bnpl_provider_error'
       ) {
         logBNPLCheckoutDebug('webview message', payload);
         if (isBNPLCloseMessage(payload)) {
           options.onCloseMessage?.();
+        }
+        if (payload.type === 'bnpl_open_external_browser') {
+          const gateway =
+            typeof payload.gateway === 'string' ? payload.gateway : undefined;
+          const orderId =
+            typeof payload.orderId === 'string' ? payload.orderId : undefined;
+          options.onOpenExternalBrowserMessage?.({ gateway, orderId });
         }
         if (payload.type === 'bnpl_provider_opened') {
           const gateway =

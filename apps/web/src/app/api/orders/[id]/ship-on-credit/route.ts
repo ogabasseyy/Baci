@@ -9,6 +9,7 @@ import {
   handlePaymentForCancelledOrder,
   isOrderClampedAsCancelled,
 } from '@/lib/payments/handle-payment-for-cancelled-order';
+import { isPartnerInvoiceShippingHold } from '@/lib/shipping/order-shipment-booking-error';
 import { shipOnCreditBodySchema } from '@/schemas/ship-on-credit-schema';
 import { provisionCreditOrderDva } from './provision-credit-order-dva';
 
@@ -87,7 +88,7 @@ export async function POST(
     const { data: order, error: orderError } = await supabase
       .from('orders')
       .select(
-        'id, order_number, total, customer_name, customer_email, payment_status, shipping_status, cancelled_at, payment_due_date'
+        'id, order_number, total, customer_name, customer_email, payment_status, shipping_status, cancelled_at, payment_due_date, source'
       )
       .eq('id', orderId)
       .eq('merchant_id', merchantId)
@@ -125,6 +126,15 @@ export async function POST(
       .maybeSingle();
 
     if (updateError) {
+      if (isPartnerInvoiceShippingHold(updateError)) {
+        return NextResponse.json(
+          {
+            error: 'A verified invoice payment is required before shipping.',
+            code: 'PARTNER_INVOICE_PAYMENT_REQUIRED',
+          },
+          { status: 409 }
+        );
+      }
       logger.error({
         message: 'Failed to update order for credit shipping',
         error: updateError,
@@ -196,12 +206,14 @@ export async function POST(
       );
     }
 
-    let virtualAccount = null;
-    virtualAccount = await provisionCreditOrderDva({
+    // The partner invoice endpoint owns provisioning and refresh. A staff
+    // shipping action can reuse its account without starting a second request.
+    const virtualAccount = await provisionCreditOrderDva({
       customerEmail: order.customer_email,
       customerName: order.customer_name,
       orderId,
       paymentDueDate: order.payment_due_date,
+      reuseOnly: order.source === 'partner',
       supabase,
     });
 

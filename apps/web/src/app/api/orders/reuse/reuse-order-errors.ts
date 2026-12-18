@@ -1,6 +1,16 @@
+import {
+  mapPayOnDeliveryOrderError,
+  PAY_ON_DELIVERY_ORDER_SQL_ERRORS,
+} from '@/lib/pay-on-delivery/pay-on-delivery-errors';
+
 export function mapReuseOrderError(
-  error: { message?: string; code?: string } | null | undefined
-) {
+  error: { message?: string | null; code?: string | null } | null | undefined
+): { status: number; error: string; code?: string } {
+  const mappedPodError = mapPayOnDeliveryOrderError(error);
+  if (mappedPodError) {
+    return mappedPodError;
+  }
+
   const message = error?.message || 'order_not_found';
 
   if (message === 'order_not_found') {
@@ -63,6 +73,7 @@ export function isExpectedReuseOrderError(
       'oxygen_payment_in_progress',
       'oxygen_previous_payment_unresolved',
       'serialized_inventory_unavailable',
+      ...PAY_ON_DELIVERY_ORDER_SQL_ERRORS,
     ].includes(error.message || '')
   );
 }

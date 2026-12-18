@@ -170,6 +170,7 @@ export function createNativeAccountCheckout(deps: Deps) {
       cartId: string;
       expectedVersion: number;
       operationId: string;
+      selectedLineIds?: string[];
     }): Promise<{
       snapshot: NativeCheckoutSnapshot;
       replayed: boolean;

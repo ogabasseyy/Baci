@@ -1,5 +1,6 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { Pressable, Text, View } from 'react-native';
+import { AdSlot } from '@/components/ads/AdSlot';
 import { BRAND } from '@/constants/Colors';
 import { SWAP_ELIGIBLE_DEVICES, SWAP_HOW_IT_WORKS } from '@/lib/swap-utils';
 import { swapScreenStyles as styles } from './swap-screen.styles';
@@ -9,11 +10,13 @@ type SwapColors = typeof import('@/constants/Colors').default['light'];
 type SwapOverviewContentProps = {
   colors: SwapColors;
   onStartTradeIn: () => void;
+  suppressAds?: boolean;
 };
 
 export function SwapOverviewContent({
   colors,
   onStartTradeIn,
+  suppressAds = false,
 }: SwapOverviewContentProps) {
   return (
     <>
@@ -95,6 +98,10 @@ export function SwapOverviewContent({
           </View>
         ))}
       </View>
+
+      {suppressAds ? null : (
+        <AdSlot clearance="wide" placement="PRODUCT_GRID_MPU" />
+      )}
 
       <View
         style={[styles.sustainabilityCard, { backgroundColor: colors.muted }]}

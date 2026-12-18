@@ -53,6 +53,7 @@ export type AnonymousCartQuotaOperation =
 
 export const CART_BOOTSTRAP_PRE_RESOLUTION_SCOPE = 'pre-resolution';
 export const CART_HANDOFF_PREVIEW_SCOPE = 'handoff-preview';
+const HANDOFF_PREVIEW_TOKEN_PATTERN = /^ch1\.\S{3,2044}$/;
 
 type AnonymousQuotaIdentity =
   | 'credential'
@@ -113,7 +114,15 @@ export async function checkAnonymousCartQuota(
       input.operation === 'bootstrap' ? 'available' : 'required'
     );
   const credential = request.headers.get(CART_CLIENT_CREDENTIAL_HEADER);
-  if (!isValidCartClientCredential(credential)) {
+  const validCredential = isValidCartClientCredential(credential);
+  const handoffPreviewToken =
+    !validCredential && input.operation === 'handoff_preview'
+      ? (request.headers.get('x-handoff-token')?.trim() ?? '')
+      : '';
+  const hasHandoffPreviewToken =
+    handoffPreviewToken.length > 0 &&
+    HANDOFF_PREVIEW_TOKEN_PATTERN.test(handoffPreviewToken);
+  if (!validCredential && !hasHandoffPreviewToken) {
     return recordDenial(
       await checkCartQuota(
         {
@@ -151,12 +160,15 @@ export async function checkAnonymousCartQuota(
     // the identity; per-credential fairness resumes when the shared store does.
     return backstopQuota;
   }
+  const primarySubject = validCredential
+    ? getCartQuotaClientIdentity(request, input.merchantId)
+    : `handoff-token:${hashSubject(`${input.merchantId}:${handoffPreviewToken}`)}`;
   const credentialQuota = await checkCartQuota(
     {
       ...input,
       // Single derivation: the enforced subject is exactly the tested
       // identity (prefix, lowercasing, hashing live in one place).
-      subject: getCartQuotaClientIdentity(request, input.merchantId),
+      subject: primarySubject,
     },
     quotaContext,
     { skipMemoryFallback: input.operation === 'bootstrap' }

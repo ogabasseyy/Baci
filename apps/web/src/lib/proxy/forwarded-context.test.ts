@@ -49,7 +49,7 @@ describe('untrusted forwarded merchant context', () => {
   it.each([
     '/.well-known/example',
     '/llms.txt',
-    '/about.md',
+    '/features.md',
   ])('scrubs client context from platform pass-through/rewrite for %s', async (path) => {
     expectSanitized(
       await runPlatformRoutingStage(
@@ -59,5 +59,16 @@ describe('untrusted forwarded merchant context', () => {
         'Mozilla'
       )
     );
+  });
+
+  it('returns a terminal 404 without forwarding client context for unsupported platform .md paths', async () => {
+    const response = await runPlatformRoutingStage(
+      requestFor('/about.md'),
+      '/about.md',
+      ROOT_DOMAIN,
+      'Mozilla'
+    );
+    expect(response?.status).toBe(404);
+    expect(response?.headers.get('x-middleware-override-headers')).toBeNull();
   });
 });

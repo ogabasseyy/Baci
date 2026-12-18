@@ -7,6 +7,7 @@ import { CryptoPaymentView } from '@/components/crypto-payment/CryptoPaymentView
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { setClipboardString } from '@/lib/clipboard';
+import { clearCartForCompletedOrder } from '@/lib/scoped-order-cart-cleanup';
 import { useCartStore } from '@/stores/cart-store';
 
 const copyToClipboard = async (text: string) => {
@@ -104,7 +105,7 @@ export default function CryptoPaymentScreen() {
   };
 
   const handleDone = async () => {
-    await clearCart();
+    await clearCartForCompletedOrder({ orderId, clearCart });
     router.replace({
       pathname: '/order-success',
       params: {

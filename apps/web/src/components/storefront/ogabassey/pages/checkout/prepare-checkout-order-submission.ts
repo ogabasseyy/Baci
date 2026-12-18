@@ -1,3 +1,4 @@
+import type { ProformaInvoiceDueDays } from '@baci/shared';
 import type { CheckoutOrderItem } from '@/lib/checkout/build-order-items';
 import type {
   SavedAddress,
@@ -49,6 +50,7 @@ export interface PrepareCheckoutOrderSubmissionOptions {
     walletAmountUsed: number;
     discountCode?: string | null;
     giftWrappingCost: number;
+    invoiceDueDays?: ProformaInvoiceDueDays;
   };
 }
 
@@ -187,6 +189,9 @@ export function prepareCheckoutOrderSubmission({
       walletAmountUsed: identity.walletAmountUsed,
       discountCode: identity.discountCode,
       giftWrappingCost: identity.giftWrappingCost,
+      ...(payment.method === 'invoice' && identity.invoiceDueDays !== undefined
+        ? { invoiceDueDays: identity.invoiceDueDays }
+        : {}),
     }),
   };
 }

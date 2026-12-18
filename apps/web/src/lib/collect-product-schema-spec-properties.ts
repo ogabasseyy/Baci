@@ -1,5 +1,5 @@
 import { createProductSchemaAdditionalPropertyCollector } from './product-schema-additional-properties';
-import { getProductSchemaSpecKeyForLabel } from './product-schema-spec-vocabulary';
+import { resolveProductSchemaSpecConcept } from './product-schema-spec-vocabulary';
 import { shouldIncludeProductSchemaSpec } from './product-schema-specs';
 import type { Product } from './products';
 import { hasSupportedCardSlotType } from './storefront-specs/has-supported-card-slot-type';
@@ -27,11 +27,33 @@ function normalizeLegacySpecSectionName(value: unknown): string | undefined {
     : undefined;
 }
 
+function seedVariantVaryingSpecKeys(product: Product, keys: Set<string>) {
+  if (!Array.isArray(product.variants) || product.variants.length <= 1) return;
+  const storages = new Set<string>();
+  const rams = new Set<string>();
+  const colors = new Set<string>();
+  for (const { attributes } of product.variants) {
+    const s = (attributes?.storage ?? attributes?.Storage)
+      ?.trim()
+      .toLowerCase();
+    const r = (attributes?.ram ?? attributes?.RAM)?.trim().toLowerCase();
+    const c = (attributes?.color ?? attributes?.Color ?? attributes?.colour)
+      ?.trim()
+      .toLowerCase();
+    if (s) storages.add(s);
+    if (r) rams.add(r);
+    if (c) colors.add(c);
+  }
+  if (storages.size > 1) keys.add('storage_gb');
+  if (rams.size > 1) keys.add('ram_gb');
+  if (colors.size > 1) keys.add('available_colors');
+}
+
 export function collectProductSchemaSpecProperties(product: Product) {
   const collector = createProductSchemaAdditionalPropertyCollector();
   const keySpecs = product.product_key_specs;
   const populatedSpecKeys = new Set<string>();
-
+  seedVariantVaryingSpecKeys(product, populatedSpecKeys);
   if (keySpecs && !Array.isArray(keySpecs)) {
     const mappings: SpecMapping[] = [
       { key: 'network_technology', name: 'Network Technology' },
@@ -160,14 +182,15 @@ export function collectProductSchemaSpecProperties(product: Product) {
             : keySpecs.has_dual_camera === true
               ? 'Dual'
               : 'Single';
-      collector.add(
-        'Main Camera',
-        `${cameraType} ${keySpecs.main_camera_mp}MP`
-      );
+      const formattedCamera = `${cameraType} ${keySpecs.main_camera_mp}MP`;
+      collector.add('Main Camera', formattedCamera);
       populatedSpecKeys.add('main_camera_mp');
     }
 
     for (const mapping of mappings) {
+      if (populatedSpecKeys.has(mapping.key)) {
+        continue;
+      }
       const value = keySpecs[mapping.key] as unknown;
       if (!hasPresentSpecValue(value)) {
         continue;
@@ -184,10 +207,10 @@ export function collectProductSchemaSpecProperties(product: Product) {
         continue;
       }
 
-      collector.add(
-        mapping.name,
-        mapping.format ? mapping.format(value) : String(value)
-      );
+      const formattedValue = mapping.format
+        ? mapping.format(value)
+        : String(value);
+      collector.add(mapping.name, formattedValue);
       populatedSpecKeys.add(mapping.key);
     }
   }
@@ -210,14 +233,14 @@ export function collectProductSchemaSpecProperties(product: Product) {
           continue;
         }
 
-        const canonicalKey = getProductSchemaSpecKeyForLabel(
+        const specConcept = resolveProductSchemaSpecConcept(
           label,
-          sectionName
+          sectionName,
+          item.value
         );
-        if (canonicalKey && populatedSpecKeys.has(canonicalKey)) {
+        if (specConcept && populatedSpecKeys.has(specConcept)) {
           continue;
         }
-
         if (
           shouldIncludeProductSchemaSpec(product, {
             label,
@@ -225,7 +248,13 @@ export function collectProductSchemaSpecProperties(product: Product) {
             value: item.value,
           })
         ) {
+          const previousCount = collector.getProperties().length;
           collector.add(label, item.value);
+          if (collector.getProperties().length > previousCount) {
+            if (specConcept) {
+              populatedSpecKeys.add(specConcept);
+            }
+          }
         }
       }
     }

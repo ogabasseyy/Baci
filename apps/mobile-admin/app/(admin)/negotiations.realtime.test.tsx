@@ -1,5 +1,5 @@
 import { cleanup, render } from '@testing-library/react';
-import { StrictMode } from 'react';
+import { type ReactNode, StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import NegotiationsScreen from './negotiations';
 
@@ -33,6 +33,10 @@ vi.mock('react-native', () => ({
   RefreshControl: () => null,
   Text: () => null,
   View: () => null,
+}));
+vi.mock('@/components/ui/HeaderKeyboardAvoidingView', () => ({
+  HeaderKeyboardAvoidingView: ({ children }: { children: ReactNode }) =>
+    children,
 }));
 vi.mock('@/components/negotiations/NegotiationCard', () => ({
   NegotiationCard: () => null,

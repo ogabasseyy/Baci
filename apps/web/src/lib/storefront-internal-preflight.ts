@@ -151,29 +151,35 @@ function resolveBaseUrl(origin: string): string | null {
   return null;
 }
 
+interface WarnFailOpenOptions {
+  captureException?: boolean;
+}
+
 function warnRpcFailOpen(
   context: Omit<StorefrontInternalPreflightContext, 'reason'>,
   attempt: StorefrontPreflightRpcAttempt,
   reason: StorefrontInternalPreflightFailOpenReason,
-  detail?: string
+  detail?: string,
+  options?: WarnFailOpenOptions
 ) {
-  // Attempt telemetry lands first: under single-flight coalescing, joined
-  // callers share the owner's attempt, but the warn must keep the CALLER's
-  // surface/identity so PostHog fingerprints group correctly.
-  warnFailOpen({ ...attempt, ...context, reason, detail });
+  // Keep the caller's surface/identity so PostHog fingerprints group correctly.
+  warnFailOpen({ ...attempt, ...context, reason, detail }, options);
 }
 
-function warnFailOpen(context: StorefrontInternalPreflightContext) {
+function warnFailOpen(
+  context: StorefrontInternalPreflightContext,
+  options?: WarnFailOpenOptions
+) {
   console.warn('[storefront-internal-preflight] fail-open', {
     ...context,
     identifier: truncateSlugForDiagnostics(context.identifier),
     slug: truncateSlugForDiagnostics(context.slug),
   });
-  // Pass the original context through — captureFailOpen truncates the slug
-  // itself, and truncating twice would mangle the `…(+N)` marker.
-  // Best-effort telemetry: captureFailOpen already swallows its own errors,
-  // and this trailing catch guarantees the fire-and-forget promise can never
-  // reject into the request lifecycle.
+  if (options?.captureException === false) {
+    return;
+  }
+  // Best-effort telemetry: captureFailOpen swallows its own errors, and this
+  // trailing catch guarantees the promise never rejects into the request.
   void captureFailOpen(context).catch(() => false);
 }
 
@@ -196,13 +202,18 @@ function warnSkip(context: StorefrontInternalPreflightSkipContext) {
   });
 }
 
+let posthogServerModulePromise: Promise<
+  typeof import('@/lib/posthog/server')
+> | null = null;
+
 async function captureFailOpen(context: StorefrontInternalPreflightContext) {
   if (process.env.NEXT_RUNTIME !== 'nodejs') {
     return false;
   }
 
   try {
-    const { captureServerException } = await import('@/lib/posthog/server');
+    posthogServerModulePromise ??= import('@/lib/posthog/server');
+    const { captureServerException } = await posthogServerModulePromise;
     return await captureServerException(
       new Error(
         `Storefront internal preflight fail-open: ${context.surface} ${context.reason}`
@@ -223,6 +234,7 @@ async function captureFailOpen(context: StorefrontInternalPreflightContext) {
       }
     );
   } catch {
+    posthogServerModulePromise = null;
     return false;
   }
 }

@@ -100,6 +100,9 @@ export interface PlaceOrderOptions {
 export interface LegacyPlacedOrder {
   id: string;
   tracking_token?: string;
+  order_number?: string;
+  total?: number;
+  currency?: string;
 }
 export interface LegacyOrderData {
   order: LegacyPlacedOrder;

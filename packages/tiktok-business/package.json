@@ -10,7 +10,9 @@
   },
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck:local": "python3 ../../ci_scripts/local_typecheck.py",
+    "typecheck": "tsc --noEmit",
+    "typecheck:ci": "pnpm run typecheck"
   },
   "peerDependencies": {
     "react": "19.3.0",

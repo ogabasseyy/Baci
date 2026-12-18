@@ -22,6 +22,20 @@ const POSTGRESQL_STEPS = [
 const INSTALLER_CALLERS = [...POSTGRESQL_STEPS, REPLAY_STEP];
 const scriptOf = (job, name) => scriptText(workflow.jobs[job].steps.find((step) => step.name === name));
 
+test('disposable SQL CI replays all BrilStash fixtures in UTC and Lagos', () => {
+  const job = workflow.jobs['quality-disposable-sql'];
+  const step = job.steps.find(({ name }) => name === 'Run disposable BrilStash suites');
+  assert.ok(step);
+  assert.match(job.if, /outputs\.stage == 'full'/);
+  assert.match(step.env.PGPORT, /job\.services\.postgres\.ports/);
+  assert.match(step.run, /for timezone in UTC Africa\/Lagos/);
+  for (const suite of ['storage', 'assortment', 'sources']) {
+    assert.match(step.run, new RegExp(`supabase/tests/brilstash_catalogue_${suite}\\.sql`));
+  }
+  assert.match(step.run, /ON_ERROR_STOP=1/);
+  assert.ok(step.run.includes('PATH="/usr/lib/postgresql/18/bin:$PATH" bash supabase/tests/brilstash/verification-concurrency.sh'));
+});
+
 test('jobs that need PostgreSQL verify the pre-installed toolchain on the private runner', () => {
   const replay = scriptOf(...REPLAY_STEP);
   const afterGuard = replay.slice(replay.lastIndexOf('\nfi\n'));
@@ -46,8 +60,8 @@ test('jobs that need PostgreSQL verify the pre-installed toolchain on the privat
     const afterInstall = script.slice(script.lastIndexOf('\nfi\n'));
     // Every suite starts its own server with initdb and pg_ctl, so a server missing either fails here, not inside a suite.
     assert.match(afterInstall, /^test -x \/usr\/lib\/postgresql\/18\/bin\/pg_ctl$/m, `${job} / ${name} checks that pg_ctl exists`);
-    assert.match(afterInstall, /^\/usr\/lib\/postgresql\/18\/bin\/postgres --version \| grep -Eq '\^postgres /m, `${job} / ${name} checks the postgres release`);
-    assert.match(afterInstall, /^\/usr\/lib\/postgresql\/18\/bin\/psql --version \| grep -Eq '\^psql /m, `${job} / ${name} checks the psql release`);
+    assert.match(afterInstall, /^grep -Eq '\^postgres .* < <\(\/usr\/lib\/postgresql\/18\/bin\/postgres --version\)$/m, `${job} / ${name} checks the postgres release`);
+    assert.match(afterInstall, /^grep -Eq '\^psql .* < <\(\/usr\/lib\/postgresql\/18\/bin\/psql --version\)$/m, `${job} / ${name} checks the psql release`);
   }
 });
 
@@ -107,7 +121,7 @@ test('every PostgreSQL 18 pin names the same release: hosted install, psql check
   const contract = readFileSync('apps/web/tools/db/supabase-replay-contract.ts', 'utf8');
   assert.equal(/PostgreSQL\\\) 18\\\.(\d+)\(/.exec(contract)?.[1], checked, 'apps/web/tools/db/supabase-replay-contract.ts must accept the same psql release');
   const image = workflow.jobs['quality-disposable-sql'].services.postgres.image;
-  assert.match(image, new RegExp(`^postgres:18\\.${checked}@sha256:[0-9a-f]{64}$`), 'the Disposable SQL database container must use the same release, pinned by digest');
+  assert.match(image, new RegExp(`^mirror\\.gcr\\.io/library/postgres:18\\.${checked}@sha256:[0-9a-f]{64}$`), 'the Disposable SQL database container must use the same release, pinned by digest');
   // A stale or mistyped digest still matches that format, so the job also asks the running container which release it is.
   const steps = workflow.jobs['quality-disposable-sql'].steps;
   const assertion = steps.find((step) => step.name === 'Assert the database container runs the pinned PostgreSQL release');

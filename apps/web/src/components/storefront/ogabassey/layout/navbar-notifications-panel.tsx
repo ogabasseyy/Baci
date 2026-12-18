@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect } from 'react';
-import { EmptyState } from '../components/empty-state';
+import { asRoute, joinRouteBasePath } from '@/lib/routes';
 
 interface NavbarNotificationsPanelProps {
   basePath: string;
@@ -34,17 +34,12 @@ export function NavbarNotificationsPanel({
           Notifications
         </h3>
       </div>
-      <div className="max-h-[300px] overflow-y-auto">
-        <EmptyState
-          variant="notifications"
-          title="No Notifications"
-          description="You have no unread notifications at this time."
-          compact
-        />
-      </div>
+      <p className="px-4 py-4 text-sm text-store-background-text/70">
+        View your savings updates in your account.
+      </p>
       <div className="border-store-border border-t bg-store-background-text/5 p-2 text-center">
         <Link
-          href={`${basePath}/account` as `/${string}`}
+          href={asRoute(joinRouteBasePath(basePath, '/account/notifications'))}
           prefetch={false}
           onClick={onClose}
           className="block py-1 font-bold text-store-background-text/70 text-xs hover:text-store-background-text"

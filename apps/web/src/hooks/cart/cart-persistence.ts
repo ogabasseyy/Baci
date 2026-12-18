@@ -2,12 +2,10 @@ import { logger } from '@/lib/logger';
 import {
   bumpCartSessionGeneration,
   clearSharedCartImportReceipt,
+  generateCartItemId,
+  normalizeLocalSantaCartItemId,
 } from './cart-storage';
-import type {
-  AddToCartOptions,
-  CartItem,
-  SharedCartDisplayItem,
-} from './cart-types';
+import type { CartItem, SharedCartDisplayItem } from './cart-types';
 
 const CART_STORAGE_KEY = 'baci-cart';
 const GUEST_CART_SUFFIX = 'guest';
@@ -57,40 +55,7 @@ export const clearCartStorage = (
   }
 };
 
-export const generateCartItemId = (
-  productId: string,
-  options?: AddToCartOptions
-): string => {
-  const parts = [productId];
-  if (options?.variantId) parts.push(`variant=${options.variantId}`);
-  if (options?.color) parts.push(`color=${options.color}`);
-  if (options?.secondaryColor)
-    parts.push(`secondaryColor=${options.secondaryColor}`);
-  if (options?.condition) parts.push(`condition=${options.condition}`);
-
-  // Include all extra attribute keys (sorted) for deterministic IDs.
-  // This mirrors buildCartItemId's selectedAttributes handling.
-  if (options) {
-    const skipKeys = new Set([
-      'variantId',
-      'variantAttributes',
-      'color',
-      'colorValue',
-      'secondaryColor',
-      'secondaryColorValue',
-      'condition',
-    ]);
-    for (const key of Object.keys(options).sort()) {
-      if (skipKeys.has(key)) continue;
-      const value = options[key];
-      if (typeof value === 'string' && value) {
-        parts.push(`${key}=${value}`);
-      }
-    }
-  }
-
-  return parts.join('::');
-};
+export { generateCartItemId };
 
 function getStoredStringValue(
   item: Record<string, unknown>,
@@ -182,7 +147,7 @@ function normalizeStoredCartItem(
     ...rest
   } = item;
 
-  return {
+  return normalizeLocalSantaCartItemId({
     ...rest,
     cartItemId,
     price: getStoredNumberValue(item, 'price', 0),
@@ -196,7 +161,7 @@ function normalizeStoredCartItem(
     variantAttributes,
     variantId,
     serverLineId: getStoredStringValue(item, 'serverLineId'),
-  } as SharedCartDisplayItem;
+  } as SharedCartDisplayItem);
 }
 
 export const getCartFromStorage = (

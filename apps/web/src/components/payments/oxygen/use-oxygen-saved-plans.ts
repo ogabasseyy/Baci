@@ -1,4 +1,5 @@
 'use client';
+import type { OxygenBookingHomeAddress } from '@baci/shared/oxygen';
 import { useEffect, useRef, useState } from 'react';
 import { fetchWithCsrf } from '@/lib/api-client';
 import {
@@ -87,7 +88,11 @@ export function useOxygenSavedPlans(workflowId: string) {
       for (const resolve of preferenceWaiters.current.splice(0)) resolve();
     }
   }
-  async function quote(equityPercentage: number, tenure: number) {
+  async function quote(
+    equityPercentage: number,
+    tenure: number,
+    homeAddress?: OxygenBookingHomeAddress
+  ) {
     if (quotePending.current) return;
     quotePending.current = true;
     setQuoting(true);
@@ -108,6 +113,7 @@ export function useOxygenSavedPlans(workflowId: string) {
             workflowId,
             equityPercentage,
             tenure,
+            homeAddress,
             idempotencyKey: crypto.randomUUID(),
           }),
         })

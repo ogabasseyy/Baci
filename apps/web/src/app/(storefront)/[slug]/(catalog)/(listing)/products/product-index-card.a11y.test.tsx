@@ -4,9 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { ProductIndexCard } from './product-index-card';
 import { makeProduct } from './product-index-card.test-fixtures';
 
-vi.mock('next/image', () => ({
-  default: ({ alt, src }: { alt: string; src: string }) => (
-    // biome-ignore lint/performance/noImgElement: test stub for next/image
+vi.mock('@/components/storefront/cdn-format-image', () => ({
+  CdnFormatImage: ({ alt, src }: { alt: string; src: string }) => (
+    // biome-ignore lint/performance/noImgElement: test stub for CdnFormatImage
     <img alt={alt} src={src} />
   ),
 }));
@@ -66,5 +66,42 @@ describe('ProductIndexCard accessibility semantics', () => {
         name: 'iPhone 13 Pro',
       })
     ).toBeInTheDocument();
+  });
+
+  it('includes the visible Options or Buy label inside the modern action accessible name (WCAG 2.5.3)', () => {
+    const { rerender } = render(
+      <ProductIndexCard
+        modern
+        formattedPrice="₦550,000"
+        pathPrefix=""
+        product={makeProduct({
+          name: 'iPhone 13 Pro',
+          variant_model: 'sku_matrix',
+        })}
+      />
+    );
+
+    const optionsLink = screen.getByRole('link', {
+      name: 'Options for iPhone 13 Pro',
+    });
+    expect(optionsLink).toHaveTextContent('Options');
+    expect(optionsLink.getAttribute('aria-label')).toContain('Options');
+
+    rerender(
+      <ProductIndexCard
+        modern
+        formattedPrice="₦550,000"
+        pathPrefix=""
+        product={makeProduct({
+          name: 'iPhone 13 Pro',
+          variant_model: 'legacy',
+          has_condition_offers: false,
+        })}
+      />
+    );
+
+    const buyLink = screen.getByRole('link', { name: 'Buy iPhone 13 Pro' });
+    expect(buyLink).toHaveTextContent('Buy');
+    expect(buyLink.getAttribute('aria-label')).toContain('Buy');
   });
 });

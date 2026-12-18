@@ -2,6 +2,7 @@ import type { PostgrestError } from '@supabase/supabase-js';
 import { headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { filterPublicBlogPosts } from '@/lib/public-blog-content-quality';
+import { isBlogPostIndexable } from '@/lib/storefront-seo/is-blog-post-indexable';
 import { isStorefrontSitemapPublished } from '@/lib/storefront-seo/is-storefront-sitemap-published';
 import {
   createSitemapUnavailableResponse,
@@ -23,8 +24,10 @@ const NEWS_SITEMAP_LIMIT = 1000;
 interface NewsSitemapPostRow {
   slug: string;
   title: string | null;
+  category?: string | null;
   published_at: string | null;
   updated_at: string | null;
+  seo_noindex?: boolean | null;
 }
 
 interface NewsSitemapEntry {
@@ -85,6 +88,13 @@ export function buildNewsSitemapXml(entries: NewsSitemapEntry[]): string {
   );
 }
 
+function isNewsSitemapCategory(category: string | null | undefined): boolean {
+  if (typeof category !== 'string') {
+    return false;
+  }
+  return category.trim().toLowerCase() === 'news';
+}
+
 export function buildNewsSitemapEntries({
   posts,
   publicationName,
@@ -95,6 +105,9 @@ export function buildNewsSitemapEntries({
   storeUrl: string;
 }): NewsSitemapEntry[] {
   return filterPublicBlogPosts(posts).flatMap((post) => {
+    if (!isBlogPostIndexable(post) || !isNewsSitemapCategory(post.category)) {
+      return [];
+    }
     const publicationDate = getValidIsoDate(post.published_at);
     const title = post.title?.trim();
 
@@ -162,9 +175,11 @@ export async function GET(
   ).toISOString();
   const { data: posts, error } = (await supabase
     .from('blog_posts')
-    .select('slug, title, published_at, updated_at')
+    .select('slug, title, category, published_at, updated_at, seo_noindex')
     .eq('merchant_id', merchant.id)
     .eq('status', 'published')
+    .eq('seo_noindex', false)
+    .filter('category', 'imatch', '^\\s*news\\s*$')
     .not('published_at', 'is', null)
     .gte('published_at', cutoffIso)
     .order('published_at', { ascending: false })

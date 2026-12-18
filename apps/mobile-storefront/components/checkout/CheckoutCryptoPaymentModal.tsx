@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type Colors from '@/constants/Colors';
 import { BRAND, palette } from '@/constants/Colors';
 import { setClipboardString } from '@/lib/clipboard';
+import { clearCartForCompletedOrder } from '@/lib/scoped-order-cart-cleanup';
 import type { useCartStore } from '@/stores/cart-store';
 import { checkoutScreenViewStyles as styles } from './CheckoutScreenView.styles';
 
@@ -68,8 +69,11 @@ export function CheckoutCryptoPaymentModal({
   };
 
   const completePayment = async () => {
-    await clearCart();
     const { orderId, orderNumber, reference, trackingToken } = cryptoPayment;
+    await clearCartForCompletedOrder({
+      orderId,
+      clearCart,
+    });
     onClosePayment();
     router.replace({
       pathname: '/order-success',

@@ -1,9 +1,35 @@
-import { ArrowRightLeft, Star, User } from 'lucide-react';
-import type { ReactNode } from 'react';
+'use client';
+
 import { formatCanonicalProductConditionLabel } from '@baci/shared/lib';
+import { ArrowRightLeft } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import type { ReactNode } from 'react';
 import type { OgabasseyPdpDeferredTabProduct } from '@/components/storefront/ogabassey/pdp/deferred-product-payload';
-import { ProductComparisonTable } from '../../components/ProductComparisonTable';
+import { DeferredReviewsTabPanel } from './deferred-reviews-tab-panel';
 import type { ProductDetailsActiveTab } from './use-product-details-state';
+
+const ProductComparisonTable = dynamic(
+  () =>
+    import('../../components/ProductComparisonTable').then(
+      (mod) => mod.ProductComparisonTable
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        role="status"
+        aria-live="polite"
+        aria-busy="true"
+        aria-label="Loading comparison table..."
+        className="animate-pulse space-y-4 py-6"
+      >
+        <div className="h-8 w-1/3 rounded bg-muted" />
+        <div className="h-4 w-full rounded bg-muted" />
+        <div className="h-4 w-5/6 rounded bg-muted" />
+      </div>
+    ),
+  }
+);
 
 interface ProductDetailsTabsProps {
   activeTab: ProductDetailsActiveTab;
@@ -22,7 +48,6 @@ interface ProductDetailsTabsProps {
 export function ProductDetailsTabs({
   activeTab,
   descriptionSlot,
-  normalizedReviewRatingWidth,
   onSelectTab,
   productData,
   storeSlug,
@@ -32,7 +57,10 @@ export function ProductDetailsTabs({
     productData.condition;
 
   return (
-    <div className="ogabassey-pdp-tabs">
+    <div
+      className="ogabassey-pdp-tabs"
+      id={activeTab === 'reviews' ? undefined : 'reviews'}
+    >
       <div className="ogabassey-pdp-tabs__tablist" role="tablist">
         {[
           ['description', 'Description'],
@@ -83,9 +111,13 @@ export function ProductDetailsTabs({
                   ))
                 ) : (
                   <>
-                    {productData.displaySize && <li>{productData.displaySize} Display</li>}
+                    {productData.displaySize && (
+                      <li>{productData.displaySize} Display</li>
+                    )}
                     {productData.ram && <li>{productData.ram} RAM</li>}
-                    {productData.storage[0] && <li>{productData.storage[0]} Storage</li>}
+                    {productData.storage[0] && (
+                      <li>{productData.storage[0]} Storage</li>
+                    )}
                     {conditionLabel && <li>Condition: {conditionLabel}</li>}
                     <li>{productData.brand} Official Warranty</li>
                   </>
@@ -137,82 +169,10 @@ export function ProductDetailsTabs({
             aria-labelledby="tab-btn-reviews"
             className="ogabassey-pdp-tabs__panel"
           >
-            <div className="ogabassey-pdp-tabs__panel-header">
-              <h3 className="ogabassey-pdp-tabs__panel-title">
-                Customer Reviews
-              </h3>
-              <button
-                type="button"
-                disabled
-                aria-disabled="true"
-                title="Coming soon"
-                className="ogabassey-pdp-tabs__disabled-action"
-              >
-                Write a Review
-              </button>
-            </div>
-
-            <div className="ogabassey-pdp-tabs__review-grid">
-              <div className="ogabassey-pdp-tabs__review-score">
-                <div className="ogabassey-pdp-tabs__review-number">
-                  {Math.max(0, Math.min(productData.rating, 5))}
-                </div>
-                <div className="ogabassey-pdp-tabs__review-stars">
-                  <div className="ogabassey-pdp-tabs__review-star-stack">
-                    <div className="ogabassey-pdp-tabs__review-stars-empty">
-                      {[...Array(5)].map((_, index) => (
-                        <Star
-                          key={`empty-${index}`}
-                          size={20}
-                          fill="currentColor"
-                        />
-                      ))}
-                    </div>
-                    <div
-                      className="ogabassey-pdp-tabs__review-stars-filled"
-                      style={{ width: normalizedReviewRatingWidth }}
-                    >
-                      <div className="ogabassey-pdp-tabs__review-stars-row">
-                        {[...Array(5)].map((_, index) => (
-                          <Star
-                            key={`filled-${index}`}
-                            size={20}
-                            fill="currentColor"
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-                <p className="ogabassey-pdp-tabs__review-copy">
-                  Based on {productData.reviewCount} reviews
-                </p>
-              </div>
-
-              <div className="ogabassey-pdp-tabs__review-breakdown">
-                <h4 className="ogabassey-pdp-tabs__review-breakdown-title">
-                  Rating Breakdown
-                </h4>
-                <p className="ogabassey-pdp-tabs__review-breakdown-copy">
-                  Detailed per-star review distribution is not available in the
-                  current product payload yet.
-                </p>
-                {/* TODO: Render per-star rating bars once backend review distribution is included here. */}
-              </div>
-            </div>
-
-            {productData.reviewCount === 0 ? (
-              <div className="ogabassey-pdp-tabs__empty-reviews">
-                <User size={32} />
-                <p>
-                  No reviews yet. Be the first to review this product!
-                </p>
-              </div>
-            ) : (
-              <p className="ogabassey-pdp-tabs__review-system-copy">
-                Reviews are loaded from the store&apos;s review system.
-              </p>
-            )}
+            <DeferredReviewsTabPanel
+              productId={String(productData.id)}
+              productName={productData.name}
+            />
           </div>
         )}
 
@@ -223,15 +183,6 @@ export function ProductDetailsTabs({
             aria-labelledby="tab-btn-compare"
             className="ogabassey-pdp-tabs__panel"
           >
-            {/*
-              The deferred tab payload omits `description` (rendered server-side
-              as a slot). ProductComparisonTable types `mainProduct` as a full
-              Product but only reads specs — its `buildProductSpecData` call is a
-              no-op for description because the key specs are already baked into
-              `detailedSpecs`. Supply an empty description client-side (no wire
-              cost — we're already inside the hydrated tab island) to satisfy the
-              type without re-serializing the multi-KB HTML.
-            */}
             <ProductComparisonTable
               mainProduct={{ ...productData, description: '' }}
               storeSlug={storeSlug}

@@ -4,6 +4,7 @@ import type {
 } from '@baci/shared/repairs';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { Pressable, ScrollView, Text, View } from 'react-native';
+import { AdSlot } from '@/components/ads/AdSlot';
 import {
   formatQuotePrice,
   quoteMetaLabel,
@@ -146,6 +147,7 @@ export function RepairDeviceDetailView({
           Something else? Describe the issue
         </Text>
       </Pressable>
+      <AdSlot clearance="wide" placement="PRODUCT_GRID_MPU" />
     </ScrollView>
   );
 }

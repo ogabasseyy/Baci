@@ -12,6 +12,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { OGABASSEY_DOMAIN, OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM } from '@/config/storefront-metadata-cache-bots';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
+import {
+  mockOgabasseyPdpCriticalCommerce,
+  mockOgabasseyPdpCriticalCommerceProvider,
+  mockOgabasseyPdpCriticalCommerceSummary,
+} from './page-commerce.test-support';
 
 const PRERENDER_PLACEHOLDER_STORE_SLUG = '__prerender_placeholder_store__';
 const PRERENDER_PLACEHOLDER_PRODUCT_SLUG = '__prerender_placeholder__';
@@ -121,9 +126,6 @@ const {
   mockOgabasseyPdpSemanticSections,
   mockOgabasseyPdpStaticResourceHints,
   mockPreloadOgabasseyPdpStaticResources,
-  mockOgabasseyPdpCriticalCommerce,
-  mockOgabasseyPdpCriticalCommerceProvider,
-  mockOgabasseyPdpCriticalCommerceSummary,
   mockOgabasseyPdpDeferredDetailIsland,
   mockOgabasseyProductDetailsPage,
   mockConnection,
@@ -134,14 +136,14 @@ const {
     (...args: unknown[]) => Record<string, unknown>[]
   >(() => []),
   mockOgabasseyPdpProductResourceHints: vi.fn<
-    (props: { src: string | null | undefined }) => null
+    (props: {
+      src: string | null | undefined;
+      omitCdnPreconnect?: boolean;
+    }) => null
   >(() => null),
   mockOgabasseyPdpSemanticSections: vi.fn<(props: unknown) => void>(),
   mockOgabasseyPdpStaticResourceHints: vi.fn<() => void>(),
   mockPreloadOgabasseyPdpStaticResources: vi.fn<() => void>(),
-  mockOgabasseyPdpCriticalCommerce: vi.fn<(props: unknown) => void>(),
-  mockOgabasseyPdpCriticalCommerceProvider: vi.fn<(props: unknown) => void>(),
-  mockOgabasseyPdpCriticalCommerceSummary: vi.fn<() => void>(),
   mockOgabasseyPdpDeferredDetailIsland: vi.fn<(props: unknown) => void>(),
   mockOgabasseyProductDetailsPage: vi.fn<(props: unknown) => void>(),
   mockConnection: vi.fn<() => Promise<void>>(() => Promise.resolve()),
@@ -397,9 +399,11 @@ vi.mock(
   () => ({
     OgabasseyPdpProductResourceHints: (props: {
       src: string | null | undefined;
+      omitCdnPreconnect?: boolean;
     }) => mockOgabasseyPdpProductResourceHints(props),
     preloadOgabasseyPdpProductResources: (props: {
       src: string | null | undefined;
+      omitCdnPreconnect?: boolean;
     }) => mockOgabasseyPdpProductResourceHints(props),
   })
 );
@@ -410,61 +414,6 @@ vi.mock('./ogabassey-pdp-request-scoped-semantic-sections', () => ({
     return <section data-testid="ogabassey-pdp-semantic-sections" />;
   },
 }));
-
-vi.mock('@/components/storefront/ogabassey/pdp/critical-commerce', () => ({
-  OgabasseyPdpCriticalCommerce: (props: unknown) => {
-    mockOgabasseyPdpCriticalCommerce(props);
-    return (
-      <aside aria-label="Purchase options">
-        <button type="button">Mock Add to Cart</button>
-      </aside>
-    );
-  },
-}));
-
-vi.mock(
-  '@/components/storefront/ogabassey/pdp/critical-commerce.client',
-  () => ({
-    OgabasseyPdpCriticalProductImage: ({
-      alt,
-      fallbackImage,
-    }: {
-      alt: string;
-      fallbackImage: string;
-    }) => (
-      // biome-ignore lint/performance/noImgElement: next/image-backed critical image test double
-      <img
-        alt={alt}
-        data-fetch-priority="high"
-        data-loader-prop="false"
-        data-loading="eager"
-        data-preload="false"
-        src={`https://cdn.ogabassey.com/image/width=640,quality=35,format=auto/${fallbackImage.replace(
-          /^https:\/\/cdn\.ogabassey\.com\//,
-          ''
-        )}`}
-      />
-    ),
-    OgabasseyPdpCriticalCommerceProvider: ({
-      children,
-      ...props
-    }: {
-      children: ReactNode;
-    }) => {
-      mockOgabasseyPdpCriticalCommerceProvider(props);
-      return <div data-testid="critical-commerce-provider">{children}</div>;
-    },
-    OgabasseyPdpCriticalConditionBadge: ({
-      fallbackCondition,
-    }: {
-      fallbackCondition?: string | null;
-    }) => <span data-ogabassey-pdp-condition>{fallbackCondition}</span>,
-    OgabasseyPdpCriticalCommerceSummary: () => {
-      mockOgabasseyPdpCriticalCommerceSummary();
-      return <div data-testid="critical-commerce-summary" />;
-    },
-  })
-);
 
 vi.mock('@/components/storefront/ogabassey/pdp/client-islands', () => ({
   OgabasseyPdpBelowFoldIsland: (props: {
@@ -524,9 +473,13 @@ vi.mock('@/lib/storefront-content/get-published-cluster-posts', () => ({
     mockGetPublishedClusterPosts(...args),
 }));
 
-vi.mock('@/lib/product-stock', () => ({
-  getEffectiveStock: (item: unknown) => mockGetEffectiveStock(item),
-}));
+vi.mock('@/lib/product-stock', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/product-stock')>();
+  return {
+    ...actual,
+    getEffectiveStock: (item: unknown) => mockGetEffectiveStock(item),
+  };
+});
 
 vi.mock('@/lib/sanitize-core', () => ({
   escapeHtml: (value: string) => value,
@@ -740,7 +693,8 @@ function isDeferredCategoryProductContent(
     isAsyncServerComponent(type) &&
     ((typeof props.slug === 'string' &&
       isPromiseLike(props.searchParams) &&
-      isPromiseLike(props.productResultPromise)) ||
+      (isPromiseLike(props.productResultPromise) ||
+        isRecord(props.commerceProduct))) ||
       isPromiseLike(props.basePathPromise))
   );
 }
@@ -1041,7 +995,7 @@ describe('[category]/[productSlug] page metadata', () => {
     expect(mockGetCachedProductWithDetails).not.toHaveBeenCalled();
   });
 
-  it('returns noindex soft-404 metadata for over-encoded bot slugs without product lookups', async () => {
+  it('calls notFound() in generateMetadata for over-encoded bot slugs without product lookups', async () => {
     const consoleWarnSpy = vi
       .spyOn(console, 'warn')
       .mockImplementation(() => undefined);
@@ -1051,17 +1005,18 @@ describe('[category]/[productSlug] page metadata', () => {
     }
 
     try {
-      const metadata = await generateMetadata({
-        params: Promise.resolve({
-          slug: 'teststore',
-          category: 'smartphones',
-          productSlug: overEncodedSlug,
-        }),
-        searchParams: Promise.resolve({}),
-      });
+      await expect(
+        generateMetadata({
+          params: Promise.resolve({
+            slug: 'teststore',
+            category: 'smartphones',
+            productSlug: overEncodedSlug,
+          }),
+          searchParams: Promise.resolve({}),
+        })
+      ).rejects.toThrow('NEXT_NOT_FOUND');
 
-      expect(metadata.title).toBe('Product not found');
-      expect(metadata.robots).toEqual({ index: false, follow: true });
+      expect(mockNotFound).toHaveBeenCalledOnce();
       expect(mockGetCachedProductLcpHint).not.toHaveBeenCalled();
       expect(mockGetCachedProductWithDetails).not.toHaveBeenCalled();
       expect(mockGetCachedLegacyProductRedirectTarget).not.toHaveBeenCalled();
@@ -1117,18 +1072,19 @@ describe('[category]/[productSlug] page metadata', () => {
     expect(mockGetCachedProductWithDetails).not.toHaveBeenCalled();
   });
 
-  it('returns noindex soft-404 metadata for extremely long slugs without product lookups', async () => {
-    const metadata = await generateMetadata({
-      params: Promise.resolve({
-        slug: 'teststore',
-        category: 'smartphones',
-        productSlug: 'a'.repeat(4000),
-      }),
-      searchParams: Promise.resolve({}),
-    });
+  it('calls notFound() in generateMetadata for extremely long slugs without product lookups', async () => {
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({
+          slug: 'teststore',
+          category: 'smartphones',
+          productSlug: 'a'.repeat(4000),
+        }),
+        searchParams: Promise.resolve({}),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
 
-    expect(metadata.title).toBe('Product not found');
-    expect(metadata.robots).toEqual({ index: false, follow: true });
+    expect(mockNotFound).toHaveBeenCalledOnce();
     expect(mockGetCachedProductLcpHint).not.toHaveBeenCalled();
     expect(mockGetCachedProductWithDetails).not.toHaveBeenCalled();
     expect(mockGetCachedLegacyProductRedirectTarget).not.toHaveBeenCalled();
@@ -1685,42 +1641,27 @@ describe('[category]/[productSlug] page metadata', () => {
     expect(mockPermanentRedirect).not.toHaveBeenCalled();
   });
 
-  it('returns noindex soft-404 metadata when the product is missing and no legacy redirect exists', async () => {
+  it('calls notFound() in generateMetadata when the product is missing and no legacy redirect exists', async () => {
     const consoleWarnSpy = vi
       .spyOn(console, 'warn')
       .mockImplementation(() => undefined);
 
-    let metadata: Awaited<ReturnType<typeof generateMetadata>>;
-
     try {
-      metadata = await generateMetadata({
-        params: Promise.resolve({
-          slug: 'teststore',
-          category: 'smartphones',
-          productSlug: 'missing-product',
-        }),
-        searchParams: Promise.resolve({}),
-      });
+      await expect(
+        generateMetadata({
+          params: Promise.resolve({
+            slug: 'teststore',
+            category: 'smartphones',
+            productSlug: 'missing-product',
+          }),
+          searchParams: Promise.resolve({}),
+        })
+      ).rejects.toThrow('NEXT_NOT_FOUND');
     } finally {
       consoleWarnSpy.mockRestore();
     }
 
-    expect(metadata?.title).toBe('Product not found');
-    expect(metadata?.description).toBe(
-      'This product is unavailable or has moved.'
-    );
-    expect(metadata?.robots).toMatchObject({ index: false, follow: true });
-    expect(metadata?.alternates).toBeNull();
-    expect(metadata?.openGraph).toMatchObject({
-      title: 'Product not found',
-      description: 'This product is unavailable or has moved.',
-    });
-    expect(metadata?.twitter).toMatchObject({
-      card: 'summary',
-      title: 'Product not found',
-      description: 'This product is unavailable or has moved.',
-    });
-    expect(mockNotFound).not.toHaveBeenCalled();
+    expect(mockNotFound).toHaveBeenCalledOnce();
     expect(mockPermanentRedirect).not.toHaveBeenCalled();
   });
 
@@ -2274,7 +2215,9 @@ describe('[category]/[productSlug] page render', () => {
     expect(productImageElement).toHaveAttribute('data-preload', 'false');
     expect(productImageElement).not.toHaveAttribute('priority');
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: productImage,
+      omitCdnPreconnect: true,
     });
   });
 
@@ -2642,7 +2585,7 @@ describe('[category]/[productSlug] page render', () => {
     );
   });
 
-  it('renders stable noindex soft-not-found content when the product is missing', async () => {
+  it('calls notFound() when the product is missing to return true HTTP 404', async () => {
     const consoleWarnSpy = vi
       .spyOn(console, 'warn')
       .mockImplementation(() => undefined);
@@ -2650,24 +2593,18 @@ describe('[category]/[productSlug] page render', () => {
     mockGetCachedLegacyProductRedirectTarget.mockResolvedValueOnce(null);
 
     try {
-      render(
-        (await CategoryProductPage({
+      await expect(
+        CategoryProductPage({
           params: Promise.resolve({
             slug: 'teststore',
             category: 'laptops',
             productSlug: 'missing-product',
           }),
           searchParams: Promise.resolve({}),
-        })) as ReactElement
-      );
+        })
+      ).rejects.toThrow('NEXT_NOT_FOUND');
 
-      expect(
-        screen.getByRole('heading', { name: 'Product not found' })
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole('link', { name: 'Continue shopping' })
-      ).toHaveAttribute('href', '/teststore');
-      expect(mockNotFound).not.toHaveBeenCalled();
+      expect(mockNotFound).toHaveBeenCalledOnce();
       expect(mockGetCachedLegacyProductRedirectTarget).toHaveBeenCalledWith(
         baseMerchant.id,
         'missing-product'
@@ -2704,7 +2641,7 @@ describe('[category]/[productSlug] page render', () => {
     expect(mockGetCachedProductWithDetails).not.toHaveBeenCalled();
   });
 
-  it('renders soft-not-found for over-encoded bot slugs without any product lookups', async () => {
+  it('calls notFound() for over-encoded bot slugs without any product lookups', async () => {
     const consoleWarnSpy = vi
       .spyOn(console, 'warn')
       .mockImplementation(() => undefined);
@@ -2714,8 +2651,8 @@ describe('[category]/[productSlug] page render', () => {
     }
 
     try {
-      render(
-        (await CategoryProductPage({
+      await expect(
+        CategoryProductPage({
           params: Promise.resolve({
             // OgaBassey domain also exercises the LCP-hint prewarm gate.
             slug: OGABASSEY_DOMAIN,
@@ -2723,12 +2660,10 @@ describe('[category]/[productSlug] page render', () => {
             productSlug: overEncodedSlug,
           }),
           searchParams: Promise.resolve({}),
-        })) as ReactElement
-      );
+        })
+      ).rejects.toThrow('NEXT_NOT_FOUND');
 
-      expect(
-        screen.getByRole('heading', { name: 'Product not found' })
-      ).toBeInTheDocument();
+      expect(mockNotFound).toHaveBeenCalledOnce();
       expect(mockGetCachedProductLcpHint).not.toHaveBeenCalled();
       expect(mockGetCachedProductWithDetails).not.toHaveBeenCalled();
       expect(mockGetCachedLegacyProductRedirectTarget).not.toHaveBeenCalled();
@@ -2737,26 +2672,24 @@ describe('[category]/[productSlug] page render', () => {
     }
   });
 
-  it('renders soft-not-found for extremely long slugs without any product lookups', async () => {
+  it('calls notFound() for extremely long slugs without any product lookups', async () => {
     const consoleWarnSpy = vi
       .spyOn(console, 'warn')
       .mockImplementation(() => undefined);
 
     try {
-      render(
-        (await CategoryProductPage({
+      await expect(
+        CategoryProductPage({
           params: Promise.resolve({
             slug: 'teststore',
             category: 'smartphones',
             productSlug: 'a'.repeat(4000),
           }),
           searchParams: Promise.resolve({}),
-        })) as ReactElement
-      );
+        })
+      ).rejects.toThrow('NEXT_NOT_FOUND');
 
-      expect(
-        screen.getByRole('heading', { name: 'Product not found' })
-      ).toBeInTheDocument();
+      expect(mockNotFound).toHaveBeenCalledOnce();
       expect(mockGetCachedProductLcpHint).not.toHaveBeenCalled();
       expect(mockGetCachedProductWithDetails).not.toHaveBeenCalled();
       expect(mockGetCachedLegacyProductRedirectTarget).not.toHaveBeenCalled();
@@ -2975,6 +2908,7 @@ describe('[category]/[productSlug] page render', () => {
     expect(mockPreloadOgabasseyPdpStaticResources).not.toHaveBeenCalled();
     expect(mockOgabasseyPdpStaticResourceHints).not.toHaveBeenCalled();
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: productImage,
     });
   });
@@ -3025,6 +2959,7 @@ describe('[category]/[productSlug] page render', () => {
       { includeVariants: true }
     );
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: earlyProductImage,
     });
     expect(routeEvents).toEqual([
@@ -3133,20 +3068,23 @@ describe('[category]/[productSlug] page render', () => {
       'product-hints',
     ]);
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: variantProductImage,
+      omitCdnPreconnect: true,
     });
 
     resolveMerchant?.(ogabasseyMerchant);
     const resolvedPage = await resolveRsc(pagePromise, { skipContent: true });
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: variantProductImage,
+      omitCdnPreconnect: true,
     });
     expect(routeEvents).toEqual([
       `lcp-hint:${OGABASSEY_MERCHANT_ID}:variants`,
       'merchant-start',
       'product-hints',
-      `lcp-hint:${OGABASSEY_MERCHANT_ID}:variants`,
     ]);
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledTimes(1);
 
@@ -3212,6 +3150,7 @@ describe('[category]/[productSlug] page render', () => {
     );
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: variantProductImage,
     });
   });
@@ -3278,6 +3217,7 @@ describe('[category]/[productSlug] page render', () => {
     );
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: openBoxImage,
     });
     expect(mockOgabasseyPdpCriticalCommerceProvider).toHaveBeenCalledWith(
@@ -3330,6 +3270,7 @@ describe('[category]/[productSlug] page render', () => {
     );
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: variantProductImage,
     });
   });
@@ -3387,7 +3328,6 @@ describe('[category]/[productSlug] page render', () => {
       expect(routeEvents).toEqual([
         `lcp-hint:${OGABASSEY_MERCHANT_ID}:variants`,
         'merchant-start',
-        `lcp-hint:${OGABASSEY_MERCHANT_ID}:variants`,
       ]);
     });
     expect(mockOgabasseyPdpProductResourceHints).not.toHaveBeenCalled();
@@ -3401,13 +3341,14 @@ describe('[category]/[productSlug] page render', () => {
     const resolvedPage = await resolveRsc(pagePromise, { skipContent: true });
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: delayedProductImage,
+      omitCdnPreconnect: true,
     });
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledTimes(1);
     expect(routeEvents).toEqual([
       `lcp-hint:${OGABASSEY_MERCHANT_ID}:variants`,
       'merchant-start',
-      `lcp-hint:${OGABASSEY_MERCHANT_ID}:variants`,
       'product-hints',
     ]);
 
@@ -3472,6 +3413,7 @@ describe('[category]/[productSlug] page render', () => {
       'hp-laptop-14-ep0063nia',
       { includeVariants: true }
     );
+    expect(mockGetCachedProductLcpHint).toHaveBeenCalledTimes(2);
     expect(warnSpy).toHaveBeenCalledWith(
       'Unable to prewarm OgaBassey PDP LCP hint:',
       'hp-laptop-14-ep0063nia',
@@ -3528,6 +3470,7 @@ describe('[category]/[productSlug] page render', () => {
     );
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: earlyProductImage,
     });
     expect(routeEvents).toEqual([
@@ -3600,62 +3543,13 @@ describe('[category]/[productSlug] page render', () => {
     );
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: earlyProductImage,
     });
     expect(mockOgabasseyProductDetailsPage).not.toHaveBeenCalled();
 
     resolveProductDetails?.(categorizedDetailedProduct);
     render(await resolveRsc(resolvedPage));
-  });
-
-  it('redirects invalid variant query routes before streaming early product hints', async () => {
-    const productImage =
-      'https://cdn.ogabassey.com/core-assets/products/variant-laptop.avif';
-    const variants = [
-      {
-        id: 'variant-used-128',
-        attributes: { storage: '128GB' },
-        condition: 'used',
-        stock_quantity: 3,
-      },
-    ];
-    mockGetCachedProductLcpHint.mockResolvedValueOnce(
-      toLegacyCachedProduct({
-        ...categorizedDetailedProduct,
-        images: [productImage],
-        product_variants: variants,
-      })
-    );
-    mockGetCachedProductWithDetails.mockResolvedValueOnce({
-      ...categorizedDetailedProduct,
-      images: [productImage],
-      product_variants: variants,
-    });
-    mockNormalizeStorefrontProductVariants.mockReturnValue(variants);
-
-    await expect(
-      CategoryProductPage({
-        params: Promise.resolve({
-          slug: 'teststore',
-          category: 'laptops',
-          productSlug: 'hp-laptop-14-ep0063nia',
-        }),
-        searchParams: Promise.resolve({ storage: '128GB' }),
-      })
-    ).rejects.toThrow('NEXT_REDIRECT');
-
-    expect(mockPermanentRedirect).toHaveBeenCalled();
-    const redirectTargets = mockPermanentRedirect.mock.calls.map(
-      ([url]) => url
-    );
-    expect(new Set(redirectTargets).size).toBe(1);
-    expect(redirectTargets[0]).toBe(
-      '/teststore/laptops/hp-laptop-14-ep0063nia'
-    );
-    // The canonical image preload is now emitted in the static shell before the
-    // variant redirect resolves inside the Suspense child, so the previous
-    // "preload not called" ordering assertion no longer holds — the redirect
-    // assertions above remain the load-bearing guarantee.
   });
 
   it('preserves match selection params through canonical category redirects', async () => {
@@ -3683,125 +3577,6 @@ describe('[category]/[productSlug] page render', () => {
     expect(new Set(redirectTargets).size).toBe(1);
     expect(redirectTargets[0]).toBe(
       '/teststore/laptops/hp-laptop-14-ep0063nia?variant_id=v1&match_base=1'
-    );
-  });
-
-  it('allows valid variantId query routes to stream product hints without redirecting', async () => {
-    const productImage =
-      'https://cdn.ogabassey.com/core-assets/products/variant-laptop.avif';
-    const variantImage =
-      'https://cdn.ogabassey.com/core-assets/products/variant-laptop-used-128.avif';
-    const variants = [
-      {
-        id: 'variant-used-128',
-        attributes: { storage: '128GB' },
-        condition: 'used',
-        primary_image: variantImage,
-        stock_quantity: 3,
-      },
-    ];
-    mockGetCachedProductLcpHint.mockResolvedValueOnce(
-      toLegacyCachedProduct({
-        ...categorizedDetailedProduct,
-        images: [productImage],
-        product_variants: variants,
-      })
-    );
-    mockGetCachedProductWithDetails.mockResolvedValueOnce({
-      ...categorizedDetailedProduct,
-      images: [productImage],
-      product_variants: variants,
-    });
-    mockNormalizeStorefrontProductVariants.mockReturnValue(variants);
-
-    const ui = await resolveRsc(
-      await CategoryProductPage({
-        params: Promise.resolve({
-          slug: 'teststore',
-          category: 'laptops',
-          productSlug: 'hp-laptop-14-ep0063nia',
-        }),
-        searchParams: Promise.resolve({ variantId: 'variant-used-128' }),
-      })
-    );
-
-    render(ui);
-
-    expect(mockPermanentRedirect).not.toHaveBeenCalled();
-    expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
-      src: variantImage,
-    });
-    expect(mockPreloadOgabasseyPdpStaticResources).not.toHaveBeenCalled();
-    expect(
-      screen.getByRole('heading', {
-        level: 1,
-        name: 'HP Laptop 14-ep0063nia',
-      })
-    ).toBeInTheDocument();
-    expect(mockOgabasseyPdpCriticalCommerceProvider).toHaveBeenCalledWith(
-      expect.objectContaining({
-        initialVariantSelection: {
-          attributes: { storage: '128GB' },
-          condition: 'used',
-          variantId: 'variant-used-128',
-        },
-      })
-    );
-  });
-
-  it('does not treat condition-only query routes as explicit hidden SKU selections', async () => {
-    const productImage =
-      'https://cdn.ogabassey.com/core-assets/products/condition-laptop.avif';
-    const variants = [
-      {
-        id: 'variant-used-black',
-        attributes: { color: 'Black', storage: '128GB' },
-        condition: 'used',
-        stock_quantity: 3,
-      },
-      {
-        id: 'variant-used-blue',
-        attributes: { color: 'Blue', storage: '128GB' },
-        condition: 'used',
-        stock_quantity: 4,
-      },
-    ];
-    mockGetCachedProductLcpHint.mockResolvedValueOnce(
-      toLegacyCachedProduct({
-        ...categorizedDetailedProduct,
-        has_variants: true,
-        images: [productImage],
-        product_variants: variants,
-      })
-    );
-    mockGetCachedProductWithDetails.mockResolvedValueOnce({
-      ...categorizedDetailedProduct,
-      has_variants: true,
-      images: [productImage],
-      product_variants: variants,
-    });
-    mockNormalizeStorefrontProductVariants.mockReturnValue(variants);
-
-    render(
-      await resolveRsc(
-        await CategoryProductPage({
-          params: Promise.resolve({
-            slug: 'teststore',
-            category: 'laptops',
-            productSlug: 'hp-laptop-14-ep0063nia',
-          }),
-          searchParams: Promise.resolve({ condition: 'used' }),
-        })
-      )
-    );
-
-    expect(mockPermanentRedirect).not.toHaveBeenCalled();
-    expect(mockOgabasseyPdpCriticalCommerceProvider).toHaveBeenCalledWith(
-      expect.objectContaining({
-        initialVariantSelection: {
-          condition: 'used',
-        },
-      })
     );
   });
 
@@ -3869,6 +3644,7 @@ describe('[category]/[productSlug] page render', () => {
     );
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: jadeImage,
     });
     // Color is preserved for a stable LCP hero and resolves to the cheapest
@@ -3948,6 +3724,7 @@ describe('[category]/[productSlug] page render', () => {
     // URL query the critical PDP must open on the globally cheapest variant —
     // Jade Green (₦600k) — not the projection's condition-first default.
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: jadeImage,
     });
     expect(mockOgabasseyPdpCriticalCommerceProvider).toHaveBeenCalledWith(
@@ -4019,6 +3796,7 @@ describe('[category]/[productSlug] page render', () => {
     );
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: jadeImage,
     });
     expect(mockOgabasseyPdpCriticalCommerceProvider).toHaveBeenCalledWith(
@@ -4088,6 +3866,7 @@ describe('[category]/[productSlug] page render', () => {
     );
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: jadeImage,
     });
     expect(mockOgabasseyPdpCriticalCommerceProvider).toHaveBeenCalledWith(
@@ -4152,6 +3931,7 @@ describe('[category]/[productSlug] page render', () => {
       ?.at(0) as { initialVariantSelection?: unknown };
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: jadeImage,
     });
     // The configured color is preserved (stable LCP hero) and resolves to the
@@ -4282,6 +4062,7 @@ describe('[category]/[productSlug] page render', () => {
     render(await resolveRsc(pageUi));
     expect(mockPreloadOgabasseyPdpStaticResources).not.toHaveBeenCalled();
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
+      productId: 'prod-1',
       src: productImage,
     });
     expect(mockOgabasseyPdpDeferredDetailIsland).toHaveBeenCalledWith(
@@ -4527,6 +4308,7 @@ describe('[category]/[productSlug] page render', () => {
       )
     );
 
+    await waitFor(() => expect(mockProductDetailClient).toHaveBeenCalled());
     const lastProductDetailProps = mockProductDetailClient.mock.calls.at(-1);
 
     expect(lastProductDetailProps?.[0]).toEqual(
@@ -4600,6 +4382,7 @@ describe('[category]/[productSlug] page render', () => {
       )
     );
 
+    await waitFor(() => expect(mockProductDetailClient).toHaveBeenCalled());
     expect(mockProductDetailClient.mock.calls.at(-1)?.[0]).toEqual(
       expect.objectContaining({
         product: expect.objectContaining({

@@ -59,40 +59,43 @@ export function ComparisonSlotSearchOverlay({
   const priceFormatter = getPriceFormatter(locale, currencyCode);
 
   return (
-    <div className="absolute inset-0 z-10 flex h-full w-full flex-col bg-store-background p-4">
-      <div className="mb-3 flex items-center justify-between">
-        <span className="text-xs font-bold uppercase text-store-background-text/55">
+    <div className="ogab-comparison__search">
+      <div className="ogab-comparison__search-header">
+        <span className="ogab-comparison__search-title">
           Add Product
         </span>
         <button
           type="button"
           onClick={onCancel}
           aria-label={`Cancel search in comparison slot ${slotIdx + 1}`}
-          className="text-store-background-text/55 transition-colors hover:text-store-primary"
+          className="ogab-comparison__remove"
         >
           <X size={16} />
         </button>
       </div>
-      <div className="relative">
+      <div className="ogab-comparison__search-field">
         <Search
           size={14}
-          className="absolute left-3 top-3 text-store-background-text/45"
+          className="ogab-comparison__search-icon"
         />
         <input
           ref={searchInputRef}
           type="text"
           aria-label="Search products"
           placeholder="Type to search..."
-          className="w-full rounded-lg border border-store-background-text/15 py-2 pl-9 pr-3 text-sm focus:border-store-primary focus:outline-hidden focus:ring-2 focus:ring-store-primary/20"
+          className="ogab-comparison__input"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') onCancel();
+          }}
         />
       </div>
 
-      <div className="-mx-2 mt-2 flex-1 overflow-y-auto">
+      <div className="ogab-comparison__results">
         {loading && (
           <output
-            className="flex justify-center p-4 text-store-background-text/45"
+            className="ogab-comparison__message"
             aria-label="Loading products"
           >
             <Loader2 className="animate-spin" size={20} />
@@ -101,7 +104,7 @@ export function ComparisonSlotSearchOverlay({
 
         {!loading && searchError && (
           <div
-            className="p-4 text-center text-xs text-store-primary"
+            className="ogab-comparison__message"
             role="alert"
           >
             {searchError}
@@ -109,28 +112,28 @@ export function ComparisonSlotSearchOverlay({
         )}
 
         {!loading && !searchError && results.length > 0 && (
-          <div className="space-y-1">
+          <div className="ogab-comparison__result-list">
             {results.map((result) => (
               <button
                 type="button"
                 key={result.id}
                 onClick={() => onSelectProduct(result)}
-                className="flex w-full items-center gap-3 rounded-lg p-2 text-left transition-colors hover:bg-store-background-text/5"
+                className="ogab-comparison__result"
               >
-                <div className="relative flex size-8 shrink-0 items-center justify-center overflow-hidden rounded bg-store-background-text/5">
+                <div className="ogab-comparison__result-image">
                   <CdnFormatImage
                     src={result.image || result.imageLarge || '/placeholder.png'}
                     alt={result.name}
                     fill
                     sizes="32px"
-                    className="object-cover"
+                    className="object-contain"
                   />
                 </div>
-                <div className="min-w-0">
-                  <div className="truncate text-xs font-bold text-store-background-text">
+                <div className="ogab-comparison__result-info">
+                  <div className="ogab-comparison__result-name">
                     {result.name}
                   </div>
-                  <div className="text-[10px] text-store-primary">
+                  <div className="ogab-comparison__result-price">
                     {priceFormatter.format(result.price)}
                   </div>
                 </div>
@@ -140,7 +143,7 @@ export function ComparisonSlotSearchOverlay({
         )}
 
         {!loading && !searchError && query && results.length === 0 && (
-          <div className="p-4 text-center text-xs text-store-background-text/45">
+          <div className="ogab-comparison__message">
             No products found
           </div>
         )}

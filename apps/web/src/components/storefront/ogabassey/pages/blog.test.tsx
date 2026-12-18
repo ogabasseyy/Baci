@@ -1,6 +1,11 @@
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import {
+  BLOG_LISTING_CARD_IMAGE_HEIGHT,
+  BLOG_LISTING_CARD_IMAGE_SIZES,
+  BLOG_LISTING_CARD_IMAGE_WIDTH,
+} from '../config/blog-media';
 import { OgabasseyV2Blog, type BlogPost } from './blog';
 
 interface MockNextImageProps {
@@ -54,15 +59,17 @@ vi.mock('next/image', () => ({
 }));
 
 vi.mock('next/link', () => ({
-  default: ({ children, href, ...props }: { children: ReactNode; href: string }) => (
-    <a href={href} {...props}>
+  default: ({ children, href, prefetch, ...props }: { children: ReactNode; href: string; prefetch?: boolean }) => (
+    <a href={href} data-prefetch={prefetch === undefined ? undefined : String(prefetch)} {...props}>
       {children}
     </a>
   ),
 }));
 
-vi.mock('./ad-unit', () => ({
-  AdUnit: () => <div data-testid="ad-unit" />,
+vi.mock('../components/deferred-ad-unit', () => ({
+  DeferredAdUnit: ({ placementKey, slotInstance }: { placementKey: string; slotInstance?: string }) => (
+    <div data-placement={placementKey} data-slot-instance={slotInstance} data-testid="deferred-ad-unit" />
+  ),
 }));
 
 describe('OgabasseyV2Blog', () => {
@@ -93,22 +100,27 @@ describe('OgabasseyV2Blog', () => {
     },
   ];
 
+  it('names the active category archive even when a search has no matches', () => {
+    const { rerender } = render(
+      <OgabasseyV2Blog category="Reviews" posts={mockPosts} />
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'Reviews' })).toBeInTheDocument();
+    rerender(<OgabasseyV2Blog category="Reviews" posts={[]} searchQuery="missing" />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Reviews' })).toBeInTheDocument();
+    expect(screen.getByText(/no posts match/i)).toBeInTheDocument();
+  });
+
   it('renders grid posts with lazy low-priority images', () => {
     render(<OgabasseyV2Blog posts={mockPosts} storeSlug="/test-store" />);
 
-    const gridImage = screen
-      .getAllByTestId('next-image')
-      .find((img) => img.getAttribute('src') === 'https://example.com/regular.jpg');
+    const gridImage = screen.getByRole('img', { name: 'Regular Post' });
 
-    expect(gridImage).toBeInTheDocument();
-    expect(gridImage).toHaveAttribute('data-loading', 'lazy');
-    expect(gridImage).toHaveAttribute('data-fetchpriority', 'low');
-    expect(gridImage).toHaveAttribute('data-fill', 'true');
-    expect(gridImage).toHaveAttribute(
-      'data-sizes',
-      '(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw'
-    );
-    expect(gridImage).toHaveAttribute('quality', '50');
+    expect(gridImage).toHaveAttribute('src', 'https://example.com/regular.jpg');
+    expect(gridImage).toHaveAttribute('loading', 'lazy');
+    expect(gridImage).toHaveAttribute('fetchpriority', 'low');
+    expect(gridImage).toHaveAttribute('sizes', BLOG_LISTING_CARD_IMAGE_SIZES);
+    expect(gridImage).toHaveAttribute('width', String(BLOG_LISTING_CARD_IMAGE_WIDTH));
+    expect(gridImage).toHaveAttribute('height', String(BLOG_LISTING_CARD_IMAGE_HEIGHT));
   });
 
   it('falls back before rendering Next Image when blog image URLs are malformed', () => {
@@ -215,6 +227,21 @@ describe('OgabasseyV2Blog', () => {
     );
   });
 
+  it('renders the only match when the featured story is hidden for a search', () => {
+    render(
+      <OgabasseyV2Blog
+        posts={[mockPosts[0]]}
+        searchQuery="featured"
+        storeSlug="/test-store"
+      />
+    );
+
+    expect(screen.getByRole('link', { name: /featured post/i })).toHaveAttribute(
+      'href',
+      '/test-store/blog/featured-post'
+    );
+  });
+
   it('keeps invalid date strings visible and machine-readable instead of throwing', () => {
     render(
       <OgabasseyV2Blog
@@ -247,10 +274,13 @@ describe('OgabasseyV2Blog', () => {
       />
     );
 
-    expect(screen.getByRole('link', { name: 'View Green Tips' })).toHaveAttribute(
+    const greenTipsLink = screen.getByRole('link', { name: 'View Green Tips' });
+    expect(greenTipsLink).toHaveAttribute(
       'href',
       '/test-store/blog/category/tips-and-tricks'
     );
+    expect(greenTipsLink).toHaveClass('bg-green-700');
+    expect(greenTipsLink).not.toHaveClass('bg-green-600');
   });
 
   it('renders UTC-stable date labels to avoid hydration drift', () => {
@@ -283,5 +313,11 @@ describe('OgabasseyV2Blog', () => {
 
     // Verify h1 comes before featured post h2 in DOM order
     expect(h1.compareDocumentPosition(featuredH2) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('disables prefetch on sticky category filters and CTA links', () => {
+    render(<OgabasseyV2Blog posts={mockPosts} storeSlug="/test-store" />);
+    expect(screen.getByRole('link', { name: 'All' })).toHaveAttribute('data-prefetch', 'false');
+    expect(screen.getByRole('link', { name: 'View Green Tips' })).toHaveAttribute('data-prefetch', 'false');
   });
 });

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiGet } from '@/lib/api-client';
 import {
+  clearPlacePredictionsCache,
   getPlaceDetails,
   getPlaceDetailsServer,
   getPlacePredictions,
@@ -14,6 +15,7 @@ const mockApiGet = vi.mocked(apiGet);
 
 describe('google places client helpers', () => {
   beforeEach(() => {
+    clearPlacePredictionsCache();
     mockApiGet.mockReset();
     vi.restoreAllMocks();
   });
@@ -49,6 +51,34 @@ describe('google places client helpers', () => {
     expect(mockApiGet).toHaveBeenCalledWith(
       '/api/places/autocomplete?input=Baci+Street&fallback=geoapify&sessionToken=session-123&country=ng'
     );
+
+    // Google predictions must not be cached client-side.
+    mockApiGet.mockResolvedValueOnce({ predictions });
+    await expect(
+      getPlacePredictions('Baci Street', 'session-123', 'ng')
+    ).resolves.toEqual(predictions);
+    expect(mockApiGet).toHaveBeenCalledTimes(2);
+  });
+
+  it('caches Geoapify fallback predictions client-side for repeated normalized queries', async () => {
+    const geoPredictions = [
+      {
+        placeId: 'geoapify:address-1',
+        mainText: '12 Baci Street',
+        secondaryText: 'Lagos, Nigeria',
+        fullText: '12 Baci Street, Lagos, Nigeria',
+        provider: 'geoapify' as const,
+      },
+    ];
+    mockApiGet.mockResolvedValueOnce({ predictions: geoPredictions });
+
+    await expect(
+      getPlacePredictions('Baci Street', 'session-123', 'ng')
+    ).resolves.toEqual(geoPredictions);
+    await expect(
+      getPlacePredictions('  baci   street ', 'session-123', 'NG')
+    ).resolves.toEqual(geoPredictions);
+    expect(mockApiGet).toHaveBeenCalledTimes(1);
   });
 
   it('returns an empty prediction list when the API omits predictions', async () => {

@@ -51,40 +51,15 @@ async function runSetPrimary(
 ): Promise<void> {
   setActionLoading(true);
   try {
-    // Find the current primary domain for rollback
-    const { data: currentPrimary } = await supabase
-      .from('domains')
-      .select('id')
-      .eq('merchant_id', merchantId)
-      .eq('is_primary', true)
-      .maybeSingle();
-
-    // Unset any existing primary domain scoped to this merchant
-    const { error: unsetError } = await supabase
-      .from('domains')
-      .update({ is_primary: false })
-      .eq('merchant_id', merchantId)
-      .eq('is_primary', true);
-
-    if (unsetError) throw unsetError;
-
-    // Set the new primary
-    const { error: setError } = await supabase
-      .from('domains')
-      .update({ is_primary: true })
-      .eq('merchant_id', merchantId)
-      .eq('id', domain.id);
-
-    if (setError) {
-      // Rollback: restore the original primary
-      if (currentPrimary?.id) {
-        await supabase
-          .from('domains')
-          .update({ is_primary: true })
-          .eq('id', currentPrimary.id);
+    const { error: setPrimaryError } = await supabase.rpc(
+      'set_merchant_primary_domain',
+      {
+        p_merchant_id: merchantId,
+        p_domain: domain.domain.trim().toLowerCase(),
       }
-      throw setError;
-    }
+    );
+
+    if (setPrimaryError) throw setPrimaryError;
 
     Alert.alert('Success', `${domain.domain} is now your primary domain.`);
     onRefresh();
@@ -118,7 +93,17 @@ async function runDelete(
     );
 
     if (response.ok) {
-      Alert.alert('Deleted', 'Domain has been removed.');
+      const payload = (await response.json().catch(() => null)) as {
+        released?: boolean;
+      } | null;
+      if (response.status === 202 || payload?.released === false) {
+        Alert.alert(
+          'Deletion In Progress',
+          'Provider cleanup is finishing in the background. This domain will disappear once removal completes.'
+        );
+      } else {
+        Alert.alert('Deleted', 'Domain has been removed.');
+      }
       onRefresh();
     } else {
       throw new Error(
@@ -157,7 +142,15 @@ async function runVerify(
       }
     );
 
-    let data: { success?: boolean; error?: string } | null = null;
+    let data: {
+      success?: boolean;
+      error?: string;
+      verificationRecords?: Array<{
+        type?: string;
+        name?: string;
+        value?: string;
+      }>;
+    } | null = null;
     const contentType = response.headers.get('content-type') || '';
     if (contentType.includes('application/json')) {
       try {
@@ -171,10 +164,19 @@ async function runVerify(
       Alert.alert('Success', 'Domain verified successfully!');
       onRefresh();
     } else {
-      const message =
+      const baseMessage =
         data?.error ||
         (await response.text().catch(() => '')) ||
         'Could not verify domain.';
+      const recordLines = Array.isArray(data?.verificationRecords)
+        ? data.verificationRecords
+            .filter((r) => r?.type && r?.name && r?.value)
+            .map((r) => `${r.type} ${r.name} -> ${r.value}`)
+        : [];
+      const message =
+        recordLines.length > 0
+          ? `${baseMessage}\n\nRequired DNS records:\n${recordLines.join('\n')}`
+          : baseMessage;
       Alert.alert('Verification Failed', message);
     }
   } catch (error) {

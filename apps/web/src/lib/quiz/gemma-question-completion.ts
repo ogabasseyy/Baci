@@ -89,7 +89,10 @@ async function requestOpenAiCompletion({
   });
 
   if (!response.ok) {
-    throw new Error(`Gemma quiz generation failed with ${response.status}`);
+    throw Object.assign(
+      new Error(`Gemma quiz generation failed with ${response.status}`),
+      { statusCode: response.status }
+    );
   }
 
   const payload = (await response.json()) as OpenAiJsonResponse;
@@ -141,7 +144,10 @@ async function requestOllamaCompletion({
   });
 
   if (!response.ok) {
-    throw new Error(`Gemma quiz generation failed with ${response.status}`);
+    throw Object.assign(
+      new Error(`Gemma quiz generation failed with ${response.status}`),
+      { statusCode: response.status }
+    );
   }
 
   const payload = (await response.json()) as OllamaJsonResponse;

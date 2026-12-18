@@ -7,14 +7,20 @@ interface LoginSocialSignInInput {
   errorMessage: string;
   loading: (value: boolean) => void;
   log: LoginLogger;
+  onSuccess?: () => void;
   provider: 'Apple' | 'Google';
   signIn: () => Promise<{ error?: string; success: boolean }>;
+}
+
+export function createLoginSocialSignInHandler(input: LoginSocialSignInInput) {
+  return () => runLoginSocialSignIn(input);
 }
 
 export async function runLoginSocialSignIn({
   errorMessage,
   loading,
   log,
+  onSuccess,
   provider,
   signIn,
 }: LoginSocialSignInInput) {
@@ -23,6 +29,7 @@ export async function runLoginSocialSignIn({
     const result = await signIn();
     if (result.success) {
       log.info(`${provider} sign-in flow initiated successfully`);
+      onSuccess?.();
     } else if (result.error !== 'Sign in was cancelled') {
       Alert.alert('Error', result.error || errorMessage);
     }

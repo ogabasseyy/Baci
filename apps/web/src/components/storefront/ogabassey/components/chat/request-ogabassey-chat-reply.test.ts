@@ -30,6 +30,41 @@ describe('requestOgabasseyChatReply', () => {
     global.fetch = vi.fn();
   });
 
+  it.each(['other-store', undefined])('rejects product cards for an unverified storefront: %s', async (slug) => {
+    vi.mocked(global.fetch).mockResolvedValueOnce(new Response(
+      JSON.stringify({version: 1, events: [responseEvent], text: 'A phone from another store.'}),
+      { headers: {
+        'Content-Type': storefrontAgentUiContract.mediaType,
+        ...(slug ? {'x-baci-santa-merchant-slug': slug} : {}),
+      } },
+    ));
+    await expect(requestOgabasseyChatReply(false, [], 'Show me phones', 'ogabassey')).rejects.toThrow('Chat storefront could not be verified');
+  });
+
+  it('requests the exact card selection and leaves room for the latest turn', async () => {
+    vi.stubEnv('NEXT_PUBLIC_OGABASSEY_DIRECT_CHAT', 'true');
+    try {
+      vi.mocked(global.fetch).mockResolvedValueOnce(new Response('Available', {
+        headers: { 'x-baci-santa-merchant-slug': 'ogabassey' },
+      }));
+      const history = Array.from({ length: 60 }, (_, i) => ({
+        role: i % 2 ? 'model' as const : 'user' as const,
+        text: String(i),
+      }));
+      await requestOgabasseyChatReply(false, history, 'Still available?', 'ogabassey');
+      const request = vi.mocked(global.fetch).mock.calls[0]?.[1];
+      expect(request?.headers).toMatchObject({
+        [storefrontAgentUiContract.productSelectionHeader]: '1',
+      });
+      const { messages } = JSON.parse(String(request?.body));
+      expect(messages).toHaveLength(50);
+      expect(messages[0].content).toBe('11');
+      expect(messages.at(-1)).toEqual({role: 'user', content: 'Still available?'});
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('opts the standard widget into the agent UI response contract', async () => {
     window.localStorage.setItem(
       'ogabassey_chat_session_id',
@@ -37,7 +72,10 @@ describe('requestOgabasseyChatReply', () => {
     );
     vi.mocked(global.fetch).mockResolvedValueOnce(
       new Response('Plain response', {
-        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'x-baci-santa-merchant-slug': 'ogabassey',
+        },
       })
     );
 
@@ -74,8 +112,9 @@ describe('requestOgabasseyChatReply', () => {
     vi.mocked(global.fetch).mockResolvedValueOnce(new Response('Choose an order.', { headers: {
       'x-baci-santa-merchant-slug': slug, 'x-baci-chat-action': action,
     } }));
-    const result = await requestOgabasseyChatReply(false, [], 'Track my order', 'ogabassey');
-    expect(result).not.toHaveProperty('action');
+    const result = requestOgabasseyChatReply(false, [], 'Track my order', 'ogabassey');
+    if (slug === 'ogabassey') await expect(result).resolves.not.toHaveProperty('action');
+    else await expect(result).rejects.toThrow('Chat storefront could not be verified');
   });
 
   it('preserves an attested order action in the validated agent UI envelope', async () => {
@@ -83,6 +122,21 @@ describe('requestOgabasseyChatReply', () => {
       'Content-Type': storefrontAgentUiContract.mediaType, 'x-baci-santa-merchant-slug': 'ogabassey', 'x-baci-chat-action': 'orders',
     } }));
     await expect(requestOgabasseyChatReply(false, [], 'Track my order', 'ogabassey')).resolves.toMatchObject({ action: 'orders', merchantSlug: 'ogabassey' });
+  });
+
+  it.each([
+    ['other-store', encodeURIComponent(JSON.stringify({ version: 1, targets: [], budget: null }))],
+    ['ogabassey', 'malformed-state-header'],
+  ])('drops unusable shopping state for %s', async (slug, shoppingState) => {
+    vi.mocked(global.fetch).mockResolvedValueOnce(new Response('Here is a phone.', {
+      headers: {
+        'x-baci-santa-merchant-slug': slug,
+        'x-baci-shopping-state': shoppingState,
+      },
+    }));
+    const reply = requestOgabasseyChatReply(false, [], 'Which phone?', 'ogabassey');
+    if (slug === 'ogabassey') await expect(reply).resolves.not.toHaveProperty('shoppingState');
+    else await expect(reply).rejects.toThrow('Chat storefront could not be verified');
   });
 
   it('never accepts or requests order actions in Santa mode', async () => {
@@ -115,7 +169,7 @@ describe('requestOgabasseyChatReply', () => {
         {
           role: 'assistant',
           content: expect.stringContaining(
-            JSON.stringify([[{ id: 'product-1', name: 'iPhone 16' }]])
+            JSON.stringify([[{ id: 'product-1', name: 'iPhone 16', slug: 'iphone-16' }]])
           ),
         },
         { role: 'user', content: 'Add that one' },
@@ -214,5 +268,26 @@ describe('requestOgabasseyChatReply', () => {
     await expect(
       requestOgabasseyChatReply(true, [], 'I want a gift', 'ogabassey')
     ).resolves.toEqual({ events: [], text: 'Ho ho ho!' });
+  });
+  it.each([true, false])('passes the opaque shopping checkpoint back only for the attested store (Santa %s)', async (santa) => {
+    const checkpoint = 'ek1.02020202-2222-4444-8888-123456789012';
+    vi.mocked(global.fetch).mockImplementation(async () =>
+      new Response('Here are your choices.', {
+        headers: {
+          'x-baci-santa-merchant-slug': 'ogabassey',
+          'x-baci-shopping-state': checkpoint,
+        },
+      })
+    );
+    const first = await requestOgabasseyChatReply(
+      santa, [], 'Show me an iPhone 15', 'ogabassey'
+    );
+    expect(first.shoppingState).toBe(checkpoint);
+    await requestOgabasseyChatReply(
+      santa, [{ ...first, role: 'model' }], 'How much?', 'ogabassey'
+    );
+    expect(vi.mocked(global.fetch).mock.lastCall?.[1]?.headers).toMatchObject({
+      'x-baci-shopping-state': checkpoint,
+    });
   });
 });

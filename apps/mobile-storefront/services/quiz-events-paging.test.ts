@@ -157,10 +157,8 @@ describe('quiz event list paging and receipt clock', () => {
         serverNowReceivedAtMs: Date.parse('2026-08-04T12:00:03.000Z'),
       },
     ]);
-    expect(
-      new Headers(mockFetch.mock.calls[0]?.[1]?.headers).get(
-        'X-Baci-Quiz-Contract'
-      )
-    ).toBe('2');
+    const headers = new Headers(mockFetch.mock.calls[0]?.[1]?.headers);
+    expect(headers.get('X-Baci-Quiz-Contract')).toBe('2');
+    expect(headers.get('X-Baci-Quiz-Features')).toBe('sponsor-v2,timer-mode');
   });
 });

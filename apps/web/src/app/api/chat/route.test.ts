@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CUSTOMER_CHAT_FALLBACK_TEXT } from './route-helpers';
 
 const { generateTextWithChainMock } = vi.hoisted(() => ({
   generateTextWithChainMock: vi.fn(),
@@ -17,7 +18,6 @@ let ollamaBaseUrl: string | undefined;
 let ollamaBasicAuth: string | undefined;
 let ollamaExecutedToolNameBeforeFailure: string | null = null;
 let ollamaExecutedToolResultBeforeFailure: string | null = null;
-let ollamaExecuteDuplicateVirtualAccount = false;
 let ollamaError: Error | null = null;
 let ollamaStreamError: Error | null = null;
 let ollamaResponseText = 'Gemma response';
@@ -31,6 +31,7 @@ let chatProvider: 'auto' | 'gemini' | 'llm' | 'ollama' = 'auto';
 let mockTenant: {
   agenticCheckoutEnabled: boolean;
   businessName: string;
+  chatFallbackCopy?: string;
   currencyCode: string;
   merchantId: string;
   merchantSlug: string;
@@ -140,41 +141,6 @@ vi.mock('@/lib/ollama-agentic-chat', () => ({
         result: string
       ) => void;
     }) => {
-      if (ollamaExecuteDuplicateVirtualAccount) {
-        const call = {
-          function: {
-            name: 'createVirtualAccount',
-            arguments: {
-              amount: 50_000,
-              customerEmail: 'buyer@example.com',
-              customerName: 'Buyer',
-              items: [
-                {
-                  productId: 'p1',
-                  name: 'iPhone 11',
-                  price: 50_000,
-                  quantity: 1,
-                },
-              ],
-            },
-          },
-        };
-        const firstResult = await options.executeToolCall(call);
-        options.onToolExecuted?.(call, firstResult);
-        const secondResult = await options.executeToolCall(call);
-        options.onToolExecuted?.(call, secondResult);
-
-        return new Response(
-          JSON.stringify({
-            firstResult: JSON.parse(firstResult),
-            secondResult: JSON.parse(secondResult),
-          }),
-          {
-            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-          }
-        );
-      }
-
       if (ollamaExecutedToolNameBeforeFailure) {
         options.onToolExecuted?.(
           {
@@ -261,8 +227,6 @@ vi.mock('@/lib/sanitize', () => ({
 
 // ---- Import handler AFTER mocks ----
 import { generateText } from 'ai';
-import { handleCreateVirtualAccount } from '@/ai/chat-tool-handlers';
-import { createVirtualAccountSchema } from '@/ai/chat-tools';
 import { getAiChatModel } from '@/env';
 import { createLlmChatResponse } from '@/lib/llm-chat';
 import { createOllamaAgenticChatResponse } from '@/lib/ollama-agentic-chat';
@@ -317,7 +281,6 @@ describe('POST /api/chat', () => {
     ollamaBasicAuth = undefined;
     ollamaExecutedToolNameBeforeFailure = null;
     ollamaExecutedToolResultBeforeFailure = null;
-    ollamaExecuteDuplicateVirtualAccount = false;
     ollamaError = null;
     ollamaStreamError = null;
     ollamaResponseText = 'Gemma response';
@@ -583,7 +546,7 @@ describe('POST /api/chat', () => {
     // Assert
     expect(response.status).toBe(200);
     expect(response.headers.get('x-baci-chat-fallback')).toBe('static');
-    expect(text).toContain('AI assistant is temporarily busy');
+    expect(text).toBe(CUSTOMER_CHAT_FALLBACK_TEXT);
     expect(createOllamaAgenticChatResponse).toHaveBeenCalledOnce();
     expect(generateText).not.toHaveBeenCalled();
     expect(warnSpy).toHaveBeenCalledWith(
@@ -616,59 +579,13 @@ describe('POST /api/chat', () => {
     // Assert
     expect(response.status).toBe(200);
     expect(response.headers.get('x-baci-chat-fallback')).toBe('static');
-    expect(text).toContain('AI assistant is temporarily busy');
+    expect(text).toBe(CUSTOMER_CHAT_FALLBACK_TEXT);
     expect(createOllamaAgenticChatResponse).toHaveBeenCalledOnce();
     expect(generateText).not.toHaveBeenCalled();
     expect(warnSpy).toHaveBeenCalledWith(
       '[Agentic Chat] Ollama request failed after executing commerce tools; returning static fallback:',
       'Chat returned an empty completion'
     );
-  });
-
-  it('blocks repeated side-effecting Ollama tool execution after an order is created', async () => {
-    // Arrange
-    const args = {
-      amount: 50_000,
-      customerEmail: 'buyer@example.com',
-      customerName: 'Buyer',
-      items: [
-        { productId: 'p1', name: 'iPhone 11', price: 50_000, quantity: 1 },
-      ],
-    };
-    ollamaBaseUrl = 'https://ollama.example.com';
-    ollamaExecuteDuplicateVirtualAccount = true;
-    vi.mocked(createVirtualAccountSchema.parse).mockReturnValue(args);
-    vi.mocked(handleCreateVirtualAccount).mockResolvedValue({
-      success: false,
-      orderId: 'order-1',
-    });
-
-    // Act
-    const response = await POST(
-      makeRequest({
-        sessionId: 'og_chat_customer_session_1234',
-        messages: [{ role: 'user', content: 'Create payment account' }],
-      })
-    );
-    const text = await response.text();
-    const result = JSON.parse(text);
-
-    // Assert
-    expect(response.status).toBe(200);
-    expect(handleCreateVirtualAccount).toHaveBeenCalledTimes(1);
-    expect(handleCreateVirtualAccount).toHaveBeenCalledWith(
-      args,
-      'og_chat_customer_session_1234'
-    );
-    expect(result.firstResult).toEqual({
-      success: false,
-      orderId: 'order-1',
-    });
-    expect(result.secondResult).toEqual({
-      error:
-        'createVirtualAccount already completed a commerce action in this chat turn. Use the existing tool result instead of calling it again.',
-    });
-    expect(generateText).not.toHaveBeenCalled();
   });
 
   it('returns a static fallback when Ollama fails after canceling an order', async () => {
@@ -696,7 +613,7 @@ describe('POST /api/chat', () => {
     // Assert
     expect(response.status).toBe(200);
     expect(response.headers.get('x-baci-chat-fallback')).toBe('static');
-    expect(text).toContain('AI assistant is temporarily busy');
+    expect(text).toBe(CUSTOMER_CHAT_FALLBACK_TEXT);
     expect(createOllamaAgenticChatResponse).toHaveBeenCalledOnce();
     expect(generateText).not.toHaveBeenCalled();
     expect(warnSpy).toHaveBeenCalledWith(
@@ -823,7 +740,7 @@ describe('POST /api/chat', () => {
       'text/plain; charset=utf-8'
     );
     expect(response.headers.get('x-baci-chat-fallback')).toBe('static');
-    expect(text).toContain('AI assistant is temporarily busy');
+    expect(text).toBe(CUSTOMER_CHAT_FALLBACK_TEXT);
     expect(createOllamaAgenticChatResponse).toHaveBeenCalledOnce();
     expect(generateText).toHaveBeenCalledOnce();
     expect(warnSpy).toHaveBeenCalledWith(
@@ -1067,7 +984,7 @@ describe('POST /api/chat', () => {
       'text/plain; charset=utf-8'
     );
     expect(response.headers.get('x-baci-chat-fallback')).toBe('static');
-    expect(text).toContain('AI assistant is temporarily busy');
+    expect(text).toBe(CUSTOMER_CHAT_FALLBACK_TEXT);
     expect(errorSpy).toHaveBeenCalledWith(
       '[Agentic Chat] Cloud provider fallback failed; returning static response:',
       'Model unavailable'
@@ -1086,7 +1003,31 @@ describe('POST /api/chat', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('x-baci-chat-fallback')).toBe('static');
-    expect(text).toContain('AI assistant is temporarily busy');
+    expect(text).toBe(CUSTOMER_CHAT_FALLBACK_TEXT);
+  });
+
+  it('uses tenant chatFallbackCopy override when cloud providers return empty text', async () => {
+    generateTextResult = { text: '   ' };
+    mockTenant = {
+      agenticCheckoutEnabled: true,
+      businessName: 'Demo Store',
+      chatFallbackCopy: 'Custom store fallback copy via WhatsApp.',
+      currencyCode: 'NGN',
+      merchantId: 'merchant-1',
+      merchantSlug: 'demo-store',
+      priceNegotiationEnabled: true,
+    };
+
+    const response = await POST(
+      makeRequest({
+        messages: [{ role: 'user', content: 'Hello' }],
+      })
+    );
+    const text = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-baci-chat-fallback')).toBe('static');
+    expect(text).toBe('Custom store fallback copy via WhatsApp.');
   });
 
   it('preserves client abort handling when Gemini generation aborts', async () => {

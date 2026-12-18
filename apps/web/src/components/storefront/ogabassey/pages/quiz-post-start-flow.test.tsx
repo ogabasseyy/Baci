@@ -31,7 +31,11 @@ vi.mock('../components/deferred-ad-unit', () => ({
       <div
         data-placement-key={placementKey}
         data-refresh-key={refreshKey}
-        data-testid="quiz-question-ad"
+        data-testid={
+          placementKey === 'QUIZ_QUESTION_MPU'
+            ? 'quiz-question-ad'
+            : `quiz-ad-${placementKey}`
+        }
       >
         {fallback}
       </div>

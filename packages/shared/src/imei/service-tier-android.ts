@@ -3,7 +3,7 @@ import type { ImeiServiceTierDefinition } from './service-tier-types';
 export const ANDROID_IMEI_SERVICE_TIERS = {
   samsung: {
     providerServiceId: '80',
-    name: 'Samsung Info',
+    name: 'Samsung IMEI Check',
     tagline: 'Samsung device info',
     description: 'Basic Samsung device info',
     detail: 'Basic Samsung device information from IMEI.',

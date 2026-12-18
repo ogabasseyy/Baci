@@ -68,29 +68,6 @@ jest.mock('@/stores/auth-store', () => {
   return { useAuthStore };
 });
 
-// The date-of-birth gate transitively renders DateTimePickerField, which
-// imports the native picker. Mock it so the module resolves and a tapped field
-// yields a fixed, valid past date (1990-05-23).
-type MockDateTimePickerProps = {
-  onChange: (event: { type: 'set' }, date: Date) => void;
-};
-jest.mock('@react-native-community/datetimepicker', () => ({
-  __esModule: true,
-  default: ({ onChange }: MockDateTimePickerProps) => {
-    const { Pressable, Text } =
-      jest.requireActual<typeof import('react-native')>('react-native');
-    return (
-      <Pressable
-        accessibilityLabel="mock-date-picker"
-        accessibilityRole="button"
-        onPress={() => onChange({ type: 'set' }, new Date(1990, 4, 23))}
-      >
-        <Text>mock picker</Text>
-      </Pressable>
-    );
-  },
-}));
-
 const quizEventNow = Date.now();
 const quizEvent: QuizEvent = {
   endsAt: new Date(quizEventNow + 10 * 60 * 1000).toISOString(),
@@ -216,7 +193,11 @@ describe('QuizScreen date-of-birth gate', () => {
     expect(startQuizAttempt).not.toHaveBeenCalled();
 
     fireEvent.press(screen.getByRole('button', { name: 'Date of birth' }));
-    fireEvent.press(screen.getByRole('button', { name: 'mock-date-picker' }));
+    fireEvent.changeText(
+      screen.getByLabelText('Type date of birth'),
+      '23051990'
+    );
+    fireEvent.press(screen.getByRole('button', { name: 'Use this date' }));
     fireEvent.press(screen.getByRole('button', { name: 'Continue' }));
 
     await waitFor(() => {

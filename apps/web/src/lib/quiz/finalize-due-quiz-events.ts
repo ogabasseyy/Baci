@@ -6,137 +6,54 @@ import {
 } from '@/lib/quiz/quiz-runtime-env';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { Database } from '@/types/supabase';
+import { isQuizDeadlineClockHealthy } from './is-quiz-deadline-clock-healthy';
+import {
+  resetQuizEdgeSweepStateForTests,
+  runBestEffortQuizEdgeSync,
+} from './quiz-edge-sweep-runner';
+import {
+  addStepPayload,
+  emptySummary,
+  type FinalizationStep,
+  hasQuizMutations,
+  type MutationTrackingState,
+} from './quiz-finalization-summary';
 import { invalidateQuizProductCaches } from './quiz-product-cache-invalidation';
+import {
+  loadQuizSweepBaseline,
+  resetQuizSweepBaselineForTests,
+  saveQuizSweepBaseline,
+} from './quiz-sweep-baseline-store';
+import {
+  hasQuizSweepWatermarksChanged,
+  withoutBoundarySnapshots,
+} from './quiz-sweep-boundary-state';
 import { resolveQuizSweepWatermarks } from './quiz-sweep-watermarks';
+import {
+  resetQuizVpsPublication,
+  runQuizVpsPublication,
+} from './run-quiz-vps-publication';
 
-const COUNT_KEYS = [
-  'scheduledPromoted',
-  'testClosed',
-  'zeroPlayerClosed',
-  'testZeroPlayerClosed',
-  'liveZeroPlayerClosed',
-  'liveTerminalized',
-  'testPublicationFailed',
-  'liveTerminalizationFailed',
-  'scheduledPromotionFailed',
-  'testDeadlineClockFailed',
-  'liveDeadlineClockFailed',
-  'deadlineClockFailed',
-  'liveFinalizationFailed',
-  'testPublicationRetryPending',
-  'liveTerminalizationRetryPending',
-  'liveAwardRetryPending',
-  'liveAwaitingGate',
-  'awarded',
-  'noWinner',
-  'expired',
-  'released',
-  'skippedLive',
-  'failed',
-] as const;
-
-type CountKey = (typeof COUNT_KEYS)[number];
-type Summary = Record<CountKey, number>;
 type QuizFinalizationClient = SupabaseClient<Database>;
-
-type FinalizationStep =
-  | {
-      name:
-        | 'close_due_product_quiz_events'
-        | 'expire_unclaimed_ranked_quiz_awards_v2'
-        | 'finalize_due_quiz_events'
-        | 'finalize_due_test_quiz_events_v2'
-        | 'promote_due_scheduled_quiz_events_service_v2'
-        | 'terminalize_due_live_quiz_events_v2';
-    }
-  | {
-      args: Database['public']['Functions']['finalize_due_live_quiz_events_v2']['Args'];
-      name: 'finalize_due_live_quiz_events_v2';
-    }
-  | {
-      args: Database['public']['Functions']['process_due_quiz_deadlines_v2']['Args'];
-      name: 'process_due_quiz_deadlines_v2';
-    }
-  | {
-      args: Database['public']['Functions']['set_quiz_runtime_control_v2']['Args'];
-      name: 'set_quiz_runtime_control_v2';
-    };
 
 const MISSING_RPC_CODES = new Set(['PGRST202']);
 
-function emptySummary(): Summary {
-  return Object.fromEntries(COUNT_KEYS.map((key) => [key, 0])) as Summary;
-}
+type DeadlineMode = 'database-clock' | 'fallback' | 'vps-failover';
 
-function addPayload(summary: Summary, payload: unknown) {
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return;
-  for (const key of COUNT_KEYS) {
-    const value = (payload as Record<string, unknown>)[key];
-    if (
-      typeof value === 'number' &&
-      Number.isSafeInteger(value) &&
-      value >= 0
-    ) {
-      summary[key] += value;
-    }
-  }
-  summary.failed +=
-    summaryValue(payload, 'testPublicationFailed') +
-    summaryValue(payload, 'liveTerminalizationFailed') +
-    summaryValue(payload, 'scheduledPromotionFailed') +
-    summaryValue(payload, 'deadlineClockFailed') +
-    summaryValue(payload, 'liveFinalizationFailed') +
-    summaryValue(payload, 'testPublicationRetryPending') +
-    summaryValue(payload, 'liveTerminalizationRetryPending') +
-    summaryValue(payload, 'liveAwardRetryPending');
-}
+const activeSweepRuns = new Map<
+  DeadlineMode,
+  ReturnType<typeof runFinalizeDueQuizEvents>
+>();
 
-function summaryValue(payload: object, key: CountKey) {
-  const value = (payload as Record<string, unknown>)[key];
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-    ? value
-    : 0;
-}
-
-function runtimeGateRejected(payload: unknown) {
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
-    return false;
-  }
-  const result = payload as Record<string, unknown>;
-  return (
-    result.runtimeGateMatches === false || result.runtimeGateFresh === false
-  );
-}
-
-function addStepPayload(
-  summary: Summary,
-  step: FinalizationStep,
-  payload: unknown
-) {
-  if (step.name === 'promote_due_scheduled_quiz_events_service_v2') {
-    if (
-      typeof payload === 'number' &&
-      Number.isSafeInteger(payload) &&
-      payload >= 0
-    ) {
-      summary.scheduledPromoted += payload;
-    }
-    return;
-  }
-  if (
-    step.name === 'process_due_quiz_deadlines_v2' &&
-    runtimeGateRejected(payload)
-  ) {
-    summary.failed += 1;
-  }
-  addPayload(summary, payload);
+export function resetQuizSweepStateForTests() {
+  activeSweepRuns.clear();
+  resetQuizSweepBaselineForTests();
+  resetQuizEdgeSweepStateForTests();
+  resetQuizVpsPublication();
 }
 
 function logRpcFailure(name: FinalizationStep['name'], error: PostgrestError) {
-  // PostgREST's message, details, and hint may embed a rejected value. Do not
-  // log any of them: finalization is a privileged worker and its errors can
-  // include shopper PII or provider credentials. The stable RPC name and
-  // database code are sufficient for operators to correlate the failure.
+  // Log only the RPC name and code. PostgREST errors can contain private data.
   logger.error({
     code: error.code || 'UNKNOWN',
     error: '[REDACTED]',
@@ -168,12 +85,56 @@ function runStep(client: QuizFinalizationClient, step: FinalizationStep) {
   }
 }
 
-export async function finalizeDueQuizEvents() {
+export function finalizeDueQuizEvents({
+  deadlineMode = 'fallback',
+}: {
+  deadlineMode?: DeadlineMode;
+} = {}) {
+  const activeSweepRun = activeSweepRuns.get(deadlineMode);
+  if (activeSweepRun) {
+    return activeSweepRun;
+  }
+  const previousRun = [...activeSweepRuns.values()].at(-1);
+  const runSweep = () => runFinalizeDueQuizEvents(deadlineMode);
+  const run = (
+    previousRun ? previousRun.then(runSweep, runSweep) : runSweep()
+  ).finally(() => {
+    if (activeSweepRuns.get(deadlineMode) === run) {
+      activeSweepRuns.delete(deadlineMode);
+    }
+  });
+  activeSweepRuns.set(deadlineMode, run);
+  return run;
+}
+
+export function publishQuizEdgeUpdates(
+  force: boolean,
+  keepAlive: (completion: Promise<unknown>) => void
+) {
+  return runBestEffortQuizEdgeSync(createAdminClient(), undefined, {
+    reuseSnapshots: true,
+    force,
+    keepAlive,
+  });
+}
+
+async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
   const summary = emptySummary();
+  const mutationState: MutationTrackingState = {
+    hasUnknownMutationResult: false,
+    scalarMutationCount: 0,
+  };
   const client: QuizFinalizationClient = createAdminClient();
   const cacheInvalidationStartedAt = new Date().toISOString();
   const phaseIsProduction = getQuizPhaseEnv() === 'production';
   const productionApproved = getQuizProductionApprovedEnv();
+
+  // Capture pre-RPC floors and boundary rows so idle ticks can skip the
+  // post-RPC cache sweep while retaining boundary mutations.
+  const sweepWatermarks = await resolveQuizSweepWatermarks(
+    client,
+    cacheInvalidationStartedAt
+  );
 
   const deadlineArgs = {
     p_production_approved: productionApproved,
@@ -208,7 +169,10 @@ export async function finalizeDueQuizEvents() {
   if (runtimeGateResult.error) {
     logRpcFailure(runtimeGateStep.name, runtimeGateResult.error);
     summary.failed += 1;
-  } else {
+  } else if (
+    deadlineMode !== 'database-clock' ||
+    !(await isQuizDeadlineClockHealthy(client))
+  ) {
     const deadlineResult = await runStep(client, deadlineStep);
     if (
       deadlineResult.error &&
@@ -224,13 +188,13 @@ export async function finalizeDueQuizEvents() {
           summary.failed += 1;
           continue;
         }
-        addStepPayload(summary, step, data);
+        addStepPayload(summary, mutationState, step, data);
       }
     } else if (deadlineResult.error) {
       logRpcFailure(deadlineStep.name, deadlineResult.error);
       summary.failed += 1;
     } else {
-      addStepPayload(summary, deadlineStep, deadlineResult.data);
+      addStepPayload(summary, mutationState, deadlineStep, deadlineResult.data);
     }
   }
 
@@ -244,22 +208,79 @@ export async function finalizeDueQuizEvents() {
       // expiry until the next worker run.
       continue;
     }
-    addStepPayload(summary, step, data);
+    addStepPayload(summary, mutationState, step, data);
   }
 
   if (!phaseIsProduction || !productionApproved) {
     summary.skippedLive = summary.liveAwaitingGate;
   }
 
-  // Sweep floors come from the database clock (same domain as the columns
-  // they filter), never the worker clock: a worker running ahead of the
-  // database would otherwise stamp a watermark newer than the rows the RPCs
-  // above just wrote and silently skip them.
-  const sweepWatermarks = await resolveQuizSweepWatermarks(
-    client,
-    cacheInvalidationStartedAt
-  );
-  await invalidateQuizProductCaches(client, sweepWatermarks);
+  const { baseline, requiresColdStartSweep } = await loadQuizSweepBaseline();
+  const lastObservedWatermarks = baseline?.watermarks ?? null;
+  const hasPendingRecoverySweep = baseline?.hasPendingRecoverySweep ?? false;
+
+  const hasLocalMutation = hasQuizMutations(summary, mutationState);
+  const hasLocalMutationOrFailure =
+    hasLocalMutation ||
+    mutationState.hasUnknownMutationResult ||
+    summary.failed > 0 ||
+    sweepWatermarks.hasProbeFailure;
+  const hasExternalMutationSinceLastTick =
+    lastObservedWatermarks !== null &&
+    hasQuizSweepWatermarksChanged(lastObservedWatermarks, sweepWatermarks);
+  const shouldSweepCaches =
+    hasLocalMutationOrFailure ||
+    hasExternalMutationSinceLastTick ||
+    hasPendingRecoverySweep ||
+    requiresColdStartSweep;
+
+  if (shouldSweepCaches) {
+    const sweepTargetWatermarks =
+      lastObservedWatermarks !== null &&
+      (hasExternalMutationSinceLastTick || hasPendingRecoverySweep)
+        ? lastObservedWatermarks
+        : lastObservedWatermarks === null && requiresColdStartSweep
+          ? withoutBoundarySnapshots(sweepWatermarks)
+          : sweepWatermarks;
+    const postRpcWatermarks = sweepWatermarks.hasProbeFailure
+      ? sweepWatermarks
+      : await resolveQuizSweepWatermarks(client, cacheInvalidationStartedAt);
+    const sweepSucceeded =
+      (await invalidateQuizProductCaches(client, sweepTargetWatermarks)) ===
+      true;
+
+    if (
+      sweepWatermarks.hasProbeFailure ||
+      postRpcWatermarks.hasProbeFailure ||
+      !sweepSucceeded
+    ) {
+      await saveQuizSweepBaseline({
+        watermarks: lastObservedWatermarks ?? sweepTargetWatermarks,
+        hasPendingRecoverySweep: true,
+      });
+    } else {
+      await saveQuizSweepBaseline({
+        watermarks: postRpcWatermarks,
+        hasPendingRecoverySweep: false,
+      });
+    }
+  } else if (!sweepWatermarks.hasProbeFailure) {
+    await saveQuizSweepBaseline({
+      watermarks: sweepWatermarks,
+      hasPendingRecoverySweep: false,
+    });
+  }
+
+  if (deadlineMode === 'fallback') {
+    await runBestEffortQuizEdgeSync(client);
+  } else {
+    await runQuizVpsPublication(client, {
+      force: hasLocalMutation,
+      promoted: summary.scheduledPromoted > 0,
+      wait: deadlineMode === 'vps-failover',
+      watermarks: sweepWatermarks,
+    });
+  }
 
   if (summary.failed > 0) {
     return {

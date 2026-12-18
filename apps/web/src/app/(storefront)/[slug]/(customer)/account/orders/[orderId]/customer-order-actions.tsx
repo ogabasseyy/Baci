@@ -1,7 +1,8 @@
-import { Download, Package, Phone, RotateCcw, Star } from 'lucide-react';
+import { Package, Phone, RotateCcw, Star } from 'lucide-react';
 import type { Route } from 'next';
 import Link from 'next/link';
 import { CancelOrderDialog } from '@/app/(storefront)/[slug]/(customer)/account/orders/[orderId]/cancel-order-dialog';
+import { AccountDocumentDownload } from '@/app/(storefront)/[slug]/(customer)/receipts/account-document-download';
 import { Button } from '@/components/ui/button';
 import {
   BACI_GOOGLE_REVIEW_URL,
@@ -46,12 +47,9 @@ export function CustomerOrderActions({
 
   return (
     <div className="space-y-3">
-      <Button asChild className="w-full">
-        <a href={documentHref}>
-          <Download className="mr-2 size-4" />
-          {documentLabel}
-        </a>
-      </Button>
+      <AccountDocumentDownload className="w-full" href={documentHref}>
+        {documentLabel}
+      </AccountDocumentDownload>
       {shouldShowRiderContact ? (
         <Button asChild variant="outline" className="w-full">
           <a href={`tel:${order.rider_phone_number}`}>

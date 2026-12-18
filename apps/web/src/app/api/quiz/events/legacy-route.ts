@@ -9,11 +9,11 @@ import {
 import type { ServerSupabaseClient } from '@/app/api/quiz/_shared/route-helpers-guards';
 import { logger } from '@/lib/logger';
 import { getQuizPhaseEnv } from '@/lib/quiz/quiz-runtime-env';
-import { enforcePrizeProductionGuard } from '@/lib/quiz-compliance-gate';
+import { enforceQuizListingProductionGuard } from '@/lib/quiz-compliance-gate';
 import {
+  legacyQuizListingRowSchema,
   type QuizEventRow,
   quizEventQuestionCountRowSchema,
-  quizEventRowSchema,
   quizEventsQuerySchema,
 } from '@/schemas/quiz';
 
@@ -23,7 +23,7 @@ const MIN_INTERNAL_PAGE_SIZE = 50;
 // rawIndex is the source query offset for a qualifying event. Pagination uses
 // it after post-fetch filtering so hidden rows do not cause duplicates.
 type IndexedQuizEvent = {
-  event: QuizEventRow;
+  event: QuizEventRow & { compliance_ready: boolean };
   questionCount: number;
   rawIndex: number;
 };
@@ -198,20 +198,18 @@ export async function getLegacyQuizEvents(request: NextRequest) {
   // remain RLS-protected until an attempt exists; joining variants here would
   // reintroduce the first-attempt discovery deadlock this route avoids.
   while (rows.length <= limit && !exhausted) {
-    const { data, error } = await auth.supabase
-      .from('quiz_events')
-      .select(
-        'id, title, status, starts_at, ends_at, settings, regulatory_basis, regulatory_jurisdiction, regulatory_evidence_ref, compliance_verified, quiz_question_slots!inner(id, active)'
-      )
-      .eq('merchant_id', merchantId)
-      .eq('quiz_question_slots.active', 'true')
-      .order('starts_at', { ascending: false })
-      .order('id', { ascending: true })
-      .range(fetchOffset, fetchOffset + internalPageSize - 1);
+    const { data, error } = await auth.supabase.rpc(
+      'list_customer_legacy_quiz_events',
+      {
+        p_merchant_id: merchantId,
+        p_offset: fetchOffset,
+        p_limit: internalPageSize,
+      }
+    );
 
     if (error) return rpcErrorResponse();
 
-    const parsedRows = quizEventRowSchema.array().safeParse(data ?? []);
+    const parsedRows = legacyQuizListingRowSchema.array().safeParse(data ?? []);
     if (!parsedRows.success) return rpcErrorResponse();
 
     const questionCounts = await getQuestionCountsByEventId(
@@ -235,14 +233,7 @@ export async function getLegacyQuizEvents(request: NextRequest) {
   if (getQuizPhaseEnv() === 'production') {
     try {
       for (const { event } of pageRows) {
-        enforcePrizeProductionGuard(
-          {
-            regulatory_basis: event.regulatory_basis,
-            regulatory_evidence_ref: event.regulatory_evidence_ref,
-            regulatory_jurisdiction: event.regulatory_jurisdiction,
-          },
-          event.compliance_verified === true
-        );
+        enforceQuizListingProductionGuard(event.compliance_ready);
       }
     } catch (error) {
       return prizeGuardErrorResponse(error);

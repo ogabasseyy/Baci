@@ -1,7 +1,7 @@
 import type { CartItem } from '@/stores/cart-store.types';
 import type { SharedCartWrite } from '@/stores/shared-cart-writer';
 import type { NativeCartControllerOptions } from './controller-options';
-import type { pendingCartRequest } from './pending-request';
+import type { PendingCartReceiptStore } from './pending-request';
 
 /**
  * A remove/quantity/clear on a purely local cart (no shared cart exists yet)
@@ -10,7 +10,7 @@ import type { pendingCartRequest } from './pending-request';
  */
 export async function editLocalCartOnly(
   options: NativeCartControllerOptions,
-  receipts: typeof pendingCartRequest,
+  receipts: PendingCartReceiptStore,
   action: SharedCartWrite,
   /** A shared cart, finished cart or pending choice is already in play. */
   engaged: boolean
@@ -45,7 +45,7 @@ export async function editLocalCartOnly(
 /** Runs one edit: local-only fixes stay local, everything else goes to the server writer. */
 export function createEditRunner(
   options: NativeCartControllerOptions,
-  receipts: typeof pendingCartRequest,
+  receipts: PendingCartReceiptStore,
   engaged: () => boolean,
   write: (action: SharedCartWrite) => Promise<void>
 ) {

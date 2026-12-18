@@ -73,4 +73,45 @@ describe('useStorefrontCartNegotiationHandlers', () => {
     );
     expect(delegatedActions.toggleAssurance).toHaveBeenCalledWith('line-1');
   });
+
+  it('clears hasAssurance when accepted negotiation drops price below minimum', () => {
+    const assuredPhone = [
+      {
+        cartItemId: 'line-1',
+        id: 'prod-1',
+        name: 'iPhone 15',
+        price: 110_000,
+        quantity: 1,
+        hasAssurance: true,
+      },
+    ] as CartItem[];
+    const { result, setCart } = setup({ cart: assuredPhone });
+
+    result.current.applyNegotiatedPrice('line-1', 98_000);
+    const updater = setCart.mock.calls[0][0] as (
+      prev: CartItem[]
+    ) => CartItem[];
+    expect(updater(assuredPhone)[0]).toMatchObject({
+      negotiatedPrice: 98_000,
+      hasAssurance: false,
+    });
+
+    result.current.applyCartWideNegotiation(95_000);
+    const wideUpdater = setCart.mock.calls[1][0] as (
+      prev: CartItem[]
+    ) => CartItem[];
+    expect(wideUpdater(assuredPhone)[0]).toMatchObject({
+      negotiatedPrice: 95_000,
+      hasAssurance: false,
+    });
+
+    result.current.applyNegotiatedPrice('line-1', 105_000);
+    const eligibleUpdater = setCart.mock.calls[2][0] as (
+      prev: CartItem[]
+    ) => CartItem[];
+    expect(eligibleUpdater(assuredPhone)[0]).toMatchObject({
+      negotiatedPrice: 105_000,
+      hasAssurance: true,
+    });
+  });
 });

@@ -116,4 +116,86 @@ describe('notifyGiglDeliveredProtection', () => {
       expect.objectContaining({ p_policy_ids: ['p1'] })
     );
   });
+
+  it('claims and sends an order-level deferred activation reminder when paid, delivered, assured, and no policy exists', async () => {
+    const client = clientWith({
+      customer_id: 'c1',
+      customer_user_id: 'u1',
+      has_active_or_processing_policy: false,
+      has_assured_items: true,
+      order_activation_reminder_sent_at: null,
+      order_number: 'A-2',
+      payment_status: 'paid',
+      policies: [],
+      shipping_status: 'completed',
+    });
+
+    await notifyGiglDeliveredProtection(client, lease, 'm1', 'o2');
+
+    expect(client.rpc).toHaveBeenCalledWith(
+      'gigl_worker_claim_activation_reminder',
+      { p_id: 'n-1', p_policy_id: null, p_worker_id: 'w-1' }
+    );
+    expect(notifyCustomerWithStore).toHaveBeenCalledWith(
+      expect.any(Object),
+      'u1',
+      'Activate',
+      'order A-2',
+      { orderId: 'o2' },
+      'orders',
+      { merchantId: 'm1' }
+    );
+  });
+
+  it('releases the order-level deferred activation claim with an empty policy id list on push failure', async () => {
+    notifyCustomerWithStore.mockResolvedValueOnce({
+      errors: [],
+      failed: 1,
+      sent: 0,
+    });
+    const client = clientWith({
+      customer_id: 'c1',
+      customer_user_id: 'u1',
+      has_active_or_processing_policy: false,
+      has_assured_items: true,
+      order_activation_reminder_sent_at: null,
+      order_number: 'A-2',
+      payment_status: 'paid',
+      policies: [],
+      shipping_status: 'delivered',
+    });
+
+    await notifyGiglDeliveredProtection(client, lease, 'm1', 'o2');
+
+    expect(client.rpc).toHaveBeenCalledWith(
+      'gigl_worker_release_activation_reminders',
+      { p_id: 'n-1', p_policy_ids: [], p_worker_id: 'w-1' }
+    );
+  });
+
+  it('skips deferred activation reminders when unpaid, already reminded, or covered by an active/processing policy', async () => {
+    for (const override of [
+      { payment_status: 'pending' },
+      { order_activation_reminder_sent_at: '2026-12-10T00:00:00Z' },
+      { has_active_or_processing_policy: true },
+      { has_assured_items: false },
+    ]) {
+      const client = clientWith({
+        customer_id: 'c1',
+        customer_user_id: 'u1',
+        has_active_or_processing_policy: false,
+        has_assured_items: true,
+        order_activation_reminder_sent_at: null,
+        order_number: 'A-2',
+        payment_status: 'paid',
+        policies: [],
+        shipping_status: 'delivered',
+        ...override,
+      });
+
+      await notifyGiglDeliveredProtection(client, lease, 'm1', 'o2');
+
+      expect(notifyCustomerWithStore).not.toHaveBeenCalled();
+    }
+  });
 });

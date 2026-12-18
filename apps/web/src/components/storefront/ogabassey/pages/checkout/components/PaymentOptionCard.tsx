@@ -53,10 +53,12 @@ export function PaymentOptionCard({
   icon: ReactNode;
 }) {
   const checked = paymentMethod === method;
+  const inputId = `checkout-payment-${method}`;
 
   return (
-    <label className={paymentOptionClassName(checked)}>
+    <label htmlFor={inputId} className={paymentOptionClassName(checked)}>
       <input
+        id={inputId}
         type="radio"
         name="payment"
         value={method}

@@ -1,3 +1,4 @@
+import type { StorefrontAgentUiEvent } from '@baci/shared/contracts/storefront-agent-ui';
 import type Ionicons from '@react-native-vector-icons/ionicons';
 import type { Href } from 'expo-router';
 import type { ComponentProps } from 'react';
@@ -5,15 +6,18 @@ import type { ComponentProps } from 'react';
 type IoniconsName = ComponentProps<typeof Ionicons>['name'];
 
 export interface ChatMessage {
+  supportOnly?: boolean;
   id: string;
   role: 'user' | 'model';
   text: string;
   timestamp: Date;
+  santaHelp?: boolean;
+  events?: StorefrontAgentUiEvent[];
+  verifiedSources?: string[];
+  shoppingState?: string;
 }
 
 export interface ChatWidgetProps {
-  /** Enable Santa theme mode */
-  santaMode?: boolean;
   /** Bottom offset for positioning above tab bar */
   bottomOffset?: number;
 }

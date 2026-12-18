@@ -17,11 +17,11 @@
     },
     { "path": "/api/cron/web-vitals-health", "schedule": "0 4 * * *" },
     {
-      "path": "/api/cron/gigl-tracking-notifications",
-      "schedule": "*/10 * * * *"
+      "path": "/api/cron/reconcile-gift-card-pilot",
+      "schedule": "*/15 * * * *"
     },
     {
-      "path": "/api/cron/purge-jumia-self-authorization-discoveries",
+      "path": "/api/cron/gigl-tracking-notifications",
       "schedule": "*/10 * * * *"
     },
     {
@@ -37,12 +37,16 @@
       "schedule": "*/5 * * * *"
     },
     {
-      "path": "/api/cron/cleanup-blog-media-tombstones",
-      "schedule": "*/10 * * * *"
+      "path": "/api/cron/chat-follow-up-reminders",
+      "schedule": "*/5 * * * *"
     },
     {
-      "path": "/api/cron/cleanup-checkout-shipping-recovery-previews",
-      "schedule": "11 * * * *"
+      "path": "/api/cron/santa-savings-review",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/reconcile-domain-bindings",
+      "schedule": "*/2 * * * *"
     }
   ],
   "functions": {

@@ -196,6 +196,13 @@ export function createMenuSections({
           onPress: () => onNavigate('/discounts'),
         },
         {
+          id: 'messages',
+          icon: 'chatbox-ellipses-outline',
+          label: 'Messages',
+          description: 'Chats from shoppers on your store',
+          onPress: () => onNavigate('/(admin)/messages'),
+        },
+        {
           id: 'negotiations',
           icon: 'chatbubbles-outline',
           label: 'Negotiation Requests',
@@ -235,7 +242,7 @@ export function createMenuSections({
         },
         {
           id: 'feedback',
-          icon: 'star-outline',
+          icon: 'bug-outline',
           label: 'Send Feedback',
           onPress: () => onNavigate('/send-feedback'),
         },

@@ -134,7 +134,7 @@ it('records payment_failed when a polled Juicyway check reports failed', async (
     fireEvent.click(screen.getByRole('button', { name: /store pickup/i }));
     await continueToPaymentAfterPickupCheck();
     const juicywayRadio = (
-      await screen.findAllByRole('radio', { name: /juicyway/i })
+      await screen.findAllByRole('radio', { name: /pay with crypto/i })
     ).find((radio) => radio.getAttribute('value') === 'juicyway');
     fireEvent.click(juicywayRadio as HTMLInputElement);
     fireEvent.click(

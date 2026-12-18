@@ -41,14 +41,14 @@ export function OrderItemRow({
           />
         </div>
       )}
-      <div className="flex-1">
+      <div className="min-w-0 flex-1 break-words">
         <p className="font-medium">{item.product_name}</p>
         {optionLabel && (
           <p className="text-sm text-muted-foreground">{optionLabel}</p>
         )}
         <p className="text-sm text-muted-foreground">Qty: {item.quantity}</p>
       </div>
-      <div className="text-right">
+      <div className="shrink-0 text-right tabular-nums">
         <p className="font-medium">
           {formatCurrency(item.total_price, currency)}
         </p>

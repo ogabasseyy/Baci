@@ -3,39 +3,46 @@ import {
   hostHeaderValidation,
   NodeStreamableHTTPServerTransport,
 } from '@modelcontextprotocol/node';
+import { BUILDER_MCP_PATH } from '../src/lib/builder-connector/resource';
 import { builderAuthChallenge } from '../src/lib/builder-connector/tool-policy';
 import {
   createRateLimiter,
   resolveClientIp,
 } from '../tools/connector-gateway/rate-limit';
 import {
-  BUILDER_METADATA_PATH,
-  BUILDER_RESOURCE,
-  builderProtectedResource,
-} from './metadata';
+  createLargeBodyConcurrencyGate,
+  DEFAULT_MCP_REQUEST_BYTES,
+  EXPERIENCE_SOURCE_REQUEST_BYTES,
+  LARGE_BODY_READ_TIMEOUT_MS,
+  resolveAllowedMcpBodyBytes,
+  resolveStreamingPrefixCap,
+} from './body-budget';
+import { resolveBuilderHttpProfile } from './http-profile';
+import { BUILDER_METADATA_PATH } from './metadata';
 import type { BuilderMcpDependencies } from './registry';
 import { createBuilderMcpServer } from './server';
 
-const allowedOrigins = new Set([
-  'https://chatgpt.com',
-  'https://usebaci.com',
-  'https://mcp.usebaci.com',
-]);
 export function createBuilderMcpHttpHandler(
-  deps: Pick<BuilderMcpDependencies, 'executeBuilderTool'> & {
+  deps: Pick<
+    BuilderMcpDependencies,
+    'executeBuilderTool' | 'experience' | 'pilot'
+  > & {
     verifyAccessToken: (token: string) => Promise<void>;
     trustedProxies?: readonly string[];
   }
 ) {
   let closing = false;
+  const largeBodyGate = createLargeBodyConcurrencyGate();
   const active = new Set<() => Promise<void>>();
   const rate = createRateLimiter({
     windowMs: 60000,
     maxPerKey: 120,
     maxPerIp: 120,
   });
+  const { host, resource, protectedResource, allowedOrigins, metadataUrl } =
+    resolveBuilderHttpProfile(deps.pilot);
   const validHost = hostHeaderValidation([
-    'mcp.usebaci.com',
+    host,
     '127.0.0.1',
     'localhost',
     '[::1]',
@@ -47,12 +54,15 @@ export function createBuilderMcpHttpHandler(
     });
     res.end(JSON.stringify({ error }));
   };
-  const challenge = (res: ServerResponse) => {
+  const challenge = (res: ServerResponse, authoring: boolean) => {
+    // A requested consent scope only. Never use this hint as identity or authorization.
     res.setHeader(
       'www-authenticate',
-      builderAuthChallenge('CONNECTION_REVOKED', 'list_storefronts')._meta[
-        'mcp/www_authenticate'
-      ][0]
+      builderAuthChallenge(
+        'CONNECTION_REVOKED',
+        authoring ? 'create_storefront_draft' : 'list_storefronts',
+        metadataUrl
+      )._meta['mcp/www_authenticate'][0]
     );
     reply(res, 401, 'Reconnect Baci to continue.');
   };
@@ -69,8 +79,8 @@ export function createBuilderMcpHttpHandler(
         return;
       }
       if (!validHost(req, res)) return;
-      const url = new URL(req.url ?? '/', BUILDER_RESOURCE);
-      if (url.origin !== new URL(BUILDER_RESOURCE).origin || url.search) {
+      const url = new URL(req.url ?? '/', resource);
+      if (url.origin !== new URL(resource).origin || url.search) {
         reply(res, 404, 'Not found');
         return;
       }
@@ -93,10 +103,10 @@ export function createBuilderMcpHttpHandler(
       }
       if (url.pathname === BUILDER_METADATA_PATH && req.method === 'GET') {
         res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify(builderProtectedResource));
+        res.end(JSON.stringify(protectedResource));
         return;
       }
-      if (url.pathname !== '/builder/mcp') {
+      if (url.pathname !== BUILDER_MCP_PATH) {
         reply(res, 404, 'Not found');
         return;
       }
@@ -104,24 +114,32 @@ export function createBuilderMcpHttpHandler(
         reply(res, 400, 'This transport is stateless.');
         return;
       }
+      const authoring =
+        deps.pilot === true &&
+        req.headers['x-baci-builder-client'] === 'antigravity';
       const header = req.headers.authorization;
+      // Antigravity starts discovery with an anonymous initialize POST.
+      if (authoring && !header) {
+        challenge(res, authoring);
+        return;
+      }
       let token: string | undefined;
       if (header) {
         if (header.length > 8192 || !/^Bearer [A-Za-z0-9_.-]+$/i.test(header)) {
-          challenge(res);
+          challenge(res, authoring);
           return;
         }
         token = header.slice(7);
         try {
           await deps.verifyAccessToken(token);
         } catch {
-          challenge(res);
+          challenge(res, authoring);
           return;
         }
       }
       if (req.method !== 'POST') {
         if (!token) {
-          challenge(res);
+          challenge(res, authoring);
           return;
         }
         res.setHeader('allow', 'POST');
@@ -136,16 +154,58 @@ export function createBuilderMcpHttpHandler(
         reply(res, 415, 'JSON required');
         return;
       }
+      let streamBudget =
+        deps.experience?.enabled && token
+          ? EXPERIENCE_SOURCE_REQUEST_BYTES
+          : DEFAULT_MCP_REQUEST_BYTES;
+      let checkedPrefixCap = false;
+      let prefixBuf = Buffer.alloc(0);
       let body: unknown;
       let size = 0;
+      let releaseClaimedSlot: (() => void) | null = null;
+      let bodyReadSucceeded = false;
+      const releaseLargeSlot = () => {
+        if (!releaseClaimedSlot) return;
+        const fn = releaseClaimedSlot;
+        releaseClaimedSlot = null;
+        fn();
+      };
+      let readTimedOut = false;
+      const readTimer = setTimeout(() => {
+        readTimedOut = true;
+        req.destroy(new Error('Body read timeout'));
+      }, LARGE_BODY_READ_TIMEOUT_MS);
       const chunks: Buffer[] = [];
       try {
         for await (const chunk of req) {
           const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
           size += bytes.length;
-          if (size > 65536) {
-            // Returning from this for-await closes the Readable iterator, which
-            // destroys IncomingMessage by default (destroyOnReturn is not disabled).
+          if (prefixBuf.length < 8192) {
+            const take = Math.min(bytes.length, 8192 - prefixBuf.length);
+            prefixBuf = Buffer.concat([prefixBuf, bytes.subarray(0, take)]);
+          }
+          if (size > DEFAULT_MCP_REQUEST_BYTES && !checkedPrefixCap) {
+            checkedPrefixCap = true;
+            streamBudget = Math.min(
+              streamBudget,
+              resolveStreamingPrefixCap(prefixBuf.toString('utf8'))
+            );
+          }
+          if (
+            size > DEFAULT_MCP_REQUEST_BYTES &&
+            size <= streamBudget &&
+            !releaseClaimedSlot
+          ) {
+            releaseClaimedSlot = largeBodyGate.tryClaim(token, streamBudget);
+            if (!releaseClaimedSlot) {
+              clearTimeout(readTimer);
+              reply(res, 429, 'Too many concurrent source uploads');
+              return;
+            }
+          }
+          if (size > streamBudget) {
+            clearTimeout(readTimer);
+            releaseLargeSlot();
             reply(res, 413, 'Request too large');
             return;
           }
@@ -156,8 +216,29 @@ export function createBuilderMcpHttpHandler(
             Buffer.concat(chunks)
           )
         );
+        bodyReadSucceeded = true;
       } catch {
-        reply(res, 400, 'Invalid JSON');
+        if (!res.headersSent)
+          reply(
+            res,
+            readTimedOut ? 408 : 400,
+            readTimedOut ? 'Request timeout' : 'Invalid JSON'
+          );
+        return;
+      } finally {
+        clearTimeout(readTimer);
+        if (!bodyReadSucceeded) releaseLargeSlot();
+      }
+      if (
+        size >
+        resolveAllowedMcpBodyBytes(
+          body,
+          Boolean(deps.experience?.enabled),
+          Boolean(token)
+        )
+      ) {
+        releaseLargeSlot();
+        reply(res, 413, 'Request too large');
         return;
       }
       const controller = new AbortController();
@@ -174,6 +255,7 @@ export function createBuilderMcpHttpHandler(
       const cleanup = async () => {
         if (cleaned) return;
         cleaned = true;
+        releaseLargeSlot();
         controller.abort();
         active.delete(cleanup);
         await Promise.allSettled([transport.close(), server.close()]);
@@ -197,6 +279,7 @@ export function createBuilderMcpHttpHandler(
       } catch {
         if (!res.headersSent)
           reply(res, 500, 'Operation could not be completed. Read its status.');
+        else if (!res.writableEnded) res.end();
       } finally {
         if (res.writableEnded) await cleanup();
       }

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { connection } from 'next/server';
 import { Suspense } from 'react';
+import { isOgabasseyStaticTenant } from '@/app/(storefront)/[slug]/ogabassey-static-params';
 import { CatalogListingLoading } from '@/app/(storefront)/[slug]/storefront-loading-ui';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
 import { getCachedStorefrontProductIndex } from '@/lib/cached-storefront-product-index';
@@ -22,6 +22,7 @@ import {
   getStorefrontTwitterImages,
 } from '@/lib/storefront-social-images';
 import { isValidMerchantIdentifier } from '@/lib/validation';
+import { ProductsLeadImagePreload } from './products-lead-image-preload';
 import { ProductsPageContent } from './products-page-content';
 
 interface PageProps {
@@ -70,9 +71,7 @@ export async function generateMetadata({
   const merchant = await getRequestScopedMerchant(slug);
 
   if (!merchant) {
-    return {
-      title: 'Store Not Found',
-    };
+    notFound();
   }
 
   const productIndex = await getCachedStorefrontProductIndex(merchant.id, {
@@ -122,9 +121,7 @@ export async function generateMetadata({
   return {
     title: metadataTitle,
     description,
-    alternates: {
-      canonical: paginatedProductsUrl,
-    },
+    alternates: { canonical: paginatedProductsUrl },
     robots: getIndexableRobotsMetadata(resolvedSearchParams),
     openGraph: {
       title,
@@ -147,18 +144,39 @@ export async function generateMetadata({
   };
 }
 
-async function ProductsListingRuntime(props: PageProps) {
-  // Keep tenant/domain listing work request-bound while the page prerenders a
-  // Suspense fallback shell. Cache Components rejects route-level dynamic flags.
-  await connection();
+async function ProductsListing({ params, searchParams }: PageProps) {
+  const { slug } = await params;
+  if (!isOgabasseyStaticTenant(slug)) {
+    return <ProductsPageContent params={params} searchParams={searchParams} />;
+  }
 
-  return <ProductsPageContent {...props} />;
+  return (
+    <>
+      <div data-ogabassey-index="products">
+        <div className="oga-index-wrap px-4 pt-6 md:px-6">
+          <header className="oga-index-heading">
+            <h1>Products</h1>
+          </header>
+        </div>
+      </div>
+      <Suspense fallback={<CatalogListingLoading />}>
+        <ProductsPageContent
+          params={params}
+          searchParams={searchParams}
+          renderHeading={false}
+        />
+      </Suspense>
+    </>
+  );
 }
 
 export default function ProductsPage(props: PageProps) {
   return (
-    <Suspense fallback={<CatalogListingLoading />}>
-      <ProductsListingRuntime {...props} />
-    </Suspense>
+    <>
+      <ProductsLeadImagePreload params={props.params} />
+      <Suspense fallback={<CatalogListingLoading />}>
+        <ProductsListing {...props} />
+      </Suspense>
+    </>
   );
 }

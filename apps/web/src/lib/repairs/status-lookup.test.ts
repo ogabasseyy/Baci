@@ -63,16 +63,14 @@ describe('lookupRepairStatus', () => {
     });
   });
 
-  it('returns not found (never throws) when the RPC errors', async () => {
-    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { supabase } = makeSupabase({ data: null, error: { message: 'x' } });
-    try {
-      expect(await lookupRepairStatus(supabase, 'm-1', 9, 'x@y.com')).toEqual({
-        found: false,
-      });
-    } finally {
-      consoleSpy.mockRestore();
-    }
+  it('distinguishes a database failure from a missing repair without exposing details', async () => {
+    const { supabase } = makeSupabase({
+      data: null,
+      error: { message: 'private database detail' },
+    });
+    await expect(
+      lookupRepairStatus(supabase, 'm-1', 9, 'x@y.com')
+    ).rejects.toThrow('Repair status temporarily unavailable');
   });
 
   it('returns not found when the RPC row is not an object', async () => {

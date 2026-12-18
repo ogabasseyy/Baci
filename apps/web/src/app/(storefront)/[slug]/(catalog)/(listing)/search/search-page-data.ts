@@ -16,6 +16,7 @@ import {
   STOREFRONT_PRODUCTS_PER_PAGE,
 } from '@/lib/storefront-pagination';
 import { getStorefrontPathPrefix } from '@/lib/storefront-path-prefix';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import {
   getStorefrontSearchProducts,
   type StorefrontSearchProductsPage,
@@ -25,7 +26,10 @@ import {
   STOREFRONT_SEARCH_MAX_PAGE,
 } from '@/lib/storefront-search-params';
 import { getStorefrontSearchFacets } from '@/lib/storefront-search-refined-products';
-import { isValidMerchantIdentifier } from '@/lib/validation';
+import {
+  isDomainIdentifier,
+  isValidMerchantIdentifier,
+} from '@/lib/validation';
 
 export interface SearchPageDataInput {
   params: Promise<{ slug: string }>;
@@ -85,8 +89,26 @@ export async function loadSearchPageData({
     notFound();
   }
 
+  if (isStorefrontUnpublished(merchant)) {
+    return {
+      refinements,
+      invalidFilters,
+      merchant,
+      page: 1,
+      pathPrefix: '',
+      query,
+      redirectHref: null,
+      searchBasePath: '/search',
+      searchFailed: false,
+      searchResult: null,
+      storeUrl: '',
+    };
+  }
+
   const headersList = await headers();
-  const pathPrefix = getStorefrontPathPrefix(headersList, merchant);
+  const pathPrefix = isDomainIdentifier(slug)
+    ? ''
+    : getStorefrontPathPrefix(headersList, merchant);
   const searchBasePath = `${pathPrefix}/search`;
   const storeUrl = buildRequestScopedStoreUrl(merchant, headersList);
   const href = (targetQuery: string, targetPage: number) =>

@@ -81,6 +81,40 @@ describe('mapBranchMutationError', () => {
     await expect(response.json()).resolves.toEqual({ error: 'Forbidden' });
   });
 
+  it('maps database plan-gate failures to 402 requires_upgrade', async () => {
+    const response = mapBranchMutationError(
+      {
+        code: 'requires_upgrade',
+        message: 'Multi-branch support requires Baci Pro',
+      },
+      'Fallback'
+    );
+
+    expect(response.status).toBe(402);
+    await expect(response.json()).resolves.toEqual({
+      code: 'requires_upgrade',
+      error: 'Multi-branch support requires Baci Pro',
+    });
+
+    const pgrstResponse = mapBranchMutationError(
+      {
+        code: 'PGRST',
+        details: JSON.stringify({ status: 402 }),
+        message: JSON.stringify({
+          code: 'requires_upgrade',
+          message: 'Multi-branch support requires Baci Pro',
+        }),
+      },
+      'Fallback'
+    );
+
+    expect(pgrstResponse.status).toBe(402);
+    await expect(pgrstResponse.json()).resolves.toEqual({
+      code: 'requires_upgrade',
+      error: 'Multi-branch support requires Baci Pro',
+    });
+  });
+
   it('maps last active branch guard failures to 409', async () => {
     const response = mapBranchMutationError(
       { code: '23514', message: 'Cannot deactivate the only active branch' },

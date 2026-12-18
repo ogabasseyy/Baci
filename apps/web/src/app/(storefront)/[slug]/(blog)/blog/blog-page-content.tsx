@@ -1,4 +1,5 @@
 import { notFound, permanentRedirect, redirect } from 'next/navigation';
+import { StorefrontRouteAppearance } from '@/app/(storefront)/storefront-route-appearance';
 import { InformationalClusterIndex } from '@/components/storefront/ogabassey/seo/informational-cluster-index';
 import { getBlogAuthorPageLinks } from '@/lib/blog-authors';
 import { BLOG_LISTING_PAGE_SIZE } from '@/lib/blog-listing-page-size';
@@ -11,6 +12,7 @@ import { asRoute } from '@/lib/routes';
 import { buildStoreUrl } from '@/lib/store-url';
 import { buildBlogClusterCollections } from '@/lib/storefront-content/build-blog-cluster-collections';
 import { loadClassifiedClusterPosts } from '@/lib/storefront-content/load-classified-cluster-posts';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import {
   clampBlogSearchQuery,
   evaluateStorefrontSlugSafety,
@@ -84,6 +86,9 @@ export async function BlogPageContent({
     notFound();
   }
   const { merchant, posts, categories, totalPosts, searchQuery } = data;
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
   const liveFeaturedSlug = posts[0]?.slug;
   const snapshotSlug = ogabasseyBlogLcpSnapshot.featuredPost.slug;
   const hideLiveFeatured = shouldHideLiveBlogFeaturedStory({
@@ -195,7 +200,6 @@ export async function BlogPageContent({
     currentPage,
     isCleanCategoryRoute,
     itemListSchemaUrl,
-    merchantLogoUrl: merchant.logo_url,
     merchantName: merchant.business_name,
     organizationId,
     posts,
@@ -228,6 +232,7 @@ export async function BlogPageContent({
       hideLiveFeatured,
       itemListSchema: schemas.itemListSchema as JsonLdScriptData | undefined,
       merchantName: merchant.business_name,
+      merchantSlug: merchant.slug || slug,
       organizationSchema: organizationSchema as JsonLdScriptData,
       paginationHeadLinks,
       posts,
@@ -237,7 +242,11 @@ export async function BlogPageContent({
       totalPages,
     });
     if (templatePage) {
-      return templatePage;
+      return (
+        <StorefrontRouteAppearance identifier={templateId}>
+          {templatePage}
+        </StorefrontRouteAppearance>
+      );
     }
   }
 

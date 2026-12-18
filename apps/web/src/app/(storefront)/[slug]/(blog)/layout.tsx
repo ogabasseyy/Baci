@@ -1,6 +1,7 @@
 import '@/app/(storefront)/storefront-core.css';
 import '@/app/(storefront)/storefront-blog.css';
-import type { ReactNode } from 'react';
+import '@/app/(storefront)/storefront-blog-theme.css';
+import { type ReactNode, Suspense } from 'react';
 
 // Match utility routes: the parent [slug] request boundary otherwise hides
 // leaf loading.tsx during instant static-shell validation, so /blog paints
@@ -16,5 +17,7 @@ export default function StorefrontBlogCssLayout({
 }: {
   children: ReactNode;
 }) {
-  return children;
+  // Cold slug paths and legacy redirects can suspend before a page returns
+  // its own listing or article boundary.
+  return <Suspense fallback={null}>{children}</Suspense>;
 }

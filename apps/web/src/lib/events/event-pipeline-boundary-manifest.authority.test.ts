@@ -61,15 +61,21 @@ describe('event pipeline authority importer boundary', () => {
       'apps/web/src/lib/immediate-order/confirmation-email.ts',
       'apps/web/src/app/api/payments/credit-direct/webhook/customer-inventory-failure.ts',
       'apps/web/src/lib/send-manual-order-document.ts',
+      'apps/web/src/lib/feedback/send-feedback-report-email.ts',
+      'apps/web/src/scripts/reconcile-vtu-processing.ts',
+      'apps/web/src/scripts/purge-jumia-self-authorization-discoveries.ts',
+      'apps/web/src/scripts/cleanup-checkout-shipping-recovery-previews.ts',
     ]);
     expect(manifest.authority.serviceImporters).toEqual([
       'apps/web/src/app/api/cron/drain-cache-invalidations/route.ts',
       'apps/web/src/app/api/cron/process-redvault-refunds/route.ts',
+      'apps/web/src/lib/chatwoot/santa-savings-review-queue.ts',
       'apps/web/src/app/api/analytics/conversion/route.ts',
       'apps/web/src/app/api/events/route.ts',
       'apps/web/src/lib/events/event-pipeline-service-role-test-client.ts',
       'apps/web/src/lib/ads/server-credential-client.ts',
       'apps/web/src/lib/ads/server-spend-client.ts',
+      'apps/web/src/app/api/cron/piggyvest-invoice-confirm/route.ts',
       'apps/web/src/lib/jumia/server-credential-client.ts',
       'apps/web/src/lib/loyalty/server-resolver-client.ts',
       'apps/web/src/lib/receipts/server-login-hint-client.ts',
@@ -81,6 +87,9 @@ describe('event pipeline authority importer boundary', () => {
       'apps/web/src/scripts/process-domain-events.ts',
       'apps/web/src/scripts/process-event-deliveries.ts',
       'apps/web/src/scripts/process-merchant-onboarding-emails.ts',
+      'apps/web/src/scripts/process-order-cancellation-side-effects.ts',
+      'apps/web/src/scripts/process-order-notifications.ts',
+      'apps/web/src/scripts/publish-scheduled-posts.ts',
     ]);
     expect(manifest.authority.servicePaths).toEqual([
       ...eventPipelineAuthorityServicePaths,
@@ -88,6 +97,22 @@ describe('event pipeline authority importer boundary', () => {
     expect(manifest.authority.operationalServiceImporters).toEqual([
       'apps/web/src/scripts/reconcile-paystack-unmatched-partial.ts',
     ]);
+  });
+
+  it('keeps the unbranded Santa staff review client exclusive to its queue', () => {
+    const route = 'apps/web/src/lib/chatwoot/santa-savings-review-queue.ts';
+    const sibling = 'apps/web/src/app/api/cron/santa-savings-review/route.ts';
+    const source = ts.createSourceFile(
+      route,
+      "import { createServiceClient } from '@/lib/supabase/service'; createServiceClient();",
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TS
+    );
+    expect(authorityFindings(route, source)).toEqual([]);
+    expect(authorityFindings(sibling, source)).toContain(
+      `${sibling}: unauthorized service factory importer`
+    );
   });
 
   it('allows the dedicated Ads credential sentinel only in its server helper', () => {

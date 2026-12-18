@@ -186,3 +186,71 @@ it('surfaces a deactivated draft category instead of showing all categories', ()
   ).toBeInTheDocument();
   expect(screen.getByRole('combobox', { name: 'Category' })).toHaveValue('c2');
 });
+
+it('assigns explicit id, name, and label associations to every filter form control', () => {
+  const { container } = render(
+    <SearchRefinementFields
+      brands={['Apple', 'Samsung', 'LG', 'HP', 'Dell', 'Asus', 'Acer']}
+      categories={[{ id: 'c1', name: 'Phones' }]}
+      processors={['A18 Pro']}
+      draft={createRefinementDraft({ brands: [], sort: 'relevance' })}
+      onChange={vi.fn()}
+    />
+  );
+
+  const expectedControls = [
+    {
+      element: screen.getByRole('combobox', { name: 'Category' }),
+      name: 'category',
+    },
+    {
+      element: screen.getByLabelText('Minimum price (₦)'),
+      name: 'minPrice',
+    },
+    {
+      element: screen.getByLabelText('Maximum price (₦)'),
+      name: 'maxPrice',
+    },
+    {
+      element: screen.getByRole('searchbox', { name: 'Search brands' }),
+      name: 'brandSearch',
+    },
+    {
+      element: screen.getByRole('checkbox', { name: 'Apple' }),
+      name: 'brand',
+    },
+    {
+      element: screen.getByRole('combobox', { name: 'Processor' }),
+      name: 'processor',
+    },
+    {
+      element: screen.getByRole('combobox', { name: 'Condition' }),
+      name: 'condition',
+    },
+    {
+      element: screen.getByRole('combobox', { name: 'Rating' }),
+      name: 'minRating',
+    },
+  ];
+
+  const ids = new Set<string>();
+  for (const { element, name } of expectedControls) {
+    const id = element.getAttribute('id');
+    expect(id).toBeTruthy();
+    expect(element).toHaveAttribute('name', name);
+    expect(container.querySelector(`label[for="${id}"]`)).not.toBeNull();
+    ids.add(id ?? '');
+  }
+  expect(ids.size).toBe(expectedControls.length);
+
+  // Filtering the brand list must not shift an existing brand checkbox's ID.
+  const samsungBeforeFilter = screen
+    .getByRole('checkbox', { name: 'Samsung' })
+    .getAttribute('id');
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search brands' }), {
+    target: { value: 'Sam' },
+  });
+  expect(
+    screen.getByRole('checkbox', { name: 'Samsung' }).getAttribute('id')
+  ).toBe(samsungBeforeFilter);
+});

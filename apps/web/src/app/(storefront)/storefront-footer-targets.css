@@ -1,0 +1,15 @@
+@layer components {
+  .ogabassey-footer a,
+  footer[aria-label="Semantic storefront footer"] a {
+    align-items: center;
+    display: inline-flex;
+    justify-content: center;
+    min-height: 1.5rem;
+    min-width: 1.5rem;
+  }
+
+  .ogabassey-footer address a {
+    display: inline-block;
+    line-height: 1.5rem;
+  }
+}

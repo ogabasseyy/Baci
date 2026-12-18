@@ -4,10 +4,12 @@ import {
   cartLineIdentity,
   SHARED_CART_MAX_QUANTITY_PER_LINE,
 } from '@baci/shared/cart';
-
+import { santaMinorUnits } from '@baci/shared/lib';
 import type { Product } from '@/lib/products';
-
 import type { AddToCartOptions, SharedCartDisplayItem } from './cart-types';
+import { type PendingCartAdds, planVariantAdd } from './plan-variant-add';
+import { canAddSantaOffer } from './santa-offer-add';
+import { isPinnedSantaLine } from './santa-recovery-storage';
 import {
   findMatchingLineIndex,
   targetForLine,
@@ -19,16 +21,40 @@ import {
   type SharedCartIntent,
 } from './shared-cart-reducer';
 import type { SharedCartRuntime } from './use-shared-cart-runtime';
+import { verifiedCartJournal } from './verified-cart-journal';
 
-export function createCartActions(context: SharedCartRuntime) {
+export function createCartActions(
+  context: SharedCartRuntime,
+  merchantCurrency?: string | null,
+  pending: PendingCartAdds = new WeakMap(),
+  recoveryOperationId?: string
+) {
   const { enabled, dispatch, stateRef, generationRef, tempCounterRef } =
     context;
 
   function enqueueIntent(intent: SharedCartIntent): void {
     if (!enabled) return;
     const generation = generationRef.current;
+    const operationId = recoveryOperationId ?? crypto.randomUUID();
+    const current = stateRef.current;
+    if (intent.kind === 'remove' || intent.kind === 'clear')
+      verifiedCartJournal(context).cancel(intent, current.queue);
+    if (
+      !recoveryOperationId &&
+      intent.kind === 'add' &&
+      intent.options?.verifiedVariant === true &&
+      !current.queue.length &&
+      !current.display.length &&
+      !current.confirmed?.lines.length
+    ) {
+      verifiedCartJournal(context).start(
+        operationId,
+        intent,
+        current.confirmed
+      );
+    }
     dispatch({
-      entry: { intent, operationId: crypto.randomUUID() },
+      entry: { intent, operationId },
       generation,
       type: 'command/enqueue',
     });
@@ -38,8 +64,8 @@ export function createCartActions(context: SharedCartRuntime) {
     product: Product,
     quantity = 1,
     options?: AddToCartOptions
-  ): void {
-    if (!enabled) return;
+  ): number {
+    if (!enabled) return 0;
     // Mirror gateAddToCart exactly: an award id alone (no token yet)
     // exempts the reserved unit from the stock guard and pins quantity.
     const productRecord = product as unknown as Record<string, unknown>;
@@ -50,10 +76,22 @@ export function createCartActions(context: SharedCartRuntime) {
         productRecord.isQuizPrize
     );
     if (product.manage_stock && product.stock <= 0 && !isVoucherProduct) {
-      return;
+      return 0;
     }
-    if (options?.variantRequired && !options?.variantId) return;
+    if (options?.variantRequired && !options?.variantId) return 0;
     const current = stateRef.current;
+    const santaOffer = options?.santaOffer;
+    if (
+      santaOffer &&
+      !canAddSantaOffer(
+        santaOffer,
+        product,
+        quantity,
+        current.display.some((line) => line.id === product.id),
+        current.confirmed?.currency ?? merchantCurrency
+      )
+    )
+      return 0;
     const key = cartLineIdentity(
       cartItemToIdentity({
         condition: options?.condition,
@@ -89,16 +127,28 @@ export function createCartActions(context: SharedCartRuntime) {
           // A fresh add carries no negotiation attachments, so only
           // the ordinary lane counts toward its per-line cap; a
           // negotiated sibling is a separate server line.
-          displayLineMatchesAddLane(line, { voucherToken, voucherAwardId })
+          displayLineMatchesAddLane(line, {
+            voucherToken,
+            voucherAwardId,
+            isSantaOffer: Boolean(santaOffer),
+          })
       )
       .reduce((sum, line) => sum + line.quantity, 0);
     let sendQuantity = Math.max(1, Math.floor(quantity));
-    if (isVoucherProduct) sendQuantity = 1;
+    if (isVoucherProduct || santaOffer) sendQuantity = 1;
     sendQuantity = Math.min(
       sendQuantity,
       SHARED_CART_MAX_QUANTITY_PER_LINE - existing
     );
-    if (sendQuantity <= 0) return;
+    if (sendQuantity <= 0) return 0;
+    const record = planVariantAdd(
+      pending,
+      current.display,
+      product,
+      sendQuantity,
+      options
+    );
+    if (!record) return 0;
     tempCounterRef.current += 1;
     const tempId = `t${tempCounterRef.current}-${Date.now().toString(36)}`;
     dispatch({
@@ -108,11 +158,29 @@ export function createCartActions(context: SharedCartRuntime) {
     });
     enqueueIntent({
       kind: 'add',
+      ...(recoveryOperationId ? { recovered: true } : {}),
       options,
       product,
       quantity: sendQuantity,
       tempId,
+      ...(santaOffer
+        ? {
+            attachments: {
+              isSantaOffer: true,
+              ...(santaOffer.grantedPrice < product.price
+                ? {
+                    negotiatedUnitPriceMinor: santaMinorUnits(
+                      santaOffer.grantedPrice
+                    ),
+                    negotiationStatus: 'accepted' as const,
+                  }
+                : {}),
+            },
+          }
+        : {}),
     });
+    record(sendQuantity);
+    return sendQuantity;
   }
 
   function removeFromCart(
@@ -156,6 +224,17 @@ export function createCartActions(context: SharedCartRuntime) {
       SHARED_CART_MAX_QUANTITY_PER_LINE,
       Math.max(minimum, Math.floor(quantity))
     );
+    if (
+      clamped > 1 &&
+      (line.isSantaOffer ||
+        isPinnedSantaLine(
+          context.merchantSlug,
+          current.cartId,
+          line.serverLineId
+        ))
+    ) {
+      return;
+    }
     enqueueIntent({
       kind: 'set_quantity',
       quantity: clamped,

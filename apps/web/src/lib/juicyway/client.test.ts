@@ -151,6 +151,7 @@ describe('juicywayRequest', () => {
       expect.any(String),
       expect.objectContaining({
         headers: expect.objectContaining({
+          Accept: 'application/json',
           'Content-Type': 'application/json',
           Authorization: 'sk_test_secret',
           'X-Custom': 'value',

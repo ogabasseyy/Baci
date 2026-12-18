@@ -40,6 +40,11 @@ describe('CheckoutOverlays', () => {
     const colors = { primary: '#000' };
     const shipping = { state: 'Lagos' };
     const crypto = { enabled: true };
+    const oxygenConflict = {
+      openOrder: null,
+      requestChoice: jest.fn(),
+      resolveChoice: jest.fn(),
+    };
     const redvaultReview = { orderId: 'order-1' };
 
     render(
@@ -52,6 +57,7 @@ describe('CheckoutOverlays', () => {
         watchedCity="Ikeja"
         watchedState="Lagos"
         crypto={crypto as never}
+        oxygenConflict={oxygenConflict}
         clearCart={clearCart}
         isProcessing={false}
         removeClippedSubviews={true}
@@ -78,6 +84,7 @@ describe('CheckoutOverlays', () => {
     expect(mockPaymentProps).toHaveBeenCalledWith(
       expect.objectContaining({
         crypto,
+        oxygenConflict,
         clearCart,
         colors,
         isProcessing: false,

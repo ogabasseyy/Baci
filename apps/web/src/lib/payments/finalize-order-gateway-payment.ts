@@ -2,6 +2,7 @@ import { logger } from '@/lib/logger';
 import { classifyPaidOrderReplay } from '@/lib/payments/classify-paid-order-replay';
 import { confirmPaidOrderInventoryOrRollback } from '@/lib/payments/confirm-paid-order-inventory';
 import { fileBlockedOrderPaymentReview } from '@/lib/payments/file-blocked-order-payment-review';
+import { fileSettlementCaptureFailureReview } from '@/lib/payments/file-settlement-capture-failure-review';
 import type {
   FinalizeOrderGatewayPaymentArgs,
   FinalizeOrderGatewayPaymentOutcome,
@@ -12,15 +13,18 @@ export type {
   FinalizeOrderGatewayPaymentTransaction,
 } from './finalize-order-gateway-payment-types';
 
-import { fileSettlementCaptureFailureReview } from '@/lib/payments/file-settlement-capture-failure-review';
+import { captureRichPaidOrderPaymentCompleted } from '@/lib/payments/capture-rich-paid-order-payment-completed';
+import {
+  handlePaidOrderSideEffectError,
+  recordPostCompletionFailure,
+} from '@/lib/payments/finalize-order-gateway-payment-recovery';
 import { schedulePaidOrderNotifications } from '@/lib/payments/notify-paid-order';
 import { toRichPaidOrder } from '@/lib/payments/paid-order-normalization';
-import { persistPaidOrderSideEffectRetry } from '@/lib/payments/paid-order-retry-persistence';
 import { PAID_ORDER_RICH_SELECT } from '@/lib/payments/paid-order-rich-select';
-import { persistPrePushRetryMarkers } from '@/lib/payments/persist-pre-push-retry-markers';
 import { resolveOrderGatewayCompletion } from '@/lib/payments/resolve-order-gateway-completion';
 import { runPaidOrderSideEffects } from '@/lib/payments/run-paid-order-side-effects';
 import { settleCapturedOrderPayment } from '@/lib/payments/settle-captured-order-payment';
+import { hasIncompleteSideEffects } from '@/lib/payments/side-effect-completion';
 
 export async function finalizeOrderGatewayPayment({
   supabase,
@@ -29,27 +33,34 @@ export async function finalizeOrderGatewayPayment({
   gateway,
   reference,
   gatewayResponse,
-  wonTransactionFlip,
+  wonTransactionFlip: externalTransactionFlip = false,
   actor,
   scheduleAfter,
   signal,
   fallbackDeadlineMs,
   emailMaxAttemptsPerSender,
   expectedOutstandingMinor,
+  expectedBankOfferTerminalStatus,
 }: FinalizeOrderGatewayPaymentArgs): Promise<FinalizeOrderGatewayPaymentOutcome> {
   const result = await resolveOrderGatewayCompletion({
     actor,
+    expectedBankOfferTerminalStatus,
     expectedOutstandingMinor,
     gateway,
     gatewayResponse,
     merchantId: transaction.merchant_id,
     orderId,
     reference,
+    signal,
     supabase,
     transactionId: transaction.id,
   });
   if (!result.ok) return result.outcome;
   const completion = result.completion;
+  const wonTransactionFlip =
+    'atomicTransactionFlip' in result
+      ? result.atomicTransactionFlip
+      : externalTransactionFlip;
 
   const blockedOutcome = await fileBlockedOrderPaymentReview({
     completion,
@@ -59,9 +70,7 @@ export async function finalizeOrderGatewayPayment({
     transactionGatewayReference: transaction.gateway_reference,
     transactionId: transaction.id,
   });
-  if (blockedOutcome) {
-    return blockedOutcome;
-  }
+  if (blockedOutcome) return blockedOutcome;
 
   const {
     capturedOnAlreadyPaidOrder,
@@ -87,6 +96,22 @@ export async function finalizeOrderGatewayPayment({
     };
   }
 
+  const recordFailure = (error: unknown, logMessage: string) =>
+    recordPostCompletionFailure({
+      fileSettlementCaptureFailureReview,
+      capturedOnAlreadyPaidOrder,
+      error,
+      gateway,
+      logMessage,
+      orderId,
+      orderUpdated: completion.order_updated,
+      reference,
+      supabase,
+      transactionGatewayReference: transaction.gateway_reference,
+      transactionId: transaction.id,
+      wonTransactionFlip,
+    });
+
   const { data: order, error: orderFetchError } = await supabase
     .from('orders')
     .select(PAID_ORDER_RICH_SELECT)
@@ -94,27 +119,12 @@ export async function finalizeOrderGatewayPayment({
     .single();
 
   if (orderFetchError || !order) {
-    // Order IS paid, side effects have not run: persist pre-push markers so
-    // the cron drain finds it even after redeliveries are exhausted (the
-    // wedge sweep only scans NOT-paid orders).
-    if (capturedOnAlreadyPaidOrder) {
-      await fileSettlementCaptureFailureReview({
-        error: orderFetchError,
-        gateway,
-        orderId,
-        reference: transaction.gateway_reference ?? reference,
-        transactionId: transaction.id,
-      });
-    } else if (wonTransactionFlip || completion.order_updated) {
-      await persistPrePushRetryMarkers({
-        error: orderFetchError,
-        logMessage: 'Paid order fetch failed after atomic completion',
-        orderId,
-        reference,
-        supabase,
-        transactionId: transaction.id,
-      });
-    }
+    // Order IS paid, side effects have not run: persist pre-push markers so the
+    // cron drain finds it past redeliveries (the wedge sweep skips paid orders).
+    await recordFailure(
+      orderFetchError,
+      'Paid order fetch failed after atomic completion'
+    );
     return { error: orderFetchError, kind: 'order_fetch_failed' };
   }
 
@@ -125,24 +135,10 @@ export async function finalizeOrderGatewayPayment({
     });
   } catch (normalizationError) {
     // Same recovery contract as a failed fetch.
-    if (capturedOnAlreadyPaidOrder) {
-      await fileSettlementCaptureFailureReview({
-        error: normalizationError,
-        gateway,
-        orderId,
-        reference: transaction.gateway_reference ?? reference,
-        transactionId: transaction.id,
-      });
-    } else if (wonTransactionFlip || completion.order_updated) {
-      await persistPrePushRetryMarkers({
-        error: normalizationError,
-        logMessage: 'Paid order payload failed normalization after completion',
-        orderId,
-        reference,
-        supabase,
-        transactionId: transaction.id,
-      });
-    }
+    await recordFailure(
+      normalizationError,
+      'Paid order payload failed normalization after completion'
+    );
     return { error: normalizationError, kind: 'order_fetch_failed' };
   }
 
@@ -176,7 +172,17 @@ export async function finalizeOrderGatewayPayment({
     };
   }
 
-  if (shouldNotify) {
+  if (
+    !capturedOnAlreadyPaidOrder &&
+    !result.redvaultDuplicate &&
+    shouldNotify
+  ) {
+    await captureRichPaidOrderPaymentCompleted(richOrder, {
+      gateway,
+      paidAt:
+        result.verifiedGatewayResponse?.paid_at ?? gatewayResponse?.paid_at,
+      reference,
+    });
     schedulePaidOrderNotifications({
       merchantId: transaction.merchant_id,
       richOrder,
@@ -198,6 +204,7 @@ export async function finalizeOrderGatewayPayment({
       healed,
       kind: 'completed',
       orderNumber: completion.order_number ?? null,
+      sideEffectsIncomplete: true,
     };
   }
 
@@ -206,7 +213,7 @@ export async function finalizeOrderGatewayPayment({
     emailMaxAttemptsPerSender,
     externalGatewayReference: reference,
     fallbackDeadlineMs,
-    gatewayResponse,
+    gatewayResponse: result.verifiedGatewayResponse,
     order: richOrder,
     scheduleAfter,
     settlementGateway: gateway,
@@ -222,6 +229,7 @@ export async function finalizeOrderGatewayPayment({
     },
   };
 
+  let sideEffectsIncomplete = true;
   try {
     if (capturedOnAlreadyPaidOrder) {
       await settleCapturedOrderPayment(sideEffectArgs);
@@ -239,6 +247,7 @@ export async function finalizeOrderGatewayPayment({
     }
 
     const sideEffectsResult = await runPaidOrderSideEffects(sideEffectArgs);
+    sideEffectsIncomplete = hasIncompleteSideEffects(sideEffectsResult);
     logger.info({
       concurrentTakeoverSteps: sideEffectsResult.concurrentTakeoverSteps,
       failedSteps: sideEffectsResult.failedSteps,
@@ -249,41 +258,20 @@ export async function finalizeOrderGatewayPayment({
       skippedSteps: sideEffectsResult.skippedSteps,
     });
   } catch (sideEffectError) {
-    if (capturedOnAlreadyPaidOrder) {
-      await fileSettlementCaptureFailureReview({
-        error: sideEffectError,
-        gateway,
-        orderId: richOrder.id,
-        reference: transaction.gateway_reference ?? reference,
-        transactionId: transaction.id,
-      });
-      logger.error({
-        error: sideEffectError,
-        message: 'Settlement-only capture failed and was filed for review',
-        orderId: richOrder.id,
-        reference,
-        transactionId: transaction.id,
-      });
-      return { error: sideEffectError, kind: 'completion_failed' };
-    }
-
-    await persistPaidOrderSideEffectRetry({
-      error: sideEffectError,
+    const recovery = await handlePaidOrderSideEffectError({
+      fileSettlementCaptureFailureReview,
+      capturedOnAlreadyPaidOrder,
+      gateway,
       orderId: richOrder.id,
       reference,
+      sideEffectError,
       supabase,
-      transaction: { id: transaction.id },
-    });
-    logger.error({
-      error:
-        sideEffectError instanceof Error
-          ? { message: sideEffectError.message, stack: sideEffectError.stack }
-          : sideEffectError,
-      message: 'Paid order side effects failed after payment completion',
-      orderId: richOrder.id,
-      reference,
+      transactionGatewayReference: transaction.gateway_reference,
       transactionId: transaction.id,
     });
+    if (recovery.capturedFailureOutcome) {
+      return recovery.capturedFailureOutcome;
+    }
   }
 
   return {
@@ -291,5 +279,6 @@ export async function finalizeOrderGatewayPayment({
     healed,
     kind: 'completed',
     orderNumber: completion.order_number ?? null,
+    ...(sideEffectsIncomplete && { sideEffectsIncomplete: true as const }),
   };
 }

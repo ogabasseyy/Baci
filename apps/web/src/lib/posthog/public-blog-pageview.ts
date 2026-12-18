@@ -7,6 +7,7 @@ import {
 } from '@/lib/posthog/boot-free-capture';
 import { resolvePostHogWebTenantContext } from '@/lib/posthog/client-config';
 import type { PostHogEnv } from '@/lib/posthog/config';
+import { isBlogSmartphoneProductPath } from '@/lib/posthog/is-blog-smartphone-product-path';
 import {
   getPostHogPersistenceKey,
   readPostHogPersistedIdentity,
@@ -210,6 +211,17 @@ export function capturePublicBlogPageview(
   );
   lastCapturedPublicBlogPageviewUrl = currentUrl;
 
+  sendPublicBlogEvent(projectToken, env, currentUrl, '$pageview', attribution);
+}
+
+function sendPublicBlogEvent(
+  projectToken: string,
+  env: PostHogEnv,
+  currentUrl: string,
+  event: string,
+  attribution?: PublicBlogAttribution,
+  productPath?: string
+): void {
   const url = buildSanitizedUrl(currentUrl);
   const sanitizedUrl = url.href;
   const captureUrl = buildPostHogCaptureUrl(env);
@@ -221,13 +233,16 @@ export function capturePublicBlogPageview(
   const body = JSON.stringify({
     api_key: projectToken,
     distinct_id: distinctId,
-    event: '$pageview',
+    event,
     properties: {
       $current_url: sanitizedUrl,
       $host: url.hostname,
       $pathname: url.pathname,
       $process_person_profile: false,
       ...attribution,
+      ...(productPath && isBlogSmartphoneProductPath(productPath)
+        ? { product_path: productPath }
+        : {}),
       ...tenantContext,
       app_surface: 'web',
       capture_mode: 'public_blog_lightweight',
@@ -237,6 +252,34 @@ export function capturePublicBlogPageview(
   });
 
   sendBootFreeCaptureEvent(captureUrl, body);
+}
+
+export function capturePublicBlogInteraction(
+  event: string,
+  env: PostHogEnv = DEFAULT_PUBLIC_BLOG_POSTHOG_ENV,
+  currentUrl = resolveCurrentUrl(),
+  productPath?: string
+): void {
+  const token = env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN?.trim();
+  if (
+    !token ||
+    !currentUrl ||
+    !isAnalyticsAllowed() ||
+    isLikelyBotUserAgent() ||
+    hasPostHogOptedOut(token)
+  )
+    return;
+
+  sendPublicBlogEvent(
+    token,
+    env,
+    currentUrl,
+    event,
+    getPublicBlogAttribution(
+      new URL(currentUrl, getBrowserOrigin() ?? DEFAULT_PUBLIC_BLOG_URL_BASE)
+    ),
+    productPath
+  );
 }
 
 export function resetPublicBlogPageviewDedupe(): void {

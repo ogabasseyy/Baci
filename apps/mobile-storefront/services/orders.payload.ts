@@ -1,23 +1,37 @@
+import { normalizePostHogDistinctId } from '@baci/shared/contracts';
 import type { CreateOrderRequest } from './orders.schemas';
 import { getInitialPaymentStatus } from './payment-status';
 
 interface BuildOrderPayloadInput {
   merchantId: string;
+  posthogDistinctId?: string;
   request: CreateOrderRequest;
   userId?: string;
 }
 
 export function buildOrderPayload({
   merchantId,
+  posthogDistinctId,
   request,
   userId,
 }: BuildOrderPayloadInput) {
+  const resolvedDistinctId = normalizePostHogDistinctId(
+    posthogDistinctId ?? request.ad_tracking?.posthog_distinct_id
+  );
   return {
     merchant_id: merchantId,
     ...(request.shared_cart ? { shared_cart: request.shared_cart } : {}),
     customer_email: request.customer_email,
     customer_name: request.customer_name,
     customer_phone: request.customer_phone,
+    ...(request.payment_method === 'invoice' &&
+    request.billing_company_name?.trim()
+      ? { billing_company_name: request.billing_company_name.trim() }
+      : {}),
+    ...(request.payment_method === 'invoice' &&
+    request.invoice_due_days !== undefined
+      ? { invoice_due_days: request.invoice_due_days }
+      : {}),
     items: request.items.map((item) => ({
       id: item.id,
       ...(item.cart_line_id ? { cart_line_id: item.cart_line_id } : {}),
@@ -63,6 +77,9 @@ export function buildOrderPayload({
       notes: request.shipping_address.notes || '',
     },
     source: 'mobile_app',
+    ...(resolvedDistinctId
+      ? { ad_tracking: { posthog_distinct_id: resolvedDistinctId } }
+      : {}),
     ...(userId && { user_id: userId }),
     ...(request.use_wallet_credit === true &&
       typeof request.wallet_amount === 'number' &&

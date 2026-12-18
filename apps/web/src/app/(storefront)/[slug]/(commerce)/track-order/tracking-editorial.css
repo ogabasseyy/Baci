@@ -1,0 +1,125 @@
+.order-tracking {
+  --tracking-card: var(--store-surface, light-dark(#fff, #1e1e1e));
+  --tracking-ink: var(--store-background-text, light-dark(#231f1c, #f8f4ef));
+  --tracking-muted: light-dark(#625a53, #c9c0b9);
+  --tracking-line: light-dark(#e7ded7, #48403a);
+  --tracking-soft: light-dark(#f4efea, #292623);
+  --tracking-accent: var(--store-primary, #a12127);
+  --tracking-active: var(--store-primary, #b62229);
+  --tracking-active-ink: var(--store-primary-text, #fff);
+  color: var(--tracking-ink);
+}
+
+.order-tracking.ogabassey-tracking {
+  max-width: 68rem;
+}
+
+.ogabassey-tracking .tracking-intro {
+  padding: clamp(20px, 4vw, 40px);
+  background: var(--tracking-soft);
+  border: 1px solid var(--tracking-line);
+  border-radius: 24px;
+}
+
+.ogabassey-tracking h1 {
+  font-size: clamp(1.9rem, 4vw, 3rem);
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+
+.ogabassey-tracking .bg-card {
+  background: var(--tracking-card);
+  border-color: var(--tracking-line);
+  border-radius: 20px;
+  box-shadow: none;
+  color: var(--tracking-ink);
+}
+
+.ogabassey-tracking .text-muted-foreground {
+  color: var(--tracking-muted);
+}
+
+.ogabassey-tracking .tracking-lookup input {
+  min-height: 48px;
+  border-radius: 12px;
+  border-color: var(--tracking-line);
+  background: var(--tracking-soft);
+  color: var(--tracking-ink);
+}
+
+.ogabassey-tracking .tracking-submit {
+  min-height: 48px;
+  border-radius: 12px;
+  background: var(--tracking-active);
+  color: var(--tracking-active-ink);
+}
+
+.ogabassey-tracking .tracking-submit:hover {
+  filter: brightness(0.94);
+}
+
+.order-tracking :is(a, button, input):focus-visible {
+  outline: 2px solid var(--tracking-accent);
+  outline-offset: 3px;
+}
+
+.tracking-error {
+  background: light-dark(#fff0ec, #3d2422);
+  border-color: light-dark(#e8bfb8, #774742);
+  color: light-dark(#a12127, #ffbbb5);
+}
+
+.tracking-stage-track {
+  position: absolute;
+  inset-inline: 12.5%;
+  top: 17px;
+  height: 3px;
+  background: var(--tracking-line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.tracking-stage-track > div {
+  height: 100%;
+  background: var(--tracking-active);
+}
+
+.tracking-stage-marker {
+  width: 36px;
+  height: 36px;
+}
+
+.tracking-stage-marker-current {
+  background: var(--tracking-active);
+  border-color: var(--tracking-active);
+  color: var(--tracking-active-ink);
+}
+
+.tracking-stage-marker-pending {
+  background: var(--tracking-card);
+  border-color: var(--tracking-line);
+}
+
+.tracking-stage-label {
+  font-size: clamp(0.7rem, 2.9vw, 0.875rem);
+}
+
+.tracking-stage-label-current {
+  color: var(--tracking-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .order-tracking .animate-pulse {
+    animation: none;
+  }
+}
+
+.tracking-stage-marker-active {
+  outline: 2px solid var(--tracking-accent);
+  outline-offset: 3px;
+}
+
+.ogabassey-tracking .tracking-update {
+  background: var(--tracking-soft);
+  border-color: var(--tracking-line);
+}

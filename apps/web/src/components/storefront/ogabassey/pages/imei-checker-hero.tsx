@@ -1,12 +1,12 @@
 import { Check, ShieldCheck } from 'lucide-react';
 
 const TRUST_ROW_ITEMS = [
-  'Instant Results',
-  'Official Database',
-  '100% Accurate',
+  'Device identity',
+  'Status checks',
+  'Review before buying',
 ] as const;
 
-/** Static hero/trust-pill copy block. Verbatim from the original entry.tsx — preserved for SEO/conversion. */
+/** Static hero keeps the committed heading and LCP boundaries outside the interactive island. */
 export function ImeiCheckerHero() {
   return (
     <div data-imei-lcp-hero="">
@@ -22,11 +22,11 @@ export function ImeiCheckerHero() {
         </h1>
       </div>
       <div className="mx-auto mb-8 max-w-3xl text-center">
-        <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-[var(--store-primary)]/10 bg-[var(--store-primary)]/5 px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-[var(--store-primary)]">
+        <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-[var(--store-primary)]/10 bg-[var(--store-primary)]/5 px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-store-primary">
           <ShieldCheck size={14} />
-          Trusted by 10,000+ Buyers
+          Check before you buy
         </div>
-        <p className="mb-4 font-extrabold text-[var(--store-primary)]">
+        <p className="mb-4 font-extrabold text-store-primary">
           Verify First.
         </p>
         <p className="mx-auto mb-8" data-cwv-lcp-support="">

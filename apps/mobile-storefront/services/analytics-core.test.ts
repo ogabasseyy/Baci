@@ -105,9 +105,10 @@ describe('analytics core', () => {
         ],
         before_send: expect.any(Function),
         customAppProperties: expect.any(Function),
+        enableSessionReplay: false,
         sessionReplayConfig: expect.objectContaining({
           maskAllTextInputs: true,
-          maskAllImages: true,
+          maskAllImages: false,
           maskAllSandboxedViews: true,
           captureLog: false,
           captureNetworkTelemetry: false,
@@ -149,14 +150,7 @@ describe('analytics core', () => {
   });
 
   it('uses the EU PostHog host when app config omits a host override', async () => {
-    mockExpoConfigExtra = {
-      posthogApiKey: 'ph_test',
-      posthogHost: undefined,
-      apiUrl: 'https://api.usebaci.com',
-      merchantId: 'merchant-1',
-      merchantSlug: 'ogabassey',
-      merchantDomain: 'ogabassey.com',
-    };
+    mockExpoConfigExtra = { ...mockExpoConfigExtra, posthogHost: undefined };
 
     const { initAnalytics } = await import('./analytics-core');
     const PostHog = (await import('posthog-react-native')).default;
@@ -319,5 +313,18 @@ describe('analytics core', () => {
 
     expect(() => captureException(new Error('too early'))).not.toThrow();
     expect(mockCaptureException).not.toHaveBeenCalled();
+  });
+
+  it('queues trackScreen calls made before initAnalytics and flushes them after init', async () => {
+    jest.resetModules();
+    const { initAnalytics, trackScreen } = await import('./analytics-core');
+
+    trackScreen('/(tabs)');
+    expect(mockScreen).not.toHaveBeenCalled();
+
+    initAnalytics();
+    expect(mockScreen).toHaveBeenCalledWith('/(tabs)', {
+      timestamp: '2026-05-29T12:00:00.000Z',
+    });
   });
 });

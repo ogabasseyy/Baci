@@ -117,6 +117,18 @@ describe('interpretFastCatalogIntent', () => {
     ).toMatchObject({ kind: 'clarify' });
   });
 
+  it.each([
+    'Show me a phone within my budget',
+    'What phones can I get with my budget?',
+  ])('uses the earlier ceiling for %s', (followUp) => {
+    expect(
+      interpretFastCatalogIntent(
+        ['Show me phones under ₦400,000', followUp],
+        categories
+      )
+    ).toMatchObject({ kind: 'search', query: '', maxPrice: 400_000 });
+  });
+
   it('uses the previous shopping request when a customer follows up with a budget', () => {
     expect(
       interpretFastCatalogIntent(['Show me laptops', 'Under 500k'], categories)
@@ -214,5 +226,75 @@ describe('interpretFastCatalogIntent', () => {
         reason: 'options',
       });
     }
+  });
+
+  it('recognizes plural device names with budget limits in preflight and full search', () => {
+    expect(
+      interpretFastCatalogIntent(['macbooks below 2m'], [], 'NGN', {
+        categoriesLoaded: false,
+      })
+    ).toMatchObject({
+      kind: 'search',
+      query: 'MacBook',
+      maxPrice: 2_000_000,
+      exclusiveMaxPrice: true,
+    });
+
+    expect(
+      interpretFastCatalogIntent(['macbooks below 2m'], categories, 'NGN')
+    ).toMatchObject({
+      kind: 'search',
+      categoryId: 'laptops',
+      query: 'MacBook',
+      maxPrice: 2_000_000,
+      exclusiveMaxPrice: true,
+    });
+
+    expect(
+      interpretFastCatalogIntent(['ipads under 1m'], categories, 'NGN')
+    ).toMatchObject({
+      kind: 'search',
+      query: 'iPad',
+      maxPrice: 1_000_000,
+      exclusiveMaxPrice: true,
+    });
+
+    expect(
+      interpretFastCatalogIntent(['notebooks under 800k'], categories, 'NGN')
+    ).toMatchObject({
+      kind: 'search',
+      categoryId: 'laptops',
+      query: '',
+      maxPrice: 800_000,
+      exclusiveMaxPrice: true,
+    });
+
+    expect(
+      interpretFastCatalogIntent(['pixels below 1m'], [], 'NGN', {
+        categoriesLoaded: false,
+      })
+    ).toMatchObject({
+      kind: 'search',
+      query: 'Pixel',
+      maxPrice: 1_000_000,
+      exclusiveMaxPrice: true,
+    });
+
+    expect(
+      interpretFastCatalogIntent(['pixels below 1m'], categories, 'NGN')
+    ).toMatchObject({
+      kind: 'search',
+      query: 'Pixel',
+      maxPrice: 1_000_000,
+      exclusiveMaxPrice: true,
+    });
+
+    expect(
+      interpretFastCatalogIntent(
+        ['How many pixels are in a 4K image?'],
+        categories,
+        'NGN'
+      )
+    ).toBeNull();
   });
 });

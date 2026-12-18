@@ -32,6 +32,14 @@ export function createCaptureRpc(
 ) {
   return vi.fn((name: string): Promise<CaptureRpcResult> => {
     if (name === 'capture_piggyvest_webhook_delivery') return capture();
+    // Not an order account: deliveries continue to the existing handlers.
+    if (name === 'claim_piggyvest_order_account_inflow')
+      return Promise.resolve({ data: { outcome: 'none' }, error: null });
+    if (name === 'attach_piggyvest_order_account')
+      return Promise.resolve({
+        data: { outcome: 'unknown_reference' },
+        error: null,
+      });
     return Promise.resolve({ data: true, error: null });
   });
 }
@@ -92,6 +100,11 @@ export function createFakeCaptureStore() {
                 error: null,
               });
             }
+            if (name === 'claim_piggyvest_order_account_inflow')
+              return Promise.resolve({
+                data: { outcome: 'none' },
+                error: null,
+              });
             if (store.failCapture) {
               return Promise.resolve({
                 data: null,

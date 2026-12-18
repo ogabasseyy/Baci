@@ -17,7 +17,7 @@ const transformOptionsSchema = z.object({
   width: z.number().int().min(16).max(MAX_DIMENSION).optional(),
 });
 
-function parseAcceptedImageFormats(acceptHeader = '') {
+function parseAcceptEntries(acceptHeader = '') {
   return String(acceptHeader ?? '')
     .split(',')
     .map((entry, index) => {
@@ -37,14 +37,54 @@ function parseAcceptedImageFormats(acceptHeader = '') {
         }
       }
 
-      return {
-        format: AUTO_FORMATS.get(mediaType),
-        index,
-        quality,
-      };
+      return { index, mediaType, quality };
     })
+    .filter((entry) => entry.mediaType.length > 0);
+}
+
+function parseAcceptedImageFormats(acceptHeader = '') {
+  return parseAcceptEntries(acceptHeader)
+    .map((entry) => ({
+      format: AUTO_FORMATS.get(entry.mediaType),
+      index: entry.index,
+      quality: entry.quality,
+    }))
     .filter((entry) => entry.format && entry.quality > 0)
     .sort((a, b) => b.quality - a.quality || a.index - b.index);
+}
+
+export function acceptAllowsMimeType(acceptHeader, mimeType) {
+  const raw = String(acceptHeader ?? '').trim();
+  if (!raw) {
+    return true;
+  }
+
+  const target = mimeType.toLowerCase();
+  const [targetMajor] = target.split('/');
+  const entries = parseAcceptEntries(raw);
+  if (entries.length === 0) {
+    return true;
+  }
+
+  const exactMatches = entries.filter((entry) => entry.mediaType === target);
+  if (exactMatches.length > 0) {
+    return exactMatches.some((entry) => entry.quality > 0);
+  }
+
+  const typeWildcard = `${targetMajor}/*`;
+  const typeMatches = entries.filter(
+    (entry) => entry.mediaType === typeWildcard
+  );
+  if (typeMatches.length > 0) {
+    return typeMatches.some((entry) => entry.quality > 0);
+  }
+
+  const allWildcards = entries.filter((entry) => entry.mediaType === '*/*');
+  if (allWildcards.length > 0) {
+    return allWildcards.some((entry) => entry.quality > 0);
+  }
+
+  return false;
 }
 
 function parseOptions(rawOptions) {

@@ -6,6 +6,7 @@ import { mergeReceiptItemsWithInvoiceMetadata } from '@/lib/invoice-receipt-item
 import { logger } from '@/lib/logger';
 import { generatePeppolInvoiceXml } from '@/lib/peppol-ubl-invoice';
 import { checkRateLimit } from '@/lib/rate-limiter';
+import { receiptPdfUnavailableResponse } from '@/lib/receipt-html-to-pdf';
 import {
   generateReceiptBlob,
   resolveReceiptLogoDataUri,
@@ -14,6 +15,8 @@ import {
   getStorefrontAccountDocumentData,
   StorefrontAccountDocumentError,
 } from '@/lib/storefront-account-document-data';
+import { loadPublicProformaPolicyLinks } from '@/lib/storefront-trust/receipt-policy-links';
+import { paidOrderDocumentVersionSchema } from '@/schemas/order-amendment-document';
 import {
   storefrontAccountDocumentParamsSchema,
   storefrontAccountDocumentQuerySchema,
@@ -47,12 +50,17 @@ export async function GET(
   const parsedParams = storefrontAccountDocumentParamsSchema.safeParse(
     await params
   );
-  const merchantSlug = new URL(request.url).searchParams.get('merchantSlug');
+  const search = new URL(request.url).searchParams;
+  const merchantSlug = search.get('merchantSlug');
+  const revision = search.get('revision');
+  const version = paidOrderDocumentVersionSchema.safeParse(
+    revision ?? 'original'
+  );
   const parsedQuery = storefrontAccountDocumentQuerySchema.safeParse({
     merchantSlug,
   });
 
-  if (!parsedParams.success || !parsedQuery.success) {
+  if (!parsedParams.success || !parsedQuery.success || !version.success) {
     return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
   }
 
@@ -77,6 +85,7 @@ export async function GET(
       userId: auth.user.id,
       merchantSlug: parsedQuery.data.merchantSlug,
       orderId: parsedParams.data.id,
+      ...(revision ? { version: version.data } : {}),
     });
     // Manual orders live or die by the availability gate like the archive:
     // a sender-refused manual row (failed content validity, cancelled)
@@ -135,12 +144,17 @@ export async function GET(
 
     const receiptOrder = {
       ...data.receiptOrder,
+      order_number: data.invoiceData.invoice_number,
       items: mergeReceiptItemsWithInvoiceMetadata(
         data.receiptOrder.items,
         data.invoiceData.items
       ),
     };
-    const blob = generateReceiptBlob(receiptOrder, data.receiptMerchant, {
+    const blob = await generateReceiptBlob(receiptOrder, data.receiptMerchant, {
+      proformaPolicyLinks:
+        data.invoiceData.invoice_type_code === '325'
+          ? await loadPublicProformaPolicyLinks(parsedQuery.data.merchantSlug)
+          : undefined,
       buyerReference: data.invoiceData.buyer_reference,
       documentDate: data.invoiceData.issue_date,
       documentKind:
@@ -162,12 +176,12 @@ export async function GET(
         'Content-Type': 'application/pdf',
         'Content-Disposition': buildPdfContentDisposition(
           data.invoiceData.invoice_type_code === '325' ? 'proforma' : 'invoice',
-          data.order.order_number
+          data.invoiceData.invoice_number
         ),
         'Cache-Control': 'private, no-store',
       },
     });
   } catch (error) {
-    return toErrorResponse(error);
+    return receiptPdfUnavailableResponse(error) ?? toErrorResponse(error);
   }
 }

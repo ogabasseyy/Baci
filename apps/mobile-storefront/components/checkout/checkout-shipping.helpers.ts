@@ -2,6 +2,7 @@ import {
   filterByLocationPhrase,
   resolveLocationStateLabel,
 } from '@baci/shared/lib';
+import { isValidUuid } from '@baci/shared/lib/uuid';
 import {
   getCartCatalogSubtotalWithAssurance,
   getCartItemEffectivePrice,
@@ -15,6 +16,12 @@ import type { CartItem } from '@/stores/cart-store';
 import { CHECKOUT_MERCHANT_ID } from './checkout-screen.constants';
 import type { ShippingQuote, ShippingQuoteDeliveryPreference } from './types';
 
+function readValidProductUuid(productId: unknown): string | undefined {
+  if (typeof productId !== 'string') return undefined;
+  const trimmed = productId.trim();
+  return trimmed && isValidUuid(trimmed) ? trimmed.toLowerCase() : undefined;
+}
+
 function getQuoteMerchantId(): string | undefined {
   const configuredMerchantId =
     typeof CONFIG.MERCHANT_ID === 'string' ? CONFIG.MERCHANT_ID.trim() : '';
@@ -22,6 +29,7 @@ function getQuoteMerchantId(): string | undefined {
 }
 
 export interface QuoteResponse {
+  receiverState?: unknown;
   quotes: {
     all: ShippingQuote[];
   };
@@ -165,6 +173,8 @@ export const fetchShippingQuotes = async ({
   try {
     const merchantId = getQuoteMerchantId();
     const response = await fetch(`${apiUrl}/api/shipping/quotes`, {
+      // Mobile checkout always requests fresh POST quotes; the cached GET
+      // continuation is not used to restore this checkout's selected quote.
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -195,14 +205,18 @@ export const fetchShippingQuotes = async ({
             ? { latitude, longitude }
             : {}),
         },
-        items: items.map((item) => ({
-          name: item.name,
-          quantity: item.quantity,
-          value: getCartItemEffectivePrice(item),
-          // Cart lines do not currently persist package weight; backend quotes
-          // expect a numeric value, so we keep the existing conservative default.
-          weight: 1,
-        })),
+        items: items.map((item) => {
+          const productId = readValidProductUuid(item.product_id);
+          return {
+            ...(productId ? { product_id: productId } : {}),
+            name: item.name,
+            quantity: item.quantity,
+            value: getCartItemEffectivePrice(item),
+            // Cart lines do not currently persist package weight; backend quotes
+            // expect a numeric value, so we keep the existing conservative default.
+            weight: 1,
+          };
+        }),
       }),
       signal,
     });
@@ -212,6 +226,7 @@ export const fetchShippingQuotes = async ({
     if (response.ok) {
       const data: QuoteResponse & { warnings?: string[] } =
         await response.json();
+      if (signal?.aborted) return;
       const quotes = normalizeShippingQuotes(data.quotes?.all || []);
       const stationPickupQuotes =
         deliveryPreference === 'pickup_station'
@@ -233,8 +248,20 @@ export const fetchShippingQuotes = async ({
               ...merchantPickupQuotes,
             ]
           : stationPickupQuotes;
+      const quotedState =
+        typeof data.receiverState === 'string' && data.receiverState.trim()
+          ? data.receiverState.trim()
+          : undefined;
       setShippingQuotes(
-        selectableQuotes.map((quote) => ({ ...quote, receiverAddress }))
+        selectableQuotes.map((quote) => ({
+          ...quote,
+          receiverAddress,
+          ...(quotedState && quote.provider?.toUpperCase() === 'GIGL'
+            ? {
+                receiverState: { quoted: quotedState, requested: state.trim() },
+              }
+            : {}),
+        }))
       );
       setResolvedShippingQuoteContextKey(quoteContextKey);
       setSelectedQuoteId(

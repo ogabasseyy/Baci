@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { JsonLd } from '@/components/seo/json-ld';
 import { getMerchantByIdentifier } from '@/lib/cached-data';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { DeleteAccountContent } from './delete-account-content';
 
 interface PageProps {
@@ -51,7 +52,7 @@ async function DeleteAccountJsonLd({ params }: PageProps) {
   const { slug } = await params;
   const merchant = await getMerchantByIdentifier(slug);
 
-  if (!merchant) return null;
+  if (!merchant || isStorefrontUnpublished(merchant)) return null;
 
   const isDevelopment = process.env.NODE_ENV === 'development';
   const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || 'usebaci.com';

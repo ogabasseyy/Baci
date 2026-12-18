@@ -9,6 +9,7 @@ import {
   generateBlogPostSchema,
   generateBreadcrumbSchema,
   generateCollectionPageSchema,
+  generateLocalBusinessSchema,
   generateMetaTitle,
   generateOrganizationSchema,
   generateProductSchema,
@@ -542,9 +543,7 @@ describe('generateProductSchema - ProductGroup for variant products', () => {
     expect(schema.description).toBe(
       'A flagship device with variant-specific merchandising.'
     );
-    expect(variants[0]?.description).toContain(
-      'A flagship device with variant-specific merchandising.'
-    );
+    expect(variants[0]).not.toHaveProperty('description');
     expect(variants[0]?.color).toBe('Titanium Jetblack');
     expect(variants[0]?.size).toBe('256GB / 12GB');
   });
@@ -680,7 +679,7 @@ describe('generateProductSchema - ProductGroup for variant products', () => {
       expect(schema.variesBy).toEqual([`https://schema.org/${expected}`]);
     });
 
-    it('provides a truthful description on each product variant', () => {
+    it('keeps shared description on ProductGroup and avoids repeating it on variants', () => {
       const schema = generateProductSchema(
         makeProduct({
           description: 'A refurbished phone with a clear display.',
@@ -699,11 +698,14 @@ describe('generateProductSchema - ProductGroup for variant products', () => {
         'NG'
       );
       const variant = (schema.hasVariant as Record<string, unknown>[])[0];
-      expect(variant.description).toContain(
+      expect(schema.description).toBe(
         'A refurbished phone with a clear display.'
       );
-      expect(variant.description).toContain('Black');
-      expect(variant.description).toContain('128GB');
+      expect(variant).not.toHaveProperty('description');
+      expect(variant.color).toBe('Black');
+      expect(variant.size).toBe('128GB');
+      expect(variant.name).toContain('Black');
+      expect(variant.name).toContain('128GB');
     });
 
     it('keeps variant names concise when catalog attributes contain long specifications', () => {
@@ -912,10 +914,12 @@ describe('generateProductSchema - ProductGroup for variant products', () => {
     expect(v2Offer.availability).toBe('https://schema.org/InStock');
   });
 
-  it('includes variant-level images with fallback to parent images', () => {
+  it('falls back to only the primary parent image on variants while keeping the full gallery on ProductGroup', () => {
     const product = makeProduct({
       images: [
-        { url: 'https://cdn.example.com/parent.avif', alt: 'Parent', order: 0 },
+        { url: 'https://cdn.example.com/parent-1.avif', alt: 'P1', order: 0 },
+        { url: 'https://cdn.example.com/parent-2.avif', alt: 'P2', order: 1 },
+        { url: 'https://cdn.example.com/parent-3.avif', alt: 'P3', order: 2 },
       ],
       variants: [
         {
@@ -932,7 +936,7 @@ describe('generateProductSchema - ProductGroup for variant products', () => {
           merchant_id: 'm1',
           attributes: { color: 'White' },
           stock_quantity: 3,
-          // No variant images — should fall back to parent
+          // No variant images — falls back to only primary parent image
         },
       ],
     });
@@ -940,10 +944,71 @@ describe('generateProductSchema - ProductGroup for variant products', () => {
     const schema = generateProductSchema(product, 'TestStore', 'USD', 'NG');
     const variants = schema.hasVariant as Record<string, unknown>[];
 
-    // v1 has its own images
+    expect(schema.image).toEqual([
+      'https://cdn.example.com/parent-1.avif',
+      'https://cdn.example.com/parent-2.avif',
+      'https://cdn.example.com/parent-3.avif',
+    ]);
     expect(variants[0].image).toEqual(['https://cdn.example.com/black.avif']);
-    // v2 falls back to parent images
-    expect(variants[1].image).toEqual(['https://cdn.example.com/parent.avif']);
+    expect(variants[1].image).toEqual([
+      'https://cdn.example.com/parent-1.avif',
+    ]);
+  });
+
+  it('deduplicates merchant boilerplate across multi-variant ProductGroup JSON-LD', () => {
+    const longDescription =
+      'Flagship smartphone with titanium chassis. '.repeat(12);
+    const product = makeProduct({
+      description: longDescription,
+      images: [
+        { url: 'https://cdn.example.com/p-1.avif', alt: 'P1', order: 0 },
+        { url: 'https://cdn.example.com/p-2.avif', alt: 'P2', order: 1 },
+        { url: 'https://cdn.example.com/p-3.avif', alt: 'P3', order: 2 },
+        { url: 'https://cdn.example.com/p-4.avif', alt: 'P4', order: 3 },
+      ],
+      variants: Array.from({ length: 30 }, (_, index) => ({
+        id: `v-${index}`,
+        product_id: 'test-123',
+        merchant_id: 'm1',
+        attributes: {
+          color: `Color ${index % 5}`,
+          storage: `${128 * ((index % 3) + 1)}GB`,
+        },
+        price_override: 500_000 + index * 10_000,
+        stock_quantity: 4,
+      })),
+    });
+
+    const schema = generateProductSchema(
+      product,
+      'OgaBassey',
+      'NGN',
+      'NG',
+      undefined,
+      completePolicies,
+      {
+        acceptedPaymentMethods: [
+          'Debit and credit card',
+          'Bank transfer',
+          'Pay on delivery',
+        ],
+        merchantBaseUrl: 'https://ogabassey.com',
+        productUrl: 'https://ogabassey.com/phones/test-product',
+      }
+    );
+    const serialized = safeJsonLdStringify(schema);
+    const variants = schema.hasVariant as Record<string, unknown>[];
+
+    expect(variants).toHaveLength(30);
+    expect(schema.description).toBe(
+      'Flagship smartphone with titanium chassis. '.repeat(11).trim()
+    );
+    expect(variants.every((variant) => !('description' in variant))).toBe(true);
+    expect(serialized.match(/"@type":"Organization"/g)).toHaveLength(1);
+    expect(serialized.match(/"@type":"OfferShippingDetails"/g)).toHaveLength(1);
+    expect(serialized.match(/"@type":"MerchantReturnPolicy"/g)).toHaveLength(1);
+    expect(serialized.match(/"acceptedPaymentMethod"/g)).toHaveLength(1);
+    expect(serialized.length).toBeLessThan(25_000);
   });
 
   it('includes shippingDetails and returnPolicy on variant Offers (2026 best practice)', () => {
@@ -1364,7 +1429,7 @@ describe('generateOrganizationSchema', () => {
     });
 
     expect(schema.sameAs).toEqual([
-      'https://instagram.com/usebaci',
+      'https://www.instagram.com/usebaci',
       'https://x.com/usebaci',
       'https://linkedin.com/company/usebaci',
     ]);
@@ -1440,6 +1505,175 @@ describe('generateOrganizationSchema', () => {
         'https://twitter.com/teststore',
       ])
     );
+  });
+
+  it('prefers trustProfile supportEmail over personal account email and emits verified aggregateRating', () => {
+    const schema = generateOrganizationSchema({
+      name: 'Ogabassey',
+      url: 'https://ogabassey.com',
+      email: 'owner@yahoo.co.uk',
+      trustProfile: makeTrustProfile({
+        supportEmail: 'support@ogabassey.com',
+        merchantReviewAuthority: {
+          attributionLabel: 'Google Maps',
+          placeId: 'ChIJ1234',
+          rating: 4.84,
+          reviewsSortedBy: 'relevance',
+          source: 'google_maps',
+          totalReviews: 1240,
+        },
+      }),
+    });
+
+    expect(schema.email).toBe('support@ogabassey.com');
+    expect(schema.aggregateRating).toEqual({
+      '@type': 'AggregateRating',
+      ratingValue: 4.8,
+      reviewCount: 1240,
+      bestRating: 5,
+      worstRating: 1,
+    });
+  });
+
+  it('omits aggregateRating on OnlineStore when review count or rating is zero or invalid', () => {
+    const schema = generateOrganizationSchema({
+      name: 'Test Store',
+      url: 'https://test.example',
+      rating: { ratingValue: 0, reviewCount: 0 },
+    });
+
+    expect(schema).not.toHaveProperty('aggregateRating');
+  });
+
+  it('preserves ampersands in organization description without double-escaping to &amp;', () => {
+    const description =
+      'Shop new, open-box & tested UK-used iPhones, Samsung, laptops & gaming in Nigeria.';
+    const schema = generateOrganizationSchema({
+      name: 'Ogabassey',
+      url: 'https://ogabassey.com',
+      description,
+    });
+
+    expect(schema.description).toBe(description);
+    const serialized = safeJsonLdStringify(schema);
+    expect(serialized).not.toContain('&amp;');
+    expect(JSON.parse(serialized).description).toBe(description);
+  });
+});
+
+describe('generateLocalBusinessSchema', () => {
+  it('emits structured PostalAddress from registeredAddress and verified aggregateRating', () => {
+    const schema = generateLocalBusinessSchema({
+      name: 'Ogabassey',
+      url: 'https://ogabassey.com',
+      email: 'owner@gmail.com',
+      trustProfile: makeTrustProfile({
+        supportEmail: 'support@ogabassey.com',
+        registeredAddress: {
+          street: '2 Olaide Tomori St',
+          city: 'Ikeja',
+          state: 'Lagos',
+          postal_code: '100271',
+          country: 'Nigeria',
+        },
+        merchantReviewAuthority: {
+          attributionLabel: 'Google Maps',
+          placeId: 'ChIJ1234',
+          rating: 4.9,
+          reviewsSortedBy: 'relevance',
+          source: 'google_maps',
+          totalReviews: 850,
+        },
+      }),
+    });
+
+    expect(schema.email).toBe('support@ogabassey.com');
+    expect(schema.address).toEqual({
+      '@type': 'PostalAddress',
+      streetAddress: '2 Olaide Tomori St',
+      addressLocality: 'Ikeja',
+      addressRegion: 'Lagos',
+      postalCode: '100271',
+      addressCountry: 'NG',
+    });
+    expect(schema.aggregateRating).toEqual({
+      '@type': 'AggregateRating',
+      ratingValue: 4.9,
+      reviewCount: 850,
+      bestRating: 5,
+      worstRating: 1,
+    });
+  });
+
+  it('parses comma-separated business address into structured PostalAddress fields', () => {
+    const schema = generateLocalBusinessSchema({
+      name: 'Ogabassey',
+      url: 'https://ogabassey.com',
+      address: {
+        street: '2 Olaide Tomori St, Ikeja, Lagos 100271, Nigeria',
+      },
+    });
+
+    expect(schema.address).toEqual({
+      '@type': 'PostalAddress',
+      streetAddress: '2 Olaide Tomori St',
+      addressLocality: 'Ikeja',
+      addressRegion: 'Lagos',
+      postalCode: '100271',
+      addressCountry: 'NG',
+    });
+  });
+});
+
+describe('generateProductSchema - currency rounding', () => {
+  it('preserves valid fractional NGN and USD prices while rounding zero-decimal currencies', () => {
+    const ngnSchema = generateProductSchema(
+      makeProduct({
+        price: 443181.82,
+        compare_at_price: 500000,
+        variants: [
+          {
+            id: 'v1',
+            product_id: 'test-123',
+            merchant_id: 'm1',
+            attributes: { storage: '256GB' },
+            price_override: 443181.82,
+            stock_quantity: 5,
+          },
+        ],
+      }),
+      'Ogabassey',
+      'NGN',
+      'NG'
+    );
+    const ngnVariantOffer = (
+      ngnSchema.hasVariant as Array<{ offers: { price: number } }>
+    )[0]?.offers;
+    expect(ngnVariantOffer?.price).toBe(443181.82);
+
+    const singleNgnSchema = generateProductSchema(
+      makeProduct({ price: 99.5 }),
+      'Ogabassey',
+      'NGN',
+      'NG'
+    );
+    expect((singleNgnSchema.offers as { price: number }).price).toBe(99.5);
+
+    const jpySchema = generateProductSchema(
+      makeProduct({ price: 1999.6 }),
+      'Tokyo Store',
+      'JPY',
+      'JP'
+    );
+    expect((jpySchema.offers as { price: number }).price).toBe(2000);
+
+    const usdSchema = generateProductSchema(
+      makeProduct({ price: 199.99 }),
+      'US Store',
+      'USD',
+      'US'
+    );
+    expect((usdSchema.offers as { price: number }).price).toBe(199.99);
   });
 });
 
@@ -3331,7 +3565,7 @@ describe('generateCollectionPageSchema', () => {
     ]);
   });
 
-  it('includes brand and identifiers on collection-page product offers and omits per-item shipping and return policy', () => {
+  it('includes brand, identifiers, and self-contained shipping and return policies on every collection-page product offer', () => {
     const schema = generateCollectionPageSchema({
       name: 'Smartphones',
       description: 'Shop smartphones',
@@ -3365,17 +3599,22 @@ describe('generateCollectionPageSchema', () => {
           gtin: '0123456789012',
           image: '/images/galaxy-s25-edge.jpg',
         }),
+        makeProduct({
+          id: 'p2',
+          name: 'iPhone 16',
+          brand: 'Apple',
+          image: '/images/iphone-16.jpg',
+        }),
       ],
     });
 
-    const listItem = (
-      (schema.mainEntity as Record<string, unknown>).itemListElement as Record<
-        string,
-        unknown
-      >[]
-    )[0];
+    const items = (schema.mainEntity as Record<string, unknown>)
+      .itemListElement as Record<string, unknown>[];
+    const listItem = items[0];
     const product = listItem.item as Record<string, unknown>;
     const offer = product.offers as Record<string, unknown>;
+    const secondOffer = (items[1].item as Record<string, unknown>)
+      .offers as Record<string, unknown>;
     const brand = product.brand as Record<string, unknown>;
 
     expect(brand).toEqual({
@@ -3383,8 +3622,15 @@ describe('generateCollectionPageSchema', () => {
       name: 'Samsung',
     });
     expect(product.gtin).toBe('0123456789012');
-    expect(offer.shippingDetails).toBeUndefined();
-    expect(offer.hasMerchantReturnPolicy).toBeUndefined();
+    for (const candidateOffer of [offer, secondOffer]) {
+      expect(candidateOffer.shippingDetails).toMatchObject({
+        '@type': 'OfferShippingDetails',
+      });
+      expect(candidateOffer.hasMerchantReturnPolicy).toMatchObject({
+        '@type': 'MerchantReturnPolicy',
+        merchantReturnDays: 10,
+      });
+    }
   });
 
   it('keeps unmanaged products InStock in collection offers', () => {
@@ -3533,7 +3779,7 @@ describe('generateProductSchema - condition mapping', () => {
     expect(secondOffer.itemCondition).toBe('https://schema.org/NewCondition');
   });
 
-  it('keeps condition offers as InStock when manage_stock is disabled', () => {
+  it('binds finite zero condition-offer stock even when manage_stock is disabled', () => {
     const schema = generateProductSchema(
       makeProduct({
         manage_stock: false,
@@ -3556,7 +3802,7 @@ describe('generateProductSchema - condition mapping', () => {
       (schema.offers as Record<string, unknown>[])[0] as Record<string, unknown>
     ).availability;
 
-    expect(availability).toBe('https://schema.org/InStock');
+    expect(availability).toBe('https://schema.org/OutOfStock');
   });
 
   it('keeps variant offers as InStock when manage_stock is disabled', () => {

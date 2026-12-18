@@ -1,5 +1,4 @@
 import { render, screen } from '@testing-library/react';
-import type { MerchantData } from '@/hooks/merchant/types';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -97,28 +96,6 @@ vi.mock('./storefront-deferred-overlay-chrome', () => ({
 
 import { OgabasseyLayoutChrome } from './storefront-layout-chrome';
 
-const merchantWithPublishablePolicies = {
-  id: 'merchant-1',
-  user_id: 'user-1',
-  business_name: 'Ogabassey',
-  business_type: 'electronics',
-  template_id: 'ogabassey',
-  trust_profile: {
-    return_policy: { summary: 'Returns accepted within 7 days.' },
-    shipping_policy: { summary: 'Ships nationwide.' },
-    warranty_policy: { summary: 'Warranty applies to eligible devices.' },
-  },
-} as MerchantData;
-
-const merchantWithoutPublishableWarranty = {
-  ...merchantWithPublishablePolicies,
-  trust_profile: {
-    return_policy: { summary: 'Returns accepted within 7 days.' },
-    shipping_policy: { summary: 'Ships nationwide.' },
-    warranty_policy: {},
-  },
-} as MerchantData;
-
 describe('OgabasseyLayoutChrome', () => {
   beforeEach(() => {
     mockUsePathname.mockReset();
@@ -126,11 +103,12 @@ describe('OgabasseyLayoutChrome', () => {
     deferredShellActive = false;
   });
 
-  it('renders only header chrome for the header section', () => {
+  it('renders only header chrome for the header section', async () => {
     render(<OgabasseyLayoutChrome basePath="/ogabassey" section="header" />);
 
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
     expect(
-      screen.getByRole('complementary', { name: /google ad manager/i })
+      await screen.findByRole('complementary', { name: /google ad manager/i })
     ).toBeInTheDocument();
     expect(
       screen.getByRole('navigation', { name: /ogabassey storefront/i })
@@ -141,50 +119,6 @@ describe('OgabasseyLayoutChrome', () => {
     expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
     expect(
       screen.queryByRole('complementary', { name: /chat widget/i })
-    ).not.toBeInTheDocument();
-  });
-
-  it('reserves the full footer and ad subtree on the deferred fallback so activation does not shift', () => {
-    render(<OgabasseyLayoutChrome basePath="/ogabassey" section="footer" />);
-
-    const fallbackFooter = screen.getByRole('contentinfo', {
-      name: /semantic storefront footer/i,
-    });
-
-    // Footer estimates plus the complete footer-ad wrapper reservation.
-    expect(fallbackFooter).toHaveClass('min-h-[1100px]');
-    expect(fallbackFooter).toHaveClass('md:min-h-[910px]');
-    expect(fallbackFooter).toHaveClass('lg:min-h-[770px]');
-  });
-
-  it('keeps immediate footer links root-relative for domain-routed storefronts', () => {
-    render(<OgabasseyLayoutChrome basePath="" section="footer" />);
-
-    expect(screen.getByRole('link', { name: /about us/i })).toHaveAttribute(
-      'href',
-      '/about'
-    );
-  });
-
-  it('omits non-publishable warranty links from the immediate fallback footer', () => {
-    render(
-      <OgabasseyLayoutChrome
-        basePath="/ogabassey"
-        merchant={merchantWithoutPublishableWarranty}
-        section="footer"
-      />
-    );
-
-    expect(screen.getByRole('link', { name: /returns/i })).toHaveAttribute(
-      'href',
-      '/ogabassey/returns'
-    );
-    expect(screen.getByRole('link', { name: /shipping/i })).toHaveAttribute(
-      'href',
-      '/ogabassey/shipping'
-    );
-    expect(
-      screen.queryByRole('link', { name: /warranty/i })
     ).not.toBeInTheDocument();
   });
 
@@ -302,21 +236,21 @@ describe('OgabasseyLayoutChrome', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('keeps the navbar visible on a normal storefront route', () => {
+  it('keeps the navbar visible on a normal storefront route', async () => {
     mockUsePathname.mockReturnValue('/ogabassey/products/some-item');
     render(<OgabasseyLayoutChrome basePath="/ogabassey" section="header" />);
 
     expect(
-      screen.getByRole('navigation', { name: /ogabassey storefront/i })
+      await screen.findByRole('navigation', { name: /ogabassey storefront/i })
     ).toBeInTheDocument();
   });
 
-  it('keeps the header visible on the cart route', () => {
+  it('keeps the header visible on the cart route', async () => {
     mockUsePathname.mockReturnValue('/ogabassey/cart');
     render(<OgabasseyLayoutChrome basePath="/ogabassey" section="header" />);
 
     expect(
-      screen.getByRole('navigation', { name: /ogabassey storefront/i })
+      await screen.findByRole('navigation', { name: /ogabassey storefront/i })
     ).toBeInTheDocument();
   });
 

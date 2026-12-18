@@ -1,14 +1,33 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/env', () => ({
-  env: {
-    // Deliberately distinct from DEFAULT_BLOG_MEDIA_CDN_ORIGIN so
-    // the suite proves the default CDN stays trusted under an
-    // override, matching the shared media trust set.
-    NEXT_PUBLIC_BLOG_MEDIA_CDN_ORIGIN: 'https://cdn.override.example.com',
-    NEXT_PUBLIC_SUPABASE_URL: 'https://project.supabase.co',
-  },
-}));
+const originalEnv = vi.hoisted(() => {
+  const prev = {
+    NEXT_PUBLIC_BLOG_MEDIA_CDN_ORIGIN:
+      process.env.NEXT_PUBLIC_BLOG_MEDIA_CDN_ORIGIN,
+    NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+  };
+  // Deliberately distinct from DEFAULT_BLOG_MEDIA_CDN_ORIGIN so
+  // the suite proves the default CDN stays trusted under an
+  // override, matching the shared media trust set.
+  process.env.NEXT_PUBLIC_BLOG_MEDIA_CDN_ORIGIN =
+    'https://cdn.override.example.com';
+  process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://project.supabase.co';
+  return prev;
+});
+
+afterAll(() => {
+  if (originalEnv.NEXT_PUBLIC_BLOG_MEDIA_CDN_ORIGIN === undefined) {
+    delete process.env.NEXT_PUBLIC_BLOG_MEDIA_CDN_ORIGIN;
+  } else {
+    process.env.NEXT_PUBLIC_BLOG_MEDIA_CDN_ORIGIN =
+      originalEnv.NEXT_PUBLIC_BLOG_MEDIA_CDN_ORIGIN;
+  }
+  if (originalEnv.NEXT_PUBLIC_SUPABASE_URL === undefined) {
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  } else {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = originalEnv.NEXT_PUBLIC_SUPABASE_URL;
+  }
+});
 
 import {
   getBlogCacheTag,

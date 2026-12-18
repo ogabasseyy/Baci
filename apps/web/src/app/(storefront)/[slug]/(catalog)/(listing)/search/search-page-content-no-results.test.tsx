@@ -149,14 +149,16 @@ describe('SearchPageContent', () => {
       screen.getByText(/No results found for “iphon”/i)
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { name: /No products found/i })
+      screen.getByRole('heading', {
+        name: /we didn't spot “iphon” in stock right now/i,
+      })
     ).toBeInTheDocument();
     // Single did-you-mean affordance: the clickable suggestion link (no
     // duplicate plain-text "Try searching for" paragraph).
     expect(screen.getByRole('link', { name: /iphone/i })).toBeInTheDocument();
     expect(screen.queryByText(/Try searching for/i)).not.toBeInTheDocument();
     expect(
-      screen.getByText(/We could not find any products matching “iphon”/i)
+      screen.getByText(/sourcing request.*Ogabassey Swap/i)
     ).toBeInTheDocument();
   });
 
@@ -218,7 +220,9 @@ describe('SearchPageContent', () => {
     );
 
     expect(
-      screen.getByRole('heading', { name: /no products found/i })
+      screen.getByRole('heading', {
+        name: /we didn't spot “nonexistent quantum gadget” in stock right now/i,
+      })
     ).toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: /view all products/i })

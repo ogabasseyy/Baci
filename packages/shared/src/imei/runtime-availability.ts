@@ -36,11 +36,13 @@ export async function fetchRuntimeImeiTierKeys({
   device,
   apiBaseUrl = '',
   fetchImpl = fetch,
+  onCapabilities,
   signal,
 }: {
   device: ImeiDeviceCategory;
   apiBaseUrl?: string;
   fetchImpl?: typeof fetch;
+  onCapabilities?: (capabilities: { usdtWalletEnabled: boolean }) => void;
   signal?: AbortSignal;
 }): Promise<ImeiServiceTierKey[]> {
   const query = new URLSearchParams({
@@ -56,5 +58,14 @@ export async function fetchRuntimeImeiTierKeys({
     }
   );
   if (!response.ok) throw new Error('IMEI capability request failed');
-  return parseRuntimeImeiTierKeys(await response.json());
+  const payload = (await response.json()) as unknown;
+  const tierKeys = parseRuntimeImeiTierKeys(payload);
+  onCapabilities?.({
+    usdtWalletEnabled:
+      typeof payload === 'object' &&
+      payload !== null &&
+      'usdtWalletEnabled' in payload &&
+      payload.usdtWalletEnabled === true,
+  });
+  return tierKeys;
 }

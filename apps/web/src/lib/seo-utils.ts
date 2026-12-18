@@ -1,8 +1,4 @@
-import { toSchemaItemConditionUri } from '@baci/shared/lib/product-condition';
-import {
-  getEffectiveProductStock,
-  getProductStockBucket,
-} from '@baci/shared/lib/product-inventory';
+import { getEffectiveProductStock } from '@baci/shared/lib/product-inventory';
 import type { Route } from 'next';
 import type { BreadcrumbList, WithContext } from 'schema-dts';
 import { PRODUCT_SCHEMA_DESCRIPTION_MAX_LENGTH } from '@/config/product-schema';
@@ -27,27 +23,33 @@ import {
 } from './collection-page-schema';
 import { generateStorefrontSlug } from './generate-storefront-slug';
 import { generateMetaDescription } from './meta-description';
+import { buildVerifiedMerchantAggregateRating } from './organization-aggregate-rating';
 import { getVariantSchemaColor } from './product-schema-color';
 import { isValidMerchantIdentifier } from './product-schema-identifier';
 import { buildVariantSchemaName } from './product-schema-name';
+import { productSchemaOfferShippingEligibility } from './product-schema-offer-shipping-eligibility';
+import {
+  buildBaseProductSchemaOffers,
+  getSchemaItemCondition,
+} from './product-schema-offers';
 import { buildMerchantReturnPolicyFromTrustProfile } from './product-schema-returns';
+import { buildProductSchemaReviews } from './product-schema-reviews';
 import { buildSharedOfferPolicies } from './product-schema-shared-offer-policies';
-import { buildOfferShippingDetails } from './product-schema-shipping';
+import { buildSharedVariantOfferSeller } from './product-schema-shared-variant-seller';
+import type { ProductSchemaShippingDetails } from './product-schema-shipping';
 import { getVariantSchemaSize } from './product-schema-size';
 import { getProductSchemaSpecKeyForPropertyId } from './product-schema-spec-vocabulary';
 import { shouldIncludeProductSchemaSpec } from './product-schema-specs';
+import { getVariantSchemaAvailability } from './product-schema-variant-availability';
 import { getVariantSchemaVariesBy } from './product-schema-varies-by';
-import type {
-  Product,
-  ProductSchemaMarkup,
-  ProductVariant,
-  Review,
-} from './products';
+import type { Product, ProductSchemaMarkup, ProductVariant } from './products';
+import { resolveProductSchemaOfferPolicies } from './resolve-product-schema-offer-policies';
 import { resolveVariantSeoImages } from './resolve-variant-seo-images';
 // Import from sanitize-core to avoid loading jsdom on server components
 import { escapeHtml, stripHtmlTags } from './sanitize-core';
-import { sanitizeSchemaMarkup, sanitizeSchemaUrl } from './sanitize-json-ld';
+import { sanitizeSchemaMarkup } from './sanitize-json-ld';
 import { normalizeSocialUrl } from './social';
+import { normalizeSeoCurrencyPrice } from './storefront-currency-price';
 import {
   applyOfferSellerEntity,
   buildOfferSellerEntity,
@@ -66,25 +68,6 @@ const { normalizeParentProductIdentifiers, resolveVariantProductIdentifiers } =
 export { generateStorefrontSlug as generateSlug } from './generate-storefront-slug';
 // Re-export escapeHtml for use in other modules
 export { escapeHtml, generateMetaDescription, getEffectiveProductStock };
-
-function getSchemaItemCondition(condition?: string | null) {
-  if (!condition || condition.trim() === '') {
-    return 'https://schema.org/NewCondition';
-  }
-
-  return toSchemaItemConditionUri(condition);
-}
-
-function getSchemaAvailability(product: {
-  manage_stock?: boolean | null;
-  stock?: number | string | null;
-  stock_quantity?: number | string | null;
-  low_stock_threshold?: number | string | null;
-}) {
-  return getProductStockBucket(product) === 'out_of_stock'
-    ? 'https://schema.org/OutOfStock'
-    : 'https://schema.org/InStock';
-}
 
 /**
  * Generates a full product slug including condition
@@ -233,6 +216,7 @@ export interface ProductSchemaOptions {
   description?: string;
   merchantBaseUrl?: string;
   productUrl?: string;
+  shippingDetails?: ProductSchemaShippingDetails;
 }
 
 interface StorefrontPaymentGatewayConfig {
@@ -480,15 +464,13 @@ export function generateProductSchema(
   const acceptedPaymentMethod = normalizeAcceptedPaymentMethods(
     options.acceptedPaymentMethods
   );
-  const shippingDetails = buildOfferShippingDetails(
-    country,
-    currency,
-    trustProfile
-  );
-  const hasMerchantReturnPolicy = buildMerchantReturnPolicyFromTrustProfile(
-    country,
-    trustProfile
-  );
+  const { shippingDetails, hasMerchantReturnPolicy } =
+    resolveProductSchemaOfferPolicies({
+      country,
+      currency,
+      shippingDetails: options.shippingDetails,
+      trustProfile,
+    });
 
   // Extract images — handle both {url: string} objects and plain string entries defensively
   let safeImages: string[] = [];
@@ -516,6 +498,17 @@ export function generateProductSchema(
         ? [merchantLogo]
         : undefined;
 
+  const { offers: baseProductOffers, hasMultipleConditionOffers } =
+    buildBaseProductSchemaOffers({
+      product,
+      currency,
+      structuredDataProductUrl,
+      seller,
+      acceptedPaymentMethod,
+      shippingDetails,
+      hasMerchantReturnPolicy,
+    });
+
   const schema: ProductSchemaMarkup & Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'Product',
@@ -527,39 +520,7 @@ export function generateProductSchema(
       '@type': 'Brand',
       name: safeBrand,
     },
-    offers:
-      product.offers && product.offers.length > 0
-        ? product.offers.map((offer) => ({
-            '@type': 'Offer',
-            price: offer.price,
-            priceCurrency: currency,
-            ...(structuredDataProductUrl && {
-              url: structuredDataProductUrl.toString(),
-            }),
-            availability: getSchemaAvailability({
-              manage_stock: product.manage_stock,
-              stock_quantity: offer.stock_quantity,
-            }),
-            itemCondition: getSchemaItemCondition(offer.condition),
-            seller,
-            ...(acceptedPaymentMethod && { acceptedPaymentMethod }),
-            ...(shippingDetails && { shippingDetails }),
-            ...(hasMerchantReturnPolicy && { hasMerchantReturnPolicy }),
-          }))
-        : {
-            '@type': 'Offer',
-            price: product.price,
-            priceCurrency: currency,
-            ...(structuredDataProductUrl && {
-              url: structuredDataProductUrl.toString(),
-            }),
-            availability: getSchemaAvailability(product),
-            itemCondition: getSchemaItemCondition(product.condition),
-            seller,
-            ...(acceptedPaymentMethod && { acceptedPaymentMethod }),
-            ...(shippingDetails && { shippingDetails }),
-            ...(hasMerchantReturnPolicy && { hasMerchantReturnPolicy }),
-          },
+    ...(baseProductOffers && { offers: baseProductOffers }),
   };
 
   // Product identifiers are important for Google Merchant Center.
@@ -647,21 +608,6 @@ export function generateProductSchema(
     schema.color = product.color;
   }
 
-  // Compare at price (for sales)
-  if (
-    product.compare_at_price &&
-    product.compare_at_price > product.price &&
-    schema.offers &&
-    !Array.isArray(schema.offers)
-  ) {
-    schema.offers.priceSpecification = {
-      '@type': 'PriceSpecification',
-      price: product.price,
-      priceCurrency: currency,
-      valueAddedTaxIncluded: product.taxable !== false,
-    };
-  }
-
   // Add aggregateRating if product has reviews (improves Google rich results)
   // Only add if we have valid rating data to avoid empty/invalid schema
   if (
@@ -679,28 +625,9 @@ export function generateProductSchema(
     };
   }
 
-  // Add individual reviews if available - [NEW 2025]
-  if (product.reviews && product.reviews.length > 0) {
-    // Sort reviews: 5 stars, then 4 stars, etc. (Descending order)
-    const sortedReviews = [...product.reviews].sort(
-      (a, b) => b.reviewRating - a.reviewRating
-    );
-
-    schema.review = sortedReviews.map((review) => ({
-      '@type': 'Review',
-      author: {
-        '@type': 'Person',
-        name: review.author,
-      },
-      datePublished: review.datePublished,
-      reviewBody: review.reviewBody,
-      reviewRating: {
-        '@type': 'Rating',
-        ratingValue: review.reviewRating,
-        bestRating: '5',
-        worstRating: '1',
-      },
-    }));
+  const normalizedReviews = buildProductSchemaReviews(product);
+  if (normalizedReviews) {
+    schema.review = normalizedReviews;
   }
 
   // Merge custom schema markup if provided (e.g. aggregateRating)
@@ -724,7 +651,11 @@ export function generateProductSchema(
       schema,
       buildProductSchemaEntityIdentity(structuredDataProductUrl)
     );
-    if ('offers' in schema && schema.offers !== undefined) {
+    if (
+      'offers' in schema &&
+      schema.offers !== undefined &&
+      (!hasMultipleConditionOffers || 'offers' in customSchemaFields)
+    ) {
       schema.offers = applyOfferSellerEntity(
         schema.offers,
         seller
@@ -809,18 +740,40 @@ export function generateProductSchema(
     const variesBy = getVariantSchemaVariesBy(product.variants);
     if (variesBy.length > 0) schema.variesBy = variesBy;
     else delete schema.variesBy;
+    if (variesBy.includes('https://schema.org/color')) {
+      delete schema.color;
+    }
 
-    // Shared shipping + return policy for all variant Offers, defined once and
-    // referenced by @id (2026 best practice)
+    const variantShippingEligibility = product.variants.map((variant) =>
+      productSchemaOfferShippingEligibility.isVariantOfferEligible(
+        product,
+        variant
+      )
+    );
+    const firstPurchasableVariantIndex =
+      variantShippingEligibility.indexOf(true);
+    // Shared seller + payment methods + shipping/return policy for variant
+    // Offers, defined once and referenced by @id; only purchasable (InStock)
+    // variant Offers receive shippingDetails.
     const variantOfferPolicies = buildSharedOfferPolicies(
       structuredDataProductUrl,
       String(schema.productGroupID),
       shippingDetails,
-      hasMerchantReturnPolicy
+      hasMerchantReturnPolicy,
+      firstPurchasableVariantIndex
     );
+    const variantOfferSeller = buildSharedVariantOfferSeller(
+      structuredDataProductUrl,
+      String(schema.productGroupID),
+      product.variants.length,
+      seller,
+      acceptedPaymentMethod
+    );
+    const variantFallbackImages = finalImages?.slice(0, 1);
 
-    // Build hasVariant array — each variant becomes a @type Product
-    // Include variant descriptions alongside the shared ProductGroup description.
+    // Build hasVariant array — each variant becomes a @type Product.
+    // Description and brand live on the parent ProductGroup to avoid
+    // duplicating ~500 chars per variant across HTML and RSC payloads.
     schema.hasVariant = product.variants.map((variant, variantIndex) => {
       const identifiers = resolveVariantProductIdentifiers(variant.attributes);
       const variantPrice = variant.price_override ?? product.price;
@@ -835,14 +788,14 @@ export function generateProductSchema(
       const variantSize = getVariantSchemaSize(variant.attributes);
       const variantName = buildVariantSchemaName(safeName, variant.attributes);
 
-      const variantImages = resolveVariantSeoImages(variant, finalImages);
+      const variantImages = resolveVariantSeoImages(
+        variant,
+        variantFallbackImages
+      )?.slice(0, 1);
 
       return {
         '@type': 'Product',
         name: variantName,
-        description: [variantColor, variantSize, safeDescription]
-          .filter(Boolean)
-          .join(' - '),
         ...(variantUrl && { url: variantUrl }),
         ...(variantImages && { image: variantImages }),
         inProductGroupWithID: schema.productGroupID,
@@ -857,17 +810,15 @@ export function generateProductSchema(
         ...(identifiers.mpn && { mpn: identifiers.mpn }),
         offers: {
           '@type': 'Offer',
-          price: variantPrice,
+          price: normalizeSeoCurrencyPrice(variantPrice, currency),
           priceCurrency: currency,
           ...(variantUrl && { url: variantUrl }),
-          availability: getSchemaAvailability({
-            manage_stock: product.manage_stock,
-            stock_quantity: variant.stock_quantity,
-          }),
+          availability: getVariantSchemaAvailability(product, variant),
           itemCondition: variantCondition,
-          seller,
-          ...(acceptedPaymentMethod && { acceptedPaymentMethod }),
-          ...variantOfferPolicies(variantIndex),
+          seller: variantOfferSeller(variantIndex),
+          ...variantOfferPolicies(variantIndex, {
+            includeShipping: Boolean(variantShippingEligibility[variantIndex]),
+          }),
         },
       };
     });
@@ -945,155 +896,10 @@ export function generateFAQSchema(faqs: FAQItem[]): JsonLdStructuredData {
   };
 }
 
-/**
- * Generates LocalBusiness schema for merchant storefronts
- * All user-controlled string values are sanitized to prevent XSS attacks.
- * @see https://developers.google.com/search/docs/appearance/structured-data/local-business
- */
-export interface LocalBusinessData {
-  name: string;
-  description?: string;
-  url: string;
-  logo?: string;
-  telephone?: string;
-  email?: string;
-  address?: {
-    street?: string;
-    city?: string;
-    state?: string;
-    postalCode?: string;
-    country?: string;
-  };
-  geo?: {
-    latitude: number;
-    longitude: number;
-    // ...
-  };
-  openingHours?: string[]; // e.g., ["Mo-Fr 09:00-17:00", "Sa 10:00-14:00"]
-  priceRange?: string; // e.g., "$$" or "₦₦"
-  socialMedia?: Record<string, string>;
-  rating?: {
-    ratingValue: number;
-    reviewCount: number;
-  };
-  reviews?: Review[];
-}
-
-/**
- * Generates LocalBusiness schema for merchant storefronts.
- * All user-controlled string values are sanitized to prevent XSS attacks.
- * @see https://developers.google.com/search/docs/appearance/structured-data/local-business
- */
-export function generateLocalBusinessSchema(
-  business: LocalBusinessData
-): JsonLdStructuredData {
-  const schema: JsonLdStructuredData = {
-    '@context': 'https://schema.org',
-    '@type': 'Store',
-    name: escapeHtml(business.name),
-    url: escapeHtml(business.url),
-  };
-
-  if (business.description) {
-    schema.description = escapeHtml(business.description);
-  }
-
-  if (business.logo) {
-    const safeLogo = escapeHtml(business.logo);
-    schema.logo = safeLogo;
-    schema.image = safeLogo;
-  }
-
-  if (business.telephone) {
-    schema.telephone = escapeHtml(business.telephone);
-  }
-
-  if (business.email) {
-    schema.email = escapeHtml(business.email);
-  }
-
-  if (business.address) {
-    schema.address = {
-      '@type': 'PostalAddress',
-      streetAddress: business.address.street
-        ? escapeHtml(business.address.street)
-        : undefined,
-      addressLocality: business.address.city
-        ? escapeHtml(business.address.city)
-        : undefined,
-      addressRegion: business.address.state
-        ? escapeHtml(business.address.state)
-        : undefined,
-      postalCode: business.address.postalCode
-        ? escapeHtml(business.address.postalCode)
-        : undefined,
-      addressCountry: escapeHtml(business.address.country || 'NG'),
-    };
-  }
-
-  if (business.geo) {
-    schema.geo = {
-      '@type': 'GeoCoordinates',
-      latitude: business.geo.latitude,
-      longitude: business.geo.longitude,
-    };
-  }
-
-  if (business.openingHours) {
-    schema.openingHours = business.openingHours.map((h) => escapeHtml(h));
-  }
-
-  if (business.priceRange) {
-    schema.priceRange = escapeHtml(business.priceRange);
-  }
-
-  if (business.socialMedia) {
-    const sameAs = filterBrandMatchedSocialProfiles(
-      business.name,
-      Object.values(business.socialMedia).filter(Boolean)
-    ).map((url) => escapeHtml(url));
-    if (sameAs.length > 0) {
-      schema.sameAs = sameAs;
-    }
-  }
-
-  // Add AggregateRating if provided
-  if (business.rating) {
-    schema.aggregateRating = {
-      '@type': 'AggregateRating',
-      ratingValue: business.rating.ratingValue,
-      reviewCount: business.rating.reviewCount,
-      bestRating: '5',
-      worstRating: '1',
-    };
-  }
-
-  // Add Reviews if provided
-  if (business.reviews && business.reviews.length > 0) {
-    // Sort reviews: 5 stars, then 4 stars, etc. (Descending order)
-    const sortedReviews = [...business.reviews].sort(
-      (a, b) => b.reviewRating - a.reviewRating
-    );
-
-    schema.review = sortedReviews.map((review) => ({
-      '@type': 'Review',
-      author: {
-        '@type': 'Person',
-        name: escapeHtml(review.author),
-      },
-      datePublished: escapeHtml(review.datePublished),
-      reviewBody: escapeHtml(review.reviewBody),
-      reviewRating: {
-        '@type': 'Rating',
-        ratingValue: review.reviewRating,
-        bestRating: '5',
-        worstRating: '1',
-      },
-    }));
-  }
-
-  return schema;
-}
+export {
+  generateLocalBusinessSchema,
+  type LocalBusinessData,
+} from './local-business-schema';
 
 /**
  * Ellipsis string and length for meta description truncation
@@ -1223,6 +1029,7 @@ export function generateMetaTitle(
   options?: {
     maxLength?: number;
     suffix?: string;
+    separator?: string;
     fallback?: string;
     dropSuffixWhenTooLong?: boolean;
   }
@@ -1233,6 +1040,7 @@ export function generateMetaTitle(
   const fallback = normalizePlainText(options?.fallback || '');
   let normalizedTitle = normalizePlainText(title) || fallback;
   const suffix = normalizePlainText(options?.suffix || '');
+  const separator = options?.separator?.trim() || '|';
 
   if (!normalizedTitle) {
     normalizedTitle = suffix;
@@ -1250,7 +1058,9 @@ export function generateMetaTitle(
       (trailingSegment
         ? stringsMatchCaseInsensitive(trailingSegment.suffix, suffix)
         : false);
-    normalizedTitle = hasSuffix ? baseTitle : `${baseTitle} | ${suffix}`;
+    normalizedTitle = hasSuffix
+      ? baseTitle
+      : `${baseTitle} ${separator} ${suffix}`;
   }
 
   if (normalizedTitle.length <= maxLength) {
@@ -1259,7 +1069,7 @@ export function generateMetaTitle(
 
   if (suffix) {
     const normalizedSuffix = normalizePlainText(suffix);
-    const suffixFragment = ` | ${normalizedSuffix}`;
+    const suffixFragment = ` ${separator} ${normalizedSuffix}`;
     if (normalizedTitle.endsWith(suffixFragment)) {
       const baseTitle = normalizedTitle
         .slice(0, normalizedTitle.length - suffixFragment.length)
@@ -1283,6 +1093,7 @@ export function generateMetaTitle(
 
       return truncateMetaTitle(effectiveTitle, suffix, maxLength, {
         dropSuffixWhenTooLong: options?.dropSuffixWhenTooLong,
+        separator,
       });
     }
   }
@@ -1338,6 +1149,10 @@ export interface OrganizationData {
     youtube?: string;
   };
   foundingDate?: string;
+  rating?: {
+    ratingValue: number;
+    reviewCount: number;
+  };
   trustProfile?: MerchantTrustProfile;
 }
 
@@ -1367,15 +1182,22 @@ export function generateOrganizationSchema(
   }
 
   if (data.description) {
-    schema.description = escapeHtml(data.description);
+    // Keep JSON-LD description values as plain text (stripped of HTML tags).
+    // safeJsonLdStringify handles script-context escaping without emitting &amp;.
+    const cleanDescription = stripHtmlTags(data.description).trim();
+    if (cleanDescription) {
+      schema.description = cleanDescription;
+    }
   }
 
-  if (data.email) {
-    schema.email = escapeHtml(data.email);
+  const email = data.trustProfile?.supportEmail || data.email;
+  if (email) {
+    schema.email = escapeHtml(email);
   }
 
-  if (data.telephone) {
-    schema.telephone = escapeHtml(data.telephone);
+  const telephone = data.trustProfile?.supportPhone || data.telephone;
+  if (telephone) {
+    schema.telephone = escapeHtml(telephone);
   }
 
   const foundingDate =
@@ -1392,6 +1214,14 @@ export function generateOrganizationSchema(
   const contactPoint = buildContactPoint(data, data.trustProfile);
   if (contactPoint) {
     schema.contactPoint = contactPoint;
+  }
+
+  const aggregateRating = buildVerifiedMerchantAggregateRating(
+    data.rating,
+    data.trustProfile
+  );
+  if (aggregateRating) {
+    schema.aggregateRating = aggregateRating;
   }
 
   const hasMerchantReturnPolicy = buildMerchantReturnPolicyFromTrustProfile(
@@ -1519,206 +1349,7 @@ export function constructCanonicalUrl(
   return queryString ? `${baseUrl}?${queryString}` : baseUrl;
 }
 
-/**
- * Blog Post Schema Data
- */
-interface BlogPostSchemaData {
-  title: string;
-  description: string;
-  url: string;
-  image?: string;
-  imageUrls?: string[];
-  imageObjects?: Array<{
-    '@type'?: 'ImageObject';
-    url: string;
-    width?: number;
-    height?: number;
-  }>;
-  datePublished: string;
-  dateModified?: string;
-  author: {
-    name: string;
-    id?: string;
-    url?: string;
-    jobTitle?: string;
-    description?: string;
-    sameAs?: readonly unknown[];
-    image?: string;
-  };
-  publisher: {
-    id?: string;
-    name: string;
-    logo: string;
-    url: string;
-    sameAs?: readonly unknown[];
-  };
-  wordCount?: number;
-  keywords?: string[];
-  category?: string;
-  readingTime?: number;
-  blogId?: string;
-}
-
-function sanitizeSchemaEntityId(id: string): string {
-  const trimmed = id.trim();
-  const sanitized = sanitizeSchemaUrl(trimmed);
-  if (!sanitized) {
-    return '';
-  }
-
-  return trimmed.includes('/#')
-    ? sanitized
-    : sanitized.replace(/\/(#.+)$/, '$1');
-}
-
-function normalizeBlogAuthorSameAs(
-  sameAs: readonly unknown[] | undefined
-): string[] {
-  if (!sameAs) {
-    return [];
-  }
-
-  return [
-    ...new Set(
-      sameAs
-        .filter((url): url is string => typeof url === 'string')
-        .map((url) => sanitizeSchemaUrl(url.trim()))
-        .filter((url) => url.length > 0)
-    ),
-  ];
-}
-
-/**
- * Generate Blog Post Schema (Article)
- */
-export function generateBlogPostSchema(
-  data: BlogPostSchemaData
-): JsonLdStructuredData {
-  // SECURITY FIX: Sanitize all inputs to prevent XSS (consistent with other schema functions)
-  const authorSameAs = normalizeBlogAuthorSameAs(data.author.sameAs);
-  const publisherSameAs = normalizeBlogAuthorSameAs(data.publisher.sameAs);
-  const authorId = data.author.id
-    ? sanitizeSchemaEntityId(data.author.id)
-    : data.author.url
-      ? sanitizeSchemaEntityId(
-          `${data.author.url}#author-${generateStorefrontSlug(data.author.name)}`
-        )
-      : '';
-  const publisherId = data.publisher.id
-    ? sanitizeSchemaEntityId(data.publisher.id)
-    : '';
-  const blogId = data.blogId ? sanitizeSchemaEntityId(data.blogId) : '';
-  const authorImage = data.author.image
-    ? sanitizeSchemaUrl(data.author.image.trim())
-    : '';
-  const schema: JsonLdStructuredData = {
-    '@context': 'https://schema.org',
-    '@type': 'BlogPosting',
-    headline: escapeHtml(data.title),
-    description: escapeHtml(data.description),
-    url: escapeHtml(data.url),
-    datePublished: data.datePublished,
-    dateModified: data.dateModified || data.datePublished,
-    author: {
-      '@type': 'Person',
-      ...(authorId && {
-        '@id': escapeHtml(authorId),
-      }),
-      name: escapeHtml(data.author.name),
-      ...(data.author.url && { url: escapeHtml(data.author.url) }),
-      ...(data.author.jobTitle && {
-        jobTitle: escapeHtml(data.author.jobTitle),
-      }),
-      ...(data.author.description && {
-        description: escapeHtml(data.author.description),
-      }),
-      ...(authorSameAs.length > 0 && {
-        sameAs: authorSameAs,
-      }),
-      ...(authorImage && { image: escapeHtml(authorImage) }),
-    },
-    publisher: {
-      '@type': 'Organization',
-      ...(publisherId && { '@id': escapeHtml(publisherId) }),
-      name: escapeHtml(data.publisher.name),
-      url: escapeHtml(data.publisher.url),
-      logo: {
-        '@type': 'ImageObject',
-        url: escapeHtml(data.publisher.logo),
-      },
-      ...(publisherSameAs.length > 0 && {
-        sameAs: publisherSameAs,
-      }),
-    },
-    mainEntityOfPage: {
-      '@type': 'WebPage',
-      '@id': escapeHtml(data.url),
-    },
-    ...(blogId && {
-      isPartOf: {
-        '@type': 'Blog',
-        '@id': escapeHtml(blogId),
-      },
-    }),
-  };
-
-  const imageUrls = Array.isArray(data.imageUrls)
-    ? data.imageUrls.map((url) => url.trim()).filter((url) => url.length > 0)
-    : [];
-  const imageObjects: Record<string, unknown>[] = Array.isArray(
-    data.imageObjects
-  )
-    ? data.imageObjects.flatMap((image) => {
-        const url = sanitizeSchemaUrl(image.url.trim());
-        if (!url) {
-          return [];
-        }
-
-        const width = image.width;
-        const height = image.height;
-
-        return [
-          {
-            '@type': 'ImageObject',
-            url,
-            ...(typeof width === 'number' &&
-              Number.isInteger(width) &&
-              width > 0 && { width }),
-            ...(typeof height === 'number' &&
-              Number.isInteger(height) &&
-              height > 0 && { height }),
-          },
-        ];
-      })
-    : [];
-
-  if (imageObjects.length > 0) {
-    schema.image = imageObjects;
-  } else if (imageUrls.length > 0) {
-    schema.image = imageUrls.map((url) => escapeHtml(url));
-  } else if (data.image) {
-    schema.image = {
-      '@type': 'ImageObject',
-      url: escapeHtml(data.image),
-    };
-  }
-
-  if (data.wordCount) {
-    schema.wordCount = data.wordCount;
-  }
-
-  if (data.keywords && data.keywords.length > 0) {
-    // Sanitize each keyword
-    schema.keywords = data.keywords.map((k) => escapeHtml(k)).join(', ');
-  }
-
-  if (data.category) {
-    schema.articleSection = escapeHtml(data.category);
-  }
-
-  if (data.readingTime) {
-    schema.timeRequired = `PT${data.readingTime}M`;
-  }
-
-  return schema;
-}
+export {
+  type BlogPostSchemaData,
+  generateBlogPostSchema,
+} from '@/lib/blog-post-schema';

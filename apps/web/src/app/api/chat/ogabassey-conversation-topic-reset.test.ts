@@ -17,18 +17,19 @@ afterEach(() => {
 function completion(text: string) {
   return new Response(
     JSON.stringify({
-      id: 'test-completion',
-      created: 1_700_000_000,
+      id: 'resp_test',
+      created_at: 1_700_000_000,
       model: 'gpt-6-luna',
-      object: 'chat.completion',
-      choices: [
+      status: 'completed',
+      output: [
         {
-          index: 0,
-          finish_reason: 'stop',
-          message: { role: 'assistant', content: text },
+          type: 'message',
+          id: 'msg_1',
+          role: 'assistant',
+          content: [{ type: 'output_text', text, annotations: [] }],
         },
       ],
-      usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 },
+      usage: { input_tokens: 10, output_tokens: 10 },
     }),
     { headers: { 'Content-Type': 'application/json' } }
   );
@@ -62,10 +63,16 @@ it('answers a new topic without sending earlier commerce or personal details to 
   const [, init] = fetchMock.mock.calls[0];
   const payload = JSON.parse(String(init.body));
   expect(
-    payload.messages.filter(
-      (message: { role: string }) => message.role !== 'system'
+    payload.input.filter(
+      (message: { role: string }) =>
+        message.role !== 'system' && message.role !== 'developer'
     )
-  ).toEqual([{ role: 'user', content: 'Tell me a joke' }]);
+  ).toEqual([
+    {
+      role: 'user',
+      content: [{ type: 'input_text', text: 'Tell me a joke' }],
+    },
+  ]);
   expect(JSON.stringify(payload)).not.toContain('Jane Doe');
   expect(JSON.stringify(payload)).not.toContain('07012345678');
 });
@@ -124,7 +131,10 @@ it.each([
   expect(await response?.text()).toBe('Happy to help.');
   const [, init] = fetchMock.mock.calls[0];
   const payload = JSON.parse(String(init.body));
-  expect(payload.messages.at(-1)).toEqual({ role: 'user', content });
+  expect(payload.input.at(-1)).toEqual({
+    role: 'user',
+    content: [{ type: 'input_text', text: content }],
+  });
   expect(JSON.stringify(payload)).not.toContain('Jane Doe');
   expect(JSON.stringify(payload)).not.toContain('07012345678');
 });
@@ -155,9 +165,9 @@ it('continues a new joke after confirmation without forwarding old commerce hist
   expect(await response?.text()).toBe('Here is another joke.');
   const [, init] = fetchMock.mock.calls[0];
   const payload = JSON.parse(String(init.body));
-  expect(payload.messages.at(-1)).toEqual({
+  expect(payload.input.at(-1)).toEqual({
     role: 'user',
-    content: 'Tell me another joke.',
+    content: [{ type: 'input_text', text: 'Tell me another joke.' }],
   });
 });
 
@@ -182,9 +192,9 @@ it('does not send unsolicited contact details from earlier general history', asy
   const payload = JSON.parse(String(init.body));
   expect(JSON.stringify(payload)).not.toContain('Amaka Okafor');
   expect(JSON.stringify(payload)).not.toContain('07012345678');
-  expect(payload.messages.at(-1)).toEqual({
+  expect(payload.input.at(-1)).toEqual({
     role: 'user',
-    content: 'Tell me a joke',
+    content: [{ type: 'input_text', text: 'Tell me a joke' }],
   });
 });
 

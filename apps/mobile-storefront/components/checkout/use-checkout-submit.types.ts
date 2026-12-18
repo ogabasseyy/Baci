@@ -1,3 +1,9 @@
+import type { PayOnDeliveryCheckoutGroup } from '@baci/shared/contracts';
+import type { ProformaInvoiceDueDays } from '@baci/shared/lib';
+import type {
+  OpenOxygenCheckoutOrder,
+  OpenOxygenConflictChoice,
+} from '@baci/shared/oxygen';
 import type { RefObject } from 'react';
 import type {
   PaymentMethodType,
@@ -15,6 +21,7 @@ import type {
 import type { CartItem } from '@/stores/cart-store';
 import type { submitBnplCheckout } from './checkout-bnpl-submit';
 import type { PendingCryptoOrder } from './checkout-screen.constants';
+import type { WalletTransferFallback } from './wallet-transfer-fallback';
 
 interface CheckoutCustomer {
   email?: string | null;
@@ -29,8 +36,12 @@ export interface UseCheckoutSubmitParams {
   onRedvaultOrder?: (
     input: import('./redvault/RedvaultOrderReview').RedvaultReviewInput
   ) => void;
+  onShippingQuoteAccepted?: () => void;
+  onShippingQuoteRejected?: () => boolean | undefined;
   accountPassword: string;
   appliedDiscountCode?: string | null;
+  billingCompanyName?: string;
+  invoiceDueDays?: ProformaInvoiceDueDays;
   availablePaymentMethods: PaymentMethodType[];
   clearCart: () => void | Promise<void>;
   currentShippingQuoteContextKey: string;
@@ -55,6 +66,9 @@ export interface UseCheckoutSubmitParams {
   requiresShippingQuote: boolean;
   saveAsDefaultAddress: boolean;
   saveDetails: boolean;
+  checkoutGroup?: PayOnDeliveryCheckoutGroup;
+  scopedGroupBlocked?: boolean;
+  scopedItemIds?: string[];
   selectedPayment: PaymentMethodType | null;
   selectedQuote: ShippingQuote | undefined;
   selectedSavedAddressId: string | null;
@@ -65,5 +79,12 @@ export interface UseCheckoutSubmitParams {
   user: CheckoutUser | null | undefined;
   walletBalance: number;
   walletFundedBankTransferOptionEnabled: boolean;
+  /** Live re-check at finalization; true stops the wallet-funded transfer. */
+  isWalletFundedBankTransferHeld?: () => boolean;
+  /** Why a held transfer fell back, judged from the same live reads. */
+  walletTransferFallbackReason?: () => WalletTransferFallback;
   walletSelection: WalletSelection | undefined;
+  promptOpenOxygenChoice?: (
+    openOrder: OpenOxygenCheckoutOrder
+  ) => Promise<OpenOxygenConflictChoice>;
 }

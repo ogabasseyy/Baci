@@ -1,22 +1,31 @@
 'use client';
 import '@/app/(storefront)/storefront-chat.css';
-import { Sparkles, X } from 'lucide-react';
-import Image from 'next/image';
+import { X } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
-import type React from 'react';
+import { type FC, useEffect, useId, useRef } from 'react';
+import { useDirectChatSupport } from '@/components/storefront/direct-chat-support';
+import { requestChatwootOpen } from '@/components/storefront/request-chatwoot-open';
 import { useCart } from '@/hooks/cart';
+import { useOptionalCustomerAuth } from '@/contexts/customer-auth-context';
 import { useMerchantSafe } from '@/hooks/merchant';
-import { asRoute } from '@/lib/routes';
+import { asRoute, joinRouteBasePath } from '@/lib/routes';
+import { resolveStorefrontChatBrandSettings } from '@/lib/storefront-brand-settings';
 import { useV2Theme } from '../../providers/v2-theme-context';
 import { useOgabasseyScrollVisibility } from '../../scroll-visibility-store';
+import { DirectChoiceContext } from './direct-choice-context';
 import { ChatInput } from './chat-input';
 import { ChatCartReview } from './chat-cart-review';
+import { ChatLauncherButton, WishBubble } from './chat-launcher-button';
+import { HolidayChatLink } from './holiday-chat-link';
 import { ChatMessageBubble } from './chat-message';
+import { ChatPanelHeader } from './chat-panel-header';
 import { resolveSuggestionNavigationPath, SUGGESTIONS } from './types';
 import { useChatOpenOnMount } from './use-chat-open-on-mount';
 import { useOgabasseyChat } from './use-ogabassey-chat';
 export interface ChatWidgetProps {
   openOnMount?: boolean;
+  holidayCampaignHref?: string;
+  holidayPhase?: 'off' | 'coming' | 'wishes';
 }
 const CHAT_MOBILE_OFFSET_ATTRIBUTES = {
   'data-mobile-offset-cart': '6.75rem',
@@ -24,23 +33,36 @@ const CHAT_MOBILE_OFFSET_ATTRIBUTES = {
   'data-mobile-offset-product': '1rem',
   'data-mobile-offset-screen': '1rem',
 } as const;
-export const ChatWidget: React.FC<ChatWidgetProps> = ({
+export const ChatWidget: FC<ChatWidgetProps> = (props) => {
+  const slug = useMerchantSafe()?.merchant?.slug;
+  const owner = useOptionalCustomerAuth()?.user?.id ?? 'guest';
+  const festive = useV2Theme().theme === 'santa' && !props.holidayCampaignHref;
+  const isSanta = festive && slug === 'ogabassey';
+  return <MerchantChat key={JSON.stringify([slug, owner, isSanta])} {...props} owner={owner} isSanta={isSanta} festive={festive} />;
+};
+const MerchantChat: FC<ChatWidgetProps & { owner: string; isSanta:boolean; festive:boolean }> = ({
+  owner, isSanta, festive,
   openOnMount = false,
+  holidayCampaignHref,
+  holidayPhase = 'off',
 }) => {
-  const { isCartOpen } = useCart();
-  const { theme } = useV2Theme();
+  const hasSupportChat = useDirectChatSupport();
+  const { isCartOpen, setIsCartOpen } = useCart();
   const pathname = usePathname();
   const router = useRouter();
   const merchant = useMerchantSafe();
   const isFooterVisible = useOgabasseyScrollVisibility();
-  const isSanta = theme === 'santa';
-
+  const campaignHref = holidayPhase === 'off' ? undefined : holidayCampaignHref;
+  const showSantaLauncher = festive || Boolean(campaignHref);
+  const chatBrand = resolveStorefrontChatBrandSettings(merchant?.merchant);
   const {
     isOpen,
     setIsOpen,
     messages,
+    choose,
     input,
     setInput,
+    supportOffline,leaveSupport,
     isLoading,
     proactiveMsg,
     setProactiveMsg,
@@ -49,10 +71,42 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
     handleSubmit,
     handleAddSantaWishToCart,
   } = useOgabasseyChat({
+    owner,
     isSanta,
     storefrontSlug: merchant?.merchant?.slug,
+    merchantName: chatBrand.merchantName,
+    assistantName: chatBrand.assistantName,
+    greeting: chatBrand.greeting,
+    errorFallback: chatBrand.errorFallback,
   });
+  const panelId = useId();
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const launcherRef = useRef<HTMLButtonElement>(null);
+  const isPanelVisible = isOpen && !isCartOpen;
+
+  useEffect(() => {
+    if (isOpen) closeButtonRef.current?.focus({ preventScroll: true });
+  }, [isOpen]);
+
+  function closeChat() {
+    setIsOpen(false);
+    launcherRef.current?.focus({ preventScroll: true });
+  }
+
+  function openSupport() {
+    closeChat();
+    if (hasSupportChat === 'contact') {
+      router.push(asRoute(joinRouteBasePath(merchant?.basePath ?? '', '/contact')));
+      return;
+    }
+    requestChatwootOpen();
+  }
+
   const handleSuggestionClick = (label: string) => {
+    if (hasSupportChat && label === 'Contact support') {
+      openSupport();
+      return;
+    }
     const suggestion = SUGGESTIONS.find((entry) => entry.label === label);
     const navigationPath = suggestion
       ? resolveSuggestionNavigationPath(suggestion, merchant?.basePath ?? '')
@@ -87,7 +141,6 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
   const buttonClasses = [
     'ogabassey-chat-button',
     isOpen && 'ogabassey-chat-button--open',
-    isSanta && 'ogabassey-chat-button--santa',
   ]
     .filter(Boolean)
     .join(' ');
@@ -97,72 +150,40 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
   return (
     <div
       className={anchorClasses}
+      data-direct-support={hasSupportChat || undefined}
+      data-chat-expanded={isPanelVisible || undefined}
       data-mobile-offset={mobileOffset}
       {...CHAT_MOBILE_OFFSET_ATTRIBUTES}
     >
       {isOpen && (
         <div
-          className={`w-[calc(100vw-32px)] md:w-[400px] h-[400px] md:h-[500px] max-h-[70vh] bg-store-background rounded-2xl shadow-2xl border ${isSanta ? 'border-store-primary/20' : 'border-store-border'} overflow-hidden flex flex-col animate-in slide-in-from-bottom-5 fade-in duration-300 origin-bottom-right ring-1 ring-store-background-text/5`}
+          data-session-replay-block
+          id={panelId}
+          role="dialog"
+          aria-labelledby={`${panelId}-title`}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && !event.defaultPrevented) {
+              event.preventDefault();
+              event.stopPropagation();
+              closeChat();
+            }
+          }}
+          className={`ogabassey-chat-panel shadow-2xl ${isSanta ? 'border-store-primary/20' : 'border-store-border'} animate-in slide-in-from-bottom-5 fade-in duration-300 origin-bottom-right ring-1 ring-store-background-text/5`}
         >
-          <div
-            className={`relative flex items-center justify-between p-4 border-b ${
-              isSanta
-                ? 'bg-store-primary text-store-primary-text border-store-primary/50'
-                : 'bg-store-background text-store-background-text border-store-border'
-            }`}
-          >
-            {isSanta && (
-              <div
-                className="absolute inset-0 opacity-10 pointer-events-none"
-                style={{
-                  backgroundImage:
-                    'radial-gradient(circle at 50% 120%, rgba(255, 255, 255, 0.4) 10%, transparent 80%)',
-                }}
-              />
-            )}
-
-            <div className="relative z-10 flex items-center gap-3">
-              {isSanta ? (
-                <Image
-                  src="/african-santa-head.svg"
-                  alt="Santa"
-                  width={36}
-                  height={36}
-                  className="size-9 object-contain rounded-full border-2 border-store-primary/40"
-                />
-              ) : (
-                <Sparkles size={24} className="text-store-primary" />
-              )}
-              <div>
-                <h3 className="text-base font-semibold flex items-center gap-1">
-                  {isSanta ? (
-                    <>
-                      Santa AI{' '}
-                      <span className="text-xs ml-1">{'\u{1F384}'}</span>
-                    </>
-                  ) : (
-                    'Ogabassey AI'
-                  )}
-                </h3>
-                <p
-                  className={`text-xs ${isSanta ? 'text-store-primary-text/90' : 'text-store-background-text/70'}`}
-                >
-                  Shopping assistant
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsOpen(false)}
-              className={`relative z-10 p-2 rounded-full ${isSanta ? 'hover:bg-store-primary/80' : 'hover:bg-store-background-text/5'} transition-colors`}
-              aria-label="Close chat"
-            >
-              <X size={20} />
-            </button>
-          </div>
+          <ChatPanelHeader
+            onCart={hasSupportChat ? () => setIsCartOpen(true) : undefined}
+            onSupport={hasSupportChat ? openSupport : undefined}
+            assistantName={chatBrand.assistantName}
+            closeButtonRef={closeButtonRef}
+            isSanta={showSantaLauncher}
+            merchantName={chatBrand.merchantName}
+            onClose={closeChat}
+            panelId={panelId}
+            storefrontSlug={merchant?.merchant?.slug}
+          />
 
           <div
-            className={`flex-1 overflow-y-auto p-4 scroll-smooth relative ${isSanta ? 'bg-store-primary/5' : 'bg-store-background'}`}
+            className={`ogabassey-chat-conversation p-4 relative ${isSanta ? 'bg-store-primary/5' : 'bg-store-background'}`}
           >
             <div className="space-y-6 relative z-10">
               <div className="text-center">
@@ -175,42 +196,46 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
 
               <ChatCartReview />
 
-              {messages.map((msg, idx) => (
-                <ChatMessageBubble
-                  key={idx}
-                  message={msg}
-                  index={idx}
-                  isSanta={isSanta}
-                  onAddToCart={handleAddSantaWishToCart}
-                />
-              ))}
-
-              {isLoading && (
-                <div className="flex justify-start animate-in fade-in zoom-in duration-300">
-                  <div
-                    className={`rounded-2xl rounded-tl-none px-4 py-3 shadow-sm ${isSanta ? 'bg-store-background border border-store-primary/10' : 'bg-store-background border border-store-border'}`}
-                  >
-                    <div className="flex gap-1">
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full animate-bounce ${isSanta ? 'bg-store-primary/60' : 'bg-store-background-text/40'}`}
-                        style={{ animationDelay: '0ms' }}
-                      />
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full animate-bounce ${isSanta ? 'bg-store-primary/60' : 'bg-store-background-text/40'}`}
-                        style={{ animationDelay: '150ms' }}
-                      />
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full animate-bounce ${isSanta ? 'bg-store-primary/60' : 'bg-store-background-text/40'}`}
-                        style={{ animationDelay: '300ms' }}
-                      />
+              <div role="log" aria-label="Conversation" aria-busy={isLoading} className="space-y-6">
+                {messages.map((msg, idx) => (
+                  <DirectChoiceContext.Provider key={idx} value={(choice, started) => choose(idx, choice, started)}>
+                    <ChatMessageBubble
+                      message={msg}
+                      index={idx}
+                      festive={showSantaLauncher}
+                      isSanta={isSanta}
+                      onAddToCart={handleAddSantaWishToCart}
+                    />
+                  </DirectChoiceContext.Provider>
+                ))}
+                {isLoading && (
+                  <div className="flex justify-start animate-in fade-in zoom-in duration-300">
+                    <div
+                      className={`rounded-2xl rounded-tl-none px-4 py-3 shadow-sm ${isSanta ? 'bg-store-background border border-store-primary/10' : 'bg-store-background border border-store-border'}`}
+                    >
+                      <div className="flex gap-1">
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full animate-bounce ${isSanta ? 'bg-store-primary/60' : 'bg-store-background-text/40'}`}
+                          style={{ animationDelay: '0ms' }}
+                        />
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full animate-bounce ${isSanta ? 'bg-store-primary/60' : 'bg-store-background-text/40'}`}
+                          style={{ animationDelay: '150ms' }}
+                        />
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full animate-bounce ${isSanta ? 'bg-store-primary/60' : 'bg-store-background-text/40'}`}
+                          style={{ animationDelay: '300ms' }}
+                        />
+                      </div>
                     </div>
                   </div>
-                </div>
-              )}
+                )}
+              </div>
               <div ref={messagesEndRef} />
             </div>
           </div>
 
+          {supportOffline && <div role="status">Support is reconnecting. <button type="button" className="underline" onClick={leaveSupport}>Leave support and return to AI</button></div>}
           <ChatInput
             input={input}
             setInput={setInput}
@@ -221,7 +246,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
             onSuggestionClick={handleSuggestionClick}
           />
           <div className="text-center mt-2">
-            <p className="text-[10px] text-gray-300">
+            <p className="text-xs text-store-background-text/75">
               AI can make mistakes. Check product details before buying.
             </p>
           </div>
@@ -229,16 +254,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
       )}
 
       <div className="relative group">
-        {!isOpen && isSanta && (
-          <div className="absolute bottom-[90%] right-[85%] mr-[-20px] mb-[-10px] w-32 bg-store-background px-4 py-3 rounded-2xl rounded-tr-none shadow-xl border-2 border-store-primary/10 transform transition-[transform,opacity] duration-300 animate-in fade-in slide-in-from-bottom-4">
-            <p className="text-sm font-bold text-store-background-text text-center leading-tight">
-              Make a wish! {'\u2728'}
-            </p>
-            <div className="absolute -bottom-2 -right-1 size-3 bg-store-background rounded-full border-r border-b border-store-primary/10" />
-            <div className="absolute -bottom-4 -right-3 size-2 bg-store-background/90 rounded-full border border-store-primary/10" />
-          </div>
-        )}
-
+        {!isOpen && isSanta && <WishBubble />}
         {/* Proactive Nudge Bubble (Standard Mode) */}
         {!isOpen && !isSanta && proactiveMsg && (
           <div className="absolute bottom-[90%] right-[85%] mr-[-20px] mb-[-10px] w-48 bg-store-background px-4 py-3 rounded-2xl rounded-tr-none shadow-lg border border-store-primary/10 transform transition-[transform,opacity] duration-300 animate-in fade-in slide-in-from-bottom-4 z-40">
@@ -253,47 +269,29 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
                 setProactiveMsg(null);
               }}
               aria-label="Dismiss chat suggestion"
-              className="absolute -top-2 -left-2 bg-store-background-text/5 hover:bg-store-background-text/10 rounded-full p-1 transition-colors"
+              className="absolute -top-2 -left-2 inline-flex min-h-6 min-w-6 items-center justify-center bg-store-background hover:bg-store-background-text/10 rounded-full p-1 transition-colors"
             >
               <X size={10} className="text-store-background-text/70" />
             </button>
           </div>
         )}
-        <button
-          type="button"
-          onClick={() => setIsOpen(!isOpen)}
+        {campaignHref ? (
+          <HolidayChatLink
+            href={campaignHref}
+            wishesOpen={holidayPhase === 'wishes'}
+          />
+        ) : null}
+        <ChatLauncherButton
+          ariaControls={isPanelVisible ? panelId : undefined}
+          ariaExpanded={isPanelVisible}
+          ariaHaspopup="dialog"
+          buttonRef={launcherRef}
           className={buttonClasses}
-          aria-label="Toggle chat"
-        >
-          {isOpen ? (
-            <X size={28} />
-          ) : (
-            <>
-              {isSanta ? (
-                <div className="relative w-full h-full">
-                  <Image
-                    src="/african-santa-head.svg"
-                    alt="Santa"
-                    fill
-                    sizes="64px"
-                    className="w-full h-full object-contain drop-shadow-xl hover:brightness-110 transition-all filter"
-                  />
-                </div>
-              ) : (
-                <Sparkles
-                  size={28}
-                  className="md:w-8 md:h-8 drop-shadow-xs"
-                  fill="currentColor"
-                  fillOpacity={0.1}
-                />
-              )}
-              <span className="ogabassey-chat-badge">
-                <span className="ogabassey-chat-badge__ping" />
-                <span className="ogabassey-chat-badge__label">AI</span>
-              </span>
-            </>
-          )}
-        </button>
+          isFestive={showSantaLauncher}
+          isOpen={isOpen}
+          label={campaignHref && !isOpen ? 'Ask a question' : 'Toggle chat'}
+          onClick={() => (isPanelVisible ? closeChat() : setIsOpen(true))}
+        />
       </div>
     </div>
   );

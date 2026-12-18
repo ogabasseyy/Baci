@@ -21,7 +21,7 @@ describe('NegotiationsScreen', () => {
     expect(mocks.queryCalls).toContainEqual({
       method: 'select',
       args: [
-        'id, customer_id, type, status, offered_price, item_info, cart_snapshot, customer_email, customer_phone, created_at, evidence_url',
+        'id, customer_id, type, status, offered_price, item_info, cart_snapshot, customer_email, customer_phone, counter_offer, created_at, evidence_url',
       ],
     });
     expect(mocks.queryCalls).toContainEqual({
@@ -62,6 +62,38 @@ describe('NegotiationsScreen', () => {
           status: 'rejected',
         }),
       });
+    });
+  });
+
+  it('sends the entered counter offer to the server', async () => {
+    vi.mocked(apiClient).mockResolvedValueOnce({
+      notified: true,
+      status: 'countered',
+    });
+    render(<NegotiationsScreen />);
+
+    fireEvent.click(await screen.findByText('Counter Offer'));
+    fireEvent.change(
+      screen.getByRole('textbox', { name: /counter offer amount/i }),
+      {
+        target: { value: '9,250.50' },
+      }
+    );
+    fireEvent.click(screen.getByText('Send Counter Offer'));
+
+    await waitFor(() => {
+      expect(apiClient).toHaveBeenCalledWith('/api/negotiations/resolve', {
+        method: 'POST',
+        body: JSON.stringify({
+          negotiationId: 'negotiation-1',
+          status: 'countered',
+          counterOffer: 9250.5,
+        }),
+      });
+      expect(Alert.alert).toHaveBeenCalledWith(
+        'Customer notified',
+        'The counter offer notification was sent.'
+      );
     });
   });
 

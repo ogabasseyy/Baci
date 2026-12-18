@@ -49,7 +49,7 @@ describe('payment schedule selection', () => {
     renderPanel('full', true, true, { featureSettings: { juicyway_enabled: true } });
     expect(screen.getByText('Pay now — we start processing your order right away')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Pay in Full' })).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('radio', { name: /juicyway/i })).toBeVisible();
+    expect(screen.getByRole('radio', { name: /pay with crypto/i })).toBeVisible();
   });
   it('shows Credit Direct terms and its bank list only when selected', () => {
     renderPanel('installments', true, true, { paymentMethod: 'credit_direct', featureSettings: { credit_direct_enabled: true } });
@@ -215,4 +215,62 @@ it('shows Oxygen only when the parent reports it eligible', () => {
   expect(screen.getByRole('radio', { name: /oxygen/i })).toBeVisible();
   view.rerender(<PaymentOptionsPanel {...props} oxygenEligible={false} />);
   expect(screen.queryByRole('radio', { name: /oxygen/i })).toBeNull();
+});
+
+it('renders an optional Company Name input inside the Proforma Invoice section', () => {
+  const setBillingCompanyName = vi.fn();
+  render(
+    <PaymentOptionsPanel
+      paymentTab="invoice"
+      setPaymentTab={vi.fn()}
+      paymentMethod="invoice"
+      setPaymentMethod={vi.fn()}
+      paystackCheckoutAvailable={true}
+      korapayCheckoutAvailable={false}
+      bankTransferCheckoutAvailable={false}
+      klumpEligible={false}
+      redvaultAvailable={false}
+      redvaultStatus="idle"
+      redvaultSummary={null}
+      hasInstallmentOptions={false}
+      currency="NGN"
+      billingCompanyName="Acme Ltd"
+      setBillingCompanyName={setBillingCompanyName}
+    />
+  );
+
+  const input = screen.getByLabelText(/company name/i);
+  expect(input).toHaveValue('Acme Ltd');
+  fireEvent.change(input, { target: { value: 'Access Bank Plc' } });
+  expect(setBillingCompanyName).toHaveBeenCalledWith('Access Bank Plc');
+});
+
+it('renders payment due-date preset chips inside the Proforma Invoice section', () => {
+  const setInvoiceDueDays = vi.fn();
+  render(
+    <PaymentOptionsPanel
+      paymentTab="invoice"
+      setPaymentTab={vi.fn()}
+      paymentMethod="invoice"
+      setPaymentMethod={vi.fn()}
+      paystackCheckoutAvailable={true}
+      korapayCheckoutAvailable={false}
+      bankTransferCheckoutAvailable={false}
+      klumpEligible={false}
+      redvaultAvailable={false}
+      redvaultStatus="idle"
+      redvaultSummary={null}
+      hasInstallmentOptions={false}
+      currency="NGN"
+      invoiceDueDays={14}
+      setInvoiceDueDays={setInvoiceDueDays}
+    />
+  );
+
+  expect(screen.getByRole('radio', { name: '14 days' })).toHaveAttribute(
+    'aria-checked',
+    'true'
+  );
+  fireEvent.click(screen.getByRole('radio', { name: '3 days' }));
+  expect(setInvoiceDueDays).toHaveBeenCalledWith(3);
 });

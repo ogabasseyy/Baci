@@ -1,4 +1,5 @@
 import type { ChatProductResult } from '@/ai/chat-product-result';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import type { StorefrontAgentUiEvent } from '@/schemas/storefront-agent-ui-contract';
 import { createChatPresentationEventCollector } from './create-chat-presentation-event-collector';
 import {
@@ -12,7 +13,12 @@ export interface FastCatalogReply {
   text: string;
   events: StorefrontAgentUiEvent[];
   unavailable?: boolean;
+  unavailableConfiguration?: boolean;
   catalogChecked?: boolean;
+  verifiedSources?: string[];
+  targetProductIds?: string[];
+  suggestion?: ShoppingState['suggestion'];
+  searchBudget?: ShoppingState['budget'];
 }
 
 export async function buildFastCatalogReply(
@@ -84,6 +90,15 @@ export async function buildFastCatalogReply(
       : '';
     return {
       events,
+      ...(intent.maxPrice !== undefined
+        ? {
+            searchBudget: {
+              amount: intent.maxPrice,
+              exclusive: intent.exclusiveMaxPrice === true,
+              currency: currencyCode ?? 'NGN',
+            },
+          }
+        : {}),
       catalogChecked: true,
       text: `Here are options from our catalog: ${names.join(', ')}.${note} Choose an option to check its current price and availability.${compatibility}`,
     };

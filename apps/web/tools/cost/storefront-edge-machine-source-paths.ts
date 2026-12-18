@@ -23,6 +23,8 @@ export const STOREFRONT_EDGE_MACHINE_SOURCE_PATHS = {
   '/.well-known/llms-full.txt':
     'apps/web/src/app/.well-known/llms-full.txt/route.ts',
   '/.well-known/llms.txt': 'apps/web/src/app/.well-known/llms.txt/route.ts',
+  '/.well-known/mcp': 'apps/web/src/app/.well-known/mcp/route.ts',
+  '/.well-known/mcp.json': 'apps/web/src/app/.well-known/mcp.json/route.ts',
   '/.well-known/mcp/server-card.json':
     'apps/web/src/app/.well-known/mcp/server-card.json/route.ts',
   '/.well-known/oauth-authorization-server':
@@ -55,6 +57,10 @@ export const STOREFRONT_EDGE_MACHINE_SOURCE_PATHS = {
   '/feeds/facebook.xml': 'apps/web/src/app/feeds/facebook.xml/route.ts',
   '/feeds/google-merchant.xml':
     'apps/web/src/app/feeds/google-merchant.xml/route.ts',
+  '/feeds/openai-products.jsonl':
+    'apps/web/src/app/feeds/openai-products.jsonl/route.ts',
+  '/feeds/openai-products.jsonl.gz':
+    'apps/web/src/app/feeds/openai-products.jsonl.gz/route.ts',
   '/feeds/openai.jsonl': 'apps/web/src/app/feeds/openai.jsonl/route.ts',
   '/llms-full.txt': 'apps/web/src/app/llms-full.txt/route.ts',
   '/llms.txt': 'apps/web/src/app/llms.txt/route.ts',

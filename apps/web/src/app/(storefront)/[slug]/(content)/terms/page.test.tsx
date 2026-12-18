@@ -65,6 +65,12 @@ describe('terms metadata', () => {
 
     expect(metadata.alternates?.canonical).toBe('https://ogabassey.com/terms');
     expect(metadata.openGraph?.url).toBe('https://ogabassey.com/terms');
+    expect(metadata.description).not.toContain('Read our terms and conditions');
+    expect(metadata.description).toContain('orders, pricing, payments');
+    expect(metadata.twitter).toMatchObject({
+      card: 'summary_large_image',
+      title: 'Terms of Service | Test Store',
+    });
     expect(metadata.robots).toEqual({ index: false, follow: false });
   });
 

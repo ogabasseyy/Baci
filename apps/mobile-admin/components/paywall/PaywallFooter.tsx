@@ -8,6 +8,7 @@ import {
 import type { PurchasesPackage } from 'react-native-purchases';
 import { isRuntimePlatform } from '@/config/runtime-platform';
 import type { ThemeColors } from '@/constants/theme';
+import { hasPackagePrice } from './paywall.constants';
 import { paywallStyles } from './paywall.styles';
 
 interface PaywallFooterProps {
@@ -36,12 +37,10 @@ export default function PaywallFooter({
   stickyFooterPaddingBottom,
 }: PaywallFooterProps) {
   const isButtonLoading = isLoading || isSubscriptionStatusLoading;
-  // No purchasable package and the user isn't entitled — the offering came back
-  // empty (Play products still propagating, offline, misconfigured RevenueCat
-  // offering, etc.). Never render a dead, disabled "Continue with Pro" button
-  // here: Google Play rejects paywalls whose primary button does nothing
-  // ("Broken Functionality"). Present a working "Try again" instead.
-  const packagesUnavailable = !isPro && !selectedPackage;
+  // No purchasable priced package and the user isn't entitled — the offering
+  // failed to load, came back empty, or lacks StoreKit/Play prices. Never
+  // render a dead or unpriced purchase CTA here: present a working "Retry".
+  const packagesUnavailable = !isPro && !hasPackagePrice(selectedPackage);
   const subscriptionSettingsLabel = isRuntimePlatform('ios')
     ? 'Apple ID settings'
     : isRuntimePlatform('android')
@@ -109,7 +108,7 @@ export default function PaywallFooter({
         ]}
       >
         {packagesUnavailable
-          ? "Subscription options couldn't load right now. Check your connection and tap Try again."
+          ? 'Plans are temporarily unavailable'
           : selectedPackage &&
             !isPro && (
               <>

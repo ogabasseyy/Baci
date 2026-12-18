@@ -1,3 +1,4 @@
+import { tagProviderCallError } from './order-shipment-booking-failure';
 import { OrderShipmentBookingError } from './order-shipment-booking-utils';
 import {
   type ShippingProvider,
@@ -113,9 +114,7 @@ export class ShippingService {
     return await this.aggregator.getQuotes(request, allowedProviderCodes);
   }
 
-  /**
-   * Get quotes from a specific provider
-   */
+  /** Get quotes from a specific provider */
   async getProviderQuotes(
     provider: ShippingProviderCode,
     request: QuoteRequest
@@ -139,7 +138,14 @@ export class ShippingService {
       quoteId: request.quoteId,
     });
 
-    const result = await providerInstance.bookShipment(request);
+    let result: ShipmentBookingResult;
+    try {
+      result = await providerInstance.bookShipment(request);
+    } catch (error) {
+      // Only errors from the carrier call itself may count as "never reached".
+      tagProviderCallError(error);
+      throw error;
+    }
 
     console.log('[ShippingService] Shipment booked successfully', {
       provider,
@@ -206,6 +212,19 @@ export class ShippingService {
     return await providerInstance.cancelShipment(shipmentId);
   }
 
+  /** Get domestic locations for a specific provider. */
+  async getProviderLocations(
+    provider: ShippingProviderCode,
+    countryCode = 'NG',
+    options?: { signal?: AbortSignal; timeout?: number }
+  ): Promise<UnifiedLocation[]> {
+    return (
+      (await this.registry
+        .get(provider)
+        ?.getLocations?.(countryCode, options)) ?? []
+    );
+  }
+
   /**
    * Get Nigerian locations from all providers
    */
@@ -266,15 +285,7 @@ export class ShippingService {
   }
 }
 
-// =============================================================================
-// SINGLETON INSTANCE
-// =============================================================================
-
 export const shippingService = new ShippingService();
-
-// =============================================================================
-// RE-EXPORTS
-// =============================================================================
 
 export * from './aggregator';
 export {

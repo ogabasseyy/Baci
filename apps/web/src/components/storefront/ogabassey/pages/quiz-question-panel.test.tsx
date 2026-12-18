@@ -169,4 +169,15 @@ describe('QuizQuestionPanel', () => {
       screen.getByRole('button', { name: 'Submitting...' })
     ).toBeDisabled();
   });
+
+  it('places the sponsored ad unit below the submit button to avoid accidental taps', () => {
+    renderPanel();
+    const submitButton = screen.getByRole('button', { name: 'Submit answer' });
+    const adSlot = screen.getByTestId('quiz-question-ad');
+
+    expect(
+      submitButton.compareDocumentPosition(adSlot) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
 });

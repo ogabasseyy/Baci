@@ -11,12 +11,19 @@ import {
   ROOT_DOMAIN,
 } from '@/lib/proxy/host';
 import {
+  buildLlmMarkdownRewriteResponse,
   buildMerchantFeedPassThroughResponse,
   buildStorefrontFaviconRewriteResponse,
   buildStorefrontRootSitemapRewriteResponse,
   STOREFRONT_ROOT_SITEMAP_PATH,
   toLlmApiPath,
 } from '@/lib/proxy/machine-responses';
+import {
+  buildNegotiatedMarkdownNotFoundResponse,
+  isExplicitMarkdownRequest,
+  isMarkdownNegotiableRequest,
+  isStorefrontMarkdownNegotiablePath,
+} from '@/lib/proxy/markdown-negotiation';
 import { annotateMerchantTrace } from '@/lib/proxy/merchant-tracing';
 import {
   buildProxyRequestHeaders,
@@ -25,7 +32,12 @@ import {
 import { applySecurityHeaders } from '@/lib/proxy/response-headers';
 import { resolveRetiredSlugRedirect } from '@/lib/proxy/retired-slug';
 import {
+  INSURANCE_SDK_CLAIM_BRIDGE_PATH,
+  STOREFRONT_METADATA_CACHE_NON_SEO_SEGMENTS,
+} from '@/lib/proxy/routing-constants';
+import {
   getRouteType,
+  isBrilStashFeedPath,
   isPublicMachineReadablePath,
   matchesMainAppRoute,
   shouldPartitionStorefrontMetadataCache,
@@ -72,6 +84,18 @@ function annotateSubdomainTrace(subdomain: string, hostname: string): void {
   );
 }
 
+const TRUSTED_PLATFORM_COMMERCE_SEGMENTS = new Set([
+  ...STOREFRONT_METADATA_CACHE_NON_SEO_SEGMENTS,
+  'gift-cards',
+]);
+
+function isTrustedPlatformCommercePath(pathname: string): boolean {
+  const firstSegment = pathname.split('/').filter(Boolean)[0]?.toLowerCase();
+  return Boolean(
+    firstSegment && TRUSTED_PLATFORM_COMMERCE_SEGMENTS.has(firstSegment)
+  );
+}
+
 /** Runs the reserved-alias and storefront subdomain branches in their former order. */
 async function runSubdomainRoutingInternal(
   request: NextRequest,
@@ -80,7 +104,7 @@ async function runSubdomainRoutingInternal(
   userAgent: string,
   subdomain: string | null
 ): Promise<NextResponse | null> {
-  if (!subdomain) return null;
+  if (!subdomain || isBrilStashFeedPath(pathname)) return null;
   annotateSubdomainTrace(subdomain, hostname);
   if (RESERVED_SUBDOMAINS.has(subdomain) && !isLocalhost(hostname)) {
     if (pathname.startsWith('/api')) {
@@ -130,9 +154,34 @@ async function runSubdomainRoutingInternal(
     });
   if (matchesMainAppRoute(pathname))
     return NextResponse.redirect(new URL(pathname, `https://${ROOT_DOMAIN}`));
+  if (pathname === INSURANCE_SDK_CLAIM_BRIDGE_PATH) {
+    const headers = buildProxyRequestHeaders(request);
+    headers.set('x-merchant-slug', subdomain);
+    return decorate(
+      NextResponse.next({ request: { headers } }),
+      request,
+      pathname,
+      hostname,
+      userAgent
+    );
+  }
+  const isExplicitMarkdown = isExplicitMarkdownRequest(request, pathname);
+  const isNegotiablePath = isStorefrontMarkdownNegotiablePath(
+    pathname,
+    request.nextUrl.searchParams
+  );
+  if (isExplicitMarkdown && !isNegotiablePath) {
+    return buildNegotiatedMarkdownNotFoundResponse(
+      request,
+      pathname,
+      hostname,
+      userAgent
+    );
+  }
   if (
     !isLocalhost(hostname) &&
     !pathname.startsWith('/api') &&
+    !isTrustedPlatformCommercePath(pathname) &&
     (request.method === 'GET' || request.method === 'HEAD')
   ) {
     const customDomain = await getCustomDomainForSlug(subdomain);
@@ -171,12 +220,20 @@ async function runSubdomainRoutingInternal(
       routeIdentifier: subdomain,
       merchantSlug: subdomain,
     });
-  if (pathname.endsWith('.md')) {
-    const url = request.nextUrl.clone();
-    url.pathname = toLlmApiPath(pathname, subdomain);
+  if (
+    isExplicitMarkdown ||
+    (isMarkdownNegotiableRequest(request, pathname) && isNegotiablePath)
+  ) {
     const headers = buildProxyRequestHeaders(request);
     headers.set('x-merchant-slug', subdomain);
-    return NextResponse.rewrite(url, { request: { headers } });
+    return buildLlmMarkdownRewriteResponse({
+      request,
+      targetPathname: toLlmApiPath(pathname, subdomain),
+      headers,
+      pathname,
+      hostname,
+      userAgent,
+    });
   }
   const preflight = await runStorefrontPreflight({
     request,
@@ -186,8 +243,9 @@ async function runSubdomainRoutingInternal(
     merchantIdentifier: subdomain,
   });
   if (preflight) return preflight;
+  const normalizedHostname = normalizeHostname(hostname);
   const url = request.nextUrl.clone();
-  url.pathname = `/${subdomain}${pathname}`;
+  url.pathname = `/${normalizedHostname}${pathname}`;
   if (
     shouldPartitionStorefrontMetadataCache(
       pathname,

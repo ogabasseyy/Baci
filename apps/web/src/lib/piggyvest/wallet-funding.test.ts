@@ -92,6 +92,89 @@ describe('reservePiggyvestDisposableAccount', () => {
   });
 });
 
+describe('reservePiggyvestDisposableAccount responses', () => {
+  const input = {
+    walletId: 'wallet-1',
+    name: 'Store',
+    expiryMinutes: 1440,
+    expectedAmountKobo: 5_000_000,
+    reference: 'BACI-PVINV-1',
+    paymentPolicy: 'EXACT_ONLY' as const,
+  };
+
+  it('treats a 202 without account details as initiated', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          status: true,
+          message: 'Initiated account reservation',
+        }),
+        { headers: { 'Content-Type': 'application/json' }, status: 202 }
+      )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await reservePiggyvestDisposableAccount(
+      { token: 'synthetic-token' },
+      input
+    );
+
+    expect(result).toEqual({ status: 'initiated', reference: 'BACI-PVINV-1' });
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      type: 'disposable',
+      expiry: 1440,
+      amount: 5_000_000,
+      reference: 'BACI-PVINV-1',
+      payment_policy: 'EXACT_ONLY',
+    });
+    vi.unstubAllGlobals();
+  });
+
+  it('prefers the provider reference when one is returned', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          status: true,
+          message: 'Initiated account reservation',
+          data: { reference: 'PVB123' },
+        })
+      )
+    );
+    expect(
+      await reservePiggyvestDisposableAccount({ token: 't' }, input)
+    ).toEqual({ status: 'initiated', reference: 'PVB123' });
+    vi.unstubAllGlobals();
+  });
+
+  it('still accepts the synchronous shape with account details', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          status: true,
+          message: 'ok',
+          data: {
+            reference: 'PVB123',
+            account_details: {
+              account_number: '2341329231',
+              account_name: 'Acme/Store',
+              bank_name: 'POCKET',
+            },
+          },
+        })
+      )
+    );
+    const result = await reservePiggyvestDisposableAccount(
+      { token: 't' },
+      input
+    );
+    expect(result.status).toBe('ready');
+    vi.unstubAllGlobals();
+  });
+});
+
 describe('fundPiggyvestWalletTestMode', () => {
   it('enforces the NGN 100,000 per-call cap before any network call', async () => {
     const fetchMock = vi

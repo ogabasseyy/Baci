@@ -1,6 +1,13 @@
 // Server-off release-gate test: PiggyVest stays off server-side; the
 // component must render and behave exactly as in production.
-import { describe, expect, it, jest } from '@jest/globals';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  jest,
+} from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import Colors from '@/constants/Colors';
 import { SavingsScheduleFields } from './SavingsScheduleFields';
@@ -95,6 +102,15 @@ function createController(
 }
 
 describe('StartSavingsProductFields (server off)', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-05-22T12:00:00Z'));
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it('searches and selects product suggestions', () => {
     const controller = createController();
     render(
@@ -144,10 +160,13 @@ describe('StartSavingsProductFields (server off)', () => {
       />
     );
 
-    expect(screen.getByText('THE ONE YOU’RE SAVING FOR')).toBeOnTheScreen();
-    expect(screen.getByText('Used · Storage: 256GB')).toBeOnTheScreen();
+    expect(screen.queryByText('THE ONE YOU’RE SAVING FOR')).toBeNull();
+    expect(screen.getByText('iPhone 13 Pro Max')).toBeOnTheScreen();
+    expect(screen.getByText('Used')).toBeOnTheScreen();
+    expect(screen.getByText('₦800,000')).toBeOnTheScreen();
+    expect(screen.getByText('Storage: 256GB')).toBeOnTheScreen();
     expect(screen.queryByLabelText('Savings product search')).toBeNull();
-    expect(screen.queryByLabelText('Savings debit time')).toBeNull();
+    expect(screen.queryByLabelText('Savings reminder time')).toBeNull();
     fireEvent.press(screen.getByLabelText('Change savings device'));
     expect(controller.setSearchValue).toHaveBeenCalledWith('');
     render(
@@ -157,10 +176,14 @@ describe('StartSavingsProductFields (server off)', () => {
     fireEvent.press(
       screen.getByRole('button', { name: 'Choose weekly savings frequency' })
     );
-    fireEvent.press(screen.getByRole('button', { name: 'Savings debit time' }));
+    fireEvent.press(
+      screen.getByRole('button', { name: 'Savings reminder time' })
+    );
     fireEvent.press(screen.getByRole('button', { name: 'Mock time picker' }));
     fireEvent.press(screen.getByRole('button', { name: 'Savings start date' }));
-    fireEvent.press(screen.getByRole('button', { name: 'Mock date picker' }));
+    fireEvent.press(screen.getByRole('button', { name: '23 May 2026' }));
+    expect(controller.setStartDate).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByRole('button', { name: 'Confirm start date' }));
 
     expect(controller.setFrequency).toHaveBeenCalledWith('weekly');
     expect(controller.setPreferredDebitTime).toHaveBeenCalledWith('07:00');

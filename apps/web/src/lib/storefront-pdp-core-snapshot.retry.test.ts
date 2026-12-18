@@ -173,3 +173,25 @@ describe('readStorefrontPdpCoreSnapshot transient retry boundary', () => {
     expect(retry).toHaveBeenCalledTimes(1);
   });
 });
+
+it('combines the caller deadline with the PDP deadline and never retries an aborted request', async () => {
+  const controller = new AbortController();
+  const { client, rpc, abortSignal, retry } = createClientWithResponses([]);
+  retry.mockImplementationOnce(async () => {
+    controller.abort();
+    return {
+      data: null,
+      error: { code: 'PGRST003', message: 'pool timeout' },
+      status: 504,
+    };
+  });
+  await readStorefrontPdpCoreSnapshot(client, {
+    merchantId: 'merchant-1',
+    productSlug: 'phone-one',
+    signal: controller.signal,
+  });
+  expect(
+    (abortSignal.mock.calls as unknown as [AbortSignal][])[0][0].aborted
+  ).toBe(true);
+  expect(rpc).toHaveBeenCalledTimes(1);
+});

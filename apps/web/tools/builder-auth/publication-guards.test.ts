@@ -142,9 +142,9 @@ it('returns real launch blockers and leaves the intent unconsumed', async () => 
   );
   expect(blocked).toMatchObject({
     status: 'blocked',
-    missingItems: expect.arrayContaining([
-      'Identity verification (NIN, BVN, or CAC)',
-    ]),
+    missingItems: [
+      'At least one active product (you have 1 product(s) but none are active - go to Products and activate them)',
+    ],
   });
   expect(
     (

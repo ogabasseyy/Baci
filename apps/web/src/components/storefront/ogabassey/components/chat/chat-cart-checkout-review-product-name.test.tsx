@@ -8,8 +8,11 @@ const state = vi.hoisted(() => ({
   reviewedItems: null as unknown,
 }));
 
-vi.mock('@/hooks/cart/shared-cart-client', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/hooks/cart/shared-cart-client')>();
+vi.mock('@/hooks/cart/shared-cart-checkout-client', async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import('@/hooks/cart/shared-cart-checkout-client')
+    >();
   return {
     ...actual,
     prepareSharedCartCheckout: (...args: unknown[]) => state.prepare(...args),

@@ -20,10 +20,6 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-vi.mock('./ad-unit', () => ({
-  AdUnit: () => <div data-testid="ad-unit" />,
-}));
-
 const mockPosts: BlogPost[] = [
   {
     id: '1',

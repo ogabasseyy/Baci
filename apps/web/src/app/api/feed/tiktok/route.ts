@@ -7,6 +7,8 @@ import type {
   ImageManifestMap,
 } from '@/app/api/feed/google-merchant/feed-builder';
 import { getCachedGoogleMerchantFeedData } from '@/app/api/feed/google-merchant/feed-data';
+import { getFeedStockCount } from '@/app/api/feed/google-merchant/feed-stock';
+import { hydrateGoogleMerchantFeedProducts } from '@/app/api/feed/google-merchant/hydrate-google-feed-inventory';
 import { buildMerchantBaseUrl } from '@/app/api/feed/google-merchant/route-utils';
 import { collectOfferClaimedImageUrls } from '@/lib/collect-offer-claimed-image-urls';
 import { getEligibleConditionOffers } from '@/lib/eligible-condition-offers';
@@ -18,13 +20,10 @@ import {
   resolveGmcAdditionalImages,
   resolveGmcPrimaryImage,
 } from '@/lib/gmc-feed-images';
-import { getEffectiveStock } from '@/lib/product-stock';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { buildAgentProductUrl } from '@/lib/storefront-agent-urls';
 import { productManufacturerIdentifiers } from '@/lib/variant-product-identifiers';
 import { googleMerchantFeedQuerySchema } from '@/schemas/google-merchant-feed-query';
-
-const UNLIMITED_STOCK_QUANTITY = 9999;
 
 const { normalizeParentProductIdentifiers } = productManufacturerIdentifiers;
 
@@ -33,16 +32,8 @@ interface ResolvedTikTokImages {
   primaryImageUrl: string;
 }
 
-function isUnmanagedStock(manageStock: boolean | null | undefined): boolean {
-  return manageStock === false || manageStock == null;
-}
-
 function getProductStockCount(product: FeedProduct): number {
-  if (isUnmanagedStock(product.manage_stock)) {
-    return UNLIMITED_STOCK_QUANTITY;
-  }
-
-  return getEffectiveStock(product);
+  return getFeedStockCount(product);
 }
 
 function escapeXml(unsafe: string): string {
@@ -259,17 +250,18 @@ export async function GET(request: NextRequest) {
         resolvedMerchant.id,
         resolvedMerchant.slug
       );
-    const merchant = {
-      ...resolvedMerchant,
-      custom_domain,
-    };
+    const hydratedProducts = await hydrateGoogleMerchantFeedProducts(
+      resolvedMerchant.id,
+      products
+    );
+    const merchant = { ...resolvedMerchant, custom_domain };
     const baseUrl = buildMerchantBaseUrl({
       slug: resolvedMerchant.slug,
       custom_domain,
     });
 
     return new NextResponse(
-      generateTikTokFeed(products, merchant, baseUrl, imageManifest),
+      generateTikTokFeed(hydratedProducts, merchant, baseUrl, imageManifest),
       {
         status: 200,
         headers: {

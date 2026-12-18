@@ -1,7 +1,6 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import * as Haptics from 'expo-haptics';
 import { usePathname } from 'expo-router';
-import { useEffect, useRef } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,23 +9,23 @@ import { useColorScheme } from '@/components/useColorScheme';
 import Colors, { BRAND } from '@/constants/Colors';
 import { getChatWidgetBottomOffset } from '@/constants/layout';
 import { getOptionalGestureHandlerRuntime } from '@/lib/optional-gesture-handler';
+import { useAuthStore } from '@/stores/auth-store';
 import { useUIStore } from '@/stores/ui-store';
-import { ChatModal } from './ChatModal';
-import { EDGE_MARGIN, HIDDEN_ROUTES } from './constants';
+import { ChatConversation } from './ChatConversation';
+import { EDGE_MARGIN, FAB_SIZE, isChatHiddenRoute } from './constants';
+import { SantaAvatar } from './SantaAvatar';
 import { styles } from './styles';
 import type { ChatWidgetProps } from './types';
-import { useChat } from './use-chat';
 import { useDraggableFab } from './use-draggable-fab';
 import { useProactiveNudge } from './use-proactive-nudge';
+import { useResetChatDismissal } from './use-reset-chat-dismissal';
+import { useSantaLetter } from './use-santa-letter';
 
-export function ChatWidget({
-  santaMode = false,
-  bottomOffset = 90,
-}: ChatWidgetProps) {
+export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
+  const owner = useAuthStore((state) => state.user?.id) ?? 'guest';
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
   const pathname = usePathname();
-  const previousPathnameRef = useRef<string | null>(null);
   const insets = useSafeAreaInsets();
   const { GestureDetector } = getOptionalGestureHandlerRuntime();
   const effectiveBottomOffset = getChatWidgetBottomOffset(
@@ -36,6 +35,7 @@ export function ChatWidget({
 
   const {
     isChatOpen,
+    chatMode,
     openChat,
     closeChat,
     isChatDismissed,
@@ -44,6 +44,7 @@ export function ChatWidget({
   } = useUIStore(
     useShallow((state) => ({
       isChatOpen: state.isChatOpen,
+      chatMode: state.chatMode,
       openChat: state.openChat,
       closeChat: state.closeChat,
       isChatDismissed: state.isChatDismissed,
@@ -52,22 +53,15 @@ export function ChatWidget({
     }))
   );
 
-  const isHomeRoute =
-    pathname === '/' || pathname === '/(tabs)' || pathname === '/(tabs)/';
+  useResetChatDismissal(pathname, resetChatDismissal);
 
-  useEffect(() => {
-    const previousPathname = previousPathnameRef.current;
-    const wasHomeRoute =
-      previousPathname === '/' ||
-      previousPathname === '/(tabs)' ||
-      previousPathname === '/(tabs)/';
-
-    if (isHomeRoute && previousPathname !== null && !wasHomeRoute) {
-      resetChatDismissal();
-    }
-
-    previousPathnameRef.current = pathname ?? null;
-  }, [isHomeRoute, pathname, resetChatDismissal]);
+  const {
+    festive: showSantaAvatar,
+    sessionKey,
+    hint,
+    letter,
+  } = useSantaLetter();
+  const santaMode = !!letter && chatMode === 'wish';
 
   const {
     composedGesture,
@@ -81,12 +75,10 @@ export function ChatWidget({
   const { proactiveMsg, nudgeFadeAnim, dismissNudge } =
     useProactiveNudge(isChatOpen);
 
-  const chat = useChat(santaMode);
-
   // Check if chat should be hidden on current screen or if dismissed by user
-  const shouldHide =
-    isChatDismissed ||
-    HIDDEN_ROUTES.some((route) => pathname?.startsWith(route));
+  const shouldHide = isChatDismissed || isChatHiddenRoute(pathname);
+  const showSavingsEnquiry =
+    pathname === '/wallet/savings/santa' && chatMode === 'savings-question';
 
   const animatedFabStyle = useAnimatedStyle(() => {
     return {
@@ -112,8 +104,9 @@ export function ChatWidget({
 
   const fabStyle = [
     styles.fab,
-    {
-      backgroundColor: santaMode ? BRAND.primary : colors.card,
+    !showSantaAvatar && styles.standardFab,
+    !showSantaAvatar && {
+      backgroundColor: colors.card,
       borderColor: isDragging ? BRAND.primary : colors.border,
       borderWidth: isDragging ? 2 : 1,
     },
@@ -121,8 +114,8 @@ export function ChatWidget({
 
   const fabContent = (
     <>
-      {santaMode ? (
-        <Text style={styles.fabEmoji}>🎅</Text>
+      {showSantaAvatar ? (
+        <SantaAvatar size={FAB_SIZE} testID="santa-head-fab" />
       ) : (
         <Ionicons name="sparkles" size={28} color={BRAND.primary} />
       )}
@@ -132,11 +125,7 @@ export function ChatWidget({
     </>
   );
 
-  if (shouldHide) {
-    return null;
-  }
-
-  return (
+  const launcher = shouldHide ? null : (
     <>
       <Animated.View
         style={[
@@ -204,7 +193,9 @@ export function ChatWidget({
             <View
               accessibilityRole="button"
               accessibilityLabel="Open chat assistant. Drag to move."
-              accessibilityHint="Double tap to open chat, or drag to reposition"
+              accessibilityHint={
+                hint ?? 'Double tap to open chat, or drag to reposition'
+              }
               accessibilityActions={[
                 { name: 'activate', label: 'Open chat assistant' },
               ]}
@@ -226,7 +217,7 @@ export function ChatWidget({
               onPress={handleOpen}
               accessibilityRole="button"
               accessibilityLabel="Open chat assistant. Drag to move."
-              accessibilityHint="Double tap to open chat"
+              accessibilityHint={hint ?? 'Double tap to open chat'}
             >
               {fabContent}
             </Pressable>
@@ -269,21 +260,27 @@ export function ChatWidget({
           </Text>
         </View>
       )}
+    </>
+  );
 
-      {/* Chat Modal */}
-      <ChatModal
+  return (
+    <>
+      {launcher}
+      {/* Keep both conversations until a shopper or season change. */}
+      <ChatConversation
+        key={JSON.stringify([sessionKey, owner])}
+        owner={owner}
+        onWriteLetter={
+          showSantaAvatar && chatMode === 'assistant'
+            ? () => openChat(undefined, 'wish')
+            : undefined
+        }
+        letter={letter}
+        hidden={shouldHide && !showSavingsEnquiry}
         visible={isChatOpen}
+        festive={showSantaAvatar}
         santaMode={santaMode}
-        messages={chat.messages}
-        input={chat.input}
-        isLoading={chat.isLoading}
-        flatListRef={chat.flatListRef}
-        inputRef={chat.inputRef}
         onClose={closeChat}
-        onSend={chat.handleSend}
-        onChangeInput={chat.setInput}
-        onSuggestionPress={chat.handleSuggestionPress}
-        onScrollToBottom={chat.scrollToBottom}
       />
     </>
   );

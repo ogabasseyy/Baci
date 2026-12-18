@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { logger } from '@/lib/logger';
 
 const mockChargeDueCustomerSavingsGoals = vi.fn();
 const mockCreateServiceClient = vi.fn();
@@ -13,6 +14,7 @@ vi.mock('@/env', () => ({
 vi.mock('@/lib/cron-secret-auth', () => ({
   hasValidCronSecret: (...args: unknown[]) => mockHasValidCronSecret(...args),
 }));
+vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn() } }));
 
 vi.mock('@/lib/customer-savings-auto-debit', () => ({
   chargeDueCustomerSavingsGoals: (...args: unknown[]) =>
@@ -140,9 +142,12 @@ describe('/api/cron/customer-savings/charge-due', () => {
     });
   });
 
-  it('returns 500 when due savings charging throws', async () => {
+  it.each([
+    { code: '40001', logged: { code: '40001' } },
+    { code: 'PRIVATE_ERROR_CODE', logged: {} },
+  ])('redacts thrown charge errors ($code)', async ({ code, logged }) => {
     mockChargeDueCustomerSavingsGoals.mockRejectedValue(
-      new Error('charge job failed')
+      Object.assign(new Error('Private charge details'), { code })
     );
 
     const response = await POST(
@@ -151,7 +156,14 @@ describe('/api/cron/customer-savings/charge-due', () => {
     const body = await response.json();
 
     expect(response.status).toBe(500);
-    expect(body).toEqual({ error: 'charge job failed' });
+    expect(body).toEqual({
+      error: 'Failed to charge due customer savings goals',
+    });
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith({
+      message: 'Failed to charge due customer savings goals',
+      stage: 'charge_due',
+      ...logged,
+    });
   });
 
   it('answers 500 when any goal hit an unexpected error, keeping the counts', async () => {
@@ -169,6 +181,30 @@ describe('/api/cron/customer-savings/charge-due', () => {
       errored: 2,
       failed: 2,
       processed: 1,
+    });
+  });
+
+  it.each([
+    'santaPreparationSweepFailed',
+    'santaReconciliationClaimFailed',
+  ])('answers 500 for %s without counting it as a goal error', async (flag) => {
+    mockChargeDueCustomerSavingsGoals.mockResolvedValue({
+      errored: 0,
+      failed: 0,
+      processed: 1,
+      results: [],
+      skipped: 0,
+      [flag]: true,
+    });
+    const response = await POST(request());
+    expect(response.status).toBe(500);
+    await expect(response.json()).resolves.toEqual({
+      errored: 0,
+      failed: 0,
+      processed: 1,
+      skipped: 0,
+      [flag]: true,
+      success: false,
     });
   });
 

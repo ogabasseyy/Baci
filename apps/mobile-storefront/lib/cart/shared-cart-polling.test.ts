@@ -1,5 +1,8 @@
 import { AppState } from 'react-native';
-import { startSharedCartPolling } from './shared-cart-polling';
+import {
+  SHARED_CART_POLL_INTERVAL_MS,
+  startSharedCartPolling,
+} from './shared-cart-polling';
 
 jest.mock('react-native', () => ({
   AppState: {
@@ -39,10 +42,12 @@ afterEach(() => {
 
 it('polls only while foregrounded with a snapshot', () => {
   const { refresh, stop } = setup('active');
-  jest.advanceTimersByTime(30000);
+  jest.advanceTimersByTime(SHARED_CART_POLL_INTERVAL_MS - 1);
+  expect(refresh).not.toHaveBeenCalled();
+  jest.advanceTimersByTime(1);
   expect(refresh).toHaveBeenCalledTimes(1);
   (AppState as { currentState: string }).currentState = 'background';
-  jest.advanceTimersByTime(60000);
+  jest.advanceTimersByTime(SHARED_CART_POLL_INTERVAL_MS * 2);
   expect(refresh).toHaveBeenCalledTimes(1);
   stop();
 });
@@ -59,7 +64,7 @@ it('refreshes on a foreground transition', () => {
 it('removes the listener and interval on teardown', () => {
   const { refresh, remove, stop } = setup('active');
   stop();
-  jest.advanceTimersByTime(90000);
+  jest.advanceTimersByTime(SHARED_CART_POLL_INTERVAL_MS * 3);
   expect(refresh).not.toHaveBeenCalled();
   expect(remove).toHaveBeenCalledTimes(1);
 });

@@ -22,6 +22,7 @@ jest.mock('./QuizPrizeClaimPanel', () => ({
   },
 }));
 jest.mock('expo-router', () => ({
+  useNavigation: () => ({ isFocused: () => true, addListener: () => () => {} }),
   useRouter: () => ({ push: jest.fn() }),
 }));
 jest.mock('@/services/quiz-leaderboard', () => ({
@@ -85,7 +86,8 @@ describe('QuizResultsPanel lifecycle', () => {
     );
 
     expect(screen.getByTestId('quiz-results-scroll')).toBeTruthy();
-    expect(screen.getByText(/points · 10 questions/)).toBeTruthy();
+    expect(screen.getByText('You placed #3')).toBeTruthy();
+    expect(screen.queryByText(/points · 10 questions/)).toBeNull();
     expect(screen.queryByText('Your quiz attempt is closed.')).toBeNull();
     expect(screen.getByText('Claim your prize')).toBeTruthy();
     expect(
@@ -160,14 +162,10 @@ describe('QuizResultsPanel lifecycle', () => {
     );
 
     expect(screen.getByText("You're all done!")).toBeTruthy();
-    expect(screen.getByText('You finished at')).toBeTruthy();
-    expect(
-      screen.getByText('Ties consider the finish time of your best attempt')
-    ).toBeTruthy();
-    expect(
-      screen.getByText('The leaderboard will appear when the quiz ends in')
-    ).toBeTruthy();
+    expect(screen.getByText('Results in')).toBeTruthy();
     expect(screen.getByRole('timer')).toHaveTextContent('0:30');
+    expect(screen.queryByText(/You finished at/)).toBeNull();
+    expect(screen.queryByText(/Ties go to the faster finish/)).toBeNull();
     expect(fetchQuizLeaderboard).not.toHaveBeenCalled();
   });
 
@@ -253,8 +251,9 @@ describe('QuizResultsPanel lifecycle', () => {
       />
     );
 
-    expect(screen.getByText('4')).toBeTruthy();
-    expect(screen.getByText('points · 5 questions')).toBeTruthy();
+    expect(screen.getByText('You placed #1')).toBeTruthy();
+    expect(screen.getByText("Santa's SuperQuiz Champion")).toBeTruthy();
+    expect(screen.queryByText('points · 5 questions')).toBeNull();
     expect(screen.queryByText('Final standings')).toBeNull();
   });
 });

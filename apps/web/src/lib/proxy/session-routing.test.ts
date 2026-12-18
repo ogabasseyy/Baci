@@ -126,7 +126,9 @@ describe('session routing', () => {
     });
 
     const response = await runSessionRoutingStage(
-      new NextRequest('https://usebaci.com/login?redirect=%2Fdashboard'),
+      new NextRequest('https://usebaci.com/login?redirect=%2Fdashboard', {
+        headers: { cookie: 'sb-project-auth-token=session' },
+      }),
       '/login',
       'usebaci.com',
       'Mozilla'
@@ -144,4 +146,72 @@ describe('session routing', () => {
       value: 'refreshed-value',
     });
   });
+
+  it.each([
+    '/login',
+    '/reset-password',
+  ])('skips updateSession on %s when no sb-* auth cookie is present', async (authPath) => {
+    vi.mocked(updateSession).mockClear();
+
+    const response = await runSessionRoutingStage(
+      new NextRequest(`https://usebaci.com${authPath}`, {
+        headers: { cookie: 'baci_pref=dark' },
+      }),
+      authPath,
+      'usebaci.com',
+      'Mozilla'
+    );
+
+    expect(updateSession).not.toHaveBeenCalled();
+    expect(response?.status).toBe(200);
+    expect(response?.headers.get('Content-Security-Policy')).toBeTruthy();
+  });
+
+  it('calls updateSession on /login when an sb-* auth cookie is present', async () => {
+    vi.mocked(updateSession).mockClear();
+    vi.mocked(updateSession).mockResolvedValue({
+      supabaseResponse: NextResponse.next(),
+      user: null,
+    });
+
+    await runSessionRoutingStage(
+      new NextRequest('https://usebaci.com/login', {
+        headers: { cookie: 'sb-project-auth-token=stale-token' },
+      }),
+      '/login',
+      'usebaci.com',
+      'Mozilla'
+    );
+
+    expect(updateSession).toHaveBeenCalledTimes(1);
+  });
+});
+
+it('allows just the pilot preview shell to use the existing apex session', async () => {
+  vi.stubEnv('BUILDER_PRIVATE_PILOT', '1');
+  try {
+    vi.mocked(updateSession).mockImplementation(async (_request, response) => ({
+      supabaseResponse: response ?? NextResponse.next(),
+      user: null,
+    }));
+    for (const [host, path, expected] of [
+      ['builder-mcp.usebaci.com', '/builder/experience/preview', 200],
+      ['builder-mcp.usebaci.com', '/builder/experience/preview/other', 307],
+      ['usebaci.com', '/builder/experience/preview', 307],
+    ] as const) {
+      const result = await runSessionRoutingStage(
+        new NextRequest(`https://${host}${path}`),
+        path,
+        host,
+        'synthetic'
+      );
+      expect(result?.status).toBe(expected);
+      if (expected === 200)
+        expect(result?.headers.get('Content-Security-Policy')).toContain(
+          'https://usebaci.com/auth/builder-oauth/preview-session'
+        );
+    }
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

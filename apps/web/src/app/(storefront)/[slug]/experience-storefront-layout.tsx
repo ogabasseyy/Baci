@@ -1,17 +1,18 @@
 import { type ReactNode, Suspense } from 'react';
-import { ExperienceShell } from '@/components/storefront/experience/ExperienceShell';
-import { ExperienceUnavailable } from '@/components/storefront/experience/ExperienceUnavailable';
-import { ExperienceLayoutSwitch } from '@/components/storefront/experience/experience-layout-switch';
+import { DeferredExperienceShell } from '@/components/storefront/experience/deferred-experience-shell';
 import type { MerchantData } from '@/hooks/merchant/types';
+import type { CategoryNavItem } from '@/lib/cached-categories';
 import { loadPublishedExperience } from '@/lib/experience/published-manifest';
 import { StorefrontLayoutRenderer } from './storefront-layout-renderer';
 export async function ResolvedExperienceStorefrontLayout({
   merchant,
+  navigationCategories,
   children,
   preloadHeroLcpImages,
   routingMode,
 }: {
   merchant: MerchantData;
+  navigationCategories?: readonly CategoryNavItem[];
   children: ReactNode;
   preloadHeroLcpImages: boolean;
   routingMode: 'domain' | 'path';
@@ -20,6 +21,9 @@ export async function ResolvedExperienceStorefrontLayout({
   try {
     experience = await loadPublishedExperience(merchant);
   } catch {
+    const { ExperienceUnavailable } = await import(
+      '@/components/storefront/experience/ExperienceUnavailable'
+    );
     return (
       <ExperienceUnavailable
         checkoutPath={
@@ -28,6 +32,7 @@ export async function ResolvedExperienceStorefrontLayout({
         checkoutFallback={
           <StorefrontLayoutRenderer
             merchant={merchant}
+            navigationCategories={navigationCategories}
             preloadHeroLcpImages={preloadHeroLcpImages}
             routingMode={routingMode}
           >
@@ -41,20 +46,25 @@ export async function ResolvedExperienceStorefrontLayout({
     return (
       <StorefrontLayoutRenderer
         merchant={merchant}
+        navigationCategories={navigationCategories}
         preloadHeroLcpImages={preloadHeroLcpImages}
         routingMode={routingMode}
       >
         {children}
       </StorefrontLayoutRenderer>
     );
+  const { ExperienceLayoutSwitch } = await import(
+    '@/components/storefront/experience/experience-layout-switch'
+  );
   return (
-    <ExperienceShell merchantSlug={merchant.slug ?? ''}>
+    <DeferredExperienceShell merchantSlug={merchant.slug ?? ''}>
       <ExperienceLayoutSwitch
         routes={experience.routes}
         basePath={routingMode === 'domain' ? '' : `/${merchant.slug}`}
         nativeLayout={
           <StorefrontLayoutRenderer
             merchant={merchant}
+            navigationCategories={navigationCategories}
             preloadHeroLcpImages={preloadHeroLcpImages}
             routingMode={routingMode}
           >
@@ -64,7 +74,7 @@ export async function ResolvedExperienceStorefrontLayout({
       >
         {children}
       </ExperienceLayoutSwitch>
-    </ExperienceShell>
+    </DeferredExperienceShell>
   );
 }
 

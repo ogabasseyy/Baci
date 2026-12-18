@@ -5,9 +5,9 @@ const { mockFullStorefrontCssImport } = vi.hoisted(() => ({
   mockFullStorefrontCssImport: vi.fn(),
 }));
 
-const essentialStyles = vi.hoisted(() => vi.fn());
+const utilityStyles = vi.hoisted(() => vi.fn());
 vi.mock('@/app/(storefront)/storefront-utility.css', () => {
-  essentialStyles();
+  utilityStyles();
   return {};
 });
 vi.mock('@/app/(storefront)/storefront-core.css', () => ({}));
@@ -27,8 +27,8 @@ function stubMatchMedia(matches: boolean) {
 }
 
 describe('utility StorefrontFullCssLayout', () => {
-  it('loads essential utility styles before rendering or input', () => {
-    expect(essentialStyles).toHaveBeenCalledOnce();
+  it('leaves route-specific utility stylesheets to child route layouts/pages', () => {
+    expect(utilityStyles).not.toHaveBeenCalled();
   });
   beforeEach(() => {
     mockFullStorefrontCssImport.mockClear();
@@ -76,5 +76,22 @@ describe('utility StorefrontFullCssLayout', () => {
     );
 
     expect(screen.getByRole('main')).toHaveTextContent('Utility content');
+  });
+
+  it('catches suspending child routes inside a null-fallback Suspense boundary', () => {
+    const pending = new Promise<void>(() => {
+      // Intentionally unresolved to verify Suspense catches dynamic params.
+    });
+    function SuspendingChild(): never {
+      throw pending;
+    }
+
+    const { container } = render(
+      <StorefrontFullCssLayout>
+        <SuspendingChild />
+      </StorefrontFullCssLayout>
+    );
+
+    expect(container).toBeEmptyDOMElement();
   });
 });

@@ -1,5 +1,22 @@
 import type { SeoIndexingDecision } from '@/lib/storefront-seo/seo-indexing-decision';
 
+const GENERIC_SITE_TITLE_PATTERN = /\bofficial\s+online\s+store\b/i;
+
+/**
+ * Returns true when the merchant has authored a distinct storefront SEO title
+ * instead of leaving it blank or keeping a generic "Official Online Store"
+ * placeholder.
+ */
+export function hasCustomSiteTitle(
+  siteTitle: string | null | undefined
+): boolean {
+  const trimmed = siteTitle?.trim();
+  if (!trimmed) {
+    return false;
+  }
+  return !GENERIC_SITE_TITLE_PATTERN.test(trimmed);
+}
+
 export type SearchReadinessHref =
   | '/dashboard/settings'
   | '/dashboard/settings#storefront-profile'
@@ -9,6 +26,7 @@ export type SearchReadinessHref =
 
 export type SearchReadinessFindingCode =
   | 'home_not_indexable'
+  | 'missing_custom_site_title'
   | 'missing_custom_store_description'
   | 'missing_public_support_contact'
   | 'missing_published_trust_policy'
@@ -31,6 +49,7 @@ export interface StorefrontSearchReadinessAssessment {
 
 export interface StorefrontSearchReadinessInput {
   homeDecision: SeoIndexingDecision;
+  hasCustomSiteTitle: boolean;
   hasCustomStoreDescription: boolean;
   hasPublicSupportContact: boolean;
   hasPublishedTrustPolicy: boolean;
@@ -42,6 +61,7 @@ export interface StorefrontSearchReadinessInput {
 
 export function buildStorefrontSearchReadinessAssessment({
   homeDecision,
+  hasCustomSiteTitle: hasCustomTitle,
   hasCustomStoreDescription,
   hasPublicSupportContact,
   hasPublishedTrustPolicy,
@@ -59,6 +79,12 @@ export function buildStorefrontSearchReadinessAssessment({
     improvements.push({
       code: 'empty_active_catalog',
       href: '/dashboard/products',
+    });
+  }
+  if (!hasCustomTitle) {
+    improvements.push({
+      code: 'missing_custom_site_title',
+      href: '/dashboard/settings#storefront-profile',
     });
   }
   if (!hasCustomStoreDescription)

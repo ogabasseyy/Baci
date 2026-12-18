@@ -1,0 +1,78 @@
+.oga-deletion {
+  --deletion-line: light-dark(#e7ded7, #48403a);
+  --deletion-muted: light-dark(#625a53, #c9c0b9);
+  --deletion-accent: light-dark(#a12127, #ffaaa5);
+  background: light-dark(#faf8f5, #141414);
+  color: light-dark(#231f1c, #f8f4ef);
+}
+
+.oga-deletion-wrap {
+  display: grid;
+  gap: clamp(1rem, 2vw, 1.5rem);
+  max-width: 60rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 3vw, 2.5rem) clamp(1rem, 4vw, 3rem)
+    clamp(3rem, 6vw, 6rem);
+}
+
+.oga-deletion-heading,
+.oga-deletion-card {
+  border: 1px solid var(--deletion-line);
+  border-radius: 1.5rem;
+  padding: clamp(1rem, 3vw, 2.5rem);
+}
+
+.oga-deletion-heading {
+  background: light-dark(#f4efea, #292623);
+}
+
+.oga-deletion-card,
+.oga-deletion-card > div {
+  background: light-dark(#fff, #1e1e1e);
+}
+
+.oga-deletion-card > div {
+  padding: 0;
+  margin-top: 0.75rem;
+}
+
+.oga-deletion h1 {
+  font-size: clamp(2rem, 4.5vw, 3.75rem);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1.05;
+}
+
+.oga-deletion h2 {
+  font-size: clamp(1.25rem, 2.5vw, 1.75rem);
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+.oga-deletion p {
+  margin-top: 0.75rem;
+  color: var(--deletion-muted);
+  overflow-wrap: anywhere;
+}
+
+.oga-deletion a {
+  color: var(--deletion-accent);
+  text-underline-offset: 0.2em;
+}
+
+.oga-deletion-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  margin-top: 1.25rem;
+  padding: 0.625rem 1rem;
+  border: 1px solid currentColor;
+  border-radius: 0.75rem;
+  text-align: center;
+  font-weight: 700;
+}
+
+.oga-deletion-action:hover {
+  background: light-dark(#f4efea, #292623);
+}

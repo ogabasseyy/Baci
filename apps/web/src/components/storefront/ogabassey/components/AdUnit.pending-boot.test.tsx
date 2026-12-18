@@ -86,12 +86,18 @@ describe('AdUnit pending boot lifecycle', () => {
     );
 
     expect(ensureGoogleAdManagerBoot).toHaveBeenCalledOnce();
+    const firstCall = ensureGoogleAdManagerBoot.mock.calls[0] as unknown as [
+      { signal?: AbortSignal }?,
+    ];
+    const pendingSignal = firstCall?.[0]?.signal;
+    expect(pendingSignal?.aborted).toBe(false);
 
     rerender(
       <Suspense fallback={null}>
         <SuspensibleAd shouldSuspend />
       </Suspense>
     );
+    expect(pendingSignal?.aborted).toBe(true);
 
     await act(async () => {
       resolveBoot();

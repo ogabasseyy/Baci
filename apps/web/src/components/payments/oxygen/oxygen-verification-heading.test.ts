@@ -62,3 +62,28 @@ it('does not claim NIN validation while attempt status is unavailable', () => {
     'Checking verification status'
   );
 });
+
+it('shows email guidance heading when bank statement linking is pending without a specific progress stage', () => {
+  const pendingBank = {
+    ...initial,
+    checking: false,
+    identityComplete: true,
+    bvnDone: true,
+    bankStatementEmailPending: true,
+  };
+  expect(oxygenVerificationHeading(pendingBank)).toBe(
+    'Check your email from Oxygen'
+  );
+  expect(oxygenVerificationHeading({ ...pendingBank, review: true })).toBe(
+    'Check your email from Oxygen'
+  );
+  expect(oxygenVerificationHeading({ ...pendingBank, checking: true })).toBe(
+    'Checking your payment options'
+  );
+  expect(
+    oxygenVerificationHeading({
+      ...pendingBank,
+      eligibilityProgress: 'credit_score',
+    })
+  ).toBe('Oxygen is checking your credit score');
+});

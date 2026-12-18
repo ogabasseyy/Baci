@@ -6,13 +6,16 @@
 #
 # Usage: worker-release.sh build <sha> | activate <sha> | rollback | status
 #
-# Provenance: the commit is fetched by this user from the public origin
-# over HTTPS and must be reachable from origin/main, so a caller can only
-# select a commit that is already on main.
+# Provenance: the commit is fetched by this user from GitHub (read-only SSH
+# deploy key when provisioned, else HTTPS) and must be on origin/main.
 set -euo pipefail
 
 ROOT="${BACI_WORKER_ROOT:-/srv/baci-worker}"
-ORIGIN="${BACI_WORKER_ORIGIN:-https://github.com/ogabasseyy/Baci.git}"
+DEPLOY_KEY="${BACI_WORKER_SSH_KEY:-$ROOT/.ssh/id_ed25519}"
+KNOWN_HOSTS="${BACI_WORKER_KNOWN_HOSTS:-$ROOT/.ssh/known_hosts}"
+DEFAULT_ORIGIN="https://github.com/ogabasseyy/Baci.git"
+[ ! -r "$DEPLOY_KEY" ] || DEFAULT_ORIGIN="git@github.com:ogabasseyy/Baci.git"
+ORIGIN="${BACI_WORKER_ORIGIN:-$DEFAULT_ORIGIN}"
 # Resolved from the sanitized worker PATH; preflight, cron and services share it.
 NODE_BIN="${BACI_WORKER_NODE_BIN:-$(command -v node || true)}"
 LOCK_WAIT="${BACI_WORKER_LOCK_WAIT_SECONDS:-180}"
@@ -48,12 +51,18 @@ current_sha() {
 }
 
 fetch_commit() {
-  local sha="$1"
-  if [ ! -d "$REPO" ]; then
-    git init --quiet --bare "$REPO"
-    git -C "$REPO" remote add origin "$ORIGIN"
+  local sha="$1" ssh_cmd="${GIT_SSH_COMMAND:-}" refspec='+refs/heads/main:refs/remotes/origin/main'
+  if [ ! -d "$REPO" ]; then git init --quiet --bare "$REPO"; fi
+  git -C "$REPO" remote set-url origin "$ORIGIN" 2>/dev/null || git -C "$REPO" remote add origin "$ORIGIN"
+  if [ -z "$ssh_cmd" ] && [ -r "$DEPLOY_KEY" ]; then
+    [ -r "$KNOWN_HOSTS" ] || fail "SSH deploy key exists at $DEPLOY_KEY, but $KNOWN_HOSTS is missing."
+    printf -v ssh_cmd 'ssh -i %q -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=%q' "$DEPLOY_KEY" "$KNOWN_HOSTS"
   fi
-  git -C "$REPO" fetch --quiet --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
+  if [ -n "$ssh_cmd" ]; then
+    GIT_SSH_COMMAND="$ssh_cmd" git -C "$REPO" fetch --quiet --no-tags origin "$refspec"
+  else
+    git -C "$REPO" fetch --quiet --no-tags origin "$refspec"
+  fi
   git -C "$REPO" cat-file -e "$sha^{commit}" 2>/dev/null ||
     fail "commit $sha was not fetched from origin."
   git -C "$REPO" merge-base --is-ancestor "$sha" refs/remotes/origin/main ||
@@ -183,7 +192,8 @@ install_schedule() {
 }
 
 preflight() {
-  (cd "$WORKERS" && "$NODE_BIN" "$WORKERS/jobs/preflight-direct-web-workers.mjs") >/dev/null
+  local candidate="$RELEASES/$1/workers/jobs/preflight-direct-web-workers.mjs"
+  (cd "$WORKERS" && BACI_WORKER_ENV="$WORKERS/.env" "$NODE_BIN" "$candidate") >/dev/null
 }
 
 # A half-installed release must never stay live: return to the previous
@@ -229,19 +239,9 @@ activate_release() {
   mkdir -p "$WORKERS/locks"
   exec 8>"$WORKERS/locks/gigl-tracking.lock"
   flock -w "$LOCK_WAIT" 8 || fail "timed out waiting for the GIGL tracking tick to finish."
+  # Validate the candidate before launchers can resolve it through the live links.
+  preflight "$sha" || fail "preflight failed for $sha; live release is unchanged."
   switch_current "$sha"
-  if ! preflight; then
-    echo "worker-release: preflight failed for $sha; restoring ${previous:-nothing}." >&2
-    if [ -z "$previous" ]; then
-      # A rejected first release must not remain the active or rollback target.
-      rm -f "$ROOT/current" "$ROOT/app-live"
-    elif [ "$previous" != "$sha" ]; then
-      switch_current "$previous"
-    fi
-    # Re-running the live SHA leaves its links in place: scheduled jobs keep
-    # running the release that was already serving.
-    exit 1
-  fi
   flock -u 8
   if ! install_release_runtime "$sha"; then
     if restore_after_failed_activation "$sha" "$previous"; then

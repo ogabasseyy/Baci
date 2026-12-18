@@ -1,5 +1,20 @@
-import { generateObject, type ModelMessage } from 'ai';
+import {
+  generateObject,
+  generateText,
+  type ModelMessage,
+  Output,
+  type PrepareStepFunction,
+  type Schema,
+  type StopCondition,
+  type ToolSet,
+} from 'ai';
 import type { ZodType } from 'zod';
+import {
+  type ChainTokenUsage,
+  extractChainUsage,
+  logPromptCacheUsage,
+  raceWithAbort,
+} from './generate-object-with-chain-helpers';
 import {
   clearProviderCooldown,
   recordProviderFailure,
@@ -11,12 +26,14 @@ import {
   type TextProvider,
 } from './text-provider-chain';
 
+export type { ChainTokenUsage };
+
 // Generic chain executor for structured (JSON) generation. Uses
-// `output: 'no-schema'` (loose JSON mode) and validates in-code with the
-// caller's Zod schema instead of handing providers a strict JSON schema —
-// the providers' strict structured-output modes reject schemas in
-// incompatible ways (Cerebras rejects string `minLength` and empty `{}`
-// sub-schemas, Groq rejects the `propertyNames` emitted by record types),
+// `output: 'no-schema'` (or `Output.json()` when tools are attached) and
+// validates in-code with the caller's Zod schema instead of handing providers
+// a strict JSON schema — the providers' strict structured-output modes reject
+// schemas in incompatible ways (Cerebras rejects string `minLength` and empty
+// `{}` sub-schemas, Groq rejects the `propertyNames` emitted by record types),
 // while loose JSON mode is universally supported. The in-code safeParse is
 // the gate: off-shape JSON counts as a failed attempt and falls through to
 // the next provider. Same walk semantics as generate-text-with-chain: one
@@ -39,10 +56,21 @@ export interface GenerateObjectWithChainOptions<T> {
   chain?: TextProvider[];
   system?: string;
   prompt?: string;
+  /** Scope the data disclosed to each provider independently. */
+  schemaForProvider?: (providerName: string) => Schema<unknown> | undefined;
+  promptForProvider?: (providerName: string) => string;
   messages?: ModelMessage[];
+  /** Optional read-only tools for multi-step structured generation via `generateText` + `Output.json()`. */
+  tools?: ToolSet;
+  /** Creates isolated tool callbacks for each provider attempt. */
+  createToolsForAttempt?: (providerName: string) => ToolSet;
+  stopWhen?: StopCondition<ToolSet> | StopCondition<ToolSet>[];
+  prepareStep?: PrepareStepFunction<ToolSet>;
   temperature?: number;
   maxOutputTokens?: number;
   perProviderTimeoutMs?: number;
+  /** Let the final provider spend unused time, still bounded by overallTimeoutMs. */
+  shareRemainingTimeWithLastProvider?: boolean;
   /**
    * Total wall-clock budget for the ENTIRE walk. Each attempt is capped to the
    * time left, and the walk stops (throwing exhaustion) once it elapses instead
@@ -60,6 +88,7 @@ export interface GenerateObjectWithChainOptions<T> {
    */
   validate?: (parsed: T, raw: unknown) => string | null;
   onProviderAttempt?: (providerName: string) => void;
+  onUsage?: (providerName: string, usage: ChainTokenUsage) => void;
   onProviderError?: (
     providerName: string,
     error: unknown,
@@ -71,6 +100,8 @@ export interface ChainObjectResult<T> {
   object: T;
   /** Which provider served the completion, e.g. "cerebras:gemma-4-31b". */
   providerName: string;
+  /** Token usage reported by the provider, including prompt-cache hits. */
+  usage?: ChainTokenUsage;
 }
 
 function buildExhaustionError(failures: string[]): Error {
@@ -114,26 +145,96 @@ export async function generateObjectWithChain<T>(
       throw buildExhaustionError([...failures, 'overall deadline exceeded']);
     }
     const attemptTimeoutMs =
-      remainingMs != null ? Math.min(timeoutMs, remainingMs) : timeoutMs;
+      remainingMs == null
+        ? timeoutMs
+        : isLastProvider && options.shareRemainingTimeWithLastProvider
+          ? remainingMs
+          : Math.min(timeoutMs, remainingMs);
 
     options.onProviderAttempt?.(provider.name);
     try {
       const timeoutSignal = AbortSignal.timeout(attemptTimeoutMs);
-      const { object: raw } = await generateObject({
-        model: provider.model,
-        output: 'no-schema',
-        system: options.system,
-        ...(options.messages
-          ? { messages: options.messages }
-          : { prompt: options.prompt ?? '' }),
-        temperature: options.temperature,
-        maxOutputTokens: options.maxOutputTokens,
-        abortSignal: options.abortSignal
-          ? AbortSignal.any([options.abortSignal, timeoutSignal])
-          : timeoutSignal,
-        maxRetries: 0,
-        providerOptions: options.providerOptions ?? DEFAULT_PROVIDER_OPTIONS,
-      });
+      const abortSignal = options.abortSignal
+        ? AbortSignal.any([options.abortSignal, timeoutSignal])
+        : timeoutSignal;
+      const tools = options.createToolsForAttempt
+        ? options.createToolsForAttempt(provider.name)
+        : options.tools;
+      const providerOptions =
+        options.providerOptions ?? DEFAULT_PROVIDER_OPTIONS;
+
+      let raw: unknown;
+      let usage: ChainTokenUsage | undefined;
+      if (tools) {
+        const result = await raceWithAbort(
+          generateText({
+            model: provider.model,
+            output: Output.json(),
+            system: options.system,
+            ...(options.messages
+              ? { messages: options.messages }
+              : {
+                  prompt:
+                    options.promptForProvider?.(provider.name) ??
+                    options.prompt ??
+                    '',
+                }),
+            tools,
+            ...(options.stopWhen ? { stopWhen: options.stopWhen } : {}),
+            ...(options.prepareStep
+              ? { prepareStep: options.prepareStep }
+              : {}),
+            temperature: options.temperature,
+            maxOutputTokens: options.maxOutputTokens,
+            abortSignal,
+            maxRetries: 0,
+            providerOptions,
+          }),
+          abortSignal
+        );
+        raw = result.output;
+        usage = extractChainUsage(
+          result.totalUsage ?? result.usage,
+          Array.isArray(result.steps) ? result.steps.length : undefined
+        );
+      } else {
+        const nativeSchema = options.schemaForProvider?.(provider.name);
+        const request = {
+          model: provider.model,
+          system: options.system,
+          ...(options.messages
+            ? { messages: options.messages }
+            : {
+                prompt:
+                  options.promptForProvider?.(provider.name) ??
+                  options.prompt ??
+                  '',
+              }),
+          temperature: options.temperature,
+          maxOutputTokens: options.maxOutputTokens,
+          abortSignal,
+          maxRetries: 0,
+          providerOptions,
+        };
+        const result = nativeSchema
+          ? await generateObject({
+              ...request,
+              output: 'object',
+              schema: nativeSchema,
+            })
+          : await generateObject({ ...request, output: 'no-schema' });
+        raw = result.object;
+        usage = extractChainUsage(result.usage, 1);
+      }
+
+      if (usage) {
+        options.onUsage?.(provider.name, usage);
+        logPromptCacheUsage({
+          providerName: provider.name,
+          providerOptions,
+          usage,
+        });
+      }
 
       const parsed = options.schema.safeParse(raw);
       if (!parsed.success) {
@@ -150,7 +251,11 @@ export async function generateObjectWithChain<T>(
       }
 
       clearProviderCooldown(provider.name);
-      return { object: parsed.data, providerName: provider.name };
+      return {
+        object: parsed.data,
+        providerName: provider.name,
+        ...(usage ? { usage } : {}),
+      };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       failures.push(`${provider.name}: ${message.slice(0, 200)}`);

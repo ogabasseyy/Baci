@@ -70,13 +70,24 @@ describe('ImeiCheckPage', () => {
       slug: 'ogabassey',
     } as unknown as Awaited<ReturnType<typeof getCachedMerchant>>);
 
-    render(
+    const { container } = render(
       await ImeiCheckResolvedContent({
         params: Promise.resolve({ slug: 'ogabassey' }),
       })
     );
 
     expect(screen.getByText('IMEI checker UI')).toBeInTheDocument();
+    const jsonLd = container.querySelector(
+      'script[type="application/ld+json"]'
+    );
+    expect(jsonLd?.textContent).toContain('WebApplication');
+    expect(jsonLd?.textContent).toContain('FAQPage');
+    expect(
+      screen.getByRole('link', { name: 'iPhone SIM Lock Check' })
+    ).toHaveAttribute(
+      'href',
+      'https://ogabassey.usebaci.com/imei-check/sim-lock'
+    );
     expect(
       screen.getByRole('heading', {
         name: 'What to confirm before running an IMEI check',
@@ -85,7 +96,15 @@ describe('ImeiCheckPage', () => {
     expect(
       screen.getByText(/network status, carrier locks/i)
     ).toBeInTheDocument();
-    expect(screen.getByText(/NGN 500,000/)).toBeInTheDocument();
+    expect(
+      screen.getByText('How do I find my phone IMEI number before checking?')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'What should I verify with an IMEI check before paying for a phone?'
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Review the available report/)).toBeInTheDocument();
   });
 
   it('omits in-content IMEI copy because the page already committed the LCP hero', async () => {
@@ -122,8 +141,9 @@ describe('ImeiCheckPage', () => {
     });
   });
 
-  it('uses an absolute title so the platform suffix cannot leak onto the storefront', async () => {
+  it('uses an absolute merchant-branded title so the platform suffix cannot leak onto the storefront', async () => {
     vi.mocked(getCachedMerchant).mockResolvedValue({
+      business_name: 'Ogabassey',
       slug: 'ogabassey',
       template_id: 'ogabassey',
     } as unknown as Awaited<ReturnType<typeof getCachedMerchant>>);
@@ -132,13 +152,17 @@ describe('ImeiCheckPage', () => {
       params: Promise.resolve({ slug: 'ogabassey' }),
     });
 
-    expect(metadata.title).toEqual({ absolute: 'IMEI Check' });
+    expect(metadata.title).toEqual({
+      absolute: 'Phone IMEI Check & Verification | Ogabassey',
+    });
   });
 
   it('uses custom domain for canonical when available', async () => {
     vi.mocked(getCachedMerchant).mockResolvedValue({
+      business_name: 'Ogabassey',
       slug: 'ogabassey',
       custom_domain: 'ogabassey.com',
+      social_media: { twitter: '@ogabasseyy' },
       template_id: 'ogabassey',
     } as unknown as Awaited<ReturnType<typeof getCachedMerchant>>);
 
@@ -148,6 +172,24 @@ describe('ImeiCheckPage', () => {
 
     expect(metadata.alternates).toEqual({
       canonical: 'https://ogabassey.com/imei-check',
+    });
+    expect(metadata.openGraph).toMatchObject({
+      title: 'Phone IMEI Check & Verification | Ogabassey',
+      url: 'https://ogabassey.com/imei-check',
+      type: 'website',
+      images: [
+        {
+          url: 'https://ogabassey.com/opengraph-image',
+          alt: 'Phone IMEI Check & Verification | Ogabassey',
+        },
+      ],
+    });
+    expect(metadata.twitter).toMatchObject({
+      card: 'summary_large_image',
+      title: 'Phone IMEI Check & Verification | Ogabassey',
+      images: ['https://ogabassey.com/opengraph-image'],
+      site: '@ogabasseyy',
+      creator: '@ogabasseyy',
     });
   });
 

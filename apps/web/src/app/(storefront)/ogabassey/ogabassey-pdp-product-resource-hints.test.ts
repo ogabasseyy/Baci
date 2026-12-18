@@ -207,7 +207,7 @@ describe('OgabasseyPdpProductResourceHints', () => {
     expect(mockPreload).not.toHaveBeenCalled();
   });
 
-  it('preconnects and prefetches DNS for the CDN origin alongside the hero preload for a CDN-hosted image', () => {
+  it('preconnects to the verified CDN origin by default and skips duplicate preconnect when edge Link header applies', () => {
     const productImage =
       'https://cdn.ogabassey.com/core-assets/products/lenovo-legion.avif';
 
@@ -215,10 +215,24 @@ describe('OgabasseyPdpProductResourceHints', () => {
       createElement(OgabasseyPdpProductResourceHints, { src: productImage })
     );
 
-    expect(mockPrefetchDNS).toHaveBeenCalledTimes(1);
-    expect(mockPrefetchDNS).toHaveBeenCalledWith(OGABASSEY_CDN_ORIGIN);
-    expect(mockPreconnect).toHaveBeenCalledTimes(1);
-    expect(mockPreconnect).toHaveBeenCalledWith(OGABASSEY_CDN_ORIGIN);
+    expect(mockPreconnect).toHaveBeenCalledExactlyOnceWith(
+      OGABASSEY_CDN_ORIGIN
+    );
+    expect(mockPrefetchDNS).not.toHaveBeenCalled();
+    expect(mockPreload).toHaveBeenCalledTimes(1);
+
+    mockPreconnect.mockClear();
+    mockPreload.mockClear();
+
+    renderToStaticMarkup(
+      createElement(OgabasseyPdpProductResourceHints, {
+        src: productImage,
+        omitCdnPreconnect: true,
+      })
+    );
+
+    expect(mockPreconnect).not.toHaveBeenCalled();
+    expect(mockPrefetchDNS).not.toHaveBeenCalled();
     expect(mockPreload).toHaveBeenCalledTimes(1);
   });
 
@@ -243,4 +257,15 @@ describe('OgabasseyPdpProductResourceHints', () => {
     expect(mockPrefetchDNS).not.toHaveBeenCalled();
     expect(mockPreconnect).not.toHaveBeenCalled();
   });
+});
+
+it('uses the compact product sizes in the initial preload', () => {
+  mockPreload.mockClear();
+  const src =
+    'https://cdn.ogabassey.com/core-assets/products/samsung-galaxy-s10-prism-white.png';
+  const productId = '967242c8-41aa-4657-8fbe-5d3c0bb6a88b';
+  OgabasseyPdpProductResourceHints({ src, productId });
+  const sizes = getPreloadCall(0).options.imageSizes;
+  expect(sizes).toContain('26svh');
+  expect(sizes).toContain('120px');
 });

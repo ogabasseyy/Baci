@@ -1,0 +1,26 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "dev": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": [
+        "OGABASSEY_CHECKOUT_PIGGYVEST_INVOICE_ENABLED",
+        "NEXT_PUBLIC_OGABASSEY_DIRECT_CHAT",
+        "OGABASSEY_VPS_CHAT_ENABLED",
+        "OGABASSEY_VPS_CHAT_TOKEN"
+      ]
+    },
+    "start": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": [
+        "OGABASSEY_CHECKOUT_PIGGYVEST_INVOICE_ENABLED",
+        "NEXT_PUBLIC_OGABASSEY_DIRECT_CHAT",
+        "OGABASSEY_VPS_CHAT_ENABLED",
+        "OGABASSEY_VPS_CHAT_TOKEN"
+      ]
+    }
+  }
+}

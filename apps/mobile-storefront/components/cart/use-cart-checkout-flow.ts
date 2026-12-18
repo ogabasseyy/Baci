@@ -1,17 +1,19 @@
-import { router, useIsFocused } from 'expo-router';
+import { useIsFocused } from 'expo-router';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useCheckoutIdentityOverlay } from '@/components/checkout/checkout-identity/useCheckoutIdentityOverlay';
 import { useCartCheckoutIdentityRecovery } from './use-cart-checkout-identity-recovery';
-import { useCartCheckoutRecovery } from './use-cart-checkout-recovery';
+import { useCartGroupedCheckout } from './use-cart-grouped-checkout';
 
 export function useCartCheckoutFlow({
   isAuthenticated,
   isPriceChangeVisible,
   hasCart = true,
+  triggerHaptic = () => undefined,
 }: {
   isAuthenticated: boolean;
   isPriceChangeVisible: boolean;
   hasCart?: boolean;
+  triggerHaptic?: () => void;
 }) {
   const {
     isOpen: isIdentityModalOpen,
@@ -19,13 +21,8 @@ export function useCartCheckoutFlow({
     close: closeCheckoutIdentity,
   } = useCheckoutIdentityOverlay();
   const isRouteFocused = useIsFocused();
-  const isPriceChangeVisibleRef = useRef(isPriceChangeVisible);
   const ownsIdentityModal = useRef(false);
   const closeIdentityModalRef = useRef(closeCheckoutIdentity);
-
-  useLayoutEffect(() => {
-    isPriceChangeVisibleRef.current = isPriceChangeVisible;
-  }, [isPriceChangeVisible]);
 
   useLayoutEffect(() => {
     closeIdentityModalRef.current = closeCheckoutIdentity;
@@ -53,24 +50,28 @@ export function useCartCheckoutFlow({
     }
   }, [closeCheckoutIdentity, hasCart, isIdentityModalOpen, isRouteFocused]);
 
-  const { recoverCheckout, isPreparing } = useCartCheckoutRecovery(() => {
-    if (isPriceChangeVisibleRef.current) return;
-    if (isAuthenticated) {
-      router.push('/checkout');
-      return;
-    }
-    ownsIdentityModal.current = true;
-    openCheckoutIdentity(onCheckoutIdentityVerified, () => {
-      void recoverCheckout(() => {
-        if (!isPriceChangeVisibleRef.current) router.push('/checkout');
-      });
+  const { recoverCheckout, isPreparing, handleCheckout, handleCheckoutGroup } =
+    useCartGroupedCheckout({
+      isAuthenticated,
+      triggerHaptic,
+      blocked: isPriceChangeVisible || !hasCart,
+      onRequireIdentity: showIdentity,
     });
-  });
   const onCheckoutIdentityVerified = useCartCheckoutIdentityRecovery(
     isAuthenticated,
     recoverCheckout,
     isRouteFocused
   );
 
-  return { isIdentityModalOpen, isPreparing, recoverCheckout };
+  function showIdentity(continueAsGuest: () => void) {
+    ownsIdentityModal.current = true;
+    openCheckoutIdentity(onCheckoutIdentityVerified, continueAsGuest);
+  }
+
+  return {
+    isIdentityModalOpen,
+    isPreparing,
+    handleCheckout,
+    handleCheckoutGroup,
+  };
 }

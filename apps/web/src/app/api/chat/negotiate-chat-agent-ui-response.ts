@@ -1,3 +1,4 @@
+import { formatEkaetteReplyText } from '@baci/shared/storefront';
 import {
   type StorefrontAgentUiEvent,
   storefrontAgentUiContract,
@@ -13,24 +14,48 @@ export async function negotiateChatAgentUiResponse(
   response: Response,
   events: StorefrontAgentUiEvent[] = []
 ): Promise<Response> {
-  if (!acceptsAgentUi(request)) return response;
+  const rich = acceptsAgentUi(request);
+  const plain =
+    response.headers
+      .get('Content-Type')
+      ?.split(';', 1)[0]
+      .trim()
+      .toLowerCase() === 'text/plain';
+  if (!response.body || (!rich && !plain)) return response;
 
-  const text = await response.text();
-  const payload = storefrontAgentUiContract.responseSchema.parse({
-    events,
-    text,
-    version: 1,
-  });
+  const text = formatEkaetteReplyText(await response.text());
   const headers = new Headers(response.headers);
-  headers.set(
-    'Content-Type',
-    `${storefrontAgentUiContract.mediaType}; charset=utf-8`
-  );
-  headers.set('Cache-Control', 'no-store');
   headers.delete('Content-Encoding');
   headers.delete('Content-Length');
+  let body = text;
+  if (rich) {
+    // Older native builds validate v1 cards with a strict product schema.
+    const supportsSelection =
+      request.headers.get(storefrontAgentUiContract.productSelectionHeader) ===
+      '1';
+    const compatibleEvents = supportsSelection
+      ? events
+      : events.map((event) => ({
+          ...event,
+          products: event.products.map(
+            ({ selection: _selection, ...product }) => product
+          ),
+        }));
+    body = JSON.stringify(
+      storefrontAgentUiContract.responseSchema.parse({
+        events: compatibleEvents,
+        text,
+        version: 1,
+      })
+    );
+    headers.set(
+      'Content-Type',
+      `${storefrontAgentUiContract.mediaType}; charset=utf-8`
+    );
+    headers.set('Cache-Control', 'no-store');
+  }
 
-  return new Response(JSON.stringify(payload), {
+  return new Response(body, {
     headers,
     status: response.status,
     statusText: response.statusText,

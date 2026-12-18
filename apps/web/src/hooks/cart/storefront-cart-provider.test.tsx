@@ -657,7 +657,7 @@ describe('StorefrontCartProvider', () => {
 
     await act(async () => {
       vi.runOnlyPendingTimers();
-      await Promise.resolve();
+      await vi.dynamicImportSettled();
     });
 
     expect(global.fetch).toHaveBeenCalledTimes(1);
@@ -706,7 +706,7 @@ describe('StorefrontCartProvider', () => {
     // must NOT run, or a discarded prerender would mutate the real cart.
     await act(async () => {
       vi.runOnlyPendingTimers();
-      await Promise.resolve();
+      await vi.dynamicImportSettled();
     });
     expect(global.fetch).not.toHaveBeenCalled();
 
@@ -722,7 +722,7 @@ describe('StorefrontCartProvider', () => {
     });
     await act(async () => {
       vi.runOnlyPendingTimers();
-      await Promise.resolve();
+      await vi.dynamicImportSettled();
     });
 
     expect(global.fetch).toHaveBeenCalledTimes(1);

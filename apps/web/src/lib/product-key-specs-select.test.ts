@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PRODUCT_KEY_SPEC_COLUMNS } from '@/lib/product-key-spec-columns';
 import { PRODUCT_KEY_SPECS_RELATION_SELECT } from '@/lib/product-key-specs-select';
 
 describe('PRODUCT_KEY_SPECS_RELATION_SELECT', () => {
@@ -23,6 +24,7 @@ describe('PRODUCT_KEY_SPECS_RELATION_SELECT', () => {
     );
     expect(match).not.toBeNull();
     const inside = match?.[1] ?? '';
+    expect(inside).toBe(PRODUCT_KEY_SPEC_COLUMNS);
     const columns = inside
       .split(',')
       .map((c) => c.trim())

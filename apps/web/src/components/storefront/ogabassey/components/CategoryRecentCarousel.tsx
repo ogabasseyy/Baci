@@ -1,77 +1,45 @@
 'use client';
 
-import {
-  effectiveLaunchPins,
-  LAUNCH_CAROUSEL_LIMIT,
-  OGABASSEY_LAUNCH_PINS_SINCE,
-  OGABASSEY_PINNED_LAUNCH_SLUGS,
-  selectLaunchProducts,
-} from '@baci/shared/storefront';
+import { useRef } from 'react';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
-import { isExternalPlaceholderImageUrl } from '@/lib/image-utils';
-import { preferFirstPartyCdnLeadItem } from '@/lib/prefer-first-party-cdn-lead-item';
+import {
+  cleanUsableImage,
+  selectCategoryRecentCarouselProducts,
+} from '@/lib/category-recent-carousel-selection';
 import { getProductUrl } from '@/lib/product-url';
 import {
   AD_CONFIG,
   CATEGORY_CAROUSEL_AD_BOOT_DELAY_MS,
 } from '../config/ads';
 import type { Product } from '../types';
-import { AdUnit } from './AdUnit';
+import { DeferredAdUnit } from './deferred-ad-unit';
+import { useDeferredActivation } from './deferred-shell-feature';
 import {
   LaunchCarousel,
   type LaunchProductSlide,
   type LaunchSlide,
 } from './LaunchCarousel';
-
-const RECENT_SLIDE_LIMIT = LAUNCH_CAROUSEL_LIMIT;
-
-// Normalized products carry `/placeholder.svg` (or `.png`) when no image was
-// uploaded; imported ones may carry external placeholder-service URLs (which the
-// image loader rewrites to the local placeholder). Treat both as missing so they
-// don't fill prominent slots ahead of real product photos.
-const PLACEHOLDER_IMAGE_PATTERN = /\/placeholder\.(svg|png)$/i;
+import { useScopedSelectorPresence } from './use-scoped-selector-presence';
 
 // The configured in-feed banner placement for the carousel ad slide.
 const AD_PLACEMENT = 'CATEGORY_CAROUSEL_BANNER' as const;
-
-/** Returns a trimmed, real image URL, or undefined for blank/placeholder ones. */
-function cleanUsableImage(src: string | null | undefined): string | undefined {
-  const trimmed = src?.trim();
-  if (!trimmed) {
-    return undefined;
-  }
-  // Drop any query/hash so a cache-busted placeholder (…/placeholder.svg?v=1)
-  // still matches the end-anchored pattern.
-  const pathOnly = trimmed.replace(/[?#].*$/, '');
-  if (
-    PLACEHOLDER_IMAGE_PATTERN.test(pathOnly) ||
-    isExternalPlaceholderImageUrl(trimmed)
-  ) {
-    return undefined;
-  }
-  return trimmed;
-}
-
-function usableImageUrl(product: Product): string | undefined {
-  // Scan the primary image and the full gallery for the first real upload — a
-  // blank/placeholder primary must not hide a usable later entry.
-  for (const candidate of [product.image, ...(product.images ?? [])]) {
-    const clean = cleanUsableImage(candidate);
-    if (clean) {
-      return clean;
-    }
-  }
-  return undefined;
-}
 
 interface CategoryRecentCarouselProps {
   /** Category products, newest-first (the category query orders by created_at
    *  descending), so the first slides are the most recently added. */
   products: Product[];
   categoryName: string;
+  /** Optional explicit basePath for static-shell rendering before MerchantProvider mounts. */
+  basePath?: string;
+  /** Optional selector whose presence in the DOM disables in-carousel ad activation. */
+  disableAdWhenSelectorPresent?: string;
+  /** Optional ancestor container selector scoping `disableAdWhenSelectorPresent` lookups. */
+  disableAdScopeSelector?: string;
   /** Category artwork, used as a banner fallback when no products have images. */
   categoryImage?: string | null;
+  prioritizeLeadImage?: boolean;
+  preloadLeadImage?: boolean;
 }
 
 /**
@@ -83,63 +51,50 @@ interface CategoryRecentCarouselProps {
  * product has a usable image it falls back to the category artwork (preserving
  * the legacy banner behaviour) and otherwise renders nothing.
  */
-interface CategoryLaunchCandidate {
-  created_at?: string | null;
-  category?: string;
-  category_slug?: string;
-  imageUrl: string;
-  product: Product;
-  slug?: string;
-}
-
 export function CategoryRecentCarousel({
+  basePath: basePathOverride,
   categoryName,
   categoryImage,
+  disableAdScopeSelector,
+  disableAdWhenSelectorPresent,
+  prioritizeLeadImage = true,
+  preloadLeadImage = prioritizeLeadImage,
   products,
 }: CategoryRecentCarouselProps) {
   const merchant = useMerchantSafe();
-  const basePath = merchant?.basePath || '';
-
-  const candidates: CategoryLaunchCandidate[] = products.flatMap((product) => {
-    const imageUrl = usableImageUrl(product);
-    if (!imageUrl) {
-      return [];
-    }
-    return [
-      {
-        created_at: product.created_at,
-        category: product.category,
-        category_slug: product.category_slug ?? product.categorySlug,
-        imageUrl,
-        product,
-        slug: product.slug,
-      },
-    ];
-  });
-
-  const launchPins = effectiveLaunchPins(
-    candidates,
-    OGABASSEY_PINNED_LAUNCH_SLUGS,
-    OGABASSEY_LAUNCH_PINS_SINCE
+  const basePath = basePathOverride ?? merchant?.basePath ?? '';
+  const sectionRef = useRef<HTMLElement>(null);
+  const isAdSuppressed = useScopedSelectorPresence(
+    sectionRef,
+    disableAdWhenSelectorPresent,
+    disableAdScopeSelector
   );
 
-  const productSlides: LaunchProductSlide[] = preferFirstPartyCdnLeadItem(
-    selectLaunchProducts(candidates, {
-      pinned: launchPins,
-      limit: RECENT_SLIDE_LIMIT,
-    }),
-    (entry) => entry.imageUrl
-  ).map(({ product, imageUrl }) => ({
-    kind: 'product',
-    id: String(product.id),
-    name: product.name,
-    priceLabel: product.price,
-    // Raw path; LaunchCarousel applies asRoute() at the link.
-    href: `${basePath}${getProductUrl({ ...product, id: String(product.id) })}`,
-    imageUrl,
-    imageAlt: product.name,
-    ctaLabel: 'Shop now',
-  }));
+  const productSlides: LaunchProductSlide[] =
+    selectCategoryRecentCarouselProducts(products).map(
+      ({ product, imageUrl }) => ({
+        kind: 'product',
+        id: String(product.id),
+        name: product.name,
+        priceLabel: product.price,
+        // Raw path; LaunchCarousel applies asRoute() at the link.
+        href: `${basePath}${getProductUrl({ ...product, id: String(product.id) })}`,
+        imageUrl,
+        imageAlt: product.name,
+        ctaLabel: 'Shop now',
+      })
+    );
+
+  const isAdActivated = useDeferredActivation({
+    activateOnIdle: false,
+    activateOnInteraction: true,
+    activateOnScroll: true,
+    enabled:
+      !isAdSuppressed &&
+      productSlides.length > 0 &&
+      Boolean(AD_CONFIG[AD_PLACEMENT]),
+    timeoutMs: 0,
+  });
 
   if (productSlides.length === 0) {
     // Fall back to the category artwork banner (legacy behaviour) if present.
@@ -148,16 +103,17 @@ export function CategoryRecentCarousel({
       return null;
     }
     return (
-      <section className="mx-auto mb-4 max-w-[1400px] px-4 md:px-6">
+      <section className="mx-auto mb-4 px-4 md:px-6">
         <div className="relative h-52 w-full overflow-hidden rounded-xl border border-store-border bg-store-background shadow-sm md:h-60 lg:h-64">
           <CdnFormatImage
             src={fallbackImage}
             alt={categoryName}
             fill
-            sizes="(max-width: 768px) 100vw, 1400px"
+            sizes="100vw"
             className="object-cover"
             loading="eager"
-            fetchPriority="high"
+            fetchPriority={prioritizeLeadImage ? 'high' : undefined}
+            preload={preloadLeadImage}
           />
         </div>
       </section>
@@ -165,22 +121,27 @@ export function CategoryRecentCarousel({
   }
 
   // Surface the in-feed banner ad as the second slide (right after the lead
-  // product), but only when the placement is configured so it can render. It
-  // loads immediately (with a short delay) because the carousel rotates it into
-  // view at ~6s — a viewport/long-delay load would still be a placeholder then.
-  const adSlide: LaunchSlide | null = AD_CONFIG[AD_PLACEMENT]
-    ? {
-        kind: 'ad',
-        id: 'category-recent-ad',
-        content: (
-          <AdUnit
-            bootDelayMs={CATEGORY_CAROUSEL_AD_BOOT_DELAY_MS}
-            loadStrategy="immediate"
-            placementKey={AD_PLACEMENT}
-          />
-        ),
-      }
-    : null;
+  // product), but omit it from `slides` until first interaction or scroll so
+  // passive `LaunchCarousel` autoplay never rotates onto a blank placeholder.
+  // Once activated, DeferredAdUnit loads `./AdUnit` immediately while keeping
+  // GPT code-split out of initial JS.
+  const adSlide: LaunchSlide | null =
+    !isAdSuppressed && isAdActivated && AD_CONFIG[AD_PLACEMENT]
+      ? {
+          kind: 'ad',
+          id: 'category-recent-ad',
+          content: (
+            <DeferredAdUnit
+              bootDelayMs={CATEGORY_CAROUSEL_AD_BOOT_DELAY_MS}
+              loadStrategy="immediate"
+              placementKey={AD_PLACEMENT}
+              // Interaction/scroll gating is enforced by outer `useDeferredActivation` (`timeoutMs: 0`);
+              // once mounted, `timeoutMs={1}` boots GPT without requiring a second interaction.
+              timeoutMs={1}
+            />
+          ),
+        }
+      : null;
 
   const slides: LaunchSlide[] = adSlide
     ? productSlides.flatMap((slide, index) =>
@@ -191,9 +152,10 @@ export function CategoryRecentCarousel({
   return (
     // Layout wrapper only (no aria-label, so it isn't a second landmark); the
     // LaunchCarousel region below carries the accessible name.
-    <section className="mx-auto mb-4 max-w-[1400px] px-4 md:px-6">
+    <section ref={sectionRef} className="mx-auto mb-4 px-4 md:px-6">
       <LaunchCarousel
-        prioritizeFirstSlide
+        preloadFirstSlide={preloadLeadImage}
+        prioritizeFirstSlide={prioritizeLeadImage}
         regionLabel={`Just in: ${categoryName}`}
         slides={slides}
       />

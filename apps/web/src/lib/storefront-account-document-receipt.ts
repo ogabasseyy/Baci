@@ -3,6 +3,7 @@ import {
   type ReceiptOrder,
   showMerchantBankDetails,
 } from '@baci/shared';
+import { resolvePinnedReceiptTaxBasis } from '@/lib/orders/resolve-pinned-receipt-tax-basis';
 import type {
   StorefrontAccountDocumentMerchantRow,
   StorefrontAccountDocumentOrderRow,
@@ -18,6 +19,7 @@ import type { StorefrontOrder } from '@/types/storefront-order';
 
 interface BuildReceiptOrderInput {
   order: StorefrontAccountDocumentOrderRow;
+  merchantRecordedPricing?: boolean;
   orderItems: StorefrontOrder['items'];
   transactions: StorefrontAccountDocumentTransactionRow[];
   paymentAccount: StorefrontAccountDocumentPaymentAccountRow | null;
@@ -90,6 +92,18 @@ export function buildReceiptOrder(input: BuildReceiptOrderInput): ReceiptOrder {
     total: input.total,
     subtotal: input.subtotal,
     shipping_fee: input.shippingFee,
+    ...(input.merchantRecordedPricing && {
+      tax_basis: resolvePinnedReceiptTaxBasis({
+        taxBasis: input.order.tax_basis,
+        total: input.total,
+        subtotal: input.subtotal,
+        shippingFee: input.shippingFee,
+        giftWrappingFee: asNumber(input.order.gift_wrapping_fee),
+        discountAmount: input.discountAmount,
+        taxAmount: input.taxAmount,
+      }),
+      gift_wrapping_fee: asNumber(input.order.gift_wrapping_fee),
+    }),
     tax_amount: input.taxAmount,
     discount_amount: input.discountAmount,
     amount_paid: input.amountPaid,
@@ -97,6 +111,7 @@ export function buildReceiptOrder(input: BuildReceiptOrderInput): ReceiptOrder {
     payment_status: input.paymentStatus,
     payment_method: input.order.payment_method,
     is_credit_order: Boolean(input.order.is_credit_order),
+    billing_company_name: input.order.billing_company_name ?? null,
     customer_name: input.customerName,
     customer_email: input.customerEmail,
     customer_phone: input.customerPhone,
@@ -138,6 +153,10 @@ export function buildReceiptOrder(input: BuildReceiptOrderInput): ReceiptOrder {
     })),
     transactions: input.transactions.map((transaction) => ({
       amount: asNumber(transaction.amount),
+      ...(input.merchantRecordedPricing &&
+        transaction.transaction_type === 'refund' && {
+          transaction_type: 'refund' as const,
+        }),
       created_at: transaction.created_at,
       description: transaction.description,
       metadata: mergeTransactionPaymentMethod(transaction),

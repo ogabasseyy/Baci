@@ -1,6 +1,10 @@
 import type { CartErrorCode } from '@baci/shared/cart';
 import { fetchWithCsrf } from '@/lib/api-client';
 import {
+  CART_BOOTSTRAP_STATE_PRESERVED,
+  CART_PROBE_STATE_HEADER,
+} from '@/lib/cart/probe-protocol';
+import {
   isCartSessionRetiring,
   runBoundedCartSessionWrite,
 } from './cart-session-write-fence';
@@ -17,7 +21,7 @@ import {
  * that cannot rely on cookies.
  */
 type BootstrapResult =
-  | { ok: true }
+  | { ok: true; preserved?: true }
   | { ok: false; code: CartErrorCode; retryable: boolean };
 
 const inFlightBootstraps = new Map<string, Promise<BootstrapResult>>();
@@ -80,7 +84,12 @@ async function requestBootstrap(
   } catch {
     return { code: 'temporarily_unavailable', ok: false, retryable: true };
   }
-  if (response.ok) return { ok: true };
+  if (response.ok) {
+    return response.headers.get(CART_PROBE_STATE_HEADER) ===
+      CART_BOOTSTRAP_STATE_PRESERVED
+      ? { ok: true, preserved: true }
+      : { ok: true };
+  }
   const body = await readBody(response);
   const failure = failureOf(body, response.status);
   return { code: failure.code, ok: false, retryable: failure.retryable };

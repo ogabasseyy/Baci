@@ -75,7 +75,9 @@ export const PLATFORM_ROOT_ROUTE_SEGMENTS = new Set([
   'builder',
   'cart',
   'checkout',
+  'compare',
   'contact',
+  'dashboard',
   'debug-auth',
   'delete-account',
   'demo',
@@ -83,7 +85,9 @@ export const PLATFORM_ROOT_ROUTE_SEGMENTS = new Set([
   'features',
   'favicon.ico',
   'feeds',
+  'for',
   'forgot-password',
+  'insurance',
   'invite',
   'login',
   'manifest.webmanifest',
@@ -104,7 +108,7 @@ export const PLATFORM_ROOT_ROUTE_SEGMENTS = new Set([
 ]);
 
 export const BLOG_PATH_REGEX =
-  /^(?:\/(?!(?:api|dashboard|admin|auth|login|onboarding|builder|reset-password|checkout|cart|staff|invite|actions|about|contact|pricing|privacy|terms|features|developers|demo|debug-auth|template-preview|track|_next|sitemap\.xml|robots\.txt|manifest\.webmanifest|favicon\.ico)(?:\/|$))[^/]+)?\/blog(?:\/.*)?$/;
+  /^(?:\/(?!(?:api|dashboard|admin|auth|login|onboarding|builder|reset-password|checkout|cart|compare|for|staff|invite|actions|about|contact|pricing|privacy|terms|features|developers|demo|debug-auth|template-preview|track|_next|sitemap\.xml|robots\.txt|manifest\.webmanifest|favicon\.ico)(?:\/|$))[^/]+)?\/blog(?:\/.*)?$/;
 
 export const MAIN_APP_ROUTES = [
   '/dashboard',
@@ -164,3 +168,5 @@ export const CACHEABLE_PUBLIC_STOREFRONT_FIRST_SEGMENTS = new Set([
   'terms-of-service',
   'warranty',
 ]);
+
+export const INSURANCE_SDK_CLAIM_BRIDGE_PATH = '/insurance/sdk-claim';

@@ -1,30 +1,18 @@
+import './product-view-tracker.client.test-support';
 import { render } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { OgabasseyPdpProductViewTracker } from './product-view-tracker.client';
-
-const { mockUseMerchantSafe } = vi.hoisted(() => ({
-  mockUseMerchantSafe: vi.fn(),
-}));
-
-vi.mock('@/hooks/use-merchant-client', () => ({
-  useMerchantSafe: mockUseMerchantSafe,
-}));
-
-const productView = vi.fn();
-const loadTracker = vi.fn(async () => ({ trackEvent: { productView } }) as never);
+import {
+  loadTracker,
+  mockUseMerchantSafe,
+  productView,
+} from './product-view-tracker.client.test-support';
 
 describe('bugfix: ogabassey product page never reported product_view', () => {
-  beforeEach(() => {
-    productView.mockClear();
-    loadTracker.mockClear();
-    mockUseMerchantSafe.mockReturnValue({
-      merchant: { id: 'merchant-1', country: 'NG', payout_currency: null },
-    });
-  });
-
-  it('reports one product_view with the merchant currency', async () => {
+  it('reports one product_view with the price currency supplied by the server', async () => {
     render(
       <OgabasseyPdpProductViewTracker
+        currency="GHS"
         productId="prod-1"
         name="iPhone 15 Pro"
         price={1_250_000}
@@ -36,14 +24,20 @@ describe('bugfix: ogabassey product page never reported product_view', () => {
     await vi.waitFor(() => expect(productView).toHaveBeenCalledTimes(1));
     expect(productView).toHaveBeenCalledWith(
       'merchant-1',
-      { id: 'prod-1', name: 'iPhone 15 Pro', price: 1_250_000, category: 'Phones' },
-      'NGN'
+      {
+        id: 'prod-1',
+        name: 'iPhone 15 Pro',
+        price: 1_250_000,
+        category: 'Phones',
+      },
+      'GHS'
     );
   });
 
   it('does not report again when the same product re-renders', async () => {
     const { rerender } = render(
       <OgabasseyPdpProductViewTracker
+        currency="NGN"
         productId="prod-1"
         name="iPhone 15 Pro"
         price={1_250_000}
@@ -54,6 +48,7 @@ describe('bugfix: ogabassey product page never reported product_view', () => {
 
     rerender(
       <OgabasseyPdpProductViewTracker
+        currency="NGN"
         productId="prod-1"
         name="iPhone 15 Pro"
         price={1_250_000}
@@ -68,6 +63,7 @@ describe('bugfix: ogabassey product page never reported product_view', () => {
   it('reports again when the shopper moves to a different product', async () => {
     const { rerender } = render(
       <OgabasseyPdpProductViewTracker
+        currency="NGN"
         productId="prod-1"
         name="iPhone 15 Pro"
         price={1_250_000}
@@ -78,6 +74,7 @@ describe('bugfix: ogabassey product page never reported product_view', () => {
 
     rerender(
       <OgabasseyPdpProductViewTracker
+        currency="NGN"
         productId="prod-2"
         name="Galaxy S24"
         price={950_000}
@@ -101,6 +98,7 @@ describe('bugfix: ogabassey product page never reported product_view', () => {
     try {
       render(
         <OgabasseyPdpProductViewTracker
+          currency="NGN"
           productId="prod-1"
           name="iPhone 15 Pro"
           price={1_250_000}
@@ -127,6 +125,7 @@ describe('bugfix: ogabassey product page never reported product_view', () => {
 
     render(
       <OgabasseyPdpProductViewTracker
+        currency="NGN"
         productId="prod-1"
         name="iPhone 15 Pro"
         price={1_250_000}

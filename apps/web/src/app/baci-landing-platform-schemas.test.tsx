@@ -1,20 +1,43 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { PlatformSchemas } from './baci-landing-platform-schemas';
 
 describe('PlatformSchemas', () => {
-  it('lives in its own module so the landing page keeps one primary component', () => {
-    const source = readFileSync(
-      join(
-        dirname(fileURLToPath(import.meta.url)),
-        'baci-landing-platform-schemas.tsx'
-      ),
-      'utf8'
+  it('emits Organization JSON-LD with contact details, contactPoint, and PostalAddress', () => {
+    const { container } = render(<PlatformSchemas />);
+    const script = container.querySelector(
+      'script[type="application/ld+json"]'
+    );
+    expect(script?.textContent).toBeTruthy();
+
+    const parsed = JSON.parse(script?.textContent ?? '{}') as {
+      '@graph': Record<string, unknown>[];
+    };
+    const org = parsed['@graph'].find(
+      (node) => node['@type'] === 'Organization'
     );
 
-    expect(source).toContain('export function PlatformSchemas');
-    expect(source).toContain('@graph');
-    expect(source.split('\n').length).toBeLessThanOrEqual(300);
+    expect(org).toBeDefined();
+    expect(org?.['@type']).toBe('Organization');
+    expect(org?.logo).toMatchObject({
+      '@type': 'ImageObject',
+      url: expect.stringMatching(/\/baci-logo\.png$/),
+      width: 1024,
+      height: 1024,
+    });
+    expect(org?.image).toMatch(/\/baci-logo\.png$/);
+    expect(org?.email).toBe('support@usebaci.com');
+    expect(org?.telephone).toBe('+2349169449282');
+    expect(org?.contactPoint).toMatchObject({
+      '@type': 'ContactPoint',
+      email: 'support@usebaci.com',
+      telephone: '+2349169449282',
+      contactType: 'customer service',
+    });
+    expect(org?.address).toEqual({
+      '@type': 'PostalAddress',
+      addressLocality: 'Lagos',
+      addressCountry: 'NG',
+    });
   });
 });

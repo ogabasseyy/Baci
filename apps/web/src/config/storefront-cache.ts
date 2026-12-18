@@ -9,8 +9,10 @@ export type StorefrontPublicCachePolicy = {
 export const STOREFRONT_PUBLIC_CACHE_POLICIES = [
   {
     slug: 'ogabassey',
-    // Remain at five minutes until the mutation-to-edge release gates pass.
-    durablePdpPurge: false,
+    // Enabled after qualifying the PostgreSQL 17 outbox suite, 2-minute
+    // production drain-cache-invalidations cron health, and live Cloudflare
+    // edge eviction on ogabassey.com (6x longer CDN freshness: 5m -> 30m + 24h SWR).
+    durablePdpPurge: true,
     customHostnames: ['ogabassey.com', 'www.ogabassey.com'],
     // These MUST mirror the live category path segments (the first URL segment
     // of every canonical PDP/listing, e.g. `/smartphones/<slug>`) AND the

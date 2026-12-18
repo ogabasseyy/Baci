@@ -125,4 +125,66 @@ describe('OrdersListCard', () => {
       screen.getByText('No orders match the current filters.')
     ).toBeInTheDocument();
   });
+
+  it('shows the WhatsApp share CTA using custom domain when published with zero orders', () => {
+    render(
+      <OrdersListCard
+        businessName="Kemi Style"
+        customDomain="kemistyle.com"
+        filteredOrders={[]}
+        hasAnyOrders={false}
+        isPublished={true}
+        selectedOrders={new Set()}
+        slug="kemi-style"
+        ordersLoading={false}
+        ordersError={null}
+        onSelectAll={vi.fn()}
+        onSelectOrder={vi.fn()}
+        onStatusUpdate={vi.fn()}
+        onManageJumia={vi.fn()}
+        onMarkPaid={vi.fn()}
+        onMarkUnpaid={vi.fn()}
+        onFulfillOrders={vi.fn()}
+        onDeleteSelected={vi.fn()}
+        formatCurrency={(amount) => `₦${amount}`}
+      />
+    );
+
+    expect(
+      screen.getByText('Your first order is one share away')
+    ).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: /Share Store on WhatsApp/i });
+    expect(decodeURIComponent(link.getAttribute('href') ?? '')).toContain(
+      'https://kemistyle.com'
+    );
+  });
+
+  it('hides the WhatsApp share CTA when the storefront is unpublished', () => {
+    render(
+      <OrdersListCard
+        businessName="Kemi Style"
+        filteredOrders={[]}
+        hasAnyOrders={false}
+        isPublished={false}
+        selectedOrders={new Set()}
+        slug="kemi-style"
+        ordersLoading={false}
+        ordersError={null}
+        onSelectAll={vi.fn()}
+        onSelectOrder={vi.fn()}
+        onStatusUpdate={vi.fn()}
+        onManageJumia={vi.fn()}
+        onMarkPaid={vi.fn()}
+        onMarkUnpaid={vi.fn()}
+        onFulfillOrders={vi.fn()}
+        onDeleteSelected={vi.fn()}
+        formatCurrency={(amount) => `₦${amount}`}
+      />
+    );
+
+    expect(screen.getByText('No orders yet')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: /Share Store on WhatsApp/i })
+    ).not.toBeInTheDocument();
+  });
 });

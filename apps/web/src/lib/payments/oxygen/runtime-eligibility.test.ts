@@ -3,10 +3,14 @@ import type {
   OxygenProviderContext,
   OxygenProviderState,
 } from '@/schemas/oxygen-runtime';
+import { oxygenProviderStateSchema } from '@/schemas/oxygen-runtime';
 import { refreshOxygenEligibility } from './runtime-eligibility';
 
 vi.mock('server-only', () => ({}));
-const context = { partnerReference: 'partner' } as OxygenProviderContext;
+const context = {
+  workflowId: '60000000-0000-4000-8000-000000000001',
+  partnerReference: 'partner',
+} as OxygenProviderContext;
 const response = {
   loan_request_reference: 'application',
   partner_reference: 'partner',
@@ -49,6 +53,74 @@ it('does not retain old offers when the provider omits them', async () => {
   });
   expect(state.offers).toBeUndefined();
 });
+it('treats an empty offer list as no bookable options without inventing terms', async () => {
+  const application = '60000000-0000-4000-8000-000000000001';
+  const state: OxygenProviderState = { applicationReference: application };
+  await refreshOxygenEligibility(context, state, {
+    call: vi.fn().mockResolvedValue({
+      ...response,
+      loan_request_reference: application,
+      offers: [],
+    }),
+  });
+  expect(state.eligible).toBe(true);
+  expect(state.offers).toBeUndefined();
+  expect(oxygenProviderStateSchema.safeParse(state).success).toBe(true);
+});
+it('keeps an empty pending response pending instead of treating it as a decline', async () => {
+  const state: OxygenProviderState = { applicationReference: 'application' };
+  await refreshOxygenEligibility(context, state, {
+    call: vi.fn().mockResolvedValue({
+      ...response,
+      status: 'PENDING',
+      is_eligible: false,
+      offers: [],
+    }),
+  });
+  expect(state.eligibilityStatus).toBe('pending');
+  expect(state.eligible).toBeUndefined();
+  expect(state.offers).toBeUndefined();
+});
+it('retains a safe reason for the observed financial-details mismatch', async () => {
+  const state: OxygenProviderState = {
+    applicationReference: '60000000-0000-4000-8000-000000000001',
+  };
+  await refreshOxygenEligibility(context, state, {
+    call: vi.fn().mockResolvedValue({
+      ...response,
+      loan_request_reference: state.applicationReference,
+      status: 'FAILED',
+      is_eligible: false,
+      offers: [],
+      message:
+        'Your financial details do not match. Please visit your bank to regularize or contact support for help private@example.test',
+    }),
+  });
+  expect(state).toMatchObject({
+    eligibilityStatus: 'failed',
+    eligibilityFailureReason: 'financial_details_mismatch',
+  });
+  expect(state.eligible).toBeUndefined();
+  expect(oxygenProviderStateSchema.parse(state)).toEqual(state);
+  expect(JSON.stringify(state)).not.toContain('private@example.test');
+});
+
+it.each([
+  'Your financial details do not match, please visit your bank.',
+  'YOUR  FINANCIAL DETAILS\nDO NOT MATCH - please visit your bank.',
+])('recognizes a whitespace or punctuation variant of the mismatch', async (message) => {
+  const state: OxygenProviderState = { applicationReference: 'application' };
+  await refreshOxygenEligibility(context, state, {
+    call: vi.fn().mockResolvedValue({
+      ...response,
+      status: 'FAILED',
+      is_eligible: false,
+      message,
+    }),
+  });
+  expect(state.eligibilityFailureReason).toBe('financial_details_mismatch');
+});
+
 it('does not interpret offers with an unknown period as months', async () => {
   await expect(
     refreshOxygenEligibility(
@@ -150,4 +222,32 @@ it.each([
       }
     )
   ).rejects.toThrow();
+});
+
+it.each([
+  [
+    'We are currently reviewing your bank statement. Please check back later.',
+    'bank_statement',
+  ],
+  ['We are fetching your bank statement', 'bank_statement'],
+  ['Almost there! We are retrieving your credit score', 'credit_score'],
+  [
+    'We are currently reviewing your eligibility. Please check back later.',
+    'eligibility_review',
+  ],
+  ['We are currently processing your request', undefined],
+])('maps pending progress without retaining the provider message', async (message, progress) => {
+  const state: OxygenProviderState = { applicationReference: 'application' };
+  await refreshOxygenEligibility(context, state, {
+    call: vi.fn().mockResolvedValue({
+      ...response,
+      status: 'PENDING',
+      message,
+      is_eligible: false,
+    }),
+  });
+  expect(state).toMatchObject({ eligibilityStatus: 'pending' });
+  expect(state).not.toHaveProperty('eligible');
+  expect(state).not.toHaveProperty('message');
+  expect(state.eligibilityProgress).toBe(progress);
 });

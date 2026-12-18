@@ -1,22 +1,26 @@
 import 'server-only';
-import { getImageProps } from 'next/image';
-import { preconnect, prefetchDNS, preload } from 'react-dom';
+import { preconnect, preload } from 'react-dom';
 import {
+  OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH,
   OGABASSEY_PDP_PRIMARY_IMAGE_PRELOAD_FALLBACK_WIDTH,
   OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY,
-  OGABASSEY_PDP_PRIMARY_IMAGE_SIZES,
 } from '@/components/storefront/ogabassey/config/product-media';
 import { OGABASSEY_CDN_ORIGIN } from '@/components/storefront/ogabassey/config/storefront-origins';
+import { getCompactOffer } from '@/components/storefront/ogabassey/pdp/compact-offer';
 import {
   isOgabasseyCdnImageUrl,
   rewriteOgabasseyTransformUrlFormat,
 } from '@/lib/ogabassey-cdn-image-url';
 import { ogabasseyFallbackImageLoader } from '@/lib/ogabassey-image-fallback-loader';
-import { buildOgabasseyAvifSrcSet } from '@/lib/ogabassey-image-format-sources';
+import { getOgabasseyImageFormatProps } from '@/lib/ogabassey-image-format-sources';
 import { getOgabasseyImagePreloadType } from './ogabassey-image-preload-type';
 
 type ProductResourceHintInput = {
   src: string | null | undefined;
+  productId?: string;
+  fetchPriority?: 'high' | 'low';
+  media?: string;
+  omitCdnPreconnect?: boolean;
 };
 
 /**
@@ -39,18 +43,22 @@ type ProductResourceHintInput = {
  * discover the fallback `<img>` inline in the shell. External (non-CDN) images
  * have no AVIF twin — preload the decodable fallback for everyone.
  */
-function preloadOgabasseyPdpHeroImage(src: string): void {
+function preloadOgabasseyPdpHeroImage(
+  src: string,
+  fetchPriority: 'high' | 'low',
+  media?: string,
+  productId?: string
+): void {
+  const heroSizes = getCompactOffer(productId, src).sizes;
   const {
-    props: { srcSet, sizes },
-  } = getImageProps({
+    avifSource,
+    imgProps: { srcSet, sizes },
+  } = getOgabasseyImageFormatProps({
     alt: '',
     fill: true,
-    // Explicit shared loader for candidate parity with the rendered
-    // `<picture>` — relying on the global loaderFile leaves room for the
-    // preload srcset to diverge from what the picture actually requests.
-    loader: ogabasseyFallbackImageLoader,
+    minSrcSetWidth: OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH,
     quality: OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY,
-    sizes: OGABASSEY_PDP_PRIMARY_IMAGE_SIZES,
+    sizes: heroSizes,
     src,
   });
 
@@ -59,7 +67,7 @@ function preloadOgabasseyPdpHeroImage(src: string): void {
     src,
     width: OGABASSEY_PDP_PRIMARY_IMAGE_PRELOAD_FALLBACK_WIDTH,
   });
-  const imageSizes = sizes ?? OGABASSEY_PDP_PRIMARY_IMAGE_SIZES;
+  const imageSizes = sizes ?? heroSizes;
   const fallbackSrcSet =
     srcSet ??
     `${fallbackHref} ${OGABASSEY_PDP_PRIMARY_IMAGE_PRELOAD_FALLBACK_WIDTH}w`;
@@ -69,14 +77,13 @@ function preloadOgabasseyPdpHeroImage(src: string): void {
   // deduped fetch). `null` twins mean a non-CDN image with no AVIF tier: fall
   // back to preloading the decodable fallback for everyone.
   const avifHref = rewriteOgabasseyTransformUrlFormat(fallbackHref, 'avif');
-  const avifSrcSet = buildOgabasseyAvifSrcSet(fallbackSrcSet);
-
-  if (avifHref && avifSrcSet) {
+  if (avifHref && avifSource) {
     preload(avifHref, {
       as: 'image',
-      fetchPriority: 'high',
+      fetchPriority,
+      ...(media ? { media } : {}),
       imageSizes,
-      imageSrcSet: avifSrcSet,
+      imageSrcSet: avifSource.srcSet,
       type: 'image/avif',
     });
     return;
@@ -84,7 +91,8 @@ function preloadOgabasseyPdpHeroImage(src: string): void {
 
   preload(fallbackHref, {
     as: 'image',
-    fetchPriority: 'high',
+    fetchPriority,
+    ...(media ? { media } : {}),
     imageSizes,
     imageSrcSet: fallbackSrcSet,
     type: getOgabasseyImagePreloadType(fallbackHref),
@@ -93,31 +101,32 @@ function preloadOgabasseyPdpHeroImage(src: string): void {
 
 export function preloadOgabasseyPdpProductResources({
   src,
+  productId,
+  fetchPriority = 'high',
+  media,
+  omitCdnPreconnect = false,
 }: ProductResourceHintInput): void {
   if (!src) {
     return;
   }
 
-  // The hero product image owns its own preload below, but the connection to
-  // the CDN origin should open as early as possible in the static shell (not
-  // gated behind connection()-dynamic layout code) so the TCP/TLS handshake is
-  // already warm by the time gallery/thumbnail images request it. Only fire
-  // this when the resolved image actually lives on the CDN so cold loads for
-  // non-CDN merchants don't open an unused connection.
-  if (isOgabasseyCdnImageUrl(src)) {
-    prefetchDNS(OGABASSEY_CDN_ORIGIN);
+  // `next.config.ts` (`OGABASSEY_PDP_LINK_HEADER_VALUE`) already emits the CDN
+  // preconnect HTTP `Link` header on `(www.)?ogabassey.com` for canonical PDP
+  // slugs. Retain the runtime preconnect outside those edge-covered routes so
+  // other merchant hosts, path tenants, and dotted slugs keep an early hint.
+  if (!omitCdnPreconnect && isOgabasseyCdnImageUrl(src)) {
     preconnect(OGABASSEY_CDN_ORIGIN);
   }
 
   // Keep PDP image hints out of the page body. Next/Vercel resume can drift
   // when rendered <link> nodes precede the first critical-shell host node, so
   // this emits a react-dom preload() rather than a rendered <link>.
-  preloadOgabasseyPdpHeroImage(src);
+  preloadOgabasseyPdpHeroImage(src, fetchPriority, media, productId);
 }
 
-export function OgabasseyPdpProductResourceHints({
-  src,
-}: ProductResourceHintInput): null {
-  preloadOgabasseyPdpProductResources({ src });
+export function OgabasseyPdpProductResourceHints(
+  input: ProductResourceHintInput
+): null {
+  preloadOgabasseyPdpProductResources(input);
   return null;
 }

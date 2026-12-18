@@ -99,7 +99,15 @@ const {
   mockRevalidateProductSlugs: vi.fn(),
 }));
 
-export { mockCreateAdminClient };
+export {
+  mockCreateAdminClient,
+  mockGeneratePaymentAccount,
+  mockGenerateReceiptBlob,
+  mockNotifyNewInvoice,
+  mockNotifyNewOrder,
+  mockResolveReceiptLogoDataUri,
+  mockSendEmail,
+};
 
 const mockPersistPaystackDvaAssignment = vi.hoisted(() => vi.fn());
 const mockRecordPreGatewayRedemption = vi.hoisted(() =>

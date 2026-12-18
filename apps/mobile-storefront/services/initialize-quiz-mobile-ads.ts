@@ -19,6 +19,21 @@ function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) throw new Error('Quiz ad preparation was cancelled.');
 }
 
+async function syncMediationPrivacyAfterAdsInit(): Promise<void> {
+  try {
+    const { NativeModules } =
+      require('react-native') as typeof import('react-native');
+    const bridge = NativeModules?.BaciAdMobMediationPrivacy as
+      | { syncAfterAdsInitialize?: () => Promise<unknown> }
+      | undefined;
+    if (typeof bridge?.syncAfterAdsInitialize === 'function') {
+      await bridge.syncAfterAdsInitialize();
+    }
+  } catch (error) {
+    log.warn('Mediation post-init privacy sync failed.', error);
+  }
+}
+
 function initialize(
   signal?: AbortSignal,
   options: QuizMobileAdsInitializationOptions = {}
@@ -41,13 +56,15 @@ function initialize(
 
       const ads = mobileAds();
       const underAgeOfConsent = options.ageVerified !== true;
+      const maxAdContentRating = underAgeOfConsent
+        ? MaxAdContentRating.T
+        : (MaxAdContentRating.MA ?? MaxAdContentRating.T);
       if (configuredUnderAgeOfConsent !== underAgeOfConsent) {
         await ads.setRequestConfiguration({
-          maxAdContentRating: MaxAdContentRating.T,
+          maxAdContentRating,
           tagForChildDirectedTreatment: false,
-          // Unknown or under-age shoppers stay in the protective configuration.
-          // The quiz API remains the authority for participation; this only
-          // prevents an unverified client from configuring the SDK as an adult.
+          // Unknown or under-age shoppers stay in the protective configuration;
+          // verified 18+ adults unlock Mature Audience & personalized bidding.
           tagForUnderAgeOfConsent: underAgeOfConsent,
           testDeviceIdentifiers: __DEV__ ? ['EMULATOR'] : [],
         });
@@ -57,7 +74,14 @@ function initialize(
       if (!nativeInitializationPromise) {
         nativeInitializationPromise = ads
           .initialize()
-          .then(() => undefined)
+          .then(async () => {
+            if (typeof ads.setAppMuted === 'function') {
+              await ads.setAppMuted(true);
+            } else if (typeof ads.setAppVolume === 'function') {
+              await ads.setAppVolume(0);
+            }
+            await syncMediationPrivacyAfterAdsInit();
+          })
           .catch((error) => {
             nativeInitializationPromise = null;
             throw error;
@@ -75,8 +99,27 @@ function initialize(
 }
 
 type QuizMobileAdsConsent = {
-  gatherConsent: () => Promise<unknown>;
+  requestInfoUpdate: () => Promise<unknown>;
+  loadAndShowConsentFormIfRequired: () => Promise<unknown>;
 };
+
+/**
+ * Where the shared consent request is. `updating` is a network call with
+ * nothing on screen; `form` means Google's message may be showing and a
+ * person may be reading it.
+ */
+export type QuizMobileAdsConsentStage =
+  | 'idle'
+  | 'updating'
+  | 'form'
+  | 'done'
+  | 'failed';
+
+let consentStage: QuizMobileAdsConsentStage = 'idle';
+
+export function getQuizMobileAdsConsentStage(): QuizMobileAdsConsentStage {
+  return consentStage;
+}
 
 export function prepareQuizMobileAdsConsent(
   consent?: QuizMobileAdsConsent
@@ -90,8 +133,18 @@ export function prepareQuizMobileAdsConsent(
             require('react-native-google-mobile-ads') as typeof import('react-native-google-mobile-ads')
           ).AdsConsent;
         try {
-          await adsConsent.gatherConsent();
+          // The library's gatherConsent() is exactly these two calls; they
+          // are split so callers can tell a stalled network update from a
+          // form a person is still reading.
+          consentStage = 'updating';
+          await adsConsent.requestInfoUpdate();
+          consentStage = 'form';
+          await adsConsent.loadAndShowConsentFormIfRequired();
+          consentStage = 'done';
         } catch {
+          // 'failed' still resolves the promise (the previous consent state
+          // is used) but lets callers tell it apart from a completed refresh.
+          consentStage = 'failed';
           log.warn(
             'Consent refresh unavailable; checking the previous consent state.'
           );
@@ -99,6 +152,7 @@ export function prepareQuizMobileAdsConsent(
       })
       .catch((error) => {
         consentPromise = null;
+        consentStage = 'idle';
         throw error;
       });
   }

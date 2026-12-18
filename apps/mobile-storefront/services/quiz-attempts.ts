@@ -7,12 +7,19 @@ import {
   startQuizAttempt,
   submitQuizAnswer,
 } from './quiz';
+import {
+  resolveQuizEdgeSessionForAttempt,
+  submitQuizEdgeAnswer,
+} from './quiz-edge-transport';
 import type {
   QuizV2Attempt,
   StartQuizAttemptV2Input,
   SubmitQuizAnswerV2Input,
 } from './quiz-types';
 import { QuizServiceError } from './quiz-types';
+
+import { runWithLegacyQuizAppAttestation } from './run-with-legacy-quiz-app-attestation';
+import { startQuizEdgeAttemptV2 } from './start-quiz-edge-attempt-v2';
 
 export type {
   QuizAttempt,
@@ -26,17 +33,22 @@ export function createQuizStartRequestId(): string {
   return Crypto.randomUUID();
 }
 
-export async function startQuizAttemptV2({
-  acceptedRulesVersion,
-  baseUrl,
-  deviceFingerprint,
-  eventId,
-  expectedUserId,
-  integrityTier,
-  mode,
-  startRequestId,
-  termsAccepted,
-}: StartQuizAttemptV2Input): Promise<QuizV2Attempt> {
+export async function startQuizAttemptV2(
+  input: StartQuizAttemptV2Input
+): Promise<QuizV2Attempt> {
+  const {
+    acceptedRulesVersion,
+    backendMode,
+    baseUrl,
+    deviceFingerprint,
+    eventId,
+    expectedUserId,
+    integrityTier,
+    mode,
+    startRequestId,
+    termsAccepted,
+  } = input;
+  if (backendMode === 'edge_rooms') return startQuizEdgeAttemptV2(input);
   if (mode === 'live' && !deviceFingerprint) {
     throw new QuizServiceError(
       'This app needs a device identity before a live quiz can start.',
@@ -45,35 +57,55 @@ export async function startQuizAttemptV2({
     );
   }
   const { appVersion, platform } = getQuizAppMetadata();
-  return await requestQuizV2(
-    '/api/quiz/attempts/start',
-    {
-      body: JSON.stringify({
-        acceptedRulesVersion,
-        appVersion,
-        entryMode: QUIZ_FREE_ENTRY_MODE,
-        eventId,
-        expectedUserId,
-        integrityTier,
-        platform,
-        startRequestId,
-        termsAccepted,
-      }),
-      method: 'POST',
-    },
-    quizV2AttemptResponseSchema,
-    { baseUrl, deviceFingerprint, expectedUserId }
+  const body = JSON.stringify({
+    acceptedRulesVersion,
+    appVersion,
+    entryMode: QUIZ_FREE_ENTRY_MODE,
+    eventId,
+    expectedUserId,
+    integrityTier,
+    platform,
+    startRequestId,
+    termsAccepted,
+  });
+  return await runWithLegacyQuizAppAttestation(input, (headers) =>
+    requestQuizV2(
+      '/api/quiz/attempts/start',
+      { method: 'POST', headers: headers ?? undefined, body },
+      quizV2AttemptResponseSchema,
+      { baseUrl, deviceFingerprint, expectedUserId }
+    )
   );
 }
 
-export function submitQuizAnswerV2({
+export async function submitQuizAnswerV2({
   answer,
   attemptId,
+  backendMode,
   baseUrl,
   clientAnsweredAt,
   expectedUserId,
   questionId,
 }: SubmitQuizAnswerV2Input): Promise<QuizV2Attempt> {
+  const edgeSession = await resolveQuizEdgeSessionForAttempt(
+    attemptId,
+    expectedUserId
+  );
+  if (edgeSession) {
+    return submitQuizEdgeAnswer(edgeSession, {
+      answer,
+      attemptId,
+      clientAnsweredAt,
+      questionId,
+    });
+  }
+  if (backendMode === 'edge_rooms') {
+    throw new QuizServiceError(
+      'Your quiz edge session expired. Please rejoin the quiz.',
+      'QUIZ_EDGE_SESSION_MISSING',
+      409
+    );
+  }
   return requestQuizV2(
     `/api/quiz/attempts/${encodeURIComponent(attemptId)}/answers`,
     {

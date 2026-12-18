@@ -100,7 +100,7 @@ describe('products/[productSlug] page route-selection indexing', () => {
     return metadata.robots;
   };
 
-  it('keeps index: true for a valid variant_id on a published product', async () => {
+  it('returns index: false, follow: true for an explicit variant_id selection query param on a published product', async () => {
     mockGetCachedProductWithDetails.mockResolvedValue(uncategorizedProduct);
     mockNormalizeStorefrontProductVariants.mockReturnValue([
       {
@@ -113,9 +113,9 @@ describe('products/[productSlug] page route-selection indexing', () => {
 
     const robots = await getMetaRobots({ variant_id: 'variant-valid-1' });
     expect(robots).toMatchObject({
-      index: true,
+      index: false,
       follow: true,
-      googleBot: expect.objectContaining({ index: true, follow: true }),
+      googleBot: expect.objectContaining({ index: false, follow: true }),
     });
   });
 

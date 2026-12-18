@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
+    "typecheck:local": "python3 ../../../../ci_scripts/local_typecheck.py",
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck:ci": "pnpm run typecheck",
     "test": "pnpm --filter @baci/web exec vitest run builder-mcp-server/widgets --maxWorkers=1",
     "lint": "biome check src build.mjs package.json tsconfig.json"
   },

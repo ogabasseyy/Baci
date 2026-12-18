@@ -21,7 +21,7 @@ function sanitizePaymentLink(rawLink: string): string | null {
 
   try {
     const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    if (parsed.protocol !== 'https:') {
       return null;
     }
 
@@ -71,7 +71,6 @@ export function renderBankDetailsHtml({
   if (merchant.bank_account_number) {
     const merchantBankCard = renderMerchantBankCard({
       merchant,
-      brandAccent,
       brandPrimary,
       contactEmail,
       contactPhone,
@@ -108,22 +107,17 @@ export function renderBankDetailsHtml({
 
 function renderMerchantBankCard({
   merchant,
-  brandAccent,
   brandPrimary,
   contactEmail,
   contactPhone,
 }: Pick<
   ReceiptPaymentInstructionParams,
-  'merchant' | 'brandAccent' | 'brandPrimary' | 'contactEmail' | 'contactPhone'
+  'merchant' | 'brandPrimary' | 'contactEmail' | 'contactPhone'
 >): string {
   const resolvedBankName = resolveMerchantBankName(
     merchant.bank_name,
     merchant.bank_code
   );
-  if (!resolvedBankName) {
-    return '';
-  }
-
   const contactRow = renderManualConfirmationContactRow({
     brandPrimary,
     contactEmail,
@@ -131,13 +125,13 @@ function renderMerchantBankCard({
   });
 
   return `
-          <div class="bank-card">
+          <div class="bank-card bank-card-accent">
             <div class="bank-label" style="display:flex;align-items:center;gap:6px;">
-              <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${brandAccent};flex-shrink:0;"></span>
+              <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${brandPrimary};flex-shrink:0;"></span>
               Manual Confirmation
             </div>
             <div class="bank-hint">Transfer here &amp; notify merchant to confirm</div>
-            <div class="bank-row"><span class="bank-key">Bank</span><span class="bank-val">${escapeHtml(resolvedBankName)}</span></div>
+            <div class="bank-row"><span class="bank-key">Bank</span><span class="bank-val">${escapeHtml(resolvedBankName || 'Bank name unavailable')}</span></div>
             <div class="bank-row"><span class="bank-key">Account Name</span><span class="bank-val">${escapeHtml(merchant.bank_account_name || merchant.business_name || '')}</span></div>
             <div class="bank-row"><span class="bank-key">Account Number</span><span class="bank-val bank-acct">${escapeHtml(merchant.bank_account_number || '')}</span></div>
             ${contactRow}

@@ -1,6 +1,7 @@
 import { JsonLd } from '@/components/seo/json-ld';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
 import { generateFAQSchema } from '@/lib/seo-utils';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { resolveStorefrontFaqItems } from './resolve-faq-items';
 
 export interface FAQJsonLdProps {
@@ -12,7 +13,7 @@ export async function FAQJsonLd({ params }: FAQJsonLdProps) {
   const { slug } = await params;
   const merchant = await getRequestScopedMerchant(slug);
 
-  if (!merchant) return null;
+  if (!merchant || isStorefrontUnpublished(merchant)) return null;
 
   const faqItems = resolveStorefrontFaqItems(merchant);
   if (faqItems.length === 0) return null;

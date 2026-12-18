@@ -16,6 +16,14 @@ import {
   pageReasonOf,
   renderReconciliationEmail,
 } from './daily-reconciliation-report';
+import {
+  deliverReconciliationEmail,
+  withEmailLines,
+} from './daily-reconciliation-send';
+import {
+  readSideChecks,
+  type SideChecks,
+} from './daily-reconciliation-side-checks';
 import { isPiggyvestFeatureFlagSet } from './piggyvest-feature-on';
 import { createPrimaryWalletEvidenceExecutor } from './primary-wallet-evidence-executor';
 import { getPrimaryWalletProviderOrigin } from './primary-wallet-provider-origin';
@@ -132,6 +140,7 @@ function buildPorts(runtime: Runtime, deps: DailyReconciliationDeps) {
       expired,
     });
   return {
+    execute,
     creditGap,
     loadSnapshot: async () => {
       const { rows } = await execute(SNAPSHOT_STATEMENT, [
@@ -201,6 +210,9 @@ export async function runPiggyvestDailyReconciliation(
   const deps = { ...defaultDeps(), ...options.deps };
   let report: ReconciliationReport;
   let runtime: NullableRuntime = null;
+  // undefined: not run (no runtime). Each side check reports its own
+  // unreadable state, so a failed read is never clear.
+  let sideChecks: SideChecks | undefined;
   try {
     runtime = deps.readRuntime(env);
   } catch {
@@ -235,8 +247,7 @@ export async function runPiggyvestDailyReconciliation(
           nowMs: deps.nowMs,
           deadlineMs,
         });
-        // Credits PiggyVest made that our ledgers never recorded (and the
-        // reverse). Shares the read budget; it only reads.
+        // Credits PiggyVest made that our ledgers never recorded: only reads.
         if (report.status !== 'failed') {
           const completed = report;
           const gap = await runCreditGapCheck(
@@ -255,32 +266,26 @@ export async function runPiggyvestDailyReconciliation(
           generatedAt: deps.now(),
         };
       }
+      // Read on their own: a failed main report must not hide them.
+      sideChecks = await readSideChecks({
+        execute: ports.execute,
+        ...runtime.configuration,
+      });
     }
   }
-  const address = schemas.reportEmail.safeParse(
-    env.PIGGYVEST_RECONCILIATION_REPORT_EMAIL
-  );
-  let emailed = false;
-  if (address.success) {
-    const email = renderReconciliationEmail(report);
-    try {
-      emailed =
-        (
-          await deps.sendEmail({
-            to: address.data,
-            subject: email.subject,
-            textContent: email.text,
-            htmlContent: email.html,
-          })
-        ).success === true;
-    } catch {
-      emailed = false;
-    }
-  }
-  // The email-failure marker goes first: the alert reason is clipped at
-  // 120 characters and must never lose it behind a long count list.
+  const emailed = await deliverReconciliationEmail({
+    address: env.PIGGYVEST_RECONCILIATION_REPORT_EMAIL,
+    email: withEmailLines(
+      renderReconciliationEmail(report),
+      sideChecks?.lines ?? [],
+      sideChecks?.attention === true
+    ),
+    sendEmail: deps.sendEmail,
+  });
+  // Reasons are clipped at 120 characters: short high-risk markers go first.
   const reasons = [
     emailed ? null : 'report_email_failed',
+    ...(sideChecks?.reasons ?? []),
     pageReasonOf(report),
   ];
   const reason = reasons.filter(Boolean).join(' ');

@@ -1,11 +1,14 @@
-// Distributed Rate Limiting
-// Uses Upstash Redis (shared across all Vercel instances) with in-memory fallback.
-// Sliding window algorithm via @upstash/ratelimit SDK.
-
 import { Ratelimit } from '@upstash/ratelimit';
-import type { NextRequest } from 'next/server';
-import { NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
+import {
+  checkCartClientRateLimit,
+  isCartClientRateLimitPath,
+} from './cart-client-rate-limit';
 import { checkLegacyBridgeRateLimit } from './legacy-bridge-rate-limit';
+import {
+  checkQuizPlayerRateLimit,
+  isQuizPlayerPath,
+} from './quiz-player-rate-limit';
 import {
   getClientIdentifier,
   getRateLimitBucketKey,
@@ -26,21 +29,29 @@ export {
   getTrustedClientIdentifier,
 };
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 export interface RateLimitConfig {
   maxRequests: number;
   windowMs: number;
   failClosedWithoutRedis?: boolean;
+  reportDegraded?: boolean;
+  skipMemoryFallback?: boolean;
+  /**
+   * Count with a fixed window instead of the sliding window. Half the Redis
+   * commands per request, at the price of allowing a short burst across a
+   * window boundary. For high-volume buckets where that burst is harmless.
+   */
+  fixedWindow?: boolean;
 }
 
 export interface RateLimitResult {
   allowed: boolean;
+  degraded?: boolean;
   limit: number;
   remaining: number;
   resetTime: number;
+  failureReason?:
+    | 'distributed_limiter_unavailable'
+    | 'trusted_client_ip_missing';
 }
 
 export type { RateLimitDiagnostic } from './rate-limit-diagnostics';
@@ -51,10 +62,6 @@ const IMEI_POLL_RATE_LIMIT: RateLimitConfig = {
   windowMs: 60_000,
 };
 
-// ---------------------------------------------------------------------------
-// Upstash Ratelimit instances (one per unique config, created lazily)
-// ---------------------------------------------------------------------------
-
 const upstashLimiters = new Map<string, Ratelimit>();
 
 function getUpstashLimiter(config: RateLimitConfig): Ratelimit | null {
@@ -62,13 +69,15 @@ function getUpstashLimiter(config: RateLimitConfig): Ratelimit | null {
   if (!redis) return null;
 
   const windowSeconds = `${Math.ceil(config.windowMs / 1000)} s` as const;
-  const key = `${config.maxRequests}:${windowSeconds}`;
+  const key = `${config.fixedWindow ? 'fixed' : 'sliding'}:${config.maxRequests}:${windowSeconds}`;
 
   let limiter = upstashLimiters.get(key);
   if (!limiter) {
     limiter = new Ratelimit({
       redis,
-      limiter: Ratelimit.slidingWindow(config.maxRequests, windowSeconds),
+      limiter: config.fixedWindow
+        ? Ratelimit.fixedWindow(config.maxRequests, windowSeconds)
+        : Ratelimit.slidingWindow(config.maxRequests, windowSeconds),
       prefix: 'baci:ratelimit',
       ephemeralCache: new Map(),
     });
@@ -76,10 +85,6 @@ function getUpstashLimiter(config: RateLimitConfig): Ratelimit | null {
   }
   return limiter;
 }
-
-// ---------------------------------------------------------------------------
-// Main entry point (async — uses Redis when available, memory fallback)
-// ---------------------------------------------------------------------------
 
 const LEGACY_BRIDGE_PATH = '/api/storefront/cart/legacy';
 
@@ -104,21 +109,54 @@ export function checkRateLimit(
     );
   }
 
+  if (isCartClientRateLimitPath(pathname, request.method)) {
+    return checkCartClientRateLimit(
+      request,
+      pathname,
+      pattern,
+      config,
+      getTrustedClientIdentifier(request),
+      applyRateLimit
+    ).then(
+      (credentialResult) =>
+        credentialResult ?? applyRateLimit(clientIdentifier, pattern, config)
+    );
+  }
+
+  if (isQuizPlayerPath(pathname)) {
+    // Quiz app requests are charged per signed-in player, not per shared
+    // carrier address. Browser sessions (no access token) fall through.
+    return checkQuizPlayerRateLimit(
+      request,
+      pattern,
+      config,
+      clientIdentifier,
+      applyRateLimit
+    ).then(
+      (playerResult) =>
+        playerResult ?? applyRateLimit(clientIdentifier, pattern, config)
+    );
+  }
+
   return applyRateLimit(clientIdentifier, pattern, config);
 }
 
 function denyWithoutDistributedBackend(
-  config: RateLimitConfig
+  config: RateLimitConfig,
+  failureReason: NonNullable<
+    RateLimitResult['failureReason']
+  > = 'distributed_limiter_unavailable'
 ): RateLimitResult {
   return {
     allowed: false,
     limit: config.maxRequests,
     remaining: 0,
     resetTime: Date.now() + config.windowMs,
+    failureReason,
   };
 }
 
-async function applyRateLimit(
+export async function applyRateLimit(
   identifier: string,
   pattern: string,
   config: RateLimitConfig
@@ -144,28 +182,48 @@ async function applyRateLimit(
         resetTime: result.reset,
       };
     } catch {
-      // Redis error — fall through to in-memory, unless this abuse-
-      // sensitive bucket fails closed without its distributed backend.
       void rateLimitDiagnostics.report({
         backend: 'memory',
         reason: 'redis_error',
       });
-      if (config.failClosedWithoutRedis) {
-        return denyWithoutDistributedBackend(config);
-      }
     }
   } else {
     void rateLimitDiagnostics.report({
       backend: 'memory',
       reason: 'redis_unavailable',
     });
-    if (config.failClosedWithoutRedis) {
-      return denyWithoutDistributedBackend(config);
-    }
   }
+  if (config.failClosedWithoutRedis) {
+    return denyWithoutDistributedBackend(config);
+  }
+  if (config.skipMemoryFallback) {
+    return {
+      allowed: true,
+      degraded: true,
+      limit: config.maxRequests,
+      remaining: config.maxRequests,
+      resetTime: Date.now() + config.windowMs,
+    };
+  }
+  const memoryResult = checkMemoryRateLimit(identifier, pattern, config);
+  return config.reportDegraded
+    ? { ...memoryResult, degraded: true }
+    : memoryResult;
+}
 
-  // Fallback to in-memory
-  return checkMemoryRateLimit(identifier, pattern, config);
+export function checkTrustedDistributedRateLimit(
+  request: NextRequest,
+  pattern: string,
+  limits: Pick<RateLimitConfig, 'maxRequests' | 'windowMs'>
+): Promise<RateLimitResult> {
+  const client = getTrustedClientIdentifier(request);
+  const config = { ...limits, failClosedWithoutRedis: true };
+  if (client === 'unknown') {
+    return Promise.resolve(
+      denyWithoutDistributedBackend(config, 'trusted_client_ip_missing')
+    );
+  }
+  return applyRateLimit(client, pattern, config);
 }
 
 export function checkImeiPollRateLimit(
@@ -201,40 +259,32 @@ export function checkOxygenPhoneRedemptionRateLimit(
   );
 }
 
-// ---------------------------------------------------------------------------
-// Response helper
-// ---------------------------------------------------------------------------
-
 export function createRateLimitResponse(
   limit: number,
   remaining: number,
   resetTime: number
 ): NextResponse {
-  const retryAfterSeconds = Math.max(
-    0,
-    Math.ceil((resetTime - Date.now()) / 1000)
-  );
-
-  const response = NextResponse.json(
+  const retryAfter = Math.max(0, Math.ceil((resetTime - Date.now()) / 1000));
+  return NextResponse.json(
     {
       error: 'Too many requests',
       message: 'Rate limit exceeded. Please try again later.',
-      retryAfter: retryAfterSeconds,
+      retryAfter,
     },
-    { status: 429 }
+    {
+      status: 429,
+      headers: {
+        'RateLimit-Limit': String(limit),
+        'RateLimit-Remaining': String(remaining),
+        'RateLimit-Reset': String(retryAfter),
+        'X-RateLimit-Limit': String(limit),
+        'X-RateLimit-Remaining': String(remaining),
+        'X-RateLimit-Reset': new Date(resetTime).toISOString(),
+        'Retry-After': String(retryAfter),
+      },
+    }
   );
-
-  response.headers.set('X-RateLimit-Limit', limit.toString());
-  response.headers.set('X-RateLimit-Remaining', remaining.toString());
-  response.headers.set('X-RateLimit-Reset', new Date(resetTime).toISOString());
-  response.headers.set('Retry-After', retryAfterSeconds.toString());
-
-  return response;
 }
-
-// ---------------------------------------------------------------------------
-// Test helpers
-// ---------------------------------------------------------------------------
 
 export function __resetRateLimitStoreForTesting(): void {
   if (process.env.NODE_ENV === 'production') {

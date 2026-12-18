@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
 import { resolveServerPdpRouteSelectionStatus } from '@/app/(storefront)/[slug]/(catalog)/(pdp)/[category]/[productSlug]/critical-variant-selection';
+import { hasExplicitPdpSelectionQueryParams } from '@/app/(storefront)/[slug]/(catalog)/(pdp)/[category]/[productSlug]/has-explicit-pdp-selection-query-params';
 import { ProductDetailRouteLoading } from '@/app/(storefront)/[slug]/storefront-loading-ui';
 import { StorefrontRouteNotFound } from '@/app/(storefront)/[slug]/storefront-route-not-found';
 import { getBrandMatchedTwitterHandle } from '@/lib/brand-matched-twitter-handle';
@@ -154,6 +155,10 @@ export async function generateMetadata(
     toProductIndexingFacts({
       isStorePublished: merchant.is_published,
       status: product.status,
+      productId: product.id,
+      parentProductId: product.parent_product_id ?? null,
+      hasPublicationHistory: product.has_publication_history === true,
+      slug: product.slug,
       name: product.name,
       canonicalUrl,
     })
@@ -164,7 +169,9 @@ export async function generateMetadata(
     searchParams: resolvedSearchParams,
   });
   const shouldIndex =
-    seoDecision.index && !selectionStatus.hasMissingRouteSelection;
+    seoDecision.index &&
+    !selectionStatus.hasMissingRouteSelection &&
+    !hasExplicitPdpSelectionQueryParams(product, resolvedSearchParams);
   const baseRobots = getIndexableRobotsMetadata();
   const baseGoogleBot =
     typeof baseRobots === 'object' &&
@@ -213,6 +220,9 @@ async function RequestBoundProductPage(props: PageProps) {
   // behind connection() so production can emit a stable static shell first.
   await connection();
   const resolution = await resolveProductPage(props);
+  if (resolution.kind === 'unpublished') {
+    return null;
+  }
   if (resolution.kind === 'route-not-found') {
     return StorefrontRouteNotFound();
   }

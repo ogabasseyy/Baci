@@ -167,14 +167,16 @@ export function useCheckoutDeliverySession({
     stationPickupQuotes,
   });
 
-  const eligibleDeliveryMethod = resolveMerchantDeliveryMethod(
-    shippingInput.deliveryMethod,
-    shippingInput.newAddressState,
-    merchantSlug
-  );
-  // These guarded updates correct the CheckoutPage form during its render, so
-  // invalid methods cannot reach validation or submission for an extra frame.
-  if (eligibleDeliveryMethod !== shippingInput.deliveryMethod) {
+  const eligibleDeliveryMethod = merchantSlug
+    ? resolveMerchantDeliveryMethod(
+        shippingInput.deliveryMethod,
+        shippingInput.newAddressState,
+        merchantSlug
+      )
+    : shippingInput.deliveryMethod;
+  // Defer tenant-dependent eligibility resets until merchant resolution completes so
+  // an unresolved bridge cannot overwrite a persisted merchant-specific method.
+  if (merchantSlug && eligibleDeliveryMethod !== shippingInput.deliveryMethod) {
     setDeliveryMethod(eligibleDeliveryMethod);
   }
 
@@ -183,6 +185,7 @@ export function useCheckoutDeliverySession({
     ? (stationPickupQuotes.find(isMerchantQuote)?.id ?? '')
     : '';
   if (
+    merchantSlug &&
     hasMerchantPickupQuote &&
     shippingInput.deliveryMethod === 'pickup' &&
     eligibleDeliveryMethod === 'pickup'
@@ -197,7 +200,11 @@ export function useCheckoutDeliverySession({
     if (!shippingInput.deliveryMethod) return false;
     if (eligibleDeliveryMethod !== shippingInput.deliveryMethod) return false;
     if (shippingInput.deliveryMethod === 'pickup') {
-      return quotes.hasResolvedQuotes && !quotes.isLoadingQuotes;
+      return (
+        Boolean(merchantSlug) &&
+        quotes.hasResolvedQuotes &&
+        !quotes.isLoadingQuotes
+      );
     }
     if (shippingInput.deliveryMethod === 'door') {
       return Boolean(

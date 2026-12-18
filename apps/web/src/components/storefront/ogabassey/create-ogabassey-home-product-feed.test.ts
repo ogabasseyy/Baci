@@ -53,6 +53,7 @@ describe('createOgabasseyHomeProductFeed', () => {
     );
     expect(result[0]).not.toHaveProperty('imageLarge');
     expect(result[0]).not.toHaveProperty('product_categories');
+    expect(result[0]).not.toHaveProperty('description');
     expect(result.at(-1)?.id).toBe(
       `product-${OGABASSEY_HOME_PRODUCT_FEED_LIMIT}`
     );

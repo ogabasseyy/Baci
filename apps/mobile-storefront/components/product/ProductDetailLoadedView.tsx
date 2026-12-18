@@ -22,6 +22,7 @@ import {
   MIN_STICKY_BOTTOM_PADDING,
   PRODUCT_SCROLL_BOTTOM_PADDING,
 } from '@/constants/product-layout';
+import { useModalDismissed } from '@/hooks/use-modal-dismissed';
 import type { Product } from '@/types/product';
 import { productDetailScreenStyles as styles } from './ProductDetailScreen.styles';
 
@@ -35,6 +36,7 @@ interface ProductDetailLoadedViewProps {
   galleryProps: ProductImageGalleryProps;
   headerAnimatedStyle: ComponentProps<typeof Animated.View>['style'];
   insets: EdgeInsets;
+  isHeaderSolid?: boolean;
   isSaved: boolean;
   onScroll: ComponentProps<typeof Animated.ScrollView>['onScroll'];
   onShare: () => void;
@@ -53,6 +55,7 @@ export function ProductDetailLoadedView({
   galleryProps,
   headerAnimatedStyle,
   insets,
+  isHeaderSolid = false,
   isSaved,
   onScroll,
   onShare,
@@ -62,6 +65,13 @@ export function ProductDetailLoadedView({
   showAddedToast,
   stickyProps,
 }: ProductDetailLoadedViewProps) {
+  const {
+    isModalActive: isImageZoomActive,
+    onModalDismiss: onImageZoomDismiss,
+  } = useModalDismissed(galleryProps.showImageZoom);
+
+  const headerIconColor = isHeaderSolid ? colors.text : '#FFF';
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <Stack.Screen options={{ headerShown: false }} />
@@ -88,6 +98,7 @@ export function ProductDetailLoadedView({
         <HeaderIcon
           accessibilityLabel="Go back"
           animatedStyle={backButtonAnimatedStyle}
+          color={headerIconColor}
           icon="arrow-back"
           onPress={() =>
             router.canGoBack() ? router.back() : router.replace('/')
@@ -101,13 +112,14 @@ export function ProductDetailLoadedView({
                 : `Save ${product.name} for later`
             }
             animatedStyle={backButtonAnimatedStyle}
-            color={isSaved ? '#EF4444' : '#FFF'}
+            color={isSaved ? '#EF4444' : headerIconColor}
             icon={isSaved ? 'heart' : 'heart-outline'}
             onPress={onWishlistPress}
           />
           <HeaderIcon
             accessibilityLabel="Share this product"
             animatedStyle={backButtonAnimatedStyle}
+            color={headerIconColor}
             icon="share-social-outline"
             onPress={onShare}
           />
@@ -125,8 +137,11 @@ export function ProductDetailLoadedView({
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
-        <ProductImageGallery {...galleryProps} />
-        <ProductDetailsBody {...bodyProps} />
+        <ProductImageGallery
+          {...galleryProps}
+          onImageZoomDismiss={onImageZoomDismiss}
+        />
+        <ProductDetailsBody {...bodyProps} suppressAds={isImageZoomActive} />
       </Animated.ScrollView>
 
       <StickyBottomActions

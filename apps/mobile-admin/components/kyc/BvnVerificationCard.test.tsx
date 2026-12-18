@@ -179,7 +179,33 @@ describe('BvnVerificationCard readiness handoff', () => {
 
     expect(mocks.alert).toHaveBeenCalledWith(
       'Verification Failed',
-      'The mobile number does not match your BVN records.'
+      'The mobile number does not match the phone number linked to your BVN.'
+    );
+  });
+
+  it('reports middle-name guidance for a name mismatch and lists multiple mismatched fields', async () => {
+    render(
+      <BvnVerificationCard
+        dateOfBirth="2000-01-01"
+        firstName="A"
+        lastName="B"
+        mobileNo="08000000000"
+        onMobileNumberChange={vi.fn()}
+        onVerified={vi.fn()}
+        verified={false}
+      />
+    );
+
+    await completeMutation(false, ['name']);
+    expect(mocks.alert).toHaveBeenLastCalledWith(
+      'Verification Failed',
+      'The name does not match your BVN records. Try adding your middle name if it appears on your BVN.'
+    );
+
+    await completeMutation(false, ['name', 'mobile_number']);
+    expect(mocks.alert).toHaveBeenLastCalledWith(
+      'Verification Failed',
+      'The name and mobile number do not match your BVN records.'
     );
   });
 

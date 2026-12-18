@@ -5,21 +5,23 @@ import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { asRoute } from '@/lib/routes';
 import { getStorefrontLocale } from '@/lib/storefront-localization';
-import { resolveStorefrontProductCategoryName } from '@/lib/storefront-product-category-name';
-import { isUnsupportedSpecValue } from '@/lib/storefront-specs/is-unsupported-spec-value';
 import { buildProductSpecData } from '@/lib/storefront-specs/spec-data';
 import {
     buildProductComparisonMatrix,
     type ProductComparisonMatrixRow,
 } from '@/lib/storefront-specs/spec-matrix';
-import { normalizeProductCondition, type Product } from '../types';
+import type { Product } from '../types';
+import { ComparisonTableStyles } from './comparison-table-styles';
 import { ComparisonSlotCell } from './ComparisonSlotCell';
 import type { SearchResultProduct } from './comparison-search-types';
+import { toComparisonProduct } from './to-comparison-product';
 import { useComparisonProductSearch } from './use-comparison-product-search';
 
 interface ProductComparisonTableProps {
     mainProduct: Product;
+    initialComparisonProduct?: Product;
     storeSlug?: string;
+    showAddProductAction?: boolean;
 }
 
 const FALLBACK_PRICE_CURRENCY = 'NGN';
@@ -43,9 +45,11 @@ function getPriceFormatter(locale: string, currency: string): Intl.NumberFormat 
 
 export function ProductComparisonTable({
     mainProduct,
+    initialComparisonProduct,
     storeSlug,
+    showAddProductAction = false,
 }: ProductComparisonTableProps) {
-    const [comparisonProducts, setComparisonProducts] = useState<Product[]>([]);
+    const [comparisonProducts, setComparisonProducts] = useState<Product[]>(() => initialComparisonProduct ? [initialComparisonProduct] : []);
     const [isSearching, setIsSearching] = useState<number | null>(null);
     const {
         query,
@@ -54,7 +58,6 @@ export function ProductComparisonTable({
         searchError,
         handleQueryChange,
         resetSearch,
-        clearSearchError,
     } = useComparisonProductSearch({ mainProduct, comparisonProducts });
     const searchInputRef = useRef<HTMLInputElement>(null);
     const merchantContext = useMerchantSafe();
@@ -74,45 +77,19 @@ export function ProductComparisonTable({
     }, [isSearching]);
 
     const addProduct = (rawProduct: SearchResultProduct) => {
-        const heroImage = rawProduct.imageLarge || rawProduct.image || '';
-        const categoryName = resolveStorefrontProductCategoryName(rawProduct);
-        const specData = buildProductSpecData({
-            brand: rawProduct.brand,
-            category: rawProduct.category,
-            category_slug: rawProduct.category_slug,
-            categories: rawProduct.categories,
-            condition: rawProduct.condition,
-            description: rawProduct.description,
-            product_key_specs: rawProduct.product_key_specs,
-            specifications: rawProduct.specifications,
-            variant_attributes: rawProduct.variant_attributes,
-        });
-        const product: Product = {
-            id: rawProduct.id,
-            name: rawProduct.name,
-            slug: rawProduct.slug,
-            price: getPriceFormatter(priceLocale, priceCurrency).format(rawProduct.price),
-            rawPrice: rawProduct.price,
-            image: heroImage,
-            images: [heroImage],
-            description: rawProduct.description || '',
-            rating: rawProduct.rating || 0,
-            category: categoryName ?? rawProduct.category,
-            categorySlug:
-                [rawProduct.categories?.slug, rawProduct.category_slug]
-                    .map((value) => value?.trim())
-                    .find((value) => value && !isUnsupportedSpecValue(value)) ||
-                undefined,
-            condition: normalizeProductCondition(rawProduct.condition) || 'new',
-            brand: rawProduct.brand,
-            product_key_specs: rawProduct.product_key_specs,
-            variant_attributes: rawProduct.variant_attributes,
-            detailedSpecs: specData.detailedSpecs,
-            specs: specData.specs,
-        };
+        const product = toComparisonProduct(
+            rawProduct,
+            (price) => getPriceFormatter(priceLocale, priceCurrency).format(price),
+            mainProduct.merchantId
+        );
 
         setComparisonProducts(prev => [...prev, product]);
         setIsSearching(null);
+        resetSearch();
+    };
+
+    const startSearch = (slotIndex: number) => {
+        setIsSearching(slotIndex);
         resetSearch();
     };
 
@@ -144,15 +121,15 @@ export function ProductComparisonTable({
         const items = hasProduct ? summarySpecsByColumn[columnIndex] || [] : [];
 
         if (items.length === 0) {
-            return <div className="p-4" />;
+            return <div className="ogab-comparison__summary" />;
         }
 
         return (
-            <div className="p-4 space-y-3">
+            <div className="ogab-comparison__summary">
                 {items.map((item) => (
-                    <div key={`${item.label}-${item.value}`} className="space-y-1.5">
-                        <div className="text-xs text-store-background-text/55">{item.label}</div>
-                        <div className="font-semibold text-sm text-store-background-text">{item.value}</div>
+                    <div key={`${item.label}-${item.value}`} className="ogab-comparison__summary-item">
+                        <div className="ogab-comparison__summary-label">{item.label}</div>
+                        <div className="ogab-comparison__summary-value">{item.value}</div>
                     </div>
                 ))}
             </div>
@@ -160,110 +137,119 @@ export function ProductComparisonTable({
     };
 
     return (
-        <div className="animate-in fade-in duration-300 overflow-x-auto pb-4">
-            <div className="min-w-[800px] border border-store-background-text/10 rounded-2xl overflow-hidden bg-store-background shadow-sm">
-                <div className="grid grid-cols-4 border-b border-store-background-text/10 bg-store-background-text/5">
-                    <div className="col-start-2 p-4 flex flex-col items-center justify-end h-56 border-r border-store-background-text/10 relative bg-store-background">
-                        <div className="absolute top-3 right-3">
-                            <span className="bg-store-primary text-store-primary-text text-[10px] uppercase font-bold px-2 py-0.5 rounded-full">
-                                Current
-                            </span>
-                        </div>
-                        <div className="relative size-24 mb-3">
-                            <CdnFormatImage
-                                src={mainProduct.images?.[0] || mainProduct.image}
-                                alt={mainProduct.name}
-                                fill
-                                sizes="96px"
-                                className="object-contain"
-                            />
-                        </div>
-                        <h3 className="font-bold text-sm text-center line-clamp-2 mb-1">{mainProduct.name}</h3>
-                        <p className="text-store-primary font-bold text-sm">{mainProduct.price}</p>
-                    </div>
-
-                    {[0, 1].map((slotIdx) => {
-                        const product = comparisonProducts[slotIdx];
-                        const isSlotSearching = isSearching === slotIdx;
-
-                        return (
-                            <ComparisonSlotCell
-                                key={slotIdx}
-                                slotIdx={slotIdx}
-                                product={product}
-                                isSearching={isSlotSearching}
-                                mainCategoryLabel={mainProduct.category}
-                                getProductHref={getProductHref}
-                                onRemoveProduct={removeProduct}
-                                onStartSearch={(nextSlotIdx) => {
-                                    setIsSearching(nextSlotIdx);
-                                    resetSearch();
-                                }}
-                                onCancelSearch={() => {
-                                    setIsSearching(null);
-                                    clearSearchError();
-                                }}
-                                query={query}
-                                setQuery={handleQueryChange}
-                                results={results}
-                                loading={loading}
-                                searchError={searchError}
-                                onSelectProduct={addProduct}
-                                searchInputRef={searchInputRef}
-                                locale={priceLocale}
-                                currencyCode={priceCurrency}
-                            />
-                        );
-                    })}
-                </div>
-
-                <div className="divide-y divide-store-background-text/10">
-                    <div className="grid grid-cols-4">
-                        <div className="p-4 bg-store-background-text/5 text-xs font-bold text-store-background-text/55 uppercase tracking-wider flex items-center">
-                            Key Specs
-                        </div>
-                        <div className="col-span-3 grid grid-cols-3 divide-x divide-store-background-text/10">
-                            {renderSummaryColumn(0, true)}
-                            {renderSummaryColumn(1, Boolean(comparisonProducts[0]))}
-                            {renderSummaryColumn(2, Boolean(comparisonProducts[1]))}
-                        </div>
-                    </div>
-
-                    {comparisonMatrix.groups.map((category) => (
-                        <div key={category.category}>
-                            <div className="px-4 py-2 bg-store-background-text/5 text-xs font-bold text-store-background-text uppercase tracking-widest border-y border-store-background-text/10">
-                                {category.category}
+        <>
+            {showAddProductAction && comparisonProducts.length < 2 && (
+                <button
+                    type="button"
+                    className="mb-3 min-h-11 rounded-xl bg-store-primary px-4 text-sm font-semibold text-[var(--store-primary-text,#fff)]"
+                    onClick={() => startSearch(comparisonProducts.length)}
+                >
+                    Add another product
+                </button>
+            )}
+            <div className="ogab-comparison" role="region" aria-label="Product specifications comparison" tabIndex={0}>
+                <ComparisonTableStyles />
+                <div className="ogab-comparison__table">
+                    <div className="ogab-comparison__products">
+                        <div className="ogab-comparison__product ogab-comparison__current">
+                            <div className="ogab-comparison__badge-wrap">
+                                <span className="ogab-comparison__badge">
+                                    Current
+                                </span>
                             </div>
+                            <div className="ogab-comparison__image">
+                                <CdnFormatImage
+                                    src={mainProduct.images?.[0] || mainProduct.image}
+                                    alt={mainProduct.name}
+                                    fill
+                                    sizes="112px"
+                                    className="object-contain"
+                                />
+                            </div>
+                            <h3 className="ogab-comparison__name">{mainProduct.name}</h3>
+                            <p className="ogab-comparison__price">{mainProduct.price}</p>
+                        </div>
 
-                            {category.rows.map((item) => (
-                                <div key={`${category.category}-${item.label}`} className="grid grid-cols-4 min-h-[48px] divide-x divide-store-background-text/10 hover:bg-store-background-text/5 transition-colors">
-                                    <div className="p-3 text-xs font-bold text-store-background-text/55 flex items-center pl-6">
-                                        {item.label}
-                                    </div>
+                        {[0, 1].map((slotIdx) => {
+                            const product = comparisonProducts[slotIdx];
+                            const isSlotSearching = isSearching === slotIdx;
 
-                                    <div className="p-3 text-sm text-store-background-text leading-snug flex items-center">
-                                        {getMatrixCellValue(item, 0, true)}
-                                    </div>
+                            return (
+                                <ComparisonSlotCell
+                                    key={slotIdx}
+                                    slotIdx={slotIdx}
+                                    product={product}
+                                    isSearching={isSlotSearching}
+                                    mainCategoryLabel={mainProduct.category}
+                                    getProductHref={getProductHref}
+                                    onRemoveProduct={removeProduct}
+                                    onStartSearch={startSearch}
+                                    onCancelSearch={() => {
+                                        setIsSearching(null);
+                                        resetSearch();
+                                    }}
+                                    query={query}
+                                    setQuery={handleQueryChange}
+                                    results={results}
+                                    loading={loading}
+                                    searchError={searchError}
+                                    onSelectProduct={addProduct}
+                                    searchInputRef={searchInputRef}
+                                    locale={priceLocale}
+                                    currencyCode={priceCurrency}
+                                />
+                            );
+                        })}
+                    </div>
 
-                                    <div className="p-3 text-sm text-store-background-text/70 leading-snug flex items-center">
-                                        {getMatrixCellValue(item, 1, Boolean(comparisonProducts[0]))}
-                                    </div>
+                    <div className="ogab-comparison__body">
+                        <div className="ogab-comparison__row" role="group" aria-label="Key specifications">
+                            <div className="ogab-comparison__label">
+                                Key Specs
+                            </div>
+                            <div className="ogab-comparison__summaries">
+                                {renderSummaryColumn(0, true)}
+                                {renderSummaryColumn(1, Boolean(comparisonProducts[0]))}
+                                {renderSummaryColumn(2, Boolean(comparisonProducts[1]))}
+                            </div>
+                        </div>
 
-                                    <div className="p-3 text-sm text-store-background-text/70 leading-snug flex items-center">
-                                        {getMatrixCellValue(item, 2, Boolean(comparisonProducts[1]))}
-                                    </div>
+                        {comparisonMatrix.groups.map((category) => (
+                            <div key={category.category}>
+                                <div className="ogab-comparison__group">
+                                    {category.category}
                                 </div>
-                            ))}
-                        </div>
-                    ))}
 
-                    {comparisonMatrix.groups.length === 0 && (
-                        <div className="p-8 text-center text-store-background-text/55">
-                            No detailed specifications available for the main product.
-                        </div>
-                    )}
+                                {category.rows.map((item) => (
+                                    <div key={`${category.category}-${item.label}`} className="ogab-comparison__row ogab-comparison__spec-row">
+                                        <div className="ogab-comparison__label">
+                                            {item.label}
+                                        </div>
+
+                                        <div className="ogab-comparison__value">
+                                            {getMatrixCellValue(item, 0, true)}
+                                        </div>
+
+                                        <div className="ogab-comparison__value">
+                                            {getMatrixCellValue(item, 1, Boolean(comparisonProducts[0]))}
+                                        </div>
+
+                                        <div className="ogab-comparison__value">
+                                            {getMatrixCellValue(item, 2, Boolean(comparisonProducts[1]))}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        ))}
+
+                        {comparisonMatrix.groups.length === 0 && (
+                            <div className="ogab-comparison__message">
+                                No detailed specifications available for the main product.
+                            </div>
+                        )}
+                    </div>
                 </div>
             </div>
-        </div>
+        </>
     );
 }

@@ -34,11 +34,24 @@ export function useProductCartSubmission({
   currentPrice,
   quantity,
 }: ProductCartSubmissionInput) {
-  const { addToCart, setMerchantSlug } = useCart();
+  const {
+    addToCart,
+    awaitingTenantBinding = false,
+    setMerchantSlug,
+  } = useCart();
   const { toast } = useToast();
 
   // React Compiler owns memoization: return the closure directly.
   return () => {
+    if (awaitingTenantBinding) {
+      toast({
+        title: 'Preparing your cart',
+        description:
+          'Your store cart is still loading. Please try again in a moment.',
+      });
+      return;
+    }
+
     const variantForCart = currentVariantSelection?.variant;
     // The cart guard reads product stock: carry the exact option
     // availability (serialized units or offer quantity) so a stocked

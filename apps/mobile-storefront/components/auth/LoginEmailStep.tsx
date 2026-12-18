@@ -1,7 +1,7 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import {
   ActivityIndicator,
-  Linking,
+  Alert,
   Pressable,
   Text,
   TextInput,
@@ -15,8 +15,17 @@ import {
 } from '@/components/settings/constants';
 import type Colors from '@/constants/Colors';
 import { TextContentTypes } from '@/hooks/use-keyboard';
+import { openInAppBrowser } from '@/lib/open-in-app-browser';
 
 export type LoginAuthMethod = 'otp' | 'password';
+
+async function openLegalUrl(url: string) {
+  try {
+    await openInAppBrowser(url);
+  } catch {
+    Alert.alert('Unable to open link', 'Unable to open link on this device.');
+  }
+}
 
 type LoginColors = (typeof Colors)['light'];
 
@@ -231,7 +240,9 @@ export function LoginEmailStep({
           accessible
           accessibilityRole="link"
           accessibilityLabel="Open terms of service"
-          onPress={() => Linking.openURL(TERMS_OF_SERVICE_URL)}
+          onPress={() => {
+            void openLegalUrl(TERMS_OF_SERVICE_URL);
+          }}
           style={[styles.link, { color: colors.primary }]}
         >
           Terms of Service
@@ -241,7 +252,9 @@ export function LoginEmailStep({
           accessible
           accessibilityRole="link"
           accessibilityLabel="Open privacy policy"
-          onPress={() => Linking.openURL(PRIVACY_POLICY_URL)}
+          onPress={() => {
+            void openLegalUrl(PRIVACY_POLICY_URL);
+          }}
           style={[styles.link, { color: colors.primary }]}
         >
           Privacy Policy

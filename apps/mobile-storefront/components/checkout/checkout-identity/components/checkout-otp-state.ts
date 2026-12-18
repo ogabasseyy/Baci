@@ -12,6 +12,7 @@ export type OtpSendOutcome = {
 
 const resendCooldownsByEmail = new Map<string, number>();
 const pendingOtpEmails = new Map<string, number>();
+const inFlightVerifications = new Map<string, Promise<OtpSendResult>>();
 const inFlightOtpSends = new Map<string, Promise<OtpSendOutcome>>();
 
 function pruneExpired(entries: Map<string, number>, now: number) {
@@ -99,7 +100,24 @@ function getInFlightOtpSend(email: string) {
   return inFlightOtpSends.get(email);
 }
 
+// A cart route can unmount even though the sheet blocks dismissal while verifying.
+// Join its pending result without retaining the code or submitting it twice.
+function verifyOnce(
+  email: string,
+  code: string,
+  verify: (address: string, token: string) => Promise<OtpSendResult>
+) {
+  const existing = inFlightVerifications.get(email);
+  if (existing) return existing;
+  const request = verify(email, code).finally(() => {
+    inFlightVerifications.delete(email);
+  });
+  inFlightVerifications.set(email, request);
+  return request;
+}
+
 export const checkoutOtpState = {
+  verifyOnce,
   clear: clearOtpState,
   getInFlightSend: getInFlightOtpSend,
   getResendCooldown,

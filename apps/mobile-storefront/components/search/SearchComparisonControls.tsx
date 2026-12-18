@@ -1,3 +1,4 @@
+import Ionicons from '@react-native-vector-icons/ionicons';
 import { useRouter } from 'expo-router';
 import { Alert, Keyboard, Pressable, Text, View } from 'react-native';
 import type Colors from '@/constants/Colors';
@@ -23,6 +24,11 @@ export function SearchCompareButton({
   );
   const count = useComparisonStore((state) => state.products.length);
   const toggle = useComparisonStore((state) => state.toggleComparison);
+  const labelColor = selected
+    ? colors.primary
+    : compact
+      ? colors.textSecondary
+      : colors.text;
   return (
     <View>
       <Pressable
@@ -57,26 +63,37 @@ export function SearchCompareButton({
           toggle(product);
         }}
         style={{
-          padding: compact ? 4 : 12,
+          padding: compact ? 0 : 12,
           minHeight: 44,
           justifyContent: 'center',
+          flexDirection: compact ? 'row' : 'column',
+          alignItems: 'center',
+          gap: 3,
           borderWidth: compact ? 0 : 1,
           borderColor: selected ? colors.primary : colors.border,
           borderRadius: 12,
           marginTop: compact ? 0 : 8,
         }}
       >
+        {compact && (
+          <Ionicons
+            name={selected ? 'checkmark' : 'square-outline'}
+            size={11}
+            color={labelColor}
+          />
+        )}
         <Text
           style={{
-            color: selected ? colors.primary : colors.text,
+            color: labelColor,
             textAlign: 'center',
             fontSize: compact ? 11 : undefined,
+            flexShrink: 1,
           }}
         >
           {compact
             ? selected
-              ? '✓ Selected'
-              : '□ Compare'
+              ? 'Selected'
+              : 'Compare'
             : selected
               ? '✓ Added to comparison'
               : '+ Add to comparison'}

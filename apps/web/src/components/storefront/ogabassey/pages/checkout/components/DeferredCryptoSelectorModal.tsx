@@ -1,16 +1,35 @@
 'use client';
 
-import { type ComponentProps, lazy, Suspense } from 'react';
+import type { ComponentProps } from 'react';
+import { CheckoutDeferredChunkBoundary } from './CheckoutDeferredChunkBoundary';
 import { CheckoutDeferredModalLoadingFallback } from './CheckoutDeferredModalLoadingFallback';
+import type { CryptoSelectorModal } from './CryptoSelectorModal';
+import { createDeferredSlot } from './create-deferred-slot';
 
-const LazyModal = lazy(() =>
-  import('./CryptoSelectorModal').then((module) => ({ default: module.CryptoSelectorModal }))
+const useCryptoSelectorModal = createDeferredSlot(() =>
+  import('./CryptoSelectorModal').then((module) => module.CryptoSelectorModal)
 );
 
-export function DeferredCryptoSelectorModal(props: ComponentProps<typeof LazyModal>) {
+export function DeferredCryptoSelectorModal(
+  props: ComponentProps<typeof CryptoSelectorModal>
+) {
+  const { Component, retry } = useCryptoSelectorModal();
+
   return (
-    <Suspense fallback={<CheckoutDeferredModalLoadingFallback />}>
-      <LazyModal {...props} />
-    </Suspense>
+    <CheckoutDeferredChunkBoundary
+      modal
+      manageResolvedFocus
+      errorTitle="Unable to load crypto selector"
+      onDismiss={props.onClose}
+      onRetry={retry}
+      loadingFallback={
+        <CheckoutDeferredModalLoadingFallback
+          label="Loading crypto selector…"
+          onDismiss={props.onClose}
+        />
+      }
+    >
+      <Component {...props} />
+    </CheckoutDeferredChunkBoundary>
   );
 }

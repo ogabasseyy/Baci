@@ -10,6 +10,7 @@ const RPC_NAMES = new Set([
   'redeem_imei_wallet_payment',
   'refund_imei_wallet_payment',
   'redeem_imei_wallet_and_begin_provider_submission',
+  'begin_piggyvest_petrock_imei_submission',
   'record_petrock_imei_submission',
   'mark_petrock_imei_submission_unknown',
   'finalize_petrock_imei_lookup',

@@ -1,6 +1,7 @@
 import { Redirect, Stack } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { ActivityIndicator, View } from 'react-native';
+import { MerchantAgentHost } from '@/components/agent/MerchantAgentHost';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { useAdminAnalyticsSync } from '@/hooks/useAdminAnalyticsSync';
 import { useAuth } from '@/hooks/useAuth';
@@ -162,12 +163,31 @@ export default function AdminLayout() {
           name="shipping"
           options={{ title: 'Shipping Settings' }}
         />
+        <Stack.Screen
+          name="pay-on-delivery"
+          options={{ title: 'Pay on Delivery Rules' }}
+        />
         <Stack.Screen name="staff" options={{ title: 'Staff Management' }} />
         <Stack.Screen
           name="staff-accounts"
           options={{ title: 'Payment Accounts' }}
         />
         <Stack.Screen name="negotiations" options={{ title: 'Negotiations' }} />
+        <Stack.Screen
+          name="messages/index"
+          options={{
+            title: 'Messages',
+            headerBackButtonDisplayMode: 'minimal',
+          }}
+        />
+        <Stack.Screen
+          name="messages/[id]"
+          options={{
+            title: 'Conversation',
+            presentation: 'card',
+            headerBackButtonDisplayMode: 'minimal',
+          }}
+        />
         <Stack.Screen
           name="repairs/index"
           options={{ title: 'Repair Bookings' }}
@@ -196,6 +216,7 @@ export default function AdminLayout() {
         <Stack.Screen name="social-media" options={{ title: 'Social Media' }} />
         <Stack.Screen name="subscribe" options={{ title: 'Subscribe' }} />
       </Stack>
+      <MerchantAgentHost />
     </ErrorBoundary>
   );
 }

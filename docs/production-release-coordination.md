@@ -8,8 +8,9 @@ After this change is reviewed and merged, use a clean checkout of current main:
 node .github/scripts/release-production.mjs --approve-production --approve-prebuilt-fallback
 ```
 
-This replaces the manual worker-update, verification, dispatch, workflow-watch,
-and live-alias verification sequence. It does not activate REDVAULT or send payments.
+The coordinator dispatches the release workflow, which installs and verifies
+the exact revision's isolated workers before migrations or publication. It
+then checks the workflow and live alias. It does not activate REDVAULT or send payments.
 Production now builds on the approved VPS runner and publishes prebuilt output.
 The publication guard resolves an existing GitHub CLI from PATH or the runner
 user's `~/.local/bin`. It checks CLI/API/store access before the build and repeats
@@ -19,12 +20,12 @@ CLI contract; it does not change the runner or authorize a GitHub-hosted build.
 Any future emergency change to a GitHub-hosted builder requires explicit owner
 approval. Vercel cloud builds remain outside this flow.
 
-The coordinator requires authenticated GitHub and Vercel CLIs, working SSH access
-to the approved VPS, and the existing worker deployment prerequisites. The Vercel
+The coordinator requires authenticated GitHub and Vercel CLIs. The approved VPS
+runner must meet the isolated worker deployment prerequisites. The Vercel
 CLI must be >= 50.5.1, the first release shipping `vercel api` for live-alias
 verification; older CLIs are refused before dispatching. It refuses
-dirty or stale checkouts and concurrent deployments, rechecks main after worker
-preparation, verifies the dispatched SHA, rejects skipped publication, and checks
+dirty or stale checkouts and concurrent deployments, verifies the dispatched SHA,
+requires a successful isolated worker sync, rejects skipped publication, and checks
 the serving Vercel alias against the expected project, production state and SHA.
 It does not retry indeterminate dispatches or remove production overlap barriers.
 If it crashes or reports an indeterminate dispatch, reconcile the existing release before removing its local lock.
@@ -32,7 +33,7 @@ If it crashes or reports an indeterminate dispatch, reconcile the existing relea
 ## Unattended integration boundary
 
 This entry point is not an installed automatic-on-merge workflow. Do not invoke it
-inside deploy.yml: the worker script correctly rejects an in-flight publishing run.
+inside deploy.yml: it coordinates a separate workflow dispatch.
 Before unattended integration, move release initiation into one outer coordinator,
 disable competing push publication, and retain manual dispatch as a coordinated
 operator path. Until then the guarantees in this document (SHA pinning,
@@ -46,9 +47,9 @@ the extra publication. The coordinator identifiers correlate a
 coordinator run with its dispatch; they are not authorization —
 anyone with workflow_dispatch permission and the right SHA passes
 the gate, so keep dispatch permission tightly scoped. Do not
-double-run the entry point for an already-released commit: republication
-is content-identical and passes verification, at the cost of a wasted
-deploy cycle — reconcile instead. Never run two coordinators concurrently
+double-run the entry point for an already-released commit without a reason:
+republication wastes a deploy cycle unless runtime configuration has changed.
+Never run two coordinators concurrently
 (even on different machines): the lock is local-only and the sibling
 abort is best-effort, so concurrent runs are procedurally forbidden,
 not just detected. Freeze main pushes for the duration of a coordinated
@@ -57,11 +58,8 @@ after the fact by live-alias verification.
 Provision restricted runner authentication and trusted VPS access
 without copying personal SSH keys or introducing a broad permanent token.
 
-The current VPS cannot SSH to its own deployment endpoint and has no gh CLI on its
-normal PATH. Those prerequisites must be deliberately provisioned before choosing
-it as the unattended coordinator runner. No dedicated deployment SSH credential
-was found in repository Actions secret names; the iOS signing key is not a release
-credential and must not be repurposed.
+An unattended coordinator still needs deliberately provisioned GitHub and Vercel
+CLI access. Do not repurpose the iOS signing key as a release credential.
 
 The behind-base hook now validates ops/gigl-promote-record as an operational tree
 instead of comparing its separate history with main. It permits only one valid
@@ -229,3 +227,91 @@ To stop new recovery writes during an incident, the operator may set only
 `enabled = false` on this singleton row and verify it. This does not undo saved
 quotes, change fees, book shipments, or make the old incompatible deployment safe
 to restore. Use only a compatible retained artifact for application rollback.
+
+## Santa Savings staff delivery
+
+Vercel Cron calls the scheduled route in `vercel.json` with HTTP GET. HEAD
+returns 405 without running the worker, and responses carry `Cache-Control:
+no-store`. A run checks for an existing staff conversation
+before creating one and must atomically reserve the case's current attempt marker
+before making a provider write. These checks protect against overlapping ticks
+and retries after an interrupted delivery.
+
+`GET /api/cron/santa-savings-review` validates `CRON_SECRET` before its
+server-only queue wrapper can create a database client. Temporary use of the
+shared credential factory is confined to this route and wrapper. The
+event-pipeline authority checks pin the call path and the existing factory
+hash in `apps/web/src/lib/supabase/service.ts`. The factory uses the Supabase
+service-role key, which bypasses RLS wherever its database grants allow.
+Provisioning a restricted worker role and credential is a separate change.
+The queue reads only `CRON_SECRET` directly, keeping the broader application
+environment outside the queue's import graph.
+
+The migration grants SELECT on the queue's display, filter and ordering
+columns in `santa_savings_entries`, and UPDATE on only the conversation,
+attempt, queue-check and quarantine markers. The wrapper's only RPC,
+`find_unbound_santa_savings_case(uuid[])`, runs with caller privileges and
+returns at most one pending unbound merchant ID.
+Every queue marker update uses both the matched merchant ID and the goal ID.
+
+A run returns HTTP 500 for delivery or queue failures and quarantined cases,
+and HTTP 503 when a pending merchant is missing a binding or the binding
+probe fails. Both may carry `partial_failure` with the counts for successful
+and failed cases. Failure logs include the worker stage and a SQLSTATE when
+available.
+
+The worker can attempt up to four cases per five-minute tick. Its response
+counts cover that invocation. To check the backlog, count the campaign
+merchant’s decided `santa_savings_entries` rows where both
+`chatwoot_conversation_id` and `chatwoot_quarantined_at` are null. Use the oldest
+`submitted_at` in that set to check how long cases have been waiting. Backlog
+alerting should use this queue query. A successful tick can leave cases queued.
+The schedule continues after the submission window closes, so a late spike can
+delay staff follow-up while preserving each submitted letter and its verdict.
+
+Each shopper can enroll once in this campaign. A cancelled or spent plan keeps
+its entry, so the shopper cannot restart the challenge for a different device.
+Santa verifies the saved amount from the goal balance after completed savings
+allocations. Pending payment attempts leave that balance unchanged.
+The submitted letter, original device and verified verdict stay fixed after
+the campaign closes. A device swap requires a verified past campaign cutoff.
+Each entry has a foreign key to its campaign and campaign cutoffs are required.
+The device stays locked if the cutoff cannot be verified. Staff cases continue
+to show the original campaign snapshot.
+
+Santa auto-debit ends at the live campaign cutoff or at the end of the plan’s
+original maturity date in Lagos, whichever comes first. Extending the campaign
+to later calendar days does not extend existing debit authorizations.
+
+If a worker stops after authorizing a debit, the next reconciliation pass files
+an operator review and checks the original reference with Paystack’s read-only
+verification API. A verified payment uses the standard wallet credit and savings
+allocation. A verified failure closes the attempt. Missing, mismatched or
+nonterminal evidence keeps the review open and its payment keys reserved.
+
+## Santa Savings compatibility OTA
+
+Set the repository Actions variable `STOREFRONT_OTA_ONLY_APPROVAL` to
+`4665:<full reviewed PR head SHA>` for the verified merge. Remove it after both
+store workflows report skipped native jobs.
+
+Use the squash subject `feat(storefront): launch Santa Savings Challenge
+[storefront-ota-only]` on one line. The iOS and Android storefront workflows
+skip the native jobs when GitHub confirms that single marked push to main is
+the recorded merge commit for the approved PR head and every changed path is
+eligible for the OTA. An unresolved match, missing approval setting or invalid
+marked push fails before starting a native job. Existing native runs keep their
+own queues.
+Retain the exact-head squash guard and complete the API deploy and campaign
+configuration before publishing any Santa update.
+If `main` advances before the squash, sync the branch and review the new base
+before merging. The classifier uses GitHub's recorded merge SHA for this PR.
+Remove the one-time classifier and its release-gate test in a workflow-only
+follow-up after verifying the merge's skip.
+
+The signed storefront OTA workflow has a compatibility export for iOS
+`2.1.699-ios-sdk58-rn0880-splashmotion1` and Android
+`2.0.1-android-sdk58-rn0880-splashmotion1`. The export keeps Quiz edge admission
+off for those two binaries. Use the runtime embedded in each released app and
+verify the signed manifest after publishing. App Check remains part of the
+default runtime for new native builds.

@@ -344,4 +344,19 @@ describe('order idempotency hashing', () => {
       hashOrderIdempotencyPayload(rateB)
     );
   });
+
+  it('distinguishes invoice orders with different invoice_due_days presets', () => {
+    const threeDays = buildOrderIdempotencyPayload({
+      ...baseOrder,
+      invoice_due_days: 3,
+    });
+    const fourteenDays = buildOrderIdempotencyPayload({
+      ...baseOrder,
+      invoice_due_days: 14,
+    });
+
+    expect(hashOrderIdempotencyPayload(threeDays)).not.toBe(
+      hashOrderIdempotencyPayload(fourteenDays)
+    );
+  });
 });

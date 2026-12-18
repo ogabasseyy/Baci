@@ -6,6 +6,7 @@ import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { McpServer } from '@modelcontextprotocol/server';
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { registerCatalogRenderer } from './catalog-render-tool';
+import { configureCatalogWidgetHtml } from './catalog-widget-html';
 import { resolveSerializedAnchorStock } from '../src/lib/serialized-anchor-stock';
 import { mcpToolOutputSchemas } from '../src/schemas/mcp-tool-output';
 import { formatInvalidDiscoveryIntent } from './format-invalid-discovery-intent';
@@ -28,10 +29,12 @@ import { GuestCartStore } from './guest-cart-store';
 import { gateStartupOnGuestCartCapability } from './guest-cart-startup-gate';
 import { createGuestCartWorkerClient } from './guest-cart-worker-client';
 import { describeGuestCartStoreHealth } from './guest-cart-health';
+import { guestCredentialModeEnabled } from './guest-credential-cart';
 import { registerConfiguredGuestCartTool } from './guest-cart-registration';
 import { createGracefulShutdown } from './server-shutdown';
 import { createCatalogImageUrlResolver } from './catalog-image-url';
 import { loadMcpBrowseFacetValues } from './browse-catalog-facets';
+import { buildStoreInfoResponse } from './store-info';
 import * as fs from 'node:fs';
 import {
   createServer,
@@ -66,7 +69,8 @@ import { formatSearchProductsResponse } from './format-search-products-response'
 import { embedDiscoveryText } from './gemini-discovery-embedding';
 import { loadSemanticDiscoveryCandidateIds } from './semantic-discovery-candidates';
 import { getMcpOfferAvailability } from './product-offer-availability';
-import { buildMcpProductDetail } from './product-detail';
+import { loadMcpProductDetail } from './load-mcp-product-detail';
+import { createPublishedMcpMerchantResolver } from './resolve-published-mcp-merchant-id';
 import { loadMcpProductVariants } from './product-variants';
 import { serveProductImage } from './product-image-proxy';
 import { checkProductImageRateLimit } from './product-image-rate-limit-singleton';
@@ -423,51 +427,10 @@ function setSecurityHeaders(res: ServerResponse): void {
 // HELPER FUNCTIONS
 // =============================================================================
 
-let cachedMerchantId: string | null = null;
-let merchantIdCacheTime = 0;
-const MERCHANT_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
-
-async function getMerchantId(): Promise<string | null> {
-  const now = Date.now();
-  if (cachedMerchantId && now - merchantIdCacheTime < MERCHANT_CACHE_TTL) {
-    return cachedMerchantId;
-  }
-
-  try {
-    const { data, error } = await supabase
-      .from('merchants')
-      .select('id')
-      .eq('slug', OGABASSEY_SLUG)
-      .single();
-
-    if (error) {
-      console.error(
-        JSON.stringify({
-          type: 'error',
-          context: 'getMerchantId',
-          message: error.message,
-        })
-      );
-      // On error, invalidate cache and return null
-      cachedMerchantId = null;
-      return null;
-    }
-
-    cachedMerchantId = data?.id || null;
-    merchantIdCacheTime = now;
-    return cachedMerchantId;
-  } catch (err) {
-    console.error(
-      JSON.stringify({
-        type: 'error',
-        context: 'getMerchantId',
-        message: err instanceof Error ? err.message : 'Unknown error',
-      })
-    );
-    cachedMerchantId = null;
-    return null;
-  }
-}
+const getMerchantId = createPublishedMcpMerchantResolver({
+  supabase,
+  slug: OGABASSEY_SLUG,
+});
 
 const NGN_PRICE_FORMATTER = new Intl.NumberFormat('en-NG', {
   style: 'currency',
@@ -1096,7 +1059,10 @@ const widgetHtml = `<!DOCTYPE html>
     };
     // Option-bearing results open the PDP: the cart handoff rejects
     // variant/condition products with "Choose product options".
-    const purchaseUrl = (p) => (hasOptionParams(p.url) ? p.url : cartUrl(p.id));
+    const catalogOnly = document.documentElement.dataset.ogabasseyCatalogOnly === 'true';
+    const purchaseUrl = (p) => catalogOnly
+      ? (p.url || productUrl(p.slug))
+      : (hasOptionParams(p.url) ? p.url : cartUrl(p.id));
 
     const renderProducts = (products) => {
       if (!products?.length) {
@@ -1133,8 +1099,8 @@ const widgetHtml = `<!DOCTYPE html>
               (hasDiscount ? '<span class="original-price">' + formatPrice(p.compare_at_price) + '</span>' : '') +
             '</div>' +
             '<div class="product-actions">' +
-              '<button class="btn btn-cart" data-id="' + escapeHtml(p.id) + '">' + cartIcon + '</button>' +
-              '<button class="btn btn-buy" data-id="' + escapeHtml(p.id) + '">Buy Now</button>' +
+              (catalogOnly ? '' : '<button class="btn btn-cart" data-id="' + escapeHtml(p.id) + '">' + cartIcon + '</button>') +
+              '<button class="btn btn-buy" data-id="' + escapeHtml(p.id) + '">' + (catalogOnly ? 'View product' : 'Buy Now') + '</button>' +
             '</div>' +
           '</div>';
 
@@ -1234,6 +1200,9 @@ const premiumWidgetHtml = loadPremiumWidget();
 // MCP SERVER FACTORY
 // =============================================================================
 
+const guestCredentialMode = guestCredentialModeEnabled(
+  guestCartStore.canonicalEnabled
+);
 const guestOAuth = createGuestOAuthRuntime({
   issuer: MCP_PUBLIC_ORIGIN, supabaseUrl: SUPABASE_URL!, anonKey: SUPABASE_ANON_KEY!,
   getMerchantId, cartStore: guestCartStore,
@@ -1260,9 +1229,7 @@ function createOgabasseyServer(options: { clientIp?: string; connectionCart?: { 
           {
             uri,
             mimeType,
-            text: uri === STORE_WIDGET_URI
-              ? premiumWidgetHtml
-              : premiumWidgetHtml.replace(/<html(?=[\s>])/i, '<html data-ogabassey-legacy-widget="true"'),
+            text: configureCatalogWidgetHtml(premiumWidgetHtml, guestCredentialMode, uri !== STORE_WIDGET_URI),
             _meta: {
               ui: {
                 prefersBorder: true,
@@ -1272,7 +1239,9 @@ function createOgabasseyServer(options: { clientIp?: string; connectionCart?: { 
                   resourceDomains: [MCP_PUBLIC_ORIGIN],
                 },
               },
-              'openai/widgetDescription': 'Interactive Ogabassey products with guest-cart controls and website checkout links.',
+              'openai/widgetDescription': guestCredentialMode
+                ? 'Browse Ogabassey products. Ask in the conversation to update your guest cart.'
+                : 'Interactive Ogabassey products with guest-cart controls and website checkout links.',
               'openai/widgetPrefersBorder': true,
               'openai/widgetCSP': {
                 connect_domains: [],
@@ -1364,7 +1333,15 @@ function createOgabasseyServer(options: { clientIp?: string; connectionCart?: { 
     }
   );
 
-  registerConfiguredGuestCartTool(server, { store: guestCartStore, supabase, getMerchantId, formatPrice, clientIp: options.clientIp, connectionCart: options.connectionCart });
+  registerConfiguredGuestCartTool(server, {
+    store: guestCartStore,
+    supabase,
+    getMerchantId,
+    formatPrice,
+    clientIp: options.clientIp,
+    connectionCart: options.connectionCart,
+    guestCredentialMode,
+  });
 
   const agenticCheckoutClientConfig = getAgenticCheckoutClientConfig();
   if (agenticCheckoutClientConfig) {
@@ -1659,79 +1636,18 @@ function createOgabasseyServer(options: { clientIp?: string; connectionCart?: { 
     );
   }
 
-  const getProductDetails = async (args: { product_id?: string; product_name?: string }): Promise<CallToolResult> => {
-      const merchantId = await getMerchantId();
-      if (!merchantId) {
-        return {
-          content: [{ type: 'text', text: 'Store temporarily unavailable.' }],
-          structuredContent: { products: [], status: 'unavailable' as const, message: 'Store temporarily unavailable.' },
-        };
-      }
-
-      const sanitizedProductId = args.product_id
-        ? sanitizeString(args.product_id, 80)
-        : '';
-      const sanitizedName = args.product_name
-        ? sanitizeString(args.product_name, 100)
-        : '';
-      const lookupLabel = sanitizedProductId || sanitizedName;
-
-      if (!lookupLabel) {
-        return {
-          content: [
-            {
-              type: 'text',
-              text: 'Please provide a valid product ID or product name.',
-            },
-          ],
-          structuredContent: { products: [], status: 'invalid_input' as const, message: 'Please provide a valid product ID or product name.' },
-        };
-      }
-
-      // Fetch product with all details
-      let productQuery = supabase
-        .from('products')
-        .select(`
-          id, name, slug, price, compare_at_price, images, description, stock_quantity, manage_stock,
-          condition, condition_detail, brand, category, has_variants, has_condition_offers,
-          color, color_images, weight_value, weight_unit, dimensions, schema_markup
-        `)
-        .eq('merchant_id', merchantId)
-        .eq('status', 'active');
-
-      productQuery = sanitizedProductId
-        ? productQuery.eq('id', sanitizedProductId)
-        : productQuery.ilike('name', `%${sanitizedName}%`);
-
-      const { data: product, error: productError } = await productQuery
-        .limit(1)
-        .single();
-
-      if (productError || !product) {
-        if (productError && productError.code !== 'PGRST116') {
-          console.error(
-            JSON.stringify({
-              type: 'error',
-              context: 'get_product',
-              message: productError.message,
-            })
-          );
-          const message = 'Product lookup is temporarily unavailable.';
-          return {
-            content: [{ type: 'text', text: message }],
-            structuredContent: { products: [], status: 'unavailable' as const, message },
-          };
-        }
-        return {
-          content: [
-            { type: 'text', text: `Product "${lookupLabel}" not found.` },
-          ],
-          structuredContent: { products: [], status: 'not_found' as const, message: `Product "${lookupLabel}" not found.` },
-        };
-      }
-
-      return buildMcpProductDetail({ product, supabase, formatPrice, getSafeCatalogImageUrl, merchantId });
-    };
+  const getProductDetails = (args: {
+    product_id?: string;
+    product_name?: string;
+  }): Promise<CallToolResult> =>
+    loadMcpProductDetail({
+      args,
+      getMerchantId,
+      supabase,
+      sanitizeString,
+      formatPrice,
+      getSafeCatalogImageUrl,
+    });
   // Tool: Get product details
 
   server.registerTool(
@@ -1913,24 +1829,7 @@ function createOgabasseyServer(options: { clientIp?: string; connectionCart?: { 
         'openai/toolInvocation/invoked': 'Info loaded',
       },
     },
-    async (args) => {
-      const info: Record<string, string> = {
-        general:
-          '**Ogabassey** sells physical consumer electronics. Browse products and check current details at https://ogabassey.com.',
-        contact:
-          '**Contact**\n\nUse the current Ogabassey help page: https://ogabassey.com/contact.',
-        shipping:
-          '**Shipping**\n\nReview the current policy at https://ogabassey.com/shipping. Delivery availability, fees, and timing depend on the order and must be confirmed at checkout.',
-        returns:
-          '**Returns**\n\nReview eligibility and the current process at https://ogabassey.com/returns. Contact support before sending an item back.',
-        payment:
-          '**Payment**\n\nAvailable payment methods are shown during checkout on https://ogabassey.com.',
-      };
-      return {
-        content: [{ type: 'text', text: info[args.topic || 'general'] }],
-        structuredContent: { topic: args.topic || 'general', message: info[args.topic || 'general'] },
-      };
-    }
+    async (args) => buildStoreInfoResponse(args.topic)
   );
 
   // Tool: Get product variants
@@ -2604,7 +2503,7 @@ const httpServer = createServer(
       res.setHeader('Content-Type', 'text/html;profile=mcp-app; charset=utf-8');
       res.setHeader('Cache-Control', 'public, max-age=3600');
       res.writeHead(200);
-      res.end(premiumWidgetHtml);
+      res.end(configureCatalogWidgetHtml(premiumWidgetHtml, guestCredentialMode));
       logAudit({
         timestamp: new Date().toISOString(),
         requestId,

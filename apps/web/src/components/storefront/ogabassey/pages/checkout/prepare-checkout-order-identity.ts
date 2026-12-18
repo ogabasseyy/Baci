@@ -18,6 +18,7 @@ type CheckoutOrderIdentityInput = Omit<
 export function prepareCheckoutOrderIdentity({
   paymentMethod,
   items,
+  invoiceDueDays,
   ...fingerprintInput
 }: CheckoutOrderIdentityInput) {
   const normalizedPaymentMethod = normalizeOrderPaymentMethod(paymentMethod);
@@ -25,6 +26,9 @@ export function prepareCheckoutOrderIdentity({
     (paymentMethod === 'uba_redvault' ? 'uba_redvault:' : '') +
     buildPendingCheckoutFingerprint({
       ...fingerprintInput,
+      ...(paymentMethod === 'invoice' && invoiceDueDays !== undefined
+        ? { invoiceDueDays }
+        : {}),
       items: items.map((item) => ({
         product_id: item.product_id,
         name: item.name,

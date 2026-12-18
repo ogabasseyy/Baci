@@ -17,9 +17,11 @@ import {
 } from '@/lib/email-templates';
 import { formatPersonName } from '@/lib/format-person-name';
 import { getMerchantForApiRequest } from '@/lib/get-merchant-for-api-request';
+import { summarizeOrderAssuranceForEmail } from '@/lib/insurance/order-assurance-email-summary';
 import { logger } from '@/lib/logger';
 import { ensurePermission } from '@/lib/merchant-server';
 import { ORDER_WITH_ITEMS_QUERY } from '@/lib/order-queries';
+import { loadPaidOrderDocument } from '@/lib/orders/paid-order-amendment-document';
 import { sanitizeLikePattern, sanitizeSearchQuery } from '@/lib/sanitize-core';
 import { createClient } from '@/lib/supabase/server';
 import { sendEmail } from '@/lib/zeptomail';
@@ -76,6 +78,8 @@ interface OrderConfirmationRecord {
     name?: string;
     quantity?: number;
     price?: string | number;
+    has_assurance?: boolean | null;
+    assurance_fee?: string | number | null;
   }>;
 }
 
@@ -96,7 +100,7 @@ const ORDER_CONFIRMATION_SELECT = [
   'total',
   'currency',
   'shipping_address',
-  'order_items(id, image_url, name, quantity, price)',
+  'order_items(id, image_url, name, quantity, price, has_assurance, assurance_fee)',
 ].join(', ');
 
 // The single order-details read additionally surfaces which merchant-configured
@@ -596,6 +600,14 @@ export async function resendOrderConfirmation(
       return { success: false, message: 'Order not found' };
     }
 
+    const revision = await loadPaidOrderDocument(supabase, order.id, 'current');
+    if (revision.error || revision.data?.amendment) {
+      return {
+        success: false,
+        message: 'Order changes are sent with the current order update.',
+      };
+    }
+
     if (!order.customer_email) {
       return { success: false, message: 'Customer has no email address' };
     }
@@ -610,7 +622,13 @@ export async function resendOrderConfirmation(
       price: Number.parseFloat(String(item.price || 0)),
     }));
 
+    const assuranceSummary = summarizeOrderAssuranceForEmail(
+      order.order_items,
+      merchantUrl
+    );
+
     const emailData = {
+      ...assuranceSummary,
       orderNumber: order.order_number || order.id.slice(0, 8).toUpperCase(),
       customerName: formatPersonName(order.customer_name || 'Customer'),
       items: emailItems,

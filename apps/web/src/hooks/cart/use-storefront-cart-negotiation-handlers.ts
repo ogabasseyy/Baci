@@ -1,5 +1,9 @@
 'use client';
 
+import {
+  isAccessoryOrGiftItem,
+  isAssuranceEligibleItem,
+} from '@baci/shared/insurance';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import type { CartItem } from './cart-types';
 import type { useStorefrontCartDelegation } from './use-storefront-cart-delegation';
@@ -8,8 +12,38 @@ type DelegatedActions = ReturnType<
   typeof useStorefrontCartDelegation
 >['delegatedActions'];
 
+export type CartItemAssuranceCandidate = Pick<
+  CartItem,
+  | 'name'
+  | 'brand'
+  | 'category'
+  | 'category_slug'
+  | 'categories'
+  | 'quizAwardId'
+  | 'quizVoucherToken'
+>;
+
+export function isCartItemAssuranceEligible(
+  item: CartItemAssuranceCandidate,
+  effectivePrice: number
+): boolean {
+  const assuranceInput = {
+    name: item.name,
+    brand: item.brand,
+    category: item.category ?? item.categories?.name ?? null,
+    categorySlug: item.category_slug ?? item.categories?.slug ?? null,
+    price: effectivePrice,
+    isQuizGift: Boolean(item.quizAwardId || item.quizVoucherToken),
+  };
+  return (
+    !isAccessoryOrGiftItem(assuranceInput) &&
+    isAssuranceEligibleItem(assuranceInput)
+  );
+}
+
 /** Smart-cart negotiation and assurance handlers for the provider. */
 export function useStorefrontCartNegotiationHandlers({
+  awaitingTenantBindingRef,
   cart,
   cartWideNegotiationActiveRef,
   delegated,
@@ -19,6 +53,7 @@ export function useStorefrontCartNegotiationHandlers({
   setCartWideNegotiationActive,
   setShowUpsell,
 }: {
+  awaitingTenantBindingRef?: RefObject<boolean>;
   cart: CartItem[];
   cartWideNegotiationActiveRef: RefObject<boolean>;
   delegated: boolean;
@@ -29,7 +64,7 @@ export function useStorefrontCartNegotiationHandlers({
   setShowUpsell: Dispatch<SetStateAction<boolean>>;
 }) {
   const applyNegotiatedPrice = (cartItemId: string, newPrice: number) => {
-    if (!enableSmartCartPro) return;
+    if (!enableSmartCartPro || awaitingTenantBindingRef?.current) return;
     if (delegated) {
       delegatedActions.applyNegotiatedPrice(cartItemId, newPrice);
       return;
@@ -56,6 +91,9 @@ export function useStorefrontCartNegotiationHandlers({
               ...item,
               negotiatedPrice: newPrice,
               negotiationStatus: 'accepted',
+              hasAssurance:
+                Boolean(item.hasAssurance) &&
+                isCartItemAssuranceEligible(item, newPrice),
             }
           : item
       );
@@ -65,7 +103,7 @@ export function useStorefrontCartNegotiationHandlers({
   };
 
   const clearNegotiatedPrice = (cartItemId: string) => {
-    if (!enableSmartCartPro) return;
+    if (!enableSmartCartPro || awaitingTenantBindingRef?.current) return;
     if (delegated) {
       delegatedActions.clearNegotiatedPrice(cartItemId);
       return;
@@ -85,7 +123,7 @@ export function useStorefrontCartNegotiationHandlers({
   };
 
   const applyCartWideNegotiation = (newTotal: number) => {
-    if (!enableSmartCartPro) return;
+    if (!enableSmartCartPro || awaitingTenantBindingRef?.current) return;
 
     if (delegated) {
       delegatedActions.applyCartWideNegotiation(newTotal);
@@ -100,27 +138,39 @@ export function useStorefrontCartNegotiationHandlers({
 
     const ratio = newTotal / currentTotal;
     setCart((previousCart) =>
-      previousCart.map((item) => ({
-        ...item,
-        negotiatedPrice: (item.negotiatedPrice ?? item.price) * ratio,
-        negotiationStatus: 'accepted',
-      }))
+      previousCart.map((item) => {
+        const nextPrice = (item.negotiatedPrice ?? item.price) * ratio;
+        return {
+          ...item,
+          negotiatedPrice: nextPrice,
+          negotiationStatus: 'accepted',
+          hasAssurance:
+            Boolean(item.hasAssurance) &&
+            isCartItemAssuranceEligible(item, nextPrice),
+        };
+      })
     );
     setCartWideNegotiationActive(true);
   };
 
   const toggleAssurance = (cartItemId: string) => {
-    if (!enableSmartCartPro) return;
+    if (!enableSmartCartPro || awaitingTenantBindingRef?.current) return;
     if (delegated) {
       delegatedActions.toggleAssurance(cartItemId);
       return;
     }
     setCart((previousCart) =>
-      previousCart.map((item) =>
-        item.cartItemId === cartItemId
-          ? { ...item, hasAssurance: !item.hasAssurance }
-          : item
-      )
+      previousCart.map((item) => {
+        if (item.cartItemId !== cartItemId) return item;
+        if (item.hasAssurance) {
+          return { ...item, hasAssurance: false };
+        }
+        const effectivePrice = item.negotiatedPrice ?? item.price;
+        return {
+          ...item,
+          hasAssurance: isCartItemAssuranceEligible(item, effectivePrice),
+        };
+      })
     );
   };
 

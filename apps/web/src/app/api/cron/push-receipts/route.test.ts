@@ -25,6 +25,8 @@ const mockUpdate = vi.fn().mockReturnThis();
 const mockEq = vi.fn().mockResolvedValue({ error: null });
 const mockTicketIn = vi.fn().mockResolvedValue({ error: null });
 const mockTokenIn = vi.fn().mockResolvedValue({ error: null });
+const lowerBound = vi.fn().mockReturnThis();
+const orderReceipts = vi.fn().mockReturnThis();
 const mockTokenUpdate = vi.fn();
 const mockRpc = vi.fn().mockResolvedValue({ error: null });
 let mockSelectResult: { data: unknown; error: unknown } = {
@@ -48,7 +50,11 @@ vi.mock('@/lib/supabase/admin', () => ({
         return {
           select: vi.fn().mockReturnValue({
             eq: vi.fn().mockReturnValue({
+              gte: lowerBound,
+              order: orderReceipts,
               lt: vi.fn().mockReturnValue({
+                gte: lowerBound,
+                order: orderReceipts,
                 limit: vi.fn().mockResolvedValue(mockSelectResult),
               }),
             }),
@@ -127,6 +133,14 @@ describe('GET /api/cron/push-receipts', () => {
 
     expect(response.status).toBe(200);
     expect(data.checked).toBe(0);
+    expect(lowerBound).toHaveBeenCalledWith('created_at', expect.any(String));
+    expect(
+      Math.abs(Date.now() - Date.parse(lowerBound.mock.calls[0][1]) - 86400000)
+    ).toBeLessThan(5000);
+    expect(orderReceipts).toHaveBeenCalledWith('checked_at', {
+      ascending: true,
+      nullsFirst: true,
+    });
     expect(data.cleaned).toBe(true);
     expect(mockRpc).toHaveBeenCalledWith('cleanup_old_push_tickets');
   });
@@ -150,6 +164,44 @@ describe('GET /api/cron/push-receipts', () => {
     expect(mockRpc).not.toHaveBeenCalled();
   });
 
+  it('rotates malformed receipts without treating a failed write as an Expo outage', async () => {
+    mockSelectResult = {
+      data: [{ id: 'row', ticket_id: 'ticket', push_token: 'test' }],
+      error: null,
+    };
+    mockGetReceipts.mockResolvedValue({
+      ticket: { details: { error: 'DeviceNotRegistered' } },
+    });
+    mockTicketIn.mockResolvedValueOnce({ error: { message: 'write failed' } });
+    const response = await GET(createCronRequest());
+    expect(response.status).toBe(207);
+    expect(await response.json()).toMatchObject({
+      chunkFailures: 0,
+      writeFailures: 1,
+      failed: 0,
+      delivered: 0,
+    });
+    expect(mockUpdate).toHaveBeenCalledWith({ checked_at: expect.any(String) });
+    expect(mockTokenUpdate).not.toHaveBeenCalled();
+  });
+
+  it('bounds URL sizes for 1000 successful receipts', async () => {
+    const rows = Array.from({ length: 1000 }, (_, i) => ({
+      id: String(i),
+      ticket_id: `ticket-${i}`,
+    }));
+    mockSelectResult = { data: rows, error: null };
+    mockGetReceipts.mockResolvedValue(
+      Object.fromEntries(rows.map((r) => [r.ticket_id, { status: 'ok' }]))
+    );
+    await GET(createCronRequest());
+    expect(mockTicketIn.mock.calls.flatMap(([, ids]) => ids)).toEqual(
+      rows.map((r) => r.id)
+    );
+    expect(mockTicketIn.mock.calls.every(([, ids]) => ids.length <= 100)).toBe(
+      true
+    );
+  });
   it('processes delivered receipts and updates status', async () => {
     mockSelectResult = {
       data: [

@@ -1,7 +1,10 @@
 'use client';
 
+import { ShieldAlert } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { StoreLaunchSheet } from '@/components/dashboard/store-launch-sheet';
 import { useMerchant } from '@/hooks/use-merchant-client';
 import { useToast } from '@/hooks/use-toast';
 import {
@@ -24,6 +27,7 @@ interface DashboardClientPageProps {
   initialMetrics?: DashboardMetrics;
   initialRecentSales?: RecentSale[];
   initialChartData?: MonthlyChartData[];
+  initialExpiringAssuranceCount?: number;
 }
 
 const emptyDashboardMetrics: DashboardMetrics = {
@@ -52,14 +56,62 @@ export default function DashboardClientPage({
   initialMetrics,
   initialRecentSales,
   initialChartData,
+  initialExpiringAssuranceCount = 0,
 }: DashboardClientPageProps) {
   const { merchant, reloadMerchant } = useMerchant();
   const router = useRouter();
   const { toast } = useToast();
   const mounted = useIsMounted();
+  const merchantId = merchant?.id ?? null;
+  const [prevMerchantId, setPrevMerchantId] = useState<string | null>(
+    merchantId
+  );
+  const [isLaunchSheetOpen, setIsLaunchSheetOpen] = useState(false);
+  const [locallyPublishedMerchantId, setLocallyPublishedMerchantId] = useState<
+    string | null
+  >(null);
+  const [pendingMerchantReload, setPendingMerchantReload] = useState(false);
+
+  if (prevMerchantId !== merchantId) {
+    setPrevMerchantId(merchantId);
+    if (isLaunchSheetOpen) {
+      setIsLaunchSheetOpen(false);
+    }
+    if (locallyPublishedMerchantId !== null) {
+      setLocallyPublishedMerchantId(null);
+    }
+    if (pendingMerchantReload) {
+      setPendingMerchantReload(false);
+    }
+  }
+
+  const effectiveIsPublished =
+    Boolean(merchant?.is_published) ||
+    (Boolean(merchantId) && locallyPublishedMerchantId === merchantId);
+
+  const handleLaunchSheetOpenChange = (open: boolean) => {
+    setIsLaunchSheetOpen(open);
+    if (!open && pendingMerchantReload) {
+      setPendingMerchantReload(false);
+      reloadMerchant();
+    }
+  };
+
   const { isPublishing, togglePublish } = useDashboardPublishToggle({
-    isPublished: merchant?.is_published,
+    isPublished: effectiveIsPublished,
     merchantId: merchant?.id,
+    onPublished: () => {
+      setIsLaunchSheetOpen(true);
+      if (merchantId) {
+        setLocallyPublishedMerchantId(merchantId);
+      }
+      setPendingMerchantReload(true);
+    },
+    onUnpublished: () => {
+      setLocallyPublishedMerchantId(null);
+      setPendingMerchantReload(false);
+      reloadMerchant();
+    },
     refresh: router.refresh,
     reloadMerchant,
     toast,
@@ -99,16 +151,58 @@ export default function DashboardClientPage({
     <div className="space-y-6 p-3 md:p-6 pb-24 md:pb-8 overflow-x-hidden">
       <DashboardPageHeader
         businessName={merchant?.business_name}
-        isPublished={merchant?.is_published}
+        isPublished={effectiveIsPublished}
         isPublishing={isPublishing}
         onPublishToggle={togglePublish}
         slug={merchant?.slug}
       />
-      <DashboardPageReadiness merchantId={merchant?.id} />
+      <DashboardPageReadiness
+        businessName={merchant?.business_name}
+        businessType={merchant?.business_type}
+        country={merchant?.country}
+        merchantId={merchant?.id}
+        onStorePublished={() => {
+          setIsLaunchSheetOpen(true);
+          if (merchantId) {
+            setLocallyPublishedMerchantId(merchantId);
+          }
+          setPendingMerchantReload(true);
+          router.refresh();
+        }}
+      />
+      {initialExpiringAssuranceCount > 0 && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+        >
+          <div className="flex items-center gap-2.5">
+            <ShieldAlert className="size-4 shrink-0 text-amber-700" />
+            <span>
+              <strong>{initialExpiringAssuranceCount}</strong> Ogabassey
+              Assurance policy
+              {initialExpiringAssuranceCount === 1 ? ' is' : 's are'} expiring
+              within 30 days.
+            </span>
+          </div>
+          <Link
+            href="/dashboard/settings"
+            className="font-semibold underline underline-offset-4 hover:text-amber-800"
+          >
+            Send Expiry Reminders →
+          </Link>
+        </div>
+      )}
+      <StoreLaunchSheet
+        businessName={merchant?.business_name}
+        customDomain={merchant?.custom_domain}
+        onOpenChange={handleLaunchSheetOpenChange}
+        open={isLaunchSheetOpen}
+        slug={merchant?.slug}
+      />
       <DashboardPageInsights
         businessName={merchant?.business_name}
         dashboardData={dashboardData}
-        isPublished={merchant?.is_published}
+        isPublished={effectiveIsPublished}
         slug={merchant?.slug}
       />
       <DashboardPageMobileOverview
@@ -121,9 +215,14 @@ export default function DashboardClientPage({
         monthlyChartData={monthlyChartData}
       />
       <DashboardPagePerformance
+        businessName={merchant?.business_name}
         country={merchant?.country ?? null}
+        customDomain={merchant?.custom_domain}
+        isPublished={effectiveIsPublished}
         monthlyChartData={monthlyChartData}
         recentSales={recentSales}
+        slug={merchant?.slug}
+        totalOrders={dashboardData.orders.value}
       />
     </div>
   );

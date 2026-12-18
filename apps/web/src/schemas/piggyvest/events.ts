@@ -113,13 +113,29 @@ export const createWalletSuccessEventSchema = z.object({
   pvb_wallet: z.string().min(1),
 });
 
+// Observed 2026-11-28: a one-time account arrives ~10 s after the 202
+// reservation. `identifier` is the wallet id we sent; `wallet_id` is
+// PiggyVest's internal id. Every field is optional so an unknown shape still
+// parses (the attach step then refuses it); extra keys pass through.
+const reserveVirtualAccountDataSchema = z.looseObject({
+  account_number: z.string().min(1).optional(),
+  account_name: z.string().optional(),
+  bank_name: z.string().optional(),
+  account_type: z.string().optional(),
+  provider_reference: z.string().optional(),
+  identifier: z.string().optional(),
+  wallet_id: z.string().optional(),
+});
+
 export const reserveVirtualAccountSuccessEventSchema = z.object({
   eventId: z.string().min(1),
   eventType: z.literal('reserve_virtual_account.success'),
   // Category value unpublished; eventType alone routes this event.
   eventCategory: z.string().min(1),
   customer_id: z.string().min(1),
-  eventData: z.looseObject({}),
+  eventData: reserveVirtualAccountDataSchema,
+  // Our own reservation reference, echoed back by PiggyVest.
+  pvb_reference: z.string().min(1).optional(),
 });
 
 export const bankTransferOutflowSuccessEventSchema = z.object({
@@ -144,6 +160,9 @@ export const walletTransferOutflowSuccessEventSchema = z.object({
   eventCategory: z.string().min(1),
   customer_id: z.string().min(1),
   eventData: z.looseObject({}),
+  // Our own transfer reference (pvb-pay-*, pvb-refund-*) travels here, not in
+  // eventData: kept through parsing so the outflow is attributed (Codex P2).
+  pvb_third_party_reference: nullableStringSchema.optional(),
 });
 
 export const restrictionCreatedSuccessEventSchema = z.object({

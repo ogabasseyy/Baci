@@ -5,7 +5,7 @@ import {
 import { z } from 'zod';
 
 const utf8 = (value: string) => new TextEncoder().encode(value).length;
-const pathSchema = z
+export const experienceSourcePathSchema = z
   .string()
   .min(1)
   .max(240)
@@ -19,6 +19,73 @@ const pathSchema = z
       /^[a-zA-Z0-9_./-]+$/.test(p),
     'Unsafe source path'
   );
+const RESERVED_ROUTE_PARAMS = new Set([
+  'constructor',
+  'prototype',
+  '__proto__',
+]);
+
+function normalizeAndValidateManifestRoutePath(
+  routePath: string,
+  ctx: z.RefinementCtx
+): string | null {
+  if (
+    routePath.includes('//') ||
+    (routePath !== '/' && routePath.endsWith('/'))
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      message: `Route path must not contain repeated or trailing slashes: "${routePath}"`,
+    });
+    return null;
+  }
+  const segs = routePath.split('/').filter(Boolean);
+  if (segs[0]?.toLowerCase() === '_baci') {
+    ctx.addIssue({
+      code: 'custom',
+      message: `Reserved route prefix "/_baci" is forbidden: "${routePath}"`,
+    });
+    return null;
+  }
+  const paramNames = new Set<string>();
+  const normalizedSegs: string[] = [];
+  for (const seg of segs) {
+    if (seg === '.' || seg === '..') {
+      ctx.addIssue({
+        code: 'custom',
+        message: `Dot segments are forbidden in route path: "${routePath}"`,
+      });
+      return null;
+    }
+    if (seg.includes('[') || seg.includes(']')) {
+      const paramName =
+        seg.startsWith('[') && seg.endsWith(']') ? seg.slice(1, -1) : '';
+      if (
+        !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(paramName) ||
+        RESERVED_ROUTE_PARAMS.has(paramName) ||
+        paramNames.has(paramName)
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `Invalid or duplicate dynamic route segment "${seg}" in "${routePath}"`,
+        });
+        return null;
+      }
+      paramNames.add(paramName);
+      normalizedSegs.push(':');
+    } else if (!/^[a-zA-Z0-9_-]+$/.test(seg)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `Invalid static route segment "${seg}" in "${routePath}"`,
+      });
+      return null;
+    } else {
+      normalizedSegs.push(seg);
+    }
+  }
+  return `/${normalizedSegs.join('/')}`;
+}
+
 export const experienceCapabilitySchema = z.enum([
   'catalog.read',
   'cart.read-public',
@@ -32,11 +99,11 @@ export const experienceManifestSchema = z
     format: z.literal('baci.experience/v2'),
     runtime: z.literal('react-browser-sandbox/v1'),
     sdkVersion: z.literal('commerce-bridge/v1'),
-    entry: pathSchema,
+    entry: experienceSourcePathSchema,
     files: z
       .array(
         z.strictObject({
-          path: pathSchema,
+          path: experienceSourcePathSchema,
           content: z
             .string()
             .refine(
@@ -89,8 +156,16 @@ export const experienceManifestSchema = z
       EXPERIENCE_LIMITS.sourceBytes
     )
       ctx.addIssue({ code: 'custom', message: 'Source exceeds total budget' });
-    if (new Set(m.routes.map((r) => r.path)).size !== m.routes.length)
-      ctx.addIssue({ code: 'custom', message: 'Route collision' });
+    const normalizedPatterns = new Set<string>();
+    for (const r of m.routes) {
+      const pattern = normalizeAndValidateManifestRoutePath(r.path, ctx);
+      if (pattern !== null) {
+        if (normalizedPatterns.has(pattern)) {
+          ctx.addIssue({ code: 'custom', message: 'Route collision' });
+        }
+        normalizedPatterns.add(pattern);
+      }
+    }
   });
 export function parseExperienceManifest(value: unknown): ExperienceManifest {
   return experienceManifestSchema.parse(value);

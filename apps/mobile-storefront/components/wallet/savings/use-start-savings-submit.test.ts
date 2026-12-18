@@ -100,7 +100,7 @@ describe('useStartSavingsSubmit', () => {
       frequency: 'daily',
       goalId: 'goal-1',
       goalTitle: 'iPhone 13 Pro Max',
-      scheduledAt: new Date('2026-05-22T06:20:00'),
+      scheduledAt: new Date('2099-05-22T06:20:00'),
     });
     expect(mockCancelSavingsReminderNotification).not.toHaveBeenCalled();
     expect(input.setShowSuccessModal).toHaveBeenCalledWith(true);

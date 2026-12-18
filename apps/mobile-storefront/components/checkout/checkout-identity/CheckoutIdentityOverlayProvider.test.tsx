@@ -22,6 +22,10 @@ jest.mock('@/components/cart/CartWriteNotice', () => ({
         ),
 }));
 
+let mockFailRender = false;
+function mockThrow() {
+  throw new Error('Sheet failed');
+}
 jest.mock('./CheckoutIdentityModal', () => ({
   CheckoutIdentityModal: ({
     isOpen,
@@ -34,44 +38,46 @@ jest.mock('./CheckoutIdentityModal', () => ({
     onVerified?: () => void;
     onGuestCheckout?: () => void;
   }) =>
-    isOpen
-      ? mockReact.createElement(
-          mockView,
-          { testID: 'checkout-identity-overlay' },
-          mockReact.createElement(
-            mockText,
-            { accessibilityRole: 'header' },
-            'Checkout identity'
-          ),
-          mockReact.createElement(
-            mockPressable,
-            {
-              accessibilityRole: 'button',
-              onPress: () => {
-                onClose();
-                onVerified?.();
+    isOpen && mockFailRender
+      ? mockThrow()
+      : isOpen
+        ? mockReact.createElement(
+            mockView,
+            { testID: 'checkout-identity-overlay' },
+            mockReact.createElement(
+              mockText,
+              { accessibilityRole: 'header' },
+              'Checkout identity'
+            ),
+            mockReact.createElement(
+              mockPressable,
+              {
+                accessibilityRole: 'button',
+                onPress: () => {
+                  onClose();
+                  onVerified?.();
+                },
               },
-            },
-            mockReact.createElement(mockText, null, 'Complete sign in')
-          ),
-          mockReact.createElement(
-            mockPressable,
-            { accessibilityRole: 'button', onPress: onClose },
-            mockReact.createElement(mockText, null, 'Close checkout identity')
-          ),
-          mockReact.createElement(
-            mockPressable,
-            {
-              accessibilityRole: 'button',
-              onPress: () => {
-                onClose();
-                onGuestCheckout?.();
+              mockReact.createElement(mockText, null, 'Complete sign in')
+            ),
+            mockReact.createElement(
+              mockPressable,
+              { accessibilityRole: 'button', onPress: onClose },
+              mockReact.createElement(mockText, null, 'Close checkout identity')
+            ),
+            mockReact.createElement(
+              mockPressable,
+              {
+                accessibilityRole: 'button',
+                onPress: () => {
+                  onClose();
+                  onGuestCheckout?.();
+                },
               },
-            },
-            mockReact.createElement(mockText, null, 'Continue as Guest')
+              mockReact.createElement(mockText, null, 'Continue as Guest')
+            )
           )
-        )
-      : null,
+        : null,
 }));
 
 function CartCheckoutControl({
@@ -215,4 +221,24 @@ it('passes the guest continuation callback through the overlay host', () => {
 
   expect(onGuestCheckout).toHaveBeenCalledTimes(1);
   expect(onVerified).not.toHaveBeenCalled();
+});
+
+it('restores the cart on retry after the checkout sheet fails to render', () => {
+  const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    mockFailRender = true;
+    render(
+      <CheckoutIdentityOverlayProvider>
+        <CartCheckoutControl onVerified={jest.fn()} />
+      </CheckoutIdentityOverlayProvider>
+    );
+    fireEvent.press(screen.getByText('Open checkout identity'));
+    fireEvent.press(screen.getByText(/Try again|Retry/i));
+    expect(
+      screen.getByRole('button', { name: 'Open checkout identity' })
+    ).toBeEnabled();
+  } finally {
+    mockFailRender = false;
+    error.mockRestore();
+  }
 });

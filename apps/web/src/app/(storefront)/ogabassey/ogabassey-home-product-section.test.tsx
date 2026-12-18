@@ -19,25 +19,39 @@ vi.mock('@/lib/cached-data', async (importOriginal) => {
   };
 });
 
+const mockOgabasseyHomePage = vi.hoisted(() => vi.fn());
+
 vi.mock('@/components/storefront/ogabassey/pages/home', () => ({
   OgabasseyHomePage: ({
     basePath,
+    currency,
     launchProducts,
     products,
     renderHero,
     storeSlug,
   }: {
     basePath?: string;
+    currency?: unknown;
     launchProducts?: unknown[];
     products?: unknown[];
     renderHero?: boolean;
     storeSlug?: string;
-  }) => (
-    <section aria-label="OgaBassey home payload">
-      {storeSlug}:{basePath}:{products?.length ?? 0}:
-      {launchProducts?.length ?? 0}:{String(renderHero)}
-    </section>
-  ),
+  }) => {
+    mockOgabasseyHomePage({
+      basePath,
+      currency,
+      launchProducts,
+      products,
+      renderHero,
+      storeSlug,
+    });
+    return (
+      <section aria-label="OgaBassey home payload">
+        {storeSlug}:{basePath}:{products?.length ?? 0}:
+        {launchProducts?.length ?? 0}:{String(renderHero)}
+      </section>
+    );
+  },
 }));
 
 vi.mock('@/components/storefront/ogabassey/home-product-feed', () => ({
@@ -97,6 +111,11 @@ describe('OgabasseyHomeProductSection', () => {
     expect(createOgabasseyHomeProductFeed).toHaveBeenCalledWith(
       expect.any(Array),
       expect.objectContaining({ code: 'INR', symbol: '₹' })
+    );
+    expect(mockOgabasseyHomePage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        currency: expect.objectContaining({ code: 'INR', symbol: '₹' }),
+      })
     );
   });
 

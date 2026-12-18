@@ -35,7 +35,10 @@ describe('TrackOrderScreen', () => {
     render(<TrackOrderScreen />);
 
     await waitFor(() => {
-      expect(screen.getByText('No tracking token provided')).toBeTruthy();
+      expect(screen.getByRole('header', { name: 'Track order' })).toBeTruthy();
+      expect(
+        screen.getByText('Open the tracking link from your order confirmation.')
+      ).toBeTruthy();
     });
   });
 });

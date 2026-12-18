@@ -171,6 +171,12 @@ describe('generateMetadata', () => {
     });
 
     expect(metadata.title).toBe('FAQ');
+    expect(metadata.description).not.toContain('Frequently asked questions');
+    expect(metadata.description).toContain('Test Store');
+    expect(metadata.twitter).toMatchObject({
+      card: 'summary_large_image',
+      title: 'FAQ | Test Store',
+    });
     expect(metadata.robots).toEqual({ index: false, follow: true });
     expect(notFound).not.toHaveBeenCalled();
   });

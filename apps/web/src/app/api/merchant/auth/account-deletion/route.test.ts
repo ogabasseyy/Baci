@@ -1,7 +1,15 @@
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { createClient } from '@/lib/supabase/server';
+
+const mockHandleSaasDomainDeletion = vi.fn();
+
+vi.mock('@/app/api/domains/[domain]/saas-deletion-handler', () => ({
+  handleSaasDomainDeletion: (...args: unknown[]) =>
+    mockHandleSaasDomainDeletion(...args),
+}));
+
 import { POST } from './route';
 
 // Mock dependencies
@@ -22,14 +30,41 @@ vi.mock('@/lib/csrf', () => ({
 
 describe('POST /api/merchant/auth/account-deletion', () => {
   let mockSupabase: any;
+  let activeBindings: Array<{ domain_id: string; hostname: string }>;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    activeBindings = [];
 
     mockSupabase = {
       auth: {
         getUser: vi.fn(),
       },
+      from: vi.fn((table: string) => {
+        if (table === 'merchants') {
+          return {
+            select: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: { id: 'merchant-1' },
+                  error: null,
+                }),
+              })),
+            })),
+          };
+        }
+        if (table === 'domain_provider_bindings') {
+          return {
+            select: vi.fn(() => ({
+              eq: vi.fn().mockResolvedValue({
+                data: activeBindings,
+                error: null,
+              }),
+            })),
+          };
+        }
+        throw new Error(`Unexpected table: ${table}`);
+      }),
       rpc: vi.fn(),
     };
 
@@ -95,5 +130,49 @@ describe('POST /api/merchant/auth/account-deletion', () => {
 
     expect(response.status).toBe(200);
     expect(mockSupabase.rpc).toHaveBeenCalledWith('delete_current_user');
+  });
+
+  it('initiates SaaS domain cleanup and completes deletion when bindings release immediately, or returns 202 when cleanup is async', async () => {
+    vi.mocked(checkCsrfProtection).mockResolvedValue({ valid: true });
+    mockSupabase.auth.getUser.mockResolvedValue({
+      data: { user: { id: 'user-123' } },
+      error: null,
+    });
+    mockSupabase.rpc.mockResolvedValue({ error: null });
+    activeBindings = [{ domain_id: 'dom-1', hostname: 'shop.example.com' }];
+
+    // Immediate 200 release -> proceeds to delete_current_user
+    mockHandleSaasDomainDeletion.mockResolvedValueOnce(
+      NextResponse.json({ success: true, released: true }, { status: 200 })
+    );
+    const immediateRes = await POST(
+      new NextRequest('http://localhost/api/merchant/auth/account-deletion', {
+        method: 'POST',
+      })
+    );
+    expect(immediateRes.status).toBe(200);
+    expect(mockHandleSaasDomainDeletion).toHaveBeenCalledWith(
+      expect.objectContaining({
+        domainId: 'dom-1',
+        merchantId: 'merchant-1',
+        normalizedDomain: 'shop.example.com',
+      })
+    );
+    expect(mockSupabase.rpc).toHaveBeenCalledWith('delete_current_user');
+
+    // Async 202 cleanup -> returns non-2xx 409 without calling delete_current_user
+    mockSupabase.rpc.mockClear();
+    mockHandleSaasDomainDeletion.mockResolvedValueOnce(
+      NextResponse.json({ success: true, released: false }, { status: 202 })
+    );
+    const asyncRes = await POST(
+      new NextRequest('http://localhost/api/merchant/auth/account-deletion', {
+        method: 'POST',
+      })
+    );
+    const asyncBody = await asyncRes.json();
+    expect(asyncRes.status).toBe(409);
+    expect(asyncBody.code).toBe('CUSTOM_DOMAIN_CLEANUP_IN_PROGRESS');
+    expect(mockSupabase.rpc).not.toHaveBeenCalled();
   });
 });

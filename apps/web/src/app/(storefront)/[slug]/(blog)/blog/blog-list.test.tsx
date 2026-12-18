@@ -7,19 +7,25 @@ vi.mock('next/image', () => ({
   default: ({
     alt,
     fetchPriority,
+    height,
     loading,
     preload,
+    width,
   }: {
     alt: string;
     fetchPriority?: string;
+    height?: number;
     loading?: string;
     preload?: boolean;
+    width?: number;
   }) => (
     <span
       aria-label={alt}
       data-fetch-priority={fetchPriority}
+      data-height={height === undefined ? undefined : String(height)}
       data-loading={loading}
       data-preload={preload ? 'true' : undefined}
+      data-width={width === undefined ? undefined : String(width)}
       role="img"
     />
   ),
@@ -110,9 +116,13 @@ describe('BlogList', () => {
     expect(images).toHaveLength(2);
     expect(images[0]).toHaveAttribute('data-loading', 'eager');
     expect(images[0]).toHaveAttribute('data-fetch-priority', 'high');
+    expect(images[0]).toHaveAttribute('data-width', '640');
+    expect(images[0]).toHaveAttribute('data-height', '360');
     expect(images[1]).not.toHaveAttribute('data-preload');
     expect(images[1]).toHaveAttribute('data-loading', 'lazy');
     expect(images[1]).toHaveAttribute('data-fetch-priority', 'low');
+    expect(images[1]).toHaveAttribute('data-width', '640');
+    expect(images[1]).toHaveAttribute('data-height', '360');
   });
 
   it('treats the first usable card image as the listing LCP image', () => {

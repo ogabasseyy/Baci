@@ -132,6 +132,55 @@ describe('resolveSettlementRpcRouting', () => {
     ).toThrow(PAYSTACK_SETTLEMENT_COLLECTION_INCONSISTENT);
   });
 
+  it('routes direct split cleanly when certified customer fee explains the gross difference and shares stay within principal', () => {
+    const routing = resolveSettlementRpcRouting({
+      grossAmountKobo: 28_680_478,
+      gatewayResponse: {
+        amount: 28_880_478,
+        requested_amount: 28_680_478,
+        fees: 200_000,
+        baci_paystack_checkout_customer_fee_minor: 200_000,
+        subaccount: { subaccount_code: 'ACCT_store' },
+        fees_split: {
+          paystack: 200_000,
+          integration: 0,
+          subaccount: 28_680_478,
+        },
+      },
+      isRedvaultDirectSettlement: false,
+      settlementGateway: 'paystack',
+      useGiglSettlementRpc: false,
+    });
+
+    expect(routing.rpc).toBe('record_paystack_direct_split_settlement');
+    expect(routing.extraParams).toEqual({
+      p_paystack_subaccount_code: 'ACCT_store',
+    });
+  });
+
+  it('fails permanently when direct-split merchant and integration shares exceed principal gross even with customer fee marker', () => {
+    expect(() =>
+      resolveSettlementRpcRouting({
+        grossAmountKobo: 28_680_478,
+        gatewayResponse: {
+          amount: 28_880_478,
+          requested_amount: 28_680_478,
+          fees: 200_000,
+          baci_paystack_checkout_customer_fee_minor: 200_000,
+          subaccount: { subaccount_code: 'ACCT_store' },
+          fees_split: {
+            paystack: 100_000,
+            integration: 0,
+            subaccount: 28_780_478,
+          },
+        },
+        isRedvaultDirectSettlement: false,
+        settlementGateway: 'paystack',
+        useGiglSettlementRpc: false,
+      })
+    ).toThrow(PAYSTACK_SETTLEMENT_COLLECTION_INCONSISTENT);
+  });
+
   it('keeps REDVAULT on its own recorder even when a subaccount is present', () => {
     const routing = resolveSettlementRpcRouting({
       gatewayResponse: splitPayload,

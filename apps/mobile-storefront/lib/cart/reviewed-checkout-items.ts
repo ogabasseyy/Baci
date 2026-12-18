@@ -27,6 +27,7 @@ export function reviewedCheckoutItems(
       storage: line.options.storage,
       quantity: line.quantity,
       price: isVoucher ? 0 : line.validatedUnitPriceMinor / 100,
+      catalog_price: line.validatedUnitPriceMinor / 100,
       negotiatedPrice:
         !isVoucher &&
         !line.negotiationInvalidated &&
@@ -41,6 +42,9 @@ export function reviewedCheckoutItems(
           : undefined,
       hasAssurance: line.hasAssurance,
       assuranceRate: line.assuranceRate ?? item.assuranceRate,
+      ...(line.isSantaOffer || item.isSantaOffer
+        ? { isSantaOffer: true, max_quantity: 1 }
+        : {}),
       voucher_token: isVoucher ? (line.voucherToken ?? undefined) : undefined,
       voucher_award_id: isVoucher
         ? (line.voucherAwardId ?? undefined)

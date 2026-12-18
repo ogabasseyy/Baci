@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { toast } from '@/hooks/use-toast';
 import { captureCheckoutPaymentFailed } from '../capture-checkout-payment-failed';
+import { isCheckoutShippingRejectionError } from '../handlers/checkout-shipping-rejection-error';
 import type { useCheckoutStepState } from './use-checkout-step-state';
 
 type Navigation = Pick<
@@ -54,6 +55,11 @@ export function useCheckoutSubmissionState({
           : 'An error occurred. Please try again.',
     });
     releaseSubmission();
+    if (isCheckoutShippingRejectionError(error)) {
+      setCurrentStep('delivery');
+      setCompletedSteps({ contact: true, delivery: false });
+      return;
+    }
     setCurrentStep('payment');
     setCompletedSteps({ contact: true, delivery: true });
   };

@@ -1,5 +1,13 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { getCartFromStorage, saveCartToStorage } from './cart-storage';
 import {
   bootstrapSharedCart,
@@ -14,8 +22,10 @@ import {
   cartLine,
   MERCHANT_ID,
   product,
+  resetCartSessionHintForTests,
   SLUG,
   snapshot,
+  writeCartSessionHint,
 } from './shared-cart-provisioning.test-support';
 import { useSharedCart } from './use-shared-cart';
 
@@ -28,10 +38,18 @@ vi.mock('./shared-cart-client', () => ({
 }));
 
 describe('useSharedCart legacy import', () => {
-  afterEach(() => vi.useRealTimers());
+  beforeAll(async () => {
+    await import('./shared-cart-provisioning');
+  });
+  afterEach(() => {
+    resetCartSessionHintForTests();
+    vi.useRealTimers();
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
+    resetCartSessionHintForTests();
+    writeCartSessionHint(MERCHANT_ID, '1');
     vi.mocked(fetchSharedCartProducts).mockResolvedValue(new Map());
   });
 

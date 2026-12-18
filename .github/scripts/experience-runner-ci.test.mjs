@@ -4,13 +4,31 @@ import test from 'node:test';
 import { parse } from 'yaml';
 import { resolveCiTestPlan } from './resolve-ci-test-plan.mjs';
 const workflow = parse(readFileSync(new URL('../workflows/ci.yml', import.meta.url), 'utf8'));
+test('the rootless rehearsal subprocess suite gates the builder pilot', () => {
+  const builderTests = workflow.jobs['quality-typecheck'].steps.find(
+    (step) => step.id === 'builder-auth-tests'
+  );
+  assert.ok(builderTests);
+  assert.match(
+    builderTests.run,
+    /node --test apps\/web\/tools\/builder-pilot\/ops\/rehearse-rootless\.test\.mjs/
+  );
+  const vitest = readFileSync(
+    new URL('../../apps/web/vitest.config.ts', import.meta.url),
+    'utf8'
+  );
+  assert.match(
+    vitest,
+    /'tools\/builder-pilot\/ops\/rehearse-rootless\.test\.mjs'/
+  );
+});
 test('portable experience units are in the existing required non-sharded web job', () => {
   const job = workflow.jobs['quality-test'];
   const steps = job.steps.filter(s=>s.run === 'pnpm --filter @baci/web test:experience:runner');
   assert.equal(steps.length, 1);
   assert.equal(job.strategy, undefined);
   assert.equal(steps[0]['continue-on-error'], undefined);
-  assert.equal(steps[0].if, "steps.test-plan.outputs.mode != 'config-smoke'");
+  assert.equal(steps[0].if, "needs.changes.outputs.web == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke'");
   assert.ok(workflow.jobs.quality.needs.includes('quality-test'));
   assert.equal(workflow.jobs['quality-test-web'].steps.filter(s=>s.run?.includes('test:experience:runner')).length,0);
 });

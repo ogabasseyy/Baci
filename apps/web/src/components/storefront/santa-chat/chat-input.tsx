@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { isImeComposing } from '@/lib/is-ime-composing';
 import type { ChatMessage as ChatMessageType } from './types';
 
 interface ChatInputProps {
@@ -15,15 +16,18 @@ const placeholders = [
   'Type your letter to Santa...',
 ];
 
-/**
- * Chat input with magical placeholder animation
- * Supports text input, image upload
- */
+function supportsFieldSizing(): boolean {
+  return (
+    typeof CSS !== 'undefined' &&
+    typeof CSS.supports === 'function' &&
+    CSS.supports('field-sizing', 'content')
+  );
+}
+
+/** Text input for the standalone Santa wish composer. */
 export function ChatInput({ onSendMessage, isLoading }: ChatInputProps) {
   const [input, setInput] = useState('');
-  const [uploadError, setUploadError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const imageInputRef = useRef<HTMLInputElement>(null);
 
   // Keep the server/client snapshot deterministic; personalize only after
   // hydration so Math.random cannot change initial markup.
@@ -35,9 +39,11 @@ export function ChatInput({ onSendMessage, isLoading }: ChatInputProps) {
     );
   }, []);
 
-  // Auto-resize textarea when input changes
+  // The textarea grows through CSS `field-sizing: content`. Browsers without it
+  // (older Safari and Firefox) fall back to measuring the content on each change.
   // biome-ignore lint/correctness/useExhaustiveDependencies: input is intentionally used to trigger resize
   useEffect(() => {
+    if (supportsFieldSizing()) return;
     const textarea = textareaRef.current;
     if (textarea) {
       textarea.style.height = 'auto';
@@ -56,43 +62,9 @@ export function ChatInput({ onSendMessage, isLoading }: ChatInputProps) {
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
+      if (isImeComposing(e)) return;
       handleSubmit(e);
     }
-  };
-
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setUploadError(null);
-
-    // Validate file type
-    const validTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-    if (!validTypes.includes(file.type)) {
-      setUploadError('Please upload a JPG, PNG, GIF, or WebP image.');
-      return;
-    }
-
-    // Limit file size (5MB)
-    const maxSize = 5 * 1024 * 1024;
-    if (file.size > maxSize) {
-      setUploadError('Image must be smaller than 5MB.');
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onerror = () => {
-      setUploadError('Failed to read file.');
-    };
-    reader.onloadend = () => {
-      if (typeof reader.result === 'string') {
-        onSendMessage({ content: '', imageUrl: reader.result });
-      }
-    };
-    reader.readAsDataURL(file);
-
-    // Reset input to allow re-uploading same file
-    e.target.value = '';
   };
 
   const showSendIcon = input.trim().length > 0;
@@ -107,40 +79,6 @@ export function ChatInput({ onSendMessage, isLoading }: ChatInputProps) {
             : 'border-gray-200'
         }`}
       >
-        {/* Image upload button */}
-        <input
-          type="file"
-          ref={imageInputRef}
-          onChange={handleImageUpload}
-          accept="image/*"
-          aria-label="Upload an image"
-          className="hidden"
-        />
-        <button
-          type="button"
-          onClick={() => imageInputRef.current?.click()}
-          className="p-2 rounded-full hover:bg-gray-100 transition"
-          aria-label="Upload an image"
-          disabled={isLoading}
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="text-gray-600"
-            aria-hidden="true"
-          >
-            <line x1="12" y1="5" x2="12" y2="19" />
-            <line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
-        </button>
-
         {/* Text input */}
         <div className="flex-1 relative">
           {!input && (
@@ -170,7 +108,7 @@ export function ChatInput({ onSendMessage, isLoading }: ChatInputProps) {
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder=""
-            className="w-full outline-hidden text-gray-800 bg-transparent px-2 resize-none overflow-y-auto caret-red-600"
+            className="w-full field-sizing-content outline-hidden text-gray-800 bg-transparent px-2 resize-none overflow-y-auto caret-red-600"
             style={{ maxHeight: '8rem' }}
             disabled={isLoading}
             aria-label="Type your message to Santa"
@@ -219,13 +157,6 @@ export function ChatInput({ onSendMessage, isLoading }: ChatInputProps) {
           }
         `}</style>
       </form>
-
-      {/* Upload error feedback */}
-      {uploadError && (
-        <p role="alert" className="text-red-500 text-xs mt-1 px-3">
-          {uploadError}
-        </p>
-      )}
     </div>
   );
 }

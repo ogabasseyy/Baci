@@ -140,11 +140,12 @@ describe('SearchPageContent', () => {
         query: 'iphone',
       });
 
-      render(
-        (await SearchPageContent(
-          createSearchPageProps({ q: 'iphone' })
-        )) as React.ReactElement
+      const result = await SearchPageContent(
+        createSearchPageProps({ q: 'iphone' })
       );
+      expect(result).toBeNull();
+      expect(mockGetStorefrontSearchProducts).not.toHaveBeenCalled();
+      render(result as React.ReactElement);
       expect(
         screen.queryByRole('button', { name: 'Ask about this search' })
       ).toBeNull();

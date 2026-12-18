@@ -329,4 +329,38 @@ describe('processAbandonedPaystackAttempt', () => {
     );
     expect(mocks.resolveVerifiedAbandonedAttemptCapture).not.toHaveBeenCalled();
   });
+
+  it('marks summary.failed when capture evidence resolution returns verification_unavailable hold', async () => {
+    const db = processClient();
+    const clientWithRpc = {
+      ...db.client,
+      rpc: vi.fn().mockResolvedValue({
+        data: null,
+        error: { message: 'transient rpc outage' },
+      }),
+    };
+    const s = summary();
+    const verify = vi.fn().mockResolvedValue(
+      verified('success', {
+        amount: 10_500,
+        requested_amount: 10_000,
+        fees: 500,
+      })
+    );
+
+    await processAbandonedPaystackAttempt(
+      clientWithRpc as never,
+      attempt as never,
+      {
+        scheduleAfter: vi.fn(),
+        summary: s,
+        verify: verify as never,
+      }
+    );
+
+    expect(s.failed).toBe(true);
+    expect(s.held).toEqual([
+      { id: 'attempt-1', reason: 'verification_unavailable' },
+    ]);
+  });
 });

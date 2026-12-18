@@ -23,6 +23,7 @@ describe('payment schedule card', () => {
 
     const trigger = screen.getByRole('button', { name: 'Pay Small Small' });
 
+    expect(screen.getByText('Pay Small Small')).toHaveClass('text-store-background-text');
     expect(trigger).toHaveAttribute('aria-pressed', 'false');
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText('Split into three payments')).toBeVisible();

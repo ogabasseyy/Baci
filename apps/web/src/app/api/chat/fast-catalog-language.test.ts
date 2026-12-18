@@ -9,6 +9,8 @@ import {
   isCatalogBoundary,
   isRelativePriceRequest,
   normalizeUseCasePhrases,
+  PHONE_SIGNAL,
+  resolveCatalogCategory,
   resolveWifiOnly,
   stripRelativePricePhrases,
 } from './fast-catalog-language';
@@ -99,4 +101,35 @@ describe('catalog conversation language', () => {
     expect(catalogPreferenceText('battery charger')).toMatch(/charger/);
     expect(catalogPreferenceText('battery charger')).not.toMatch(/battery/);
   });
+
+  it('matches bare plural pixels as a phone signal while rejecting camera-resolution phrases', () => {
+    expect(PHONE_SIGNAL.test('pixels')).toBe(true);
+    expect(PHONE_SIGNAL.test('pixels?')).toBe(true);
+    expect(PHONE_SIGNAL.test('Pixels.')).toBe(true);
+    expect(PHONE_SIGNAL.test('how many pixels does the camera have')).toBe(
+      false
+    );
+    expect(PHONE_SIGNAL.test('What is the pixel density of the screen?')).toBe(
+      false
+    );
+    expect(PHONE_SIGNAL.test('show pixels per inch')).toBe(false);
+    expect(PHONE_SIGNAL.test('pixels density')).toBe(false);
+  });
+});
+
+it('routes a phone cover to accessories but a budget that will cover a phone to phones', () => {
+  const categories = [{ slug: 'accessories' }, { slug: 'smartphones' }];
+  expect(hasCatalogProductCue('Will ₦500k cover?')).toBe(false);
+  expect(
+    resolveCatalogCategory('Will ₦500k cover?', categories)
+  ).toBeUndefined();
+  expect(
+    resolveCatalogCategory('Will ₦500,000 cover an iPhone 15?', categories)
+  ).toEqual(categories[1]);
+  expect(
+    resolveCatalogCategory('Do you have an iPhone 15 cover?', categories)
+  ).toEqual(categories[0]);
+  expect(resolveCatalogCategory('A cover for iPhone 15', categories)).toEqual(
+    categories[0]
+  );
 });

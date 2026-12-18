@@ -1,11 +1,9 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { ComponentProps } from 'react';
-import { Modal } from 'react-native';
 import Colors from '@/constants/Colors';
-import { MODAL_DISMISS_FALLBACK_MS } from '@/constants/modal-dismiss';
-import type { CartItem } from '@/stores/cart-store';
-import { useUIStore } from '@/stores/ui-store';
+import { type CartItem, useCartStore } from '@/stores/cart-store';
+import { toAccessoryCartItem } from './assurance-opt-out-helpers';
 import CartLoadedView from './CartLoadedView';
 
 // These isolated screen fixtures represent a focused navigation route.
@@ -37,6 +35,44 @@ jest.mock('@/components/checkout/checkout-identity', () => ({
     return null;
   },
 }));
+
+jest.mock('./AssuranceOptOutModal', () => {
+  const { Pressable, Text } =
+    jest.requireActual<typeof import('react-native')>('react-native');
+  return function MockAssuranceOptOutModal({
+    visible,
+    onAddAccessory,
+  }: {
+    visible: boolean;
+    onAddAccessory: (product: {
+      id: string;
+      slug?: string;
+      name: string;
+      price: number;
+      category?: string;
+      category_slug?: string;
+    }) => void;
+  }) {
+    if (!visible) return null;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        onPress={() =>
+          onAddAccessory({
+            id: 'acc-1',
+            slug: 'magsafe-case',
+            name: 'MagSafe Case',
+            price: 15000,
+            category: 'Accessories',
+            category_slug: 'accessories',
+          })
+        }
+      >
+        <Text>Add Upsell Accessory</Text>
+      </Pressable>
+    );
+  };
+});
 
 jest.mock('@/components/ads/AdSlot', () => {
   const React = jest.requireActual<typeof import('react')>('react');
@@ -95,6 +131,7 @@ function renderView(
   overrides: Partial<ComponentProps<typeof CartLoadedView>> = {}
 ) {
   const props: ComponentProps<typeof CartLoadedView> = {
+    addToCart: jest.fn(),
     colors: Colors.light,
     colorScheme: 'light',
     enableNegotiationModal: true,
@@ -107,8 +144,6 @@ function renderView(
     handleRemoveItem: jest.fn(),
     hasNonNegotiableCartItem: false,
     insetsTop: 16,
-    isIdentityModalOpen: false,
-    isPriceChangeModalOpen: false,
     itemCount: 1,
     items: [item],
     onBulkNegotiate: jest.fn(),
@@ -193,87 +228,38 @@ describe('CartLoadedView', () => {
     expect(onNegotiateTotal).not.toHaveBeenCalled();
   });
 
-  it('renders the footer ad only when no modal covers the cart', () => {
-    // Regression: an obscured CART_MPU must not load behind the identity,
-    // price-change, or negotiation-warning modals.
-    const { rerender, props } = renderView();
-
-    expect(screen.getByTestId('ad-slot-CART_MPU')).toBeTruthy();
-
-    rerender(<CartLoadedView {...props} isIdentityModalOpen />);
-    expect(screen.queryByTestId('ad-slot-CART_MPU')).toBeNull();
-
-    rerender(
-      <CartLoadedView
-        {...props}
-        isIdentityModalOpen={false}
-        isPriceChangeModalOpen
-      />
-    );
-    expect(screen.queryByTestId('ad-slot-CART_MPU')).toBeNull();
-
-    rerender(
-      <CartLoadedView
-        {...props}
-        isIdentityModalOpen={false}
-        isPriceChangeModalOpen={false}
-        showNegotiateWarning
-      />
-    );
+  it('omits CART_MPU from populated carts to protect checkout conversion', () => {
+    renderView();
     expect(screen.queryByTestId('ad-slot-CART_MPU')).toBeNull();
   });
 
-  it('withholds the cart ad until the negotiation dismissal completes', () => {
-    // Regression: the close handler clears the flag synchronously while the
-    // iOS fade dismissal still covers the cart — CART_MPU must stay
-    // unmounted until onDismiss fires.
-    const { rerender, props, UNSAFE_getByType } = renderView({
-      showNegotiateWarning: true,
-    });
-    expect(screen.queryByTestId('ad-slot-CART_MPU')).toBeNull();
+  it('routes opt-out accessory upsells through validated addToCart instead of raw store addItem', () => {
+    const addToCart = jest.fn();
+    const rawAddSpy = jest.spyOn(useCartStore.getState(), 'addItem');
+    const assuredItem: CartItem = { ...item, hasAssurance: true };
 
-    rerender(<CartLoadedView {...props} showNegotiateWarning={false} />);
-    expect(screen.queryByTestId('ad-slot-CART_MPU')).toBeNull();
+    renderView({ addToCart, items: [assuredItem] });
 
-    act(() => {
-      UNSAFE_getByType(Modal).props.onDismiss();
-    });
-    expect(screen.getByTestId('ad-slot-CART_MPU')).toBeTruthy();
-  });
+    fireEvent.press(
+      screen.getByRole('switch', {
+        name: 'Toggle Ogabassey Assurance for iPhone 13 Pro',
+      })
+    );
+    fireEvent.press(
+      screen.getByRole('button', { name: 'Add Upsell Accessory' })
+    );
 
-  it('withholds the cart ad while the negotiation modal is open', () => {
-    // Regression: direct negotiation bypasses the warning modal, and
-    // warning-confirmed negotiation outlives the warning's dismissal
-    // gate — CART_MPU must stay suppressed for the actual flow and
-    // through its fade.
-    jest.useFakeTimers();
-    try {
-      useUIStore.getState().closeNegotiation();
-      const { unmount } = renderView();
-      expect(screen.getByTestId('ad-slot-CART_MPU')).toBeTruthy();
-
-      act(() => {
-        useUIStore.getState().openNegotiation({
-          type: 'single',
-          productName: 'iPhone 13 Pro',
-          currentPrice: 500000,
-        });
-      });
-      expect(screen.queryByTestId('ad-slot-CART_MPU')).toBeNull();
-
-      act(() => {
-        useUIStore.getState().closeNegotiation();
-      });
-      expect(screen.queryByTestId('ad-slot-CART_MPU')).toBeNull();
-
-      act(() => {
-        jest.advanceTimersByTime(MODAL_DISMISS_FALLBACK_MS);
-      });
-      expect(screen.getByTestId('ad-slot-CART_MPU')).toBeTruthy();
-      unmount();
-    } finally {
-      useUIStore.getState().closeNegotiation();
-      jest.useRealTimers();
-    }
+    expect(addToCart).toHaveBeenCalledWith(
+      toAccessoryCartItem({
+        id: 'acc-1',
+        slug: 'magsafe-case',
+        name: 'MagSafe Case',
+        price: 15000,
+        category: 'Accessories',
+        category_slug: 'accessories',
+      })
+    );
+    expect(rawAddSpy).not.toHaveBeenCalled();
+    rawAddSpy.mockRestore();
   });
 });

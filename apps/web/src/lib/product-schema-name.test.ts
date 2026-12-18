@@ -49,4 +49,23 @@ describe('name', () => {
     expect(sizeVariantB.endsWith(` - ${longSizeB}`)).toBe(true);
     expect(sizeVariantA).not.toBe(sizeVariantB);
   });
+
+  it('strips CSS hex color codes so variant JSON-LD names never include raw hex values', () => {
+    expect(
+      buildVariantSchemaName('Samsung Galaxy S25', {
+        color: 'Cream',
+        color_hex: '#F2E8A3',
+        storage: '256GB',
+        swatch: '#BF0013',
+        shortHex: '#fff',
+        alphaHex: '#11223344',
+      })
+    ).toBe('Samsung Galaxy S25 - Cream / 256GB');
+
+    expect(
+      buildVariantSchemaName('iPhone 16 Pro', {
+        color: '#BF0013',
+      })
+    ).toBe('iPhone 16 Pro');
+  });
 });

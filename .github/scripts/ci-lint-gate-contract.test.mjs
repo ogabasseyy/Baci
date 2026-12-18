@@ -18,7 +18,7 @@ const NO_CHANGES = {
   mobile_admin: 'false',
   mobile_storefront: 'false',
   quiz_db: 'false',
-  test_plan_mode: 'targeted',
+  test_plan_mode: 'full-affected',
 };
 
 function lintRunner({ isPrivate, enabled, event, headRepository, repository }, field = 'runs-on') {
@@ -58,11 +58,11 @@ test('routes lint to the private runner only for an opted-in private repository 
   }
 });
 
-test('Knip receives a step-scoped 4 GiB heap limit', () => {
+test('Knip receives a step-scoped 6 GiB heap limit', () => {
   const job = workflow.jobs['quality-misc'];
   const knip = job.steps.find((step) => step.name === 'Run Knip Dead Code Check');
   assert.ok(knip);
-  assert.equal(knip.env.NODE_OPTIONS, '--max-old-space-size=4096');
+  assert.equal(knip.env.NODE_OPTIONS, '--max-old-space-size=6144');
   assert.equal(knip.run, 'pnpm knip');
   assert.equal(job.env?.NODE_OPTIONS, undefined);
 });
@@ -275,4 +275,12 @@ test('quality aggregation executes the extracted helper after checkout', () => {
   const verify = steps.findIndex((step) => step.name === 'Verify split quality gate results');
   assert.equal(steps[verify].run, 'bash .github/scripts/verify-quality-gate.sh');
   assert.ok(steps.slice(0, verify).some((step) => step.uses?.startsWith('actions/checkout@')));
+});
+
+test('the gate rejects an incomplete test plan even with green lint', () => {
+  const result = runAggregator({
+    lintResult: 'success',
+    outputs: { ...NO_CHANGES, web: 'true', test_plan_mode: '' },
+  });
+  assert.equal(result.status, 1);
 });

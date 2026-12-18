@@ -1,5 +1,6 @@
 import { getProductUrl } from '@/lib/seo-utils';
 import {
+  addStorefrontHtmlPurgeUrls,
   dedupePathSegmentsPreservingCasing,
   resolvePurgeHostnames,
 } from '@/lib/storefront-purge-shared';
@@ -13,10 +14,11 @@ import { resolveStorefrontProductPurgeCategorySlug } from './storefront-product-
 export const PURGE_WHOLE_STOREFRONT_THRESHOLD = 50;
 
 // Cloudflare accepts at most 30 URL targets per request on non-Enterprise
-// plans. Keep post-response invalidation bounded to ten batches; if product
-// and related-article targets exceed this count, callers should use the
+// plans. Keep post-response invalidation bounded to 16 batches (covering variant generations,
+// canonical and bot-partitioned HTML URLs at the 50-product threshold); if
+// product and related-article targets exceed this count, callers use the
 // hostname-wide purge instead of starting an unbounded tail of requests.
-export const PURGE_WHOLE_STOREFRONT_URL_THRESHOLD = 300;
+export const PURGE_WHOLE_STOREFRONT_URL_THRESHOLD = 480;
 
 /**
  * One product's purge target: its slug plus the canonical category segment of
@@ -212,18 +214,19 @@ export function buildStorefrontProductPurgeUrls(
     for (const hostname of resolvePurgeHostnames(identifier)) {
       // The storefront home lists products, so any product mutation can change
       // it — evict it once per hostname.
-      urls.add(`https://${hostname}/`);
+      addStorefrontHtmlPurgeUrls(urls, `https://${hostname}/`);
       // The all-products listing (/products) is a cacheable public document
       // rendered from the product index, so any create / delete / status change
       // can leave it stale — evict it once per hostname too.
-      urls.add(`https://${hostname}/products`);
+      addStorefrontHtmlPurgeUrls(urls, `https://${hostname}/products`);
 
       for (const entry of dedupedEntries) {
         // The canonical categorized PDP is the URL the storefront serves 200
         // for (mismatched paths 308 away), so evict it when the category is
         // known.
         if (entry.categorySegment) {
-          urls.add(
+          addStorefrontHtmlPurgeUrls(
+            urls,
             `https://${hostname}/${encodeURIComponent(
               entry.categorySegment
             )}/${encodeURIComponent(entry.slug)}`
@@ -231,15 +234,27 @@ export function buildStorefrontProductPurgeUrls(
         }
         // The `/products/<slug>` fallback PDP path resolves for every product
         // regardless of category, so always evict it.
-        urls.add(
+        addStorefrontHtmlPurgeUrls(
+          urls,
           `https://${hostname}/products/${encodeURIComponent(entry.slug)}`
         );
+        // The apex Worker keys every variant by this per-product generation.
+        // Evict it even when the old category or variant list is unavailable.
+        if (
+          hostname === 'ogabassey.com' &&
+          /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(entry.slug)
+        ) {
+          urls.add(`https://${hostname}/.baci-variant/v1/${entry.slug}`);
+        }
       }
 
       // Category listing pages list their products, so a product entering,
       // leaving, or changing within a category must evict them.
       for (const segment of categorySegments) {
-        urls.add(`https://${hostname}/${encodeURIComponent(segment)}`);
+        addStorefrontHtmlPurgeUrls(
+          urls,
+          `https://${hostname}/${encodeURIComponent(segment)}`
+        );
       }
 
       // Related-product cards are embedded in the cached article document,
@@ -248,9 +263,12 @@ export function buildStorefrontProductPurgeUrls(
       // product changes. Keep this list caller-supplied and bounded to avoid
       // evicting unrelated blog content on every catalog mutation.
       if (normalizedBlogPostSlugs.length > 0) {
-        urls.add(`https://${hostname}/blog`);
+        addStorefrontHtmlPurgeUrls(urls, `https://${hostname}/blog`);
         for (const slug of normalizedBlogPostSlugs) {
-          urls.add(`https://${hostname}/blog/${encodeURIComponent(slug)}`);
+          addStorefrontHtmlPurgeUrls(
+            urls,
+            `https://${hostname}/blog/${encodeURIComponent(slug)}`
+          );
           urls.add(
             `https://${hostname}/blog/${encodeURIComponent(slug)}/opengraph-image`
           );

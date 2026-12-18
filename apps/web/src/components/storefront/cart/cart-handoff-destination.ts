@@ -1,4 +1,5 @@
 import type { CartSnapshot } from '@baci/shared/cart';
+import { cartClientCredentialHeaders } from '@/hooks/cart/client-credential';
 import { fetchJson } from './cart-handoff-support';
 
 export type DestinationLoad =
@@ -19,7 +20,10 @@ export async function fetchDestinationCart(
     ? `/api/storefront/cart?merchantSlug=${encodeURIComponent(slug)}`
     : '/api/storefront/cart';
   try {
-    const response = await fetchJson(url, { signal });
+    const response = await fetchJson(url, {
+      headers: cartClientCredentialHeaders(slug),
+      signal,
+    });
     const payload = (await response.json()) as {
       cart?: CartSnapshot;
       code?: string;

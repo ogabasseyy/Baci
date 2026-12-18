@@ -6,9 +6,12 @@ import { GenericRepairsPage } from '@/components/storefront/repairs/GenericRepai
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import type { CachedMerchant } from '@/lib/cached-data';
 import { isRepairsCatalogEnabled } from '@/lib/repairs/repairs-feature';
+import type { StoreRepairProduct } from '@/lib/repairs/store-repair-products';
 import { generateBreadcrumbSchema } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
+import { buildRepairsServiceSchema } from '@/lib/storefront/build-repairs-service-schema';
 import { buildRepairsIndexSchema } from '@/lib/storefront-repairs/repairs-schema';
+import { UtilitySponsoredBreak } from '../UtilitySponsoredBreak';
 
 export interface RepairsPageRouteProps {
   params: Promise<{ slug: string }>;
@@ -16,6 +19,7 @@ export interface RepairsPageRouteProps {
 
 export interface RepairsPageContentProps extends RepairsPageRouteProps {
   groups?: RepairDeviceBrandGroup[];
+  storeDevices?: StoreRepairProduct[];
   merchant: CachedMerchant;
   omitHero?: boolean;
 }
@@ -54,6 +58,7 @@ function getRepairsBasePath(
 
 export async function RepairsPageContent({
   groups,
+  storeDevices,
   merchant,
   omitHero = false,
 }: RepairsPageContentProps) {
@@ -72,17 +77,37 @@ export async function RepairsPageContent({
         storeBaseUrl: baseUrl,
       })
     : null;
+  const isOgabasseyTemplate = isOgabasseyMerchant(merchant);
+  const repairsServiceSchema = buildRepairsServiceSchema({
+    merchantName: merchant.business_name || 'Ogabassey',
+    isOgabassey: merchant.slug?.toLowerCase() === 'ogabassey',
+    includeFaq: isOgabasseyTemplate,
+    storeBaseUrl: baseUrl,
+    repairsUrl: canonicalUrl,
+    country: merchant.country,
+  });
 
   return (
     <>
       <JsonLd data={breadcrumbSchema} />
+      <JsonLd data={repairsServiceSchema} />
       {repairsIndexSchema && <JsonLd data={repairsIndexSchema} />}
-      {isOgabasseyMerchant(merchant) ? (
-        <OgabasseyV2Repairs
-          basePath={basePath}
-          groups={groups}
-          omitHero={omitHero}
-        />
+      {isOgabasseyTemplate ? (
+        <>
+          <OgabasseyV2Repairs
+            basePath={basePath}
+            groups={groups}
+            merchantName={merchant.business_name}
+            storeDevices={storeDevices}
+            omitHero={omitHero}
+          />
+          <UtilitySponsoredBreak
+            className="mx-auto max-w-[1400px] bg-store-secondary px-4 pb-12 md:px-6"
+            merchantSlug={merchant.slug}
+            placementKey="PRODUCT_GRID_MPU"
+            slotInstance="repairs-break"
+          />
+        </>
       ) : (
         <GenericRepairsPage
           basePath={basePath}

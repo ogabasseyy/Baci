@@ -1,6 +1,16 @@
-import { parseMerchantRateQuoteId } from '@baci/shared/lib';
-import { isProviderStationPickupQuote } from '@/components/checkout/checkout-station-pickup';
-import { isGiglGoFasterQuote } from '@/components/checkout/checkout-step-helpers';
+import {
+  areLocationStateLabelsEquivalent,
+  type ProformaInvoiceDueDays,
+  parseMerchantRateQuoteId,
+} from '@baci/shared/lib';
+import {
+  getPickupStationMode,
+  isProviderStationPickupQuote,
+} from '@/components/checkout/checkout-station-pickup';
+import {
+  isGiglGoFasterQuote,
+  isRoadDeliveryQuote,
+} from '@/components/checkout/checkout-step-helpers';
 import type {
   DeliveryMethod,
   ShippingQuote,
@@ -22,6 +32,8 @@ export interface CheckoutSnapshot {
 
 interface BuildOrderRequestParams {
   address: ShippingAddressInput;
+  billingCompanyName?: string;
+  invoiceDueDays?: ProformaInvoiceDueDays;
   customerEmail: string;
   customerName: string;
   customerPhone: string;
@@ -103,51 +115,70 @@ export function buildOrderShippingAddress(
   deliveryMethod: DeliveryMethod,
   selectedQuote?: ShippingQuote
 ): ShippingAddressInput {
+  const quotedState = selectedQuote?.receiverState;
+  const deliveryAddress =
+    quotedState &&
+    areLocationStateLabelsEquivalent(quotedState.requested, address.state)
+      ? { ...address, state: quotedState.quoted }
+      : address;
   if (deliveryMethod === 'pickup_station') {
     if (isProviderStationPickupQuote(selectedQuote)) {
       return {
-        ...address,
+        ...deliveryAddress,
         // The selected quote carries station booking metadata separately.
         // Replacing the receiver street with its display address breaks validation.
         address: selectedQuote.receiverAddress ?? address.address,
       };
     }
 
-    return address;
+    return deliveryAddress;
   }
 
   if (deliveryMethod === 'airport') {
     return {
-      ...address,
+      ...deliveryAddress,
       address: address.address || 'Airport Delivery (Outside Lagos)',
     };
   }
 
-  return address;
+  return deliveryAddress;
 }
 
 export function mapCartItemsToOrderItems(
   itemsSnapshot: CartItem[],
   sharedCartBinding?: CartCheckoutBinding
 ): MobileCheckoutOrderItemPayload[] {
-  return itemsSnapshot.map((item) => {
+  return itemsSnapshot.flatMap((item) => {
     const effectivePrice = getCartItemEffectivePrice(item);
-    return {
+    const hasAssurance = item.hasAssurance || false;
+    // Direct/legacy checkouts submit one order item per assured device, while
+    // shared-cart checkouts stay 1:1 with commerce_cart_lines through binding.
+    const splitUnits =
+      !sharedCartBinding && hasAssurance && item.quantity > 1
+        ? Math.max(1, Math.trunc(item.quantity))
+        : 1;
+    const unitQuantity = splitUnits > 1 ? 1 : item.quantity;
+    const unitAssuranceFee =
+      calculateItemAssuranceFeeMinor({ ...item, quantity: unitQuantity }) / 100;
+
+    return Array.from({ length: splitUnits }, () => ({
       id: item.product_id,
       // Canonical line identity: display items carry the server line id.
       ...(sharedCartBinding ? { cart_line_id: item.id } : {}),
       product_id: item.product_id,
       name: item.name,
-      quantity: item.quantity,
+      quantity: unitQuantity,
       price: effectivePrice,
       condition: item.condition,
       image_url: item.image_url,
       variant_id: item.variant_id,
       offer_id: item.offer_id,
       variant_name: item.variant_name,
-      variant_attributes: item.variant_attributes,
-      has_assurance: item.hasAssurance || false,
-      assurance_fee: calculateItemAssuranceFeeMinor(item) / 100,
+      variant_attributes: item.variant_attributes
+        ? { ...item.variant_attributes }
+        : undefined,
+      has_assurance: hasAssurance,
+      assurance_fee: unitAssuranceFee,
       // Quiz prize voucher lines: /api/orders verifies the signed token and
       // compares `condition` against the value baked into it — dropping these
       // here silently broke mobile prize redemption at checkout.
@@ -157,12 +188,14 @@ export function mapCartItemsToOrderItems(
       ...(item.voucher_award_id !== undefined
         ? { voucher_award_id: item.voucher_award_id }
         : {}),
-    };
+    }));
   });
 }
 
 export function buildCheckoutOrderRequest({
   address,
+  billingCompanyName,
+  invoiceDueDays,
   customerEmail,
   customerName,
   customerPhone,
@@ -185,22 +218,45 @@ export function buildCheckoutOrderRequest({
   const canUseCarrierQuote =
     !isMerchantRateQuote &&
     selectedQuote?.id != null &&
-    ((deliveryMethod === 'door' &&
-      !isProviderStationPickupQuote(selectedQuote)) ||
+    ((deliveryMethod === 'door' && isRoadDeliveryQuote(selectedQuote)) ||
       (deliveryMethod === 'airport' && isGiglGoFasterQuote(selectedQuote)) ||
       (deliveryMethod === 'pickup_station' &&
         isProviderStationPickupQuote(selectedQuote)));
+
+  const isMerchantOfficePickup =
+    deliveryMethod === 'pickup_station' &&
+    !isMerchantRateQuote &&
+    !canUseCarrierQuote &&
+    getPickupStationMode({
+      city: address.city ?? '',
+      deliveryMethod,
+      state: address.state ?? '',
+      stationPickupQuote: selectedQuote,
+    }).usesMerchantPickup;
+
+  const trimmedBillingCompanyName =
+    paymentMethodForOrder === 'invoice' ? billingCompanyName?.trim() || '' : '';
+  const invoiceDueDaysForOrder =
+    paymentMethodForOrder === 'invoice' && invoiceDueDays !== undefined
+      ? invoiceDueDays
+      : undefined;
 
   return {
     customer_email: customerEmail,
     customer_name: customerName,
     customer_phone: customerPhone,
+    ...(trimmedBillingCompanyName
+      ? { billing_company_name: trimmedBillingCompanyName }
+      : {}),
+    ...(invoiceDueDaysForOrder !== undefined
+      ? { invoice_due_days: invoiceDueDaysForOrder }
+      : {}),
     items: mapCartItemsToOrderItems(itemsSnapshot, sharedCartBinding),
     ...(sharedCartBinding ? { shared_cart: sharedCartBinding } : {}),
     subtotal: snapshot.subtotal,
     shipping_fee: snapshot.deliveryFee,
     tax_amount: snapshot.taxAmount,
-    delivery_method: deliveryMethod,
+    delivery_method: isMerchantOfficePickup ? 'pickup' : deliveryMethod,
     ...(deliveryMethod === 'airport' && !isGiglGoFasterQuote(selectedQuote)
       ? { airport_type: 'delivery' as const }
       : {}),
@@ -209,12 +265,12 @@ export function buildCheckoutOrderRequest({
         ? String(selectedQuote.id)
         : undefined,
     ...(merchantRateId ? { shipping_rate_id: merchantRateId } : {}),
-    shipping_provider: isMerchantRateQuote ? undefined : shippingProvider,
+    shipping_provider: canUseCarrierQuote ? shippingProvider : undefined,
     payment_method: paymentMethodForOrder,
     shipping_address: buildOrderShippingAddress(
       address,
       deliveryMethod,
-      selectedQuote
+      canUseCarrierQuote ? selectedQuote : undefined
     ),
     // Intentionally omit expected_total/client_total here: the web order API
     // derives and validates the final payable total at the tax boundary.

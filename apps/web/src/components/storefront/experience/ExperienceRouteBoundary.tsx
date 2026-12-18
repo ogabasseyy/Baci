@@ -3,8 +3,8 @@ import { useRouter } from 'next/navigation';
 import {
   type ReactNode,
   use,
+  useId,
   useLayoutEffect,
-  useState,
   useSyncExternalStore,
 } from 'react';
 import type { ExperienceBoundaryData } from '@/lib/experience/storefront-runtime';
@@ -18,7 +18,7 @@ export function ExperienceRouteBoundary({
 }) {
   const router = useRouter();
   const controller = use(ExperienceShellContext);
-  const [lease] = useState(() => crypto.randomUUID());
+  const lease = useId();
   useLayoutEffect(() => {
     controller?.activate(lease, data);
     return () => controller?.release(lease);

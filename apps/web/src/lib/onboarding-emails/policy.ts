@@ -30,7 +30,15 @@ export function decideOnboardingEmail(
   );
   if (stage === 'day1' && context.facts.activeProductCount > 0)
     return { kind: 'skip' };
-  if (stage === 'day3' && !next) return { kind: 'skip' };
+  if (stage === 'day3' && !next) {
+    return readiness.isReady
+      ? {
+          kind: 'send',
+          action: 'Publish and share your store',
+          href: '/dashboard',
+        }
+      : { kind: 'skip' };
+  }
   if (stage === 'day5' && !readiness.isReady) return { kind: 'skip' };
   if (stage === 'day7')
     return {
@@ -42,7 +50,7 @@ export function decideOnboardingEmail(
     return {
       kind: 'send',
       action: 'Publish your first product',
-      href: '/dashboard/products',
+      href: '/dashboard/products/add',
     };
   if (next)
     return {

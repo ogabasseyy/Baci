@@ -27,6 +27,7 @@ export type OrderIdempotencyPayloadInput = {
   discount_amount?: number;
   discount_code?: string | null;
   gift_wrapping_fee?: number;
+  invoice_due_days?: number | null;
   items: readonly IdempotencyItem[];
   merchant_id: string;
   payment_method?: string | null;
@@ -214,6 +215,11 @@ export function buildOrderIdempotencyPayload(
     discount_amount: normalizeNumber(input.discount_amount),
     discount_code: normalizeText(input.discount_code) || null,
     gift_wrapping_fee: normalizeNumber(input.gift_wrapping_fee),
+    invoice_due_days:
+      typeof input.invoice_due_days === 'number' &&
+      Number.isFinite(input.invoice_due_days)
+        ? input.invoice_due_days
+        : undefined,
     items: normalizeItems(
       input.items,
       itemTextCompare(options?.itemSort ?? 'codepoint')

@@ -1,6 +1,10 @@
 import { expect, it } from 'vitest';
 import type { OxygenRuntimeSnapshot } from '@/schemas/oxygen-runtime-view';
 import { mayRetryFailedSelfie } from './oxygen-failed-selfie-retry';
+import {
+  OxygenExistingBvnError,
+  OxygenRateLimitError,
+} from './oxygen-provider-response';
 
 const previous = {
   workflowId: '60000000-0000-4000-8000-000000000001',
@@ -43,5 +47,17 @@ it('allows a customer retry only after a fresh, completed failure is observed', 
       ...current,
       state: { ...current.state, selfieUrl: 'https://example.test/selfie' },
     })
+  ).toBe(false);
+  expect(
+    mayRetryFailedSelfie(previous, {
+      ...current,
+      selfieBlock: 'existing_bvn',
+    })
+  ).toBe(false);
+  expect(
+    mayRetryFailedSelfie(previous, current, new OxygenExistingBvnError())
+  ).toBe(false);
+  expect(
+    mayRetryFailedSelfie(previous, current, new OxygenRateLimitError())
   ).toBe(false);
 });

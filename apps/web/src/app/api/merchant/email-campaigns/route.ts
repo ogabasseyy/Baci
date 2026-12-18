@@ -1,0 +1,218 @@
+import { type NextRequest, NextResponse } from 'next/server';
+import { getSantaPresetSegment } from '@/config/santa-email-presets';
+import {
+  authenticateApiRequest,
+  getUserAccess,
+  hasPermission,
+} from '@/lib/api-auth';
+import {
+  EMAIL_CAMPAIGN_SELECT,
+  type EmailCampaignRow,
+} from '@/lib/aws-ses/campaign-dispatcher';
+import { loadEmailCampaignDashboard } from '@/lib/aws-ses/email-campaign-dashboard';
+import { checkCsrfProtection } from '@/lib/csrf';
+import {
+  generateSanta2026CountdownEmail,
+  generateSanta2026FinalHoursEmail,
+  generateSanta2026LaunchEmail,
+  generateSanta2026NewCustomerIntroEmail,
+  generateSanta2026NewYear2027Email,
+  generateSanta2026VipWarmupEmail,
+  type SantaCampaignEmail,
+  type SantaCampaignInput,
+} from '@/lib/email-templates/santa-2026-campaigns';
+import { renderSantaEmailHtml } from '@/lib/email-templates/santa-2026-layout';
+import {
+  createEmailCampaignSchema,
+  type SantaPresetId,
+} from '@/schemas/email-campaigns';
+
+const SANTA_PRESET_RENDERERS: Record<
+  SantaPresetId,
+  (input?: SantaCampaignInput) => SantaCampaignEmail
+> = {
+  'santa-2026-vip-warmup': generateSanta2026VipWarmupEmail,
+  'santa-2026-new-customer-intro': generateSanta2026NewCustomerIntroEmail,
+  'santa-2026-countdown': generateSanta2026CountdownEmail,
+  'santa-2026-launch': generateSanta2026LaunchEmail,
+  'santa-2026-final-hours': generateSanta2026FinalHoursEmail,
+  'santa-2026-new-year-2027': generateSanta2026NewYear2027Email,
+};
+
+export async function GET(request: NextRequest) {
+  const auth = await authenticateApiRequest(request);
+  if (auth.error || !auth.user || !auth.supabase) {
+    return NextResponse.json(
+      { error: auth.error || 'Unauthorized' },
+      { status: 401 }
+    );
+  }
+
+  const access = await getUserAccess(auth.supabase);
+  if (!access) {
+    return NextResponse.json({ error: 'Merchant not found' }, { status: 404 });
+  }
+  if (!hasPermission(access, 'marketing', 'view')) {
+    return NextResponse.json({ error: 'Permission denied' }, { status: 403 });
+  }
+
+  try {
+    return NextResponse.json(
+      await loadEmailCampaignDashboard(auth.supabase, access.merchantId)
+    );
+  } catch {
+    return NextResponse.json(
+      { error: 'Failed to load email campaigns' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(request: NextRequest) {
+  const auth = await authenticateApiRequest(request);
+  if (auth.error || !auth.user || !auth.supabase) {
+    return NextResponse.json(
+      { error: auth.error || 'Unauthorized' },
+      { status: 401 }
+    );
+  }
+
+  const csrf = await checkCsrfProtection(request);
+  if (!csrf.valid) {
+    return (
+      csrf.response ??
+      NextResponse.json({ error: 'CSRF validation failed' }, { status: 403 })
+    );
+  }
+
+  const access = await getUserAccess(auth.supabase);
+  if (!access) {
+    return NextResponse.json({ error: 'Merchant not found' }, { status: 404 });
+  }
+  if (!hasPermission(access, 'marketing', 'edit')) {
+    return NextResponse.json({ error: 'Permission denied' }, { status: 403 });
+  }
+
+  const body = await request.json().catch(() => null);
+  const parsed = createEmailCampaignSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: 'Invalid input', details: parsed.error.flatten() },
+      { status: 400 }
+    );
+  }
+
+  const [merchantRes, primaryDomainRes] = await Promise.all([
+    auth.supabase
+      .from('merchants')
+      .select('business_name, brand_colors, slug, support_email')
+      .eq('id', access.merchantId)
+      .maybeSingle(),
+    auth.supabase
+      .from('domains')
+      .select('domain')
+      .eq('merchant_id', access.merchantId)
+      .eq('is_primary', true)
+      .eq('status', 'active')
+      .maybeSingle(),
+  ]);
+
+  if (merchantRes.error) {
+    return NextResponse.json(
+      { error: 'Failed to load merchant branding' },
+      { status: 500 }
+    );
+  }
+
+  const merchant = merchantRes.data;
+  const primaryDomain = primaryDomainRes.error
+    ? undefined
+    : typeof primaryDomainRes.data?.domain === 'string' &&
+        primaryDomainRes.data.domain.trim()
+      ? primaryDomainRes.data.domain.trim()
+      : undefined;
+
+  const brandName =
+    typeof merchant?.business_name === 'string' && merchant.business_name.trim()
+      ? merchant.business_name.trim()
+      : 'Ogabassey';
+  const storeUrl = primaryDomain
+    ? `https://${primaryDomain}`
+    : `https://usebaci.com/${merchant?.slug ?? 'ogabassey'}`;
+  const replyToEmail =
+    typeof merchant?.support_email === 'string' && merchant.support_email.trim()
+      ? merchant.support_email.trim()
+      : 'support@ogabassey.com';
+
+  let insertPayload: Record<string, unknown>;
+  if ('presetId' in parsed.data) {
+    const renderer = SANTA_PRESET_RENDERERS[parsed.data.presetId];
+    const generated = renderer({
+      brandName,
+      storeUrl,
+      replyToEmail,
+      useMergeFields: true,
+    });
+    insertPayload = {
+      merchant_id: access.merchantId,
+      name: `${parsed.data.presetId} (${generated.scheduleWindow})`,
+      template_key: generated.id,
+      subject: generated.subject,
+      preview_text: generated.previewText,
+      html_body: generated.html,
+      text_body: generated.text,
+      segment:
+        parsed.data.segment ?? getSantaPresetSegment(parsed.data.presetId),
+      status: 'draft',
+    };
+  } else {
+    const paragraphs = parsed.data.textBody
+      .split(/\n{2,}/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    const htmlBody =
+      parsed.data.htmlBody ??
+      renderSantaEmailHtml({
+        brandName,
+        storeUrl,
+        replyToEmail,
+        useMergeFields: true,
+        title: parsed.data.subject,
+        previewText: parsed.data.previewText ?? parsed.data.subject,
+        eyebrow: brandName,
+        headline: parsed.data.subject,
+        bodyParagraphs:
+          paragraphs.length > 0 ? paragraphs : [parsed.data.textBody],
+        ctaLabel: `Visit ${brandName}`,
+        ctaUrl: storeUrl,
+      });
+
+    insertPayload = {
+      merchant_id: access.merchantId,
+      name: parsed.data.name,
+      subject: parsed.data.subject,
+      preview_text: parsed.data.previewText ?? null,
+      html_body: htmlBody,
+      text_body: parsed.data.textBody.includes('{{unsubscribe_url}}')
+        ? parsed.data.textBody
+        : `${parsed.data.textBody}\n\nUnsubscribe: {{unsubscribe_url}}`,
+      segment: parsed.data.segment,
+      status: 'draft',
+    };
+  }
+
+  const { data: created, error } = await auth.supabase
+    .from('email_campaigns')
+    .insert(insertPayload)
+    .select(EMAIL_CAMPAIGN_SELECT)
+    .single<EmailCampaignRow>();
+
+  if (error || !created) {
+    return NextResponse.json(
+      { error: 'Failed to create email campaign' },
+      { status: 500 }
+    );
+  }
+
+  return NextResponse.json({ campaign: created }, { status: 201 });
+}

@@ -27,8 +27,18 @@ jest.mock('@react-native-vector-icons/ionicons', () => {
     'react-native'
   ) as typeof import('react-native');
 
-  return function MockIonicons({ name }: { name: string }) {
-    return <Text>{name}</Text>;
+  return function MockIonicons({
+    color,
+    name,
+  }: {
+    color?: string;
+    name: string;
+  }) {
+    return (
+      <Text accessibilityHint={color} testID={`icon-${name}`}>
+        {name}
+      </Text>
+    );
   };
 });
 
@@ -215,5 +225,39 @@ describe('ProductDetailLoadedView', () => {
     });
     expect(screen.getByText('Added to your cart!')).toBeTruthy();
     expect(screen.getByText('Removed from saved items')).toBeTruthy();
+  });
+
+  it('transitions header icons from white to foreground text when scrolled onto solid light header', () => {
+    const { rerender } = render(
+      <ProductDetailLoadedView
+        {...createProps({ isHeaderSolid: false, isSaved: false })}
+      />
+    );
+
+    expect(screen.getByTestId('icon-arrow-back').props.accessibilityHint).toBe(
+      '#FFF'
+    );
+    expect(
+      screen.getByTestId('icon-heart-outline').props.accessibilityHint
+    ).toBe('#FFF');
+    expect(
+      screen.getByTestId('icon-share-social-outline').props.accessibilityHint
+    ).toBe('#FFF');
+
+    rerender(
+      <ProductDetailLoadedView
+        {...createProps({ isHeaderSolid: true, isSaved: false })}
+      />
+    );
+
+    expect(screen.getByTestId('icon-arrow-back').props.accessibilityHint).toBe(
+      Colors.light.text
+    );
+    expect(
+      screen.getByTestId('icon-heart-outline').props.accessibilityHint
+    ).toBe(Colors.light.text);
+    expect(
+      screen.getByTestId('icon-share-social-outline').props.accessibilityHint
+    ).toBe(Colors.light.text);
   });
 });

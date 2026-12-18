@@ -6,7 +6,7 @@ import { isRuntimePlatform } from '@/config/runtime-platform';
 import { useTheme } from '@/hooks/useTheme';
 import { CheckoutShippingRecoveryPanel } from './CheckoutShippingRecoveryPanel';
 import { ShipmentFlowFooter } from './ShipmentFlowFooter';
-import { ShipmentFlowGiglPanel } from './ShipmentFlowGiglPanel';
+import { ShipmentFlowGiglMethod } from './ShipmentFlowGiglMethod';
 import { ShipmentFlowHeader } from './ShipmentFlowHeader';
 import { ShipmentFlowProgress } from './ShipmentFlowProgress';
 import {
@@ -221,26 +221,12 @@ export function ShipmentFlowSheet({
                 externalWaybill={externalWaybill}
                 giglPanel={
                   !giglShipping ? undefined : (
-                    <ShipmentFlowGiglPanel
-                      addressDraft={giglShipping.addressDraft}
-                      error={giglShipping.error}
-                      fundingAccount={giglShipping.fundingAccount}
-                      missingFields={giglShipping.missingFields}
-                      onAddressFieldChange={giglShipping.updateAddressField}
-                      onFundWallet={() => void giglShipping.startFunding()}
-                      onPlaceSelect={giglShipping.selectAddressPlace}
-                      onRefreshFundingAccount={() =>
-                        void giglShipping.refreshFundingAccount()
-                      }
-                      onModeChange={() => {
+                    <ShipmentFlowGiglMethod
+                      shipping={giglShipping}
+                      selected={selectedMode === 'provider'}
+                      onSelect={() => {
                         if (!recoveryBusy) onModeChange('provider');
                       }}
-                      onRetryQuote={() => void giglShipping.requestQuote()}
-                      onTransferred={giglShipping.startTransferPoll}
-                      quote={giglShipping.quote}
-                      selected={selectedMode === 'provider'}
-                      state={giglShipping.state}
-                      wallet={giglShipping.wallet}
                     />
                   )
                 }

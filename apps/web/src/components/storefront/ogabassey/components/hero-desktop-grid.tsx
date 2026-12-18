@@ -3,13 +3,11 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { ogabasseyFallbackImageLoader } from '@/lib/ogabassey-image-fallback-loader';
 import { buildOgabasseyAvifSrcSet } from '@/lib/ogabassey-image-format-sources';
-import { toOgabasseySameOriginTransformUrl } from '@/lib/ogabassey-same-origin-hero-url';
-import { toOgabasseySameOriginSrcSet } from '@/lib/ogabassey-same-origin-srcset';
 import { asRoute } from '@/lib/routes';
+import { HeroBigImage } from './hero-big-image';
 import {
   capSrcSetWidthRungs,
-  DESKTOP_HERO_BIG_MAX_SRCSET_WIDTH,
-  DESKTOP_HERO_BIG_MIN_SRCSET_WIDTH,
+  DESKTOP_HERO_IMAGE_QUALITY,
   DESKTOP_HERO_SIDE_MAX_SRCSET_WIDTH,
   MOBILE_HERO_SOURCE_MEDIA,
   TRANSPARENT_PIXEL_SRC,
@@ -28,84 +26,11 @@ interface HeroDesktopGridProps {
 // eyebrow label, a thin rule, and the CTA button — never as a large fill.
 const CARD_SURFACE = 'bg-store-secondary';
 
-const BIG_IMAGE_WIDTH = 800;
-const BIG_IMAGE_HEIGHT = 800;
-// Desktop-only so the eager LCP image never downloads on mobile, where this
-// whole grid is `display:none` and the mobile carousel owns the LCP slot.
-const BIG_IMAGE_SOURCE_MEDIA = '(min-width: 768px)';
-const BIG_IMAGE_SIZES = '(min-width: 768px) 480px, 1px';
 const SIDE_IMAGE_WIDTH = 320;
 const SIDE_IMAGE_HEIGHT = 320;
 const SIDE_IMAGE_SOURCE_MEDIA = '(min-width: 768px)';
-const SIDE_IMAGE_SIZES = '(min-width: 1024px) 160px, (min-width: 768px) 25vw, 1px';
-const HERO_IMAGE_QUALITY = 70;
-
-/** Media-scoped desktop hero image. On mobile the `<source media="(max-width: 767px)">`
- *  matches a transparent pixel (zero network), while `<img src>` holds the real
- *  fallback URL so no `fetchpriority="high"` hero `<img>` uses a `data:image/gif` `src`. */
-function HeroBigImage({ alt, src }: { alt: string; src: string }) {
-  const {
-    props: { sizes, src: imgSrc, srcSet, ...imgProps },
-  } = getImageProps({
-    alt,
-    decoding: 'async',
-    fetchPriority: 'high',
-    height: BIG_IMAGE_HEIGHT,
-    loader: ogabasseyFallbackImageLoader,
-    loading: 'eager',
-    quality: HERO_IMAGE_QUALITY,
-    sizes: BIG_IMAGE_SIZES,
-    src,
-    width: BIG_IMAGE_WIDTH,
-  });
-
-  const rawFallbackSrcSet =
-    capSrcSetWidthRungs(
-      srcSet,
-      DESKTOP_HERO_BIG_MAX_SRCSET_WIDTH,
-      DESKTOP_HERO_BIG_MIN_SRCSET_WIDTH
-    ) ?? imgSrc;
-  // AVIF twin (per-format URL) so AVIF-capable browsers keep AVIF: CF Free
-  // ignores `Vary: Accept`, so one `format=auto` body can't serve both tiers.
-  // `null` for external images — the plain `<source>` then serves everyone.
-  const avifSrcSet =
-    toOgabasseySameOriginSrcSet(buildOgabasseyAvifSrcSet(rawFallbackSrcSet)) ??
-    null;
-  const sameOriginImgSrc = toOgabasseySameOriginTransformUrl(imgSrc);
-  const fallbackSrcSet =
-    toOgabasseySameOriginSrcSet(rawFallbackSrcSet) ?? sameOriginImgSrc;
-
-  return (
-    <picture className="absolute inset-0 block h-full w-full">
-      {avifSrcSet ? (
-        <Suspense fallback={null}>
-          <source
-            media={BIG_IMAGE_SOURCE_MEDIA}
-            sizes={sizes ?? BIG_IMAGE_SIZES}
-            srcSet={avifSrcSet}
-            type="image/avif"
-          />
-        </Suspense>
-      ) : null}
-      <Suspense fallback={null}>
-        <source
-          media={BIG_IMAGE_SOURCE_MEDIA}
-          sizes={sizes ?? BIG_IMAGE_SIZES}
-          srcSet={fallbackSrcSet}
-        />
-      </Suspense>
-      <Suspense fallback={null}>
-        <source media={MOBILE_HERO_SOURCE_MEDIA} srcSet={TRANSPARENT_PIXEL_SRC} />
-      </Suspense>
-      <img
-        {...imgProps}
-        alt={alt}
-        src={sameOriginImgSrc}
-        className="h-full w-full object-contain p-4 transition-transform duration-700 group-hover:scale-105"
-      />
-    </picture>
-  );
-}
+const SIDE_IMAGE_SIZES =
+  '(min-width: 1024px) 160px, (min-width: 768px) 25vw, 1px';
 
 /** The large left hero card — a single, static launch product (best for a
  *  stable LCP element). Light surface, brand red used only as an accent. */
@@ -155,7 +80,6 @@ function HeroBigCard({
   );
 }
 
-
 /** Desktop-only side-card image. On mobile the `<source media="(max-width: 767px)">`
  *  matches a transparent pixel so hidden desktop cards do not add mobile hero image requests. */
 function HeroSideImage({ alt, src }: { alt: string; src: string }) {
@@ -166,7 +90,7 @@ function HeroSideImage({ alt, src }: { alt: string; src: string }) {
     height: SIDE_IMAGE_HEIGHT,
     loader: ogabasseyFallbackImageLoader,
     loading: 'lazy',
-    quality: HERO_IMAGE_QUALITY,
+    quality: DESKTOP_HERO_IMAGE_QUALITY,
     sizes: SIDE_IMAGE_SIZES,
     src,
     width: SIDE_IMAGE_WIDTH,
@@ -196,7 +120,10 @@ function HeroSideImage({ alt, src }: { alt: string; src: string }) {
         />
       </Suspense>
       <Suspense fallback={null}>
-        <source media={MOBILE_HERO_SOURCE_MEDIA} srcSet={TRANSPARENT_PIXEL_SRC} />
+        <source
+          media={MOBILE_HERO_SOURCE_MEDIA}
+          srcSet={TRANSPARENT_PIXEL_SRC}
+        />
       </Suspense>
       <img
         {...imgProps}
@@ -276,7 +203,9 @@ export function HeroDesktopGrid({ slides }: HeroDesktopGridProps) {
         {sideCards.length > 0 ? (
           <Suspense fallback={null}>
             <Suspense
-              fallback={<HeroDesktopSideCardsReserve count={sideCards.length} />}
+              fallback={
+                <HeroDesktopSideCardsReserve count={sideCards.length} />
+              }
             >
               <div className="flex flex-col gap-4 h-full lg:col-span-2">
                 {sideCards.map((slide) => (

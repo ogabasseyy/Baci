@@ -9,6 +9,7 @@ export function delegatedCartValue(
   if (!delegated) return {};
   return {
     experienceCommandPort: shared.experienceCommandPort,
+    ownCart: shared.ownCart,
     syncStatus: shared.syncStatus,
     syncError: shared.syncError,
     retryPendingSync: shared.retryPendingSync,
@@ -22,5 +23,6 @@ export function delegatedCartValue(
         ? { cartId: shared.cartId, version: shared.version }
         : null,
     refreshSharedCart: shared.refreshSharedCart,
+    ensureSharedCartSession: shared.ensureCartSession,
   };
 }

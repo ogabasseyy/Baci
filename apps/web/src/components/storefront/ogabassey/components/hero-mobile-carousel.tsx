@@ -1,17 +1,14 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import { Suspense, useEffect, useState } from 'react';
+import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import { asRoute } from '@/lib/routes';
 import { CarouselPlayToggle } from './carousel-play-toggle';
 import { CarouselProgressFill } from './carousel-progress-fill';
 import { HeroMobileControlsSkeleton } from './hero-mobile-controls-skeleton';
 import type { LaunchProductSlide } from './LaunchCarousel';
-import {
-  MOBILE_HERO_IMAGE_QUALITY,
-  MOBILE_HERO_IMAGE_SIZES,
-} from './hero-mobile-image-config';
+import { MOBILE_HERO_SECONDARY_IMAGE_PROPS } from './hero-mobile-image-config';
 import {
   HERO_MOBILE_CONTROL_TRACK_CLASSES,
   HERO_MOBILE_CONTROLS_ROW_CLASSES,
@@ -187,13 +184,10 @@ export function HeroMobileCarousel({
                         />
                       </Suspense>
                     ) : shouldRenderImage ? (
-                      <Image
+                      <CdnFormatImage
+                        {...MOBILE_HERO_SECONDARY_IMAGE_PROPS}
                         alt={slide.imageAlt}
-                        className="object-contain p-2"
-                        fill
-                        loading="lazy"
-                        quality={MOBILE_HERO_IMAGE_QUALITY}
-                        sizes={MOBILE_HERO_IMAGE_SIZES}
+                        className="h-full w-full object-contain p-2"
                         src={slide.imageUrl}
                       />
                     ) : null}

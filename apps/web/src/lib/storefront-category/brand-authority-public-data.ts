@@ -1,7 +1,9 @@
+import type { MerchantTrustProfileDraft } from '@baci/shared';
 import { cacheLife, cacheTag } from 'next/cache';
 import { readStorefrontMerchantSnapshot } from '@/lib/storefront-merchant-snapshot';
 import { unwrapStorefrontReadResultForCache } from '@/lib/storefront-read-result';
 import { createPublicClient } from '@/lib/supabase/public';
+import { buildResolvedMerchantScopeTags } from '@/lib/tenant-cache-tags';
 import { isValidMerchantIdentifier } from '@/lib/validation';
 
 export interface BrandAuthorityMerchant {
@@ -9,8 +11,10 @@ export interface BrandAuthorityMerchant {
   country?: string;
   custom_domain?: string;
   id: string;
+  is_published?: boolean;
   payout_currency: string;
   slug: string;
+  trust_profile?: MerchantTrustProfileDraft | null;
 }
 
 export interface BrandAuthorityCategory {
@@ -56,6 +60,22 @@ async function getCachedMerchant(
   }
 
   cacheTag(`merchant-${merchant.slug}`);
+  cacheTag(
+    ...buildResolvedMerchantScopeTags({
+      id: merchant.id,
+      slug: merchant.slug,
+      custom_domain:
+        typeof row.custom_domain === 'string' ? row.custom_domain : null,
+    })
+  );
+  const trustProfile =
+    (merchant.is_published === true || merchant.is_published === undefined) &&
+    merchant.trust_profile !== null &&
+    typeof merchant.trust_profile === 'object' &&
+    !Array.isArray(merchant.trust_profile)
+      ? (merchant.trust_profile as MerchantTrustProfileDraft)
+      : undefined;
+
   return {
     business_name: merchant.business_name,
     country:
@@ -63,11 +83,15 @@ async function getCachedMerchant(
     custom_domain:
       typeof row.custom_domain === 'string' ? row.custom_domain : undefined,
     id: merchant.id,
+    ...(typeof merchant.is_published === 'boolean'
+      ? { is_published: merchant.is_published }
+      : {}),
     payout_currency:
       typeof merchant.payout_currency === 'string'
         ? merchant.payout_currency
         : 'NGN',
     slug: merchant.slug,
+    ...(trustProfile ? { trust_profile: trustProfile } : {}),
   };
 }
 
@@ -85,15 +109,7 @@ async function getCategory(
   'use cache';
   cacheLife('storefront-page');
   cacheTag('categories', `categories-${merchantId}`);
-  return await readCategory(merchantId, categorySlug);
-}
-
-async function readCategory(
-  merchantId: string,
-  categorySlug: string,
-  signal?: AbortSignal
-): Promise<BrandAuthorityCategory | null> {
-  const { data, error } = await getClient(signal)
+  const { data, error } = await getClient()
     .from('categories')
     .select('id, name, is_active')
     .eq('merchant_id', merchantId)
@@ -111,6 +127,5 @@ async function readCategory(
 export const brandAuthorityPublicData = {
   createClient: getClient,
   getCategory,
-  readCategory,
   getMerchant,
 } as const;

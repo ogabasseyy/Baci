@@ -9,7 +9,11 @@ import {
 } from '@/lib/storefront-compare/compare-schema';
 import { loadComparePage } from '@/lib/storefront-compare/load-compare-page';
 import { getStorefrontPathPrefix } from '@/lib/storefront-path-prefix';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
+import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import { isDomainIdentifier } from '@/lib/validation';
+import { CompareRouteStyles } from '../../../compare/compare-route-styles';
+import { CompareComparisonTable } from './compare-comparison-table';
 import { ComparePageBreadcrumb } from './compare-page-breadcrumb';
 import { CompareRelatedLinks } from './compare-related-links';
 import {
@@ -88,6 +92,10 @@ export async function ComparePageContent({ params }: ComparePageContentProps) {
     );
   }
 
+  if (isStorefrontUnpublished(page.merchant)) {
+    return null;
+  }
+
   const schemas = buildComparePageSchemas({
     breadcrumbItems: page.breadcrumbItems,
     faqItems: page.faqItems,
@@ -109,8 +117,13 @@ export async function ComparePageContent({ params }: ComparePageContentProps) {
           pageName: page.heading,
           pageUrl: page.canonicalUrl,
           currency: resolveMerchantCurrencyConfig(page.merchant).code,
+          country: page.merchant.country || 'NG',
           products: productSchemaProducts,
           comparisonMatrix: page.comparisonMatrix,
+          trustProfile: buildMerchantTrustProfile(
+            page.merchant,
+            new URL(page.canonicalUrl).origin
+          ),
         })
       : null;
   const [leftColumnLabel, rightColumnLabel] = getComparisonColumnLabels(page);
@@ -118,6 +131,7 @@ export async function ComparePageContent({ params }: ComparePageContentProps) {
 
   return (
     <>
+      <CompareRouteStyles />
       <JsonLd
         data={schemas.breadcrumb as unknown as JsonLdData<BreadcrumbList>}
       />
@@ -133,8 +147,8 @@ export async function ComparePageContent({ params }: ComparePageContentProps) {
         the global shadcn tokens — and establishes its own light surface so the
         content is readable on the dark storefront shell (matching the PDP).
       */}
-      <div className="min-h-[70vh] bg-store-background text-store-background-text">
-        <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="compare-route min-h-[70vh]">
+        <div className="compare-wrap py-8">
           <ComparePageBreadcrumb
             breadcrumbItems={page.breadcrumbItems}
             fallbackTerminalName={page.heading}
@@ -164,7 +178,7 @@ export async function ComparePageContent({ params }: ComparePageContentProps) {
             </ul>
           </section>
 
-          <section className="mt-8 rounded-2xl border border-store-border bg-store-background-text/5 p-5">
+          <section className="compare-guide mt-8 rounded-2xl border border-store-border bg-store-background-text/5 p-5">
             <h2 className="text-xl font-semibold">
               How to use this comparison
             </h2>
@@ -176,7 +190,9 @@ export async function ComparePageContent({ params }: ComparePageContentProps) {
                 that affect how you plan to use this product category.
               </p>
               <p>
-                Before checkout, confirm live availability, selected variant,
+                {page.merchant.slug === 'ogabassey'
+                  ? 'Before checkout, review the selected variant,'
+                  : 'Before checkout, confirm live availability, selected variant,'}{' '}
                 regional compatibility and included accessories on the product
                 page. Similar model names can hide different storage, platform,
                 display or bundle details, so use the table as a shortlist
@@ -185,58 +201,11 @@ export async function ComparePageContent({ params }: ComparePageContentProps) {
             </div>
           </section>
 
-          <section className="mt-10 overflow-x-auto rounded-2xl border border-store-border bg-store-background shadow-sm">
-            <table
-              aria-label="Product comparison table"
-              className="min-w-full border-collapse text-left"
-            >
-              <thead className="bg-store-background-text/10">
-                <tr>
-                  <th className="px-4 py-3 text-sm font-semibold text-store-background-text">
-                    Spec
-                  </th>
-                  <th className="px-4 py-3 text-sm font-semibold text-store-background-text">
-                    {leftColumnLabel}
-                  </th>
-                  <th className="px-4 py-3 text-sm font-semibold text-store-background-text">
-                    {rightColumnLabel}
-                  </th>
-                </tr>
-              </thead>
-              {comparisonRowGroups.map((group) => (
-                <tbody key={group.category}>
-                  <tr className="border-t border-store-background-text/10 align-top">
-                    <th
-                      scope="rowgroup"
-                      colSpan={3}
-                      className="bg-store-background-text/5 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-store-background-text/70"
-                    >
-                      {group.category}
-                    </th>
-                  </tr>
-                  {group.rows.map((row) => (
-                    <tr
-                      key={`${group.category}-${row.label}`}
-                      className="border-t border-store-background-text/10 align-top"
-                    >
-                      <th
-                        scope="row"
-                        className="px-4 py-3 text-sm font-medium text-store-background-text"
-                      >
-                        {row.label}
-                      </th>
-                      <td className="px-4 py-3 text-sm text-store-background-text/70">
-                        {row.leftValue}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-store-background-text/70">
-                        {row.rightValue}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              ))}
-            </table>
-          </section>
+          <CompareComparisonTable
+            groups={comparisonRowGroups}
+            leftColumnLabel={leftColumnLabel}
+            rightColumnLabel={rightColumnLabel}
+          />
 
           {page.faqItems.length > 0 && (
             <section className="mt-10 space-y-4">
@@ -245,7 +214,7 @@ export async function ComparePageContent({ params }: ComparePageContentProps) {
                 {page.faqItems.map((item) => (
                   <article
                     key={item.question}
-                    className="rounded-2xl border border-store-border p-4"
+                    className="compare-surface rounded-2xl border border-store-border p-5"
                   >
                     <h3 className="text-base font-medium text-store-background-text">
                       {item.question}
@@ -268,7 +237,7 @@ export async function ComparePageContent({ params }: ComparePageContentProps) {
                 {page.guideLinks.map((link) => (
                   <li
                     key={link.href}
-                    className="space-y-1 rounded-2xl border border-store-border p-4"
+                    className="compare-surface space-y-1 rounded-2xl border border-store-border p-4"
                   >
                     <a
                       href={link.href}

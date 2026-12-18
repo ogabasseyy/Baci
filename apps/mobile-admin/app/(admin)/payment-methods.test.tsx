@@ -2,9 +2,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   mocks,
-  paymentSettings,
   resetPaymentMethodsScreenMocks,
 } from '@/test/payment-methods-screen';
+import { paymentSettings } from '@/test/payment-methods-screen.fixtures';
 import PaymentMethodsScreen from './payment-methods';
 
 type QueryConfig = {
@@ -19,6 +19,22 @@ describe('PaymentMethodsScreen', () => {
 
     expect(screen.getByText('Klump')).toBeInTheDocument();
     expect(screen.getByLabelText('Toggle Klump')).toBeChecked();
+  });
+
+  it('renders and persists Oxygen as a BNPL payment toggle', async () => {
+    render(<PaymentMethodsScreen />);
+
+    expect(screen.getByText('Oxygen')).toBeInTheDocument();
+    expect(screen.getByLabelText('Toggle Oxygen')).not.toBeChecked();
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Toggle Oxygen' }));
+
+    await waitFor(() => {
+      expect(mocks.update).toHaveBeenCalledWith({ oxygen_enabled: true });
+    });
+    expect(mocks.from).toHaveBeenCalledWith('merchant_feature_settings');
+    expect(mocks.eq).toHaveBeenCalledWith('id', 'settings-1');
+    expect(mocks.eq).toHaveBeenCalledWith('merchant_id', 'merchant-1');
   });
 
   it('persists a Paystack toggle through its rendered accessible control', async () => {

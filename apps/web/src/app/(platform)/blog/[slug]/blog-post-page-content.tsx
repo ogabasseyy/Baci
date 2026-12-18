@@ -17,6 +17,9 @@ import {
   generateBreadcrumbSchema,
 } from '@/lib/seo-utils';
 import { BlogPostViewTracker } from './blog-post-view-tracker';
+import { buildBlogOnboardingHref } from './build-blog-onboarding-href';
+import { PlatformBlogOnboardingCta } from './platform-blog-onboarding-cta';
+import { PlatformBlogStickyCta } from './platform-blog-sticky-cta';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -43,6 +46,7 @@ export async function BlogPostPageContent({ params }: PageProps) {
   }
 
   const postUrl = getPlatformBlogPostUrl(post.slug);
+  const stickyOnboardingHref = buildBlogOnboardingHref(post);
   const blogSchema = generateBlogPostSchema({
     title: post.seo_title || post.title,
     description: post.seo_description || post.excerpt || post.title,
@@ -89,7 +93,7 @@ export async function BlogPostPageContent({ params }: PageProps) {
 
         <PlatformHeader />
         <BlogPostViewTracker slug={post.slug} />
-        <main className="flex-1 pb-16 pt-24">
+        <main className="flex-1 pb-24 pt-24 md:pb-16">
           <article className="container mx-auto max-w-4xl px-4 md:px-6">
             <Link
               href={asRoute('/blog')}
@@ -137,12 +141,16 @@ export async function BlogPostPageContent({ params }: PageProps) {
               </div>
             ) : null}
 
+            <PlatformBlogOnboardingCta post={post} variant="compact" />
+
             <SafeHtml
               html={post.content || ''}
               className="prose prose-lg mb-10 max-w-none dark:prose-invert"
             />
+            <PlatformBlogOnboardingCta post={post} />
           </article>
         </main>
+        <PlatformBlogStickyCta href={stickyOnboardingHref} />
         <PlatformFooter />
       </div>
     </AppBody>

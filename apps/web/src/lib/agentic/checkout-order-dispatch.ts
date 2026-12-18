@@ -13,6 +13,7 @@ import {
 } from '@/lib/agentic/checkout-order-tax';
 import { OrderConditionUnavailableError } from '@/lib/checkout/order-condition-prices';
 import { logger } from '@/lib/logger';
+import { PAY_ON_DELIVERY_ORDER_SQL_ERRORS } from '@/lib/pay-on-delivery/pay-on-delivery-errors';
 import { sanitizeForLog } from '@/lib/sanitize-core';
 import { orderCreateSchema } from '@/schemas/orders';
 import {
@@ -61,6 +62,7 @@ const CLIENT_ORDER_ERROR_CODES = new Set([
   'gift_wrapping_fee_negative',
   'order_total_mismatch',
   '22P02',
+  ...PAY_ON_DELIVERY_ORDER_SQL_ERRORS,
 ]);
 
 export type { AgenticCheckoutOrderResult } from '@/lib/agentic/checkout-order-binding';

@@ -10,7 +10,13 @@ export const PLATFORM_CONFIG = {
     'Create your e-commerce store in seconds with AI. Launch a professional online store with no coding required.',
   version: '2.0.0',
   currency: 'NGN', // Platform base currency (Nigerian Naira)
-  logo: '/baci-logo.svg',
+  logo: '/baci-logo.png',
+  contact: {
+    email: 'support@usebaci.com',
+    telephone: '+2349169449282',
+    addressLocality: 'Lagos',
+    addressCountry: 'NG',
+  },
   socialMedia: {
     twitter: 'https://twitter.com/usebaci',
     linkedin: 'https://linkedin.com/company/usebaci',
@@ -37,7 +43,8 @@ export const OGABASSEY_STOREFRONT_IOS_APP_ID = '6472735367' as const;
  * `MOBILE_APPS.storefront.appStoreUrl` fallback stays empty so non-OgaBassey
  * merchants never inherit this CTA (e.g. via import-notification emails).
  */
-export const OGABASSEY_STOREFRONT_APP_STORE_URL = `https://apps.apple.com/app/id${OGABASSEY_STOREFRONT_IOS_APP_ID}`;
+export const OGABASSEY_STOREFRONT_APP_STORE_URL =
+  `https://apps.apple.com/app/id${OGABASSEY_STOREFRONT_IOS_APP_ID}` as const;
 
 /**
  * OgaBassey's live Google Play listing. As with the App Store URL, only

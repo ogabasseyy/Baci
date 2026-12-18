@@ -1,39 +1,30 @@
-import type {
-  CustomerInfo,
-  LogHandler,
-  PurchasesOffering,
-  PurchasesOfferings,
-  PurchasesPackage,
-} from 'react-native-purchases';
+import type { CustomerInfo, PurchasesPackage } from 'react-native-purchases';
 import { create } from 'zustand';
 import {
   getRuntimePlatform,
   isRuntimePlatform,
   selectRuntimePlatform,
 } from '@/config/runtime-platform';
+import { captureAdminException } from '@/services/analytics-core';
 import { configureRevenueCatDevelopmentLogging } from './revenueCatDevelopmentLogging';
 import {
+  buildRevenueCatExceptionMetadata,
+  formatRevenueCatUserError,
   isProFromInfo,
+  type PurchasesModule,
+  REVENUECAT_INITIAL_STATE,
+  REVENUECAT_READY_INIT_STATE,
+  type RevenueCatFailureStage,
+  type RevenueCatState,
+  resolveInitialRevenueCatResults,
   shouldSkipNativePurchasesOnDevelopmentSimulator,
 } from './revenueCatStore.helpers';
 
-/** Typed interface for the subset of Purchases methods actually used in this store */
-interface PurchasesModule {
-  configure(config: { apiKey: string }): void;
-  getCustomerInfo(): Promise<CustomerInfo>;
-  getOfferings(): Promise<PurchasesOfferings>;
-  addCustomerInfoUpdateListener(
-    listener: (info: CustomerInfo) => void
-  ): (() => void) | undefined;
-  purchasePackage(
-    aPackage: PurchasesPackage
-  ): Promise<{ customerInfo: CustomerInfo }>;
-  restorePurchases(): Promise<CustomerInfo>;
-  setLogHandler(handler: LogHandler): void;
-}
-
 // 2026 Best Practice: Dynamic imports for native modules to prevent evaluation-time crashes
 let Purchases: PurchasesModule | null = null;
+let hasConfiguredNativeSdk = false;
+let initializationGeneration = 0;
+let customerInfoVersion = 0;
 
 const loadNativeModules = async () => {
   if (isRuntimePlatform('web')) return;
@@ -47,252 +38,254 @@ const loadNativeModules = async () => {
 
 loadNativeModules();
 
-// Get keys from environment
-const API_KEY_IOS = process.env.EXPO_PUBLIC_REVENUECAT_API_KEY_IOS;
-const API_KEY_ANDROID = process.env.EXPO_PUBLIC_REVENUECAT_API_KEY_ANDROID;
+// Keep static property access for Expo env inlining
+const API_KEY_IOS = process.env.EXPO_PUBLIC_REVENUECAT_API_KEY_IOS?.trim();
+const API_KEY_ANDROID =
+  process.env.EXPO_PUBLIC_REVENUECAT_API_KEY_ANDROID?.trim();
 
-interface RevenueCatState {
-  currentOffering: PurchasesOffering | null;
-  customerInfo: CustomerInfo | null;
-  isPro: boolean;
-  isLoading: boolean;
-  isInitializing: boolean;
-  isInitialized: boolean;
-  error: string | null;
-
-  // Actions
-  initialize: () => Promise<void>;
-  purchasePackage: (
-    pack: PurchasesPackage
-  ) => Promise<
-    | { isPro: boolean; status: 'success' }
-    | { status: 'cancelled' }
-    | { error: string; status: 'error' }
-  >;
-  restorePurchases: () => Promise<boolean>;
-  reload: () => Promise<void>;
-  cleanup: () => void;
-}
-
-// Store listener subscription for cleanup on logout
-// Note: addCustomerInfoUpdateListener may return void in newer SDK versions
+// Note: addCustomerInfoUpdateListener returns void in react-native-purchases v10+
+let activeCustomerInfoListener: ((info: CustomerInfo) => void) | null = null;
 let customerInfoListenerRemove: (() => void) | undefined | null = null;
 
-export const useRevenueCatStore = create<RevenueCatState>((set, get) => ({
-  currentOffering: null,
-  customerInfo: null,
-  isPro: false,
-  isLoading: true,
-  isInitializing: false,
-  isInitialized: false,
-  error: null,
+function detachCustomerInfoListener(purchasesRef: PurchasesModule | null) {
+  if (typeof customerInfoListenerRemove === 'function') {
+    customerInfoListenerRemove();
+  }
+  if (
+    activeCustomerInfoListener &&
+    typeof purchasesRef?.removeCustomerInfoUpdateListener === 'function'
+  ) {
+    purchasesRef.removeCustomerInfoUpdateListener(activeCustomerInfoListener);
+  }
+  customerInfoListenerRemove = null;
+  activeCustomerInfoListener = null;
+}
 
-  initialize: async () => {
-    if (get().isInitializing || get().isInitialized) return;
+function reportRevenueCatFailure(
+  stage: RevenueCatFailureStage,
+  error: unknown,
+  platform: string
+) {
+  const { details, exception, properties } = buildRevenueCatExceptionMetadata(
+    stage,
+    error,
+    platform
+  );
+  console.warn(`[RevenueCat] ${stage} failed:`, { ...details, platform });
+  captureAdminException(exception, properties);
+}
 
-    set({ isLoading: true, error: null, isInitializing: true });
+export const useRevenueCatStore = create<RevenueCatState>((set, get) => {
+  const isStaleInitialization = (generation: number) =>
+    generation !== initializationGeneration || !get().isInitializing;
 
-    try {
-      if (await shouldSkipNativePurchasesOnDevelopmentSimulator()) {
-        set({
-          isLoading: false,
-          isInitializing: false,
-          isInitialized: true,
-          error: null,
-        });
-        return;
-      }
+  const finishInitializationError = (
+    stage: RevenueCatFailureStage,
+    error: unknown,
+    platform: string,
+    generation: number
+  ) => {
+    reportRevenueCatFailure(stage, error, platform);
+    if (isStaleInitialization(generation)) return;
+    set({
+      ...REVENUECAT_READY_INIT_STATE,
+      error: formatRevenueCatUserError(stage, error),
+    });
+  };
 
-      // Ensure native module is loaded (module-level call may not have resolved yet)
-      if (!Purchases) await loadNativeModules();
+  const finishActionError = (
+    stage: 'purchase' | 'restore',
+    error: unknown,
+    platform: string
+  ) => {
+    reportRevenueCatFailure(stage, error, platform);
+    const message = formatRevenueCatUserError(stage, error);
+    set({ error: message, isLoading: false });
+    return message;
+  };
 
-      const apiKey = selectRuntimePlatform({
-        ios: API_KEY_IOS,
-        android: API_KEY_ANDROID,
-        default: null,
-      });
+  return {
+    ...REVENUECAT_INITIAL_STATE,
+
+    initialize: async () => {
+      if (get().isInitializing || get().isInitialized) return;
+
+      const currentGeneration = ++initializationGeneration;
+      set({ isLoading: true, error: null, isInitializing: true });
       const runtimePlatform = getRuntimePlatform();
-
-      if (!apiKey) {
-        console.warn(
-          `[RevenueCat] No API Key found for platform: ${runtimePlatform}`
+      const failInit = (stage: RevenueCatFailureStage, err: unknown) =>
+        finishInitializationError(
+          stage,
+          err,
+          runtimePlatform,
+          currentGeneration
         );
-        set({
-          isLoading: false,
-          isInitializing: false,
-          isInitialized: true,
-          error: `Missing API Key for ${runtimePlatform}`,
-        });
-        return;
-      }
-
-      // Guard: Ensure we are on native and Purchases is available
-      const purchasesRef = Purchases;
-      if (isRuntimePlatform('web') || !purchasesRef) {
-        console.warn(
-          '[RevenueCat] Purchases module not available on this platform'
-        );
-        set({
-          isLoading: false,
-          isInitializing: false,
-          isInitialized: true,
-        });
-        return;
-      }
 
       try {
-        configureRevenueCatDevelopmentLogging(purchasesRef);
-        purchasesRef.configure({ apiKey });
-
-        const info = await purchasesRef.getCustomerInfo();
-        const offerings = await purchasesRef.getOfferings();
-
-        // FIX: Check if initialization was cancelled/cleaned up
-        if (!get().isInitializing) {
+        const shouldSkip =
+          await shouldSkipNativePurchasesOnDevelopmentSimulator();
+        if (isStaleInitialization(currentGeneration)) return;
+        if (shouldSkip) {
+          set(REVENUECAT_READY_INIT_STATE);
           return;
         }
 
-        set({
-          customerInfo: info,
-          currentOffering: offerings.current,
-          isPro: isProFromInfo(info),
-          isLoading: false,
-          isInitializing: false,
-          isInitialized: true,
-          error: null,
+        if (!Purchases) await loadNativeModules();
+        if (isStaleInitialization(currentGeneration)) return;
+
+        const apiKey = selectRuntimePlatform({
+          ios: API_KEY_IOS,
+          android: API_KEY_ANDROID,
+          default: null,
         });
 
-        // Reactive Pattern: Automatically sync state on server confirmation
-        // Clean up any existing listener first to prevent leaks
-        if (typeof customerInfoListenerRemove === 'function') {
-          customerInfoListenerRemove();
+        if (!apiKey) {
+          failInit(
+            'configure',
+            new Error(`Missing API Key for ${runtimePlatform}`)
+          );
+          return;
         }
 
-        customerInfoListenerRemove = purchasesRef.addCustomerInfoUpdateListener(
-          (newInfo: CustomerInfo) => {
-            const proStatus = isProFromInfo(newInfo);
-            set({
-              customerInfo: newInfo,
-              isPro: proStatus,
-            });
+        const purchasesRef = Purchases;
+        if (isRuntimePlatform('web') || !purchasesRef) {
+          console.warn(
+            '[RevenueCat] Purchases module not available on this platform'
+          );
+          if (isRuntimePlatform('web')) {
+            set(REVENUECAT_READY_INIT_STATE);
+          } else {
+            failInit('configure', new Error('Purchases module unavailable'));
           }
-        );
-      } catch (innerError: unknown) {
-        console.warn('[RevenueCat] Native configuration failed:', innerError);
+          return;
+        }
+
+        try {
+          const alreadyConfigured =
+            typeof purchasesRef.isConfigured === 'function'
+              ? await purchasesRef.isConfigured()
+              : hasConfiguredNativeSdk;
+          if (isStaleInitialization(currentGeneration)) return;
+
+          if (!alreadyConfigured) {
+            configureRevenueCatDevelopmentLogging(purchasesRef);
+            purchasesRef.configure({ apiKey });
+            hasConfiguredNativeSdk = true;
+          }
+        } catch (configureError: unknown) {
+          failInit('configure', configureError);
+          return;
+        }
+
+        if (isStaleInitialization(currentGeneration)) return;
+
+        detachCustomerInfoListener(purchasesRef);
+        const listener = (newInfo: CustomerInfo) => {
+          customerInfoVersion += 1;
+          set({ customerInfo: newInfo, isPro: isProFromInfo(newInfo) });
+        };
+        activeCustomerInfoListener = listener;
+        customerInfoListenerRemove =
+          purchasesRef.addCustomerInfoUpdateListener(listener);
+
+        const preFetchCustomerInfoVersion = customerInfoVersion;
+        const [customerInfoResult, offeringsResult] = await Promise.allSettled([
+          purchasesRef.getCustomerInfo(),
+          purchasesRef.getOfferings(),
+        ]);
+
+        if (isStaleInitialization(currentGeneration)) return;
+
+        const resolved = resolveInitialRevenueCatResults({
+          customerInfoResult,
+          fallbackCustomerInfo: get().customerInfo,
+          fallbackIsPro: get().isPro,
+          offeringsResult,
+          onFailure: reportRevenueCatFailure,
+          platform: runtimePlatform,
+          preserveExistingCustomerInfo:
+            customerInfoVersion !== preFetchCustomerInfoVersion,
+        });
+
         set({
+          ...resolved,
           isLoading: false,
           isInitializing: false,
           isInitialized: true,
-          error: 'Native module configuration failed',
         });
+      } catch (e: unknown) {
+        failInit('configure', e);
       }
-    } catch (e: unknown) {
-      console.warn('[RevenueCat] Initialization notice:', e);
-      set({
-        isLoading: false,
-        isInitializing: false,
-        isInitialized: true,
-        error: e instanceof Error ? e.message : 'Initialization failed',
-      });
-    }
-  },
+    },
 
-  purchasePackage: async (pack: PurchasesPackage) => {
-    try {
-      set({ isLoading: true, error: null });
-      if (!Purchases) {
-        const error = 'Purchases not initialized';
-        set({ error, isLoading: false });
-        return { error, status: 'error' };
-      }
-      if (__DEV__) {
-        console.log(
-          '[RevenueCat] Starting purchase for:',
-          pack.product.identifier
-        );
-      }
+    purchasePackage: async (pack: PurchasesPackage) => {
+      const platform = getRuntimePlatform();
+      try {
+        set({ isLoading: true, error: null });
+        if (!Purchases) {
+          const error = finishActionError(
+            'purchase',
+            new Error('Purchases not initialized'),
+            platform
+          );
+          return { error, status: 'error' };
+        }
 
-      const { customerInfo } = await Purchases.purchasePackage(pack);
-      const isPro = isProFromInfo(customerInfo);
+        const { customerInfo } = await Purchases.purchasePackage(pack);
+        const isPro = isProFromInfo(customerInfo);
 
-      set({
-        customerInfo,
-        isPro,
-        isLoading: false,
-      });
-
-      return { isPro, status: 'success' };
-    } catch (e: unknown) {
-      // 2026 Dev Practice: Use debug for simulated/cancelled errors to avoid Red Screen in Expo Go
-      console.debug('[RevenueCat] Purchase interaction:', e);
-
-      const error = e as { userCancelled?: boolean; message?: string };
-      if (!error.userCancelled) {
-        const message = error.message || 'Purchase failed';
-        set({ error: message, isLoading: false });
-        return { error: message, status: 'error' };
-      } else {
+        customerInfoVersion += 1;
+        set({ customerInfo, isPro, isLoading: false });
+        return { isPro, status: 'success' };
+      } catch (e: unknown) {
+        console.debug('[RevenueCat] Purchase interaction:', e);
+        const { userCancelled } = (e ?? {}) as { userCancelled?: boolean };
+        if (!userCancelled) {
+          const error = finishActionError('purchase', e, platform);
+          return { error, status: 'error' };
+        }
         set({ isLoading: false });
         return { status: 'cancelled' };
       }
-    }
-  },
+    },
 
-  restorePurchases: async () => {
-    try {
-      set({ isLoading: true, error: null });
-      if (!Purchases) {
-        set({ error: 'Purchases not initialized', isLoading: false });
-        return false;
+    restorePurchases: async () => {
+      const platform = getRuntimePlatform();
+      try {
+        set({ isLoading: true, error: null });
+        if (!Purchases) {
+          const error = finishActionError(
+            'restore',
+            new Error('Purchases not initialized'),
+            platform
+          );
+          return { error, status: 'error' };
+        }
+        const customerInfo = await Purchases.restorePurchases();
+        const isPro = isProFromInfo(customerInfo);
+
+        customerInfoVersion += 1;
+        set({ customerInfo, isPro, isLoading: false });
+        return { isPro, status: 'success' };
+      } catch (e: unknown) {
+        console.debug('[RevenueCat] Restore notice:', e);
+        const error = finishActionError('restore', e, platform);
+        return { error, status: 'error' };
       }
-      const customerInfo = await Purchases.restorePurchases();
-      const isPro = isProFromInfo(customerInfo);
+    },
 
-      set({
-        customerInfo,
-        isPro,
-        isLoading: false,
-      });
+    reload: async () => {
+      if (get().isInitializing) return;
+      set({ isInitialized: false, isInitializing: false, error: null });
+      await get().initialize();
+    },
 
-      return isPro;
-    } catch (e: unknown) {
-      console.debug('[RevenueCat] Restore notice:', e);
-      set({
-        error: e instanceof Error ? e.message : 'Restore failed',
-        isLoading: false,
-      });
-      return false;
-    }
-  },
-
-  reload: async () => {
-    // Re-attempt configuration + offering fetch after an empty/errored first
-    // load (e.g. Play products still propagating, transient network failure).
-    // Powers the paywall "Try again" action so the primary CTA is never a
-    // dead, unresponsive button when the offering comes back empty.
-    set({ isInitialized: false, isInitializing: false });
-    await get().initialize();
-  },
-
-  cleanup: () => {
-    // Remove listener to prevent memory leak and data mixing between users
-    if (typeof customerInfoListenerRemove === 'function') {
-      customerInfoListenerRemove();
-      customerInfoListenerRemove = null;
-      if (__DEV__) {
-        console.log('[RevenueCat] Listener cleaned up');
-      }
-    }
-
-    // Reset state to initial values
-    set({
-      currentOffering: null,
-      customerInfo: null,
-      isPro: false,
-      isLoading: true,
-      isInitializing: false,
-      isInitialized: false,
-      error: null,
-    });
-  },
-}));
+    cleanup: () => {
+      initializationGeneration += 1;
+      customerInfoVersion += 1;
+      detachCustomerInfoListener(Purchases);
+      // Keep hasConfiguredNativeSdk intact; the native singleton remains configured.
+      set(REVENUECAT_INITIAL_STATE);
+    },
+  };
+});

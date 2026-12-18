@@ -11,6 +11,8 @@ type ToastFn = (
 interface UseDashboardPublishToggleOptions {
   isPublished: boolean | undefined | null;
   merchantId: string | undefined;
+  onPublished?: () => void;
+  onUnpublished?: () => void;
   refresh: () => void;
   /** Deliberately not invoked: this callback reloads the implicit merchant. */
   reloadMerchant: () => void;
@@ -20,6 +22,8 @@ interface UseDashboardPublishToggleOptions {
 export function useDashboardPublishToggle({
   isPublished,
   merchantId,
+  onPublished,
+  onUnpublished,
   refresh,
   toast,
 }: UseDashboardPublishToggleOptions) {
@@ -71,6 +75,11 @@ export function useDashboardPublishToggle({
           : 'Your store is now live and accessible to customers.',
         title: isPublished ? 'Store Unpublished' : 'Store Published!',
       });
+      if (!isPublished) {
+        onPublished?.();
+      } else {
+        onUnpublished?.();
+      }
       refresh();
     } catch (_error) {
       if (activeMerchantId.current !== submittedMerchantId) return;

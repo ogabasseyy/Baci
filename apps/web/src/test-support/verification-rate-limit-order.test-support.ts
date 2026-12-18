@@ -18,6 +18,7 @@ interface VerificationRateLimitOrderHarness<TRequest> {
   preflightEndpoint: string;
   providerEndpoint: string;
   providerMaxRequests: number;
+  providerWindowMinutes?: number;
   setAuthorizedMerchantAndSupabase: () => object;
   userId: string;
   assertMalformedRequest?: (request: TRequest) => void;
@@ -89,7 +90,7 @@ export function defineVerificationRateLimitOrderTests<TRequest>(
       harness.userId,
       harness.providerEndpoint,
       harness.providerMaxRequests,
-      1
+      harness.providerWindowMinutes ?? 1
     );
   });
 }

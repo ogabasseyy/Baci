@@ -4,6 +4,12 @@ import {
   type ReceiptFulfillmentDetails,
   type ReceiptOrder,
 } from '@baci/shared';
+import { getReceiptProductExtension } from '@baci/shared/receipt';
+import {
+  buildAssuranceInvoiceLineItem,
+  reconcileAssuranceTaxSubtotal,
+  sumAssuranceFees,
+} from '@/lib/insurance-assurance-line';
 import type {
   InvoiceData,
   InvoiceLineItem,
@@ -20,35 +26,18 @@ import {
   getOrderItemUnitPrice,
   getOrderItemVariantLabel,
   roundCurrency,
-  SERVER_ASSURANCE_RATE,
   toFiniteNumber,
 } from './order-item-primitives';
 import type { ImmediateInvoiceOrderItem } from './persisted-invoice-items';
 
-function getOrderItemAssuranceFee(item: ImmediateInvoiceOrderItem) {
-  const persistedAssuranceFee = toFiniteNumber(item.assurance_fee);
-  if (persistedAssuranceFee !== null) {
-    return roundCurrency(persistedAssuranceFee);
-  }
-
-  const itemBaseTotal = item.quantity * getOrderItemUnitPrice(item);
-
-  return item.has_assurance
-    ? roundCurrency(itemBaseTotal * SERVER_ASSURANCE_RATE)
-    : 0;
-}
-
 function getOrderItemLineExtensionAmount(item: ImmediateInvoiceOrderItem) {
-  const persistedLineExtensionAmount = toFiniteNumber(
-    item.line_extension_amount
-  );
-
-  if (persistedLineExtensionAmount !== null) {
-    return roundCurrency(persistedLineExtensionAmount);
-  }
-
   return roundCurrency(
-    item.quantity * getOrderItemUnitPrice(item) + getOrderItemAssuranceFee(item)
+    getReceiptProductExtension({
+      price: getOrderItemUnitPrice(item),
+      quantity: item.quantity,
+      line_extension_amount: item.line_extension_amount ?? undefined,
+      assurance_fee: item.assurance_fee,
+    })
   );
 }
 
@@ -141,7 +130,6 @@ export function buildImmediatePeppolInvoiceData(input: {
   let allocatedTaxAmount = 0;
 
   const invoiceItems: InvoiceLineItem[] = input.items.map((item, index) => {
-    const itemAssuranceFee = getOrderItemAssuranceFee(item);
     const lineExtensionAmount = getOrderItemLineExtensionAmount(item);
     const persistedVatAmount = toFiniteNumber(item.vat_amount);
     const vatAmount =
@@ -171,15 +159,11 @@ export function buildImmediatePeppolInvoiceData(input: {
       index,
       itemName: getOrderItemBaseName(item),
     });
-    const description = itemAssuranceFee
-      ? `${itemDescription ? `${itemDescription} ` : ''}Includes device assurance fee (${currency} ${itemAssuranceFee.toFixed(2)}).`
-      : itemDescription;
-
     return {
       line_id: index + 1,
       product_id: getOrderItemProductId(item),
       name: getOrderItemDisplayName(item),
-      description,
+      description: itemDescription,
       quantity: item.quantity,
       unit_code: item.unit_code || 'EA',
       price: getOrderItemUnitPrice(item),
@@ -194,16 +178,30 @@ export function buildImmediatePeppolInvoiceData(input: {
     0,
     input.orderSubtotal + input.orderShippingFee - discountAmount
   );
+  const assuranceTotal = sumAssuranceFees(input.items);
   const taxSubtotals: TaxSubtotal[] = [
     {
       vat_category_code: vatCategoryCode,
       vat_rate: vatRate,
-      taxable_amount: taxExclusiveAmount,
+      taxable_amount:
+        vatCategoryCode === 'S'
+          ? roundCurrency(Math.max(0, taxExclusiveAmount - assuranceTotal))
+          : taxExclusiveAmount,
       tax_amount: taxAmount,
       exemption_reason:
         vatCategoryCode === 'O' ? 'Seller is not VAT registered' : undefined,
     },
   ];
+  if (assuranceTotal > 0) {
+    invoiceItems.push(
+      buildAssuranceInvoiceLineItem(invoiceItems.length + 1, assuranceTotal)
+    );
+    reconcileAssuranceTaxSubtotal(
+      taxSubtotals,
+      taxExclusiveAmount,
+      assuranceTotal
+    );
+  }
   const issueDate = getImmediateInvoiceIssueDate(input.order);
 
   return {

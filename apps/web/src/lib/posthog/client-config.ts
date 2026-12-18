@@ -1,5 +1,11 @@
 import type { CaptureResult, PostHogConfig, Properties } from 'posthog-js';
+import { buildCheckoutReplayConfig } from '@/lib/posthog/checkout-replay-config';
+import {
+  dropLateCheckoutSnapshot,
+  registerPostHogRecordingController,
+} from '@/lib/posthog/checkout-replay-lifecycle';
 import { dropRecoveredChunkExceptionCapture } from '@/lib/posthog/chunk-recovery-exception-filter';
+import { shouldSuppressClientException } from '@/lib/posthog/client-exception-filter';
 import {
   getPostHogProxyPath,
   getPostHogReleaseContext,
@@ -7,19 +13,9 @@ import {
   type PostHogEnv,
 } from '@/lib/posthog/config';
 import { sanitizePostHogExceptionText } from '@/lib/posthog/exception-text';
+import { PLATFORM_ROOT_ROUTE_SEGMENTS } from '@/lib/posthog/platform-root-route-segments';
 import { isPublicBlogPathname } from '@/lib/posthog/public-blog-path';
 import { getPostHogTracingHeaderHostnames } from '@/lib/posthog/tracing-hostnames';
-
-// Record replay for ~5% of eligible sessions (WEIGHT-B P1, owner-approved
-// 2026-07-10): rrweb's input serializer (`maskAllInputs` masking every
-// keystroke) was the single worst field INP contributor — a 1,096ms
-// #document.oninput LoAF on checkout forms and search-as-you-type — and that
-// cost lands on every RECORDED session. 5% keeps dozens of replays/day for UX
-// debugging while removing the tax from 95% of visitors. posthog-js's
-// `session_recording.sampleRate` (0..1) takes precedence over the project's
-// remote sampling config — verified against @posthog/types
-// `SessionRecordingOptions.sampleRate` in posthog-js@1.393.5.
-const SESSION_RECORDING_SAMPLE_RATE = 0.05;
 
 const SENSITIVE_PROPERTY_TOKENS = new Set([
   'password',
@@ -60,42 +56,6 @@ const RESERVED_WEB_TENANT_SUBDOMAINS = new Set([
   'mail',
   'smtp',
 ]);
-const PLATFORM_ROOT_ROUTE_SEGMENTS = new Set([
-  '',
-  '_next',
-  'about',
-  'admin',
-  'api',
-  'auth',
-  'blog',
-  'builder',
-  'cart',
-  'checkout',
-  'contact',
-  'dashboard',
-  'debug-auth',
-  'delete-account',
-  'demo',
-  'developers',
-  'favicon.ico',
-  'features',
-  'feeds',
-  'invite',
-  'login',
-  'manifest.webmanifest',
-  'onboarding',
-  'pricing',
-  'privacy',
-  'products',
-  'reset-password',
-  'robots.txt',
-  'signup',
-  'sitemap.xml',
-  'staff',
-  'template-preview',
-  'terms',
-  'track',
-]);
 const VALID_MERCHANT_SUBDOMAIN_REGEX = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 const TENANT_CONTEXT_PROPERTY_KEYS = [
   'merchant_domain',
@@ -103,32 +63,6 @@ const TENANT_CONTEXT_PROPERTY_KEYS = [
   'merchant_slug',
 ] as const;
 const POSTHOG_PROJECT_CREDENTIAL_PROPERTY_KEYS = ['token', 'api_key'] as const;
-// React 418/419 are hydration mismatch and Suspense fallback/client-render
-// switches; keep modern-browser occurrences actionable and filter only known
-// unsupported browser noise below.
-const REACT_HYDRATION_OR_SUSPENSE_ERROR_PATTERN =
-  /react\.dev\/errors\/(?:418|419)\b/;
-const SYNTHETIC_SCRIPT_ERROR_MESSAGE = 'Script error.';
-type SupportedBrowserVersion = {
-  major: number;
-  minor: number;
-};
-
-// Match the current supported browser floor used by the web app so old browser
-// compatibility failures do not hide real hydration issues in supported Chrome,
-// Firefox, Safari, or Edge versions.
-const MIN_SUPPORTED_BROWSER_VERSION_BY_NAME: Record<
-  string,
-  SupportedBrowserVersion
-> = {
-  chrome: { major: 93, minor: 0 },
-  chromium: { major: 93, minor: 0 },
-  edge: { major: 93, minor: 0 },
-  firefox: { major: 92, minor: 0 },
-  ios: { major: 15, minor: 4 },
-  safari: { major: 15, minor: 4 },
-  'mobile safari': { major: 15, minor: 4 },
-};
 
 function isValidMerchantSlug(value: string): boolean {
   return (
@@ -309,116 +243,6 @@ function restorePostHogProjectCredentialProperties(
   } as Properties;
 }
 
-function getStringValues(value: unknown): string[] {
-  if (typeof value === 'string') {
-    return [value];
-  }
-
-  if (typeof value === 'number') {
-    return [String(value)];
-  }
-
-  if (!Array.isArray(value)) {
-    return [];
-  }
-
-  return value.flatMap((item) => getStringValues(item));
-}
-
-function getExceptionMessages(properties: Properties): string[] {
-  const exceptionValues = getStringValues(properties.$exception_values);
-  const exceptionListMessages = Array.isArray(properties.$exception_list)
-    ? properties.$exception_list.flatMap((entry) =>
-        isRecord(entry) ? getStringValues(entry.value) : []
-      )
-    : [];
-
-  return [...exceptionValues, ...exceptionListMessages];
-}
-
-/**
- * Detects synthetic cross-origin script exceptions. Browsers collapse those
- * failures to "Script error.", and PostHog confirms the synthetic source with
- * mechanism.synthetic=true; missing exception structure safely stays actionable.
- */
-function hasSyntheticScriptError(properties: Properties): boolean {
-  if (
-    !getExceptionMessages(properties).some(
-      (message) => message === SYNTHETIC_SCRIPT_ERROR_MESSAGE
-    )
-  ) {
-    return false;
-  }
-
-  return Array.isArray(properties.$exception_list)
-    ? properties.$exception_list.some(
-        (entry) =>
-          isRecord(entry) &&
-          isRecord(entry.mechanism) &&
-          entry.mechanism.synthetic === true
-      )
-    : false;
-}
-
-function parseBrowserVersion(value: unknown): SupportedBrowserVersion | null {
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return parseBrowserVersion(String(value));
-  }
-
-  if (typeof value !== 'string') {
-    return null;
-  }
-
-  const match = value.match(/(\d+)(?:\.(\d+))?/);
-  if (!match) {
-    return null;
-  }
-
-  const major = Number.parseInt(match[1] ?? '', 10);
-  const minor = Number.parseInt(match[2] ?? '0', 10);
-  return Number.isFinite(major) && Number.isFinite(minor)
-    ? { major, minor }
-    : null;
-}
-
-function isBelowSupportedBrowserFloor(properties: Properties): boolean {
-  const browserName = String(properties.$browser ?? '')
-    .trim()
-    .toLowerCase();
-  const browserVersion = parseBrowserVersion(properties.$browser_version);
-
-  if (!browserName || browserVersion === null) {
-    return false;
-  }
-
-  const minimumSupportedVersion =
-    MIN_SUPPORTED_BROWSER_VERSION_BY_NAME[browserName];
-
-  if (!minimumSupportedVersion) {
-    return false;
-  }
-
-  return (
-    browserVersion.major < minimumSupportedVersion.major ||
-    (browserVersion.major === minimumSupportedVersion.major &&
-      browserVersion.minor < minimumSupportedVersion.minor)
-  );
-}
-
-function shouldSuppressClientException(properties: Properties): boolean {
-  if (hasSyntheticScriptError(properties)) {
-    return true;
-  }
-
-  const messages = getExceptionMessages(properties);
-  return (
-    isBelowSupportedBrowserFloor(properties) &&
-    messages.some((message) =>
-      REACT_HYDRATION_OR_SUSPENSE_ERROR_PATTERN.test(message)
-    )
-  );
-}
-
 function isPublicBlogUrl(value: unknown): boolean {
   if (typeof value !== 'string' || value.trim() === '') {
     return false;
@@ -556,6 +380,11 @@ export interface PostHogClientConfigOptions {
    * preserving manual pageview capture and privacy sanitization.
    */
   lightweight?: boolean;
+  /**
+   * Enables rrweb session recording exclusively on checkout surfaces so
+   * non-checkout pages pay zero Core Web Vitals / INP overhead.
+   */
+  sessionRecording?: boolean;
 }
 
 const LIGHTWEIGHT_PUBLIC_BLOG_CONFIG_OVERRIDES: Partial<PostHogConfig> = {
@@ -599,6 +428,9 @@ export function buildPostHogClientConfig(
     capture_heatmaps: false,
     capture_pageview: false,
     capture_pageleave: false,
+    // ScrollManager capture-phase scroll/resize listeners cause synchronous
+    // layout reads on mobile interactions when scroll properties are enabled.
+    disable_scroll_properties: true,
     mask_all_text: true,
     mask_all_element_attributes: true,
     capture_exceptions: {
@@ -611,15 +443,11 @@ export function buildPostHogClientConfig(
     // metrics selectively without leaving extra observers active after SPA
     // transitions.
     capture_performance: false,
-    disable_session_recording: false,
+    disable_session_recording: options.sessionRecording !== true,
     disable_surveys: true,
-    session_recording: {
-      maskAllInputs: true,
-      maskTextFn: () => REDACTED_VALUE,
-      maskTextSelector: 'body',
-      blockSelector: '[data-ph-block], [data-session-replay-block]',
-      sampleRate: SESSION_RECORDING_SAMPLE_RATE,
-    },
+    session_recording: buildCheckoutReplayConfig(REDACTED_VALUE),
+    // A project setting must not add console output to a recording.
+    enable_recording_console_log: false,
     // Project credential keys are intentionally absent here:
     // restorePostHogProjectCredentialProperties rewrites token/api_key after
     // sanitization, and blacklisting them would break PostHog ingestion.
@@ -645,11 +473,12 @@ export function buildPostHogClientConfig(
     ],
     before_send: (capture) =>
       sanitizePostHogCapture(
-        dropRecoveredChunkExceptionCapture(capture),
+        dropLateCheckoutSnapshot(dropRecoveredChunkExceptionCapture(capture)),
         projectToken,
         env
       ),
     loaded(posthog) {
+      registerPostHogRecordingController(posthog);
       posthog.register({
         app_surface: 'web',
         deployment_environment:

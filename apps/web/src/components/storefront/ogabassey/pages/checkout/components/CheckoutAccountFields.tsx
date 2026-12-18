@@ -22,8 +22,13 @@ export function CheckoutAccountFields({
       <div
         className={`bg-gray-50 rounded-xl p-4 border transition-all duration-300 ${account.createAccount ? 'border-store-primary/30 bg-store-primary/5' : 'border-gray-100 hover:border-store-primary/20'}`}
       >
-        <label className="flex items-start gap-3 cursor-pointer group mb-2">
+        <label
+          htmlFor="checkout-create-account"
+          className="flex items-start gap-3 cursor-pointer group mb-2"
+        >
           <input
+            id="checkout-create-account"
+            name="createAccount"
             type="checkbox"
             checked={account.createAccount}
             onChange={(event) =>

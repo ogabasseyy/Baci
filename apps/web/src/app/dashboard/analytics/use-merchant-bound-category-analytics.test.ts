@@ -12,13 +12,20 @@ interface PendingRequest {
 
 const state = vi.hoisted(() => ({ requests: [] as PendingRequest[] }));
 
-vi.mock('./fetch-analytics-category-data', () => ({
-  fetchAnalyticsCategoryData: () =>
-    new Promise<Partial<AnalyticsData>>((resolve, reject) => {
-      state.requests.push({ reject, resolve });
-    }),
-}));
+vi.mock('./fetch-analytics-category-data', async () => {
+  const actual = await vi.importActual<
+    typeof import('./fetch-analytics-category-data')
+  >('./fetch-analytics-category-data');
+  return {
+    ...actual,
+    fetchAnalyticsCategoryData: () =>
+      new Promise<Partial<AnalyticsData>>((resolve, reject) => {
+        state.requests.push({ reject, resolve });
+      }),
+  };
+});
 
+import { AnalyticsUpgradeRequiredError } from './fetch-analytics-category-data';
 import { useMerchantBoundCategoryAnalytics } from './use-merchant-bound-category-analytics';
 
 const dates = {
@@ -124,6 +131,34 @@ describe('useMerchantBoundCategoryAnalytics', () => {
       )
     );
     expect(result.current.data).toBeNull();
+    expect(result.current.upgradeRequired).toBe(false);
     consoleError.mockRestore();
+  });
+
+  it('exposes upgradeRequired when analytics fails with AnalyticsUpgradeRequiredError', async () => {
+    const { result } = renderHook(() =>
+      useMerchantBoundCategoryAnalytics({
+        allowed: true,
+        category: 'ads',
+        ...dates,
+        merchantId: 'merchant-free',
+        refreshKey: 0,
+      })
+    );
+
+    await waitFor(() => expect(state.requests).toHaveLength(1));
+    act(() => {
+      state.requests[0].reject(
+        new AnalyticsUpgradeRequiredError(
+          'Growth integrations require Baci Pro'
+        )
+      );
+    });
+
+    await waitFor(() =>
+      expect(result.current.error).toBe('Growth integrations require Baci Pro')
+    );
+    expect(result.current.upgradeRequired).toBe(true);
+    expect(result.current.data).toBeNull();
   });
 });

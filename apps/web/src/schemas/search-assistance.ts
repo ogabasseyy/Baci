@@ -4,5 +4,6 @@ export const searchAssistanceRequestSchema = z
   .object({
     requestId: z.string().uuid(),
     query: searchAssistanceQuerySchema,
+    question: searchAssistanceQuerySchema.optional(),
   })
   .strict();

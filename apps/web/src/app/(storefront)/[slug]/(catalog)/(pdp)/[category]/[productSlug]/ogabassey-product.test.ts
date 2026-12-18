@@ -10,6 +10,22 @@ const ghanaianCurrency = resolveMerchantCurrencyConfig({
 });
 
 describe('toOgabasseyProduct', () => {
+  it('shares the already computed specification data with the product schema', () => {
+    const derived = {
+      detailedSpecs: [
+        { category: 'Display', items: [{ label: 'Panel', value: 'OLED' }] },
+      ],
+      specs: [],
+    };
+    const result = toOgabasseyProduct(
+      makeSeoProduct({}),
+      ghanaianCurrency,
+      derived
+    );
+    expect(result.detailedSpecs).toBe(derived.detailedSpecs);
+    expect(result.specs).toBe(derived.specs);
+  });
+
   it('formats display prices in merchant currency while preserving numeric prices', () => {
     const result = toOgabasseyProduct(
       makeSeoProduct({ price: 999 }),
@@ -167,5 +183,56 @@ describe('toOgabasseyProduct', () => {
 
     expect(result.effective_policy).toBe('serialized_strict');
     expect(result.inventory_tracking_policy).toBe('off');
+  });
+
+  it('forwards anchor-overridden variant effective_policy and available_units and zeroes them for archived recovery products', () => {
+    const activeProduct = makeSeoProduct({
+      effective_policy: 'serialized_strict',
+      available_units: 3,
+      variants: [
+        {
+          id: 'var-anchor-strict',
+          product_id: 'test-123',
+          merchant_id: 'merchant-123',
+          attributes: { storage: '256GB' },
+          inventory_tracking_policy: 'inherit',
+          effective_policy: 'serialized_strict',
+          available_units: 2,
+          stock_quantity: 0,
+        },
+      ],
+    });
+
+    const activeResult = toOgabasseyProduct(activeProduct, ghanaianCurrency);
+    expect(activeResult.available_units).toBe(3);
+    expect(activeResult.variants?.[0]).toMatchObject({
+      id: 'var-anchor-strict',
+      inventory_tracking_policy: 'inherit',
+      effective_policy: 'serialized_strict',
+      available_units: 2,
+      stock: 0,
+      stock_quantity: 0,
+    });
+
+    const archivedResult = toOgabasseyProduct(
+      { ...activeProduct, status: 'archived', manage_stock: false, stock: 5 },
+      ghanaianCurrency
+    );
+    expect(archivedResult).toMatchObject({
+      manage_stock: true,
+      stock: 0,
+      stock_quantity: 0,
+      inventory_tracking_policy: 'off',
+      effective_policy: 'off',
+      available_units: 0,
+    });
+    expect(archivedResult.variants?.[0]).toMatchObject({
+      id: 'var-anchor-strict',
+      inventory_tracking_policy: 'off',
+      effective_policy: 'off',
+      available_units: 0,
+      stock: 0,
+      stock_quantity: 0,
+    });
   });
 });

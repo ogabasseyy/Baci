@@ -1,38 +1,40 @@
 'use client';
 
-import Link from 'next/link';
 import type { Route } from 'next';
-import { useState } from 'react';
-import { resolveVariantSelection } from '@baci/shared/lib';
+import { resolveVariantSelection } from '@baci/shared/lib/product-default-variant';
 import { getVariantConnectivityDisclosure } from '@/lib/storefront-variant-disclosure';
-import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
-import type { Product as CartProduct } from '@/lib/products';
-import {
-  OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY,
-  OGABASSEY_PDP_PRIMARY_IMAGE_SIZES,
-} from '@/components/storefront/ogabassey/config/product-media';
+import type { CriticalCartProductInput } from './critical-cart-product';
 import {
   formatCriticalPrice,
   type InitialCriticalVariantSelection,
 } from './critical-commerce-selection';
 import { RouteOfferMissingNotice } from '../pages/product-details-page/route-offer-missing-notice';
-import { AssuranceDefaultNote } from '../pages/product-details-page/assurance-default-note';
+import {
+  OgabasseyPdpCriticalCommerceControls,
+  type OgabasseyPdpCriticalCommerceControlsProps,
+} from './critical-commerce-controls.client';
 import {
   OgabasseyPdpCriticalCommerceProvider,
   useOgabasseyPdpCriticalCommerce,
-  useOptionalOgabasseyPdpCriticalCommerce,
 } from './critical-commerce-state.client';
 import { OgabasseyPdpCriticalVariantSelectors } from './critical-variant-selectors.client';
+import { ProductFixedOptions } from './product-fixed-options';
 
+export { OgabasseyPdpCriticalCommerceControls } from './critical-commerce-controls.client';
 export {
   OgabasseyPdpCriticalCommerceConditionFact,
   OgabasseyPdpCriticalConditionBadge,
 } from './critical-commerce-condition.client';
-export { OgabasseyPdpCriticalCommerceProvider } from './critical-commerce-state.client';
+export { OgabasseyPdpCriticalQuerySync } from './critical-commerce-query-sync.client';
+export {
+  OgabasseyPdpCriticalCommerceProvider,
+  useOgabasseyPdpCriticalCommerce,
+  useOptionalOgabasseyPdpCriticalCommerce,
+} from './critical-commerce-state.client';
 
 interface OgabasseyPdpCriticalCommerceClientProps {
   cartHref: Route;
-  cartProduct: CartProduct;
+  cartProduct: CriticalCartProductInput;
   initialVariantSelection?: InitialCriticalVariantSelection;
   initialOfferId?: string | null;
   routeOfferMissing?: boolean;
@@ -42,64 +44,11 @@ interface OgabasseyPdpCriticalCommerceClientProps {
   variantCount: number;
 }
 
-interface OgabasseyPdpCriticalCommerceControlsProps {
-  cartHref: Route;
-  productName: string;
-}
-
-export function OgabasseyPdpCriticalProductImage({
-  alt,
-  fallbackImage,
+export function OgabasseyPdpCriticalCommerceSummary({
+  initialPrice,
 }: {
-  alt: string;
-  fallbackImage: string;
-}) {
-  const commerceState = useOptionalOgabasseyPdpCriticalCommerce();
-  // Track images that fail to load (e.g. a variant photo that 404s on the CDN)
-  // so the above-the-fold LCP image never stays broken — it falls back to the
-  // product's base image, matching the gallery's fallback behavior.
-  const [brokenImages, setBrokenImages] = useState<ReadonlySet<string>>(
-    () => new Set()
-  );
-  const preferredImage = commerceState?.productForCart.image || fallbackImage;
-  const image =
-    preferredImage && !brokenImages.has(preferredImage)
-      ? preferredImage
-      : fallbackImage && !brokenImages.has(fallbackImage)
-        ? fallbackImage
-        : null;
-
-  if (!image) {
-    return null;
-  }
-
-  return (
-    // Explicit per-format `<picture>` (AVIF `<source>` + jpeg/png `<img>`
-    // fallback) so the LCP hero paints the same AVIF bytes the PDP resource
-    // hint preloads — Cloudflare Free ignores `Vary: Accept`, so a single
-    // `format=auto` URL could serve non-AVIF browsers undecodable bytes.
-    <CdnFormatImage
-      alt={alt}
-      data-ogabassey-pdp-image="true"
-      fetchPriority="high"
-      fill
-      key={image}
-      loading="eager"
-      onError={() =>
-        setBrokenImages((previous) =>
-          !image || previous.has(image)
-            ? previous
-            : new Set(previous).add(image)
-        )
-      }
-      quality={OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY}
-      sizes={OGABASSEY_PDP_PRIMARY_IMAGE_SIZES}
-      src={image}
-    />
-  );
-}
-
-export function OgabasseyPdpCriticalCommerceSummary() {
+  initialPrice?: { amount: number; label: string };
+} = {}) {
   const {
     currency,
     handleAttributeSelection,
@@ -107,10 +56,11 @@ export function OgabasseyPdpCriticalCommerceSummary() {
     renderableVariantAxes,
     routeOfferMissingActive,
     selectedAttributes,
+    resolvedVariant,
     variantAxisOptions,
     variants,
   } = useOgabasseyPdpCriticalCommerce();
-  const selectedVariant =
+  const selectedVariant = resolvedVariant ??
     (variants && variants.length > 0
       ? resolveVariantSelection(
           { ...productForCart, variants },
@@ -137,9 +87,12 @@ export function OgabasseyPdpCriticalCommerceSummary() {
       ) : null}
       <div data-ogabassey-pdp-price>
         <span data-ogabassey-pdp-price-live>
-          {formatCriticalPrice(productForCart.price, currency)}
+          {initialPrice && initialPrice.amount === productForCart.price
+            ? initialPrice.label
+            : formatCriticalPrice(productForCart.price, currency)}
         </span>
       </div>
+      <ProductFixedOptions variants={variants} selectableAxes={renderableVariantAxes} />
       <div data-ogabassey-pdp-summary-variant-slot>
         <OgabasseyPdpCriticalVariantSelectors
           onAttributeSelection={handleAttributeSelection}
@@ -150,77 +103,6 @@ export function OgabasseyPdpCriticalCommerceSummary() {
         />
       </div>
     </>
-  );
-}
-
-export function OgabasseyPdpCriticalCommerceControls({
-  cartHref,
-  productName,
-}: OgabasseyPdpCriticalCommerceControlsProps) {
-  const {
-    canAddToCart,
-    handleAddToCart,
-    isAtMaxQuantity,
-    maxQuantity,
-    quantity,
-    quantityInCart,
-    setQuantity,
-  } = useOgabasseyPdpCriticalCommerce();
-
-  return (
-    <div
-      data-ogabassey-pdp-commerce-controls
-      aria-label="Purchase controls"
-      role="group"
-    >
-      <div
-        data-ogabassey-pdp-commerce-quantity
-        aria-label="Quantity"
-      >
-        <button
-          aria-label={`Decrease quantity for ${productName}`}
-          disabled={quantity <= 1}
-          onClick={() => setQuantity((current) => Math.max(1, current - 1))}
-          type="button"
-        >
-          -
-        </button>
-        <output aria-live="polite">{quantity}</output>
-        <button
-          aria-label={`Increase quantity for ${productName}`}
-          disabled={isAtMaxQuantity}
-          onClick={() =>
-            setQuantity((current) =>
-              maxQuantity === null
-                ? current + 1
-                : Math.min(maxQuantity, current + 1)
-            )
-          }
-          type="button"
-        >
-          +
-        </button>
-      </div>
-      <button
-        data-ogabassey-pdp-commerce-primary-action
-        disabled={!canAddToCart}
-        onClick={handleAddToCart}
-        type="button"
-      >
-        Add to cart
-      </button>
-      <AssuranceDefaultNote
-        canPurchase={canAddToCart}
-        quantityInCart={quantityInCart}
-      />
-      <Link
-        data-ogabassey-pdp-commerce-secondary-action
-        href={cartHref}
-        prefetch={false}
-      >
-        View cart
-      </Link>
-    </div>
   );
 }
 

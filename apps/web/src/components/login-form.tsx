@@ -139,12 +139,7 @@ export default function LoginForm({
         description: passwordlessSendState.error,
       });
     }
-  }, [
-    passwordlessSendState.email,
-    passwordlessSendState.error,
-    passwordlessSendState.success,
-    toast,
-  ]);
+  }, [passwordlessSendState, toast]);
 
   useEffect(() => {
     if (passwordlessVerifyState.error) {
@@ -154,7 +149,7 @@ export default function LoginForm({
         description: passwordlessVerifyState.error,
       });
     }
-  }, [passwordlessVerifyState.error, toast]);
+  }, [passwordlessVerifyState, toast]);
 
   const [prevForgotState, setPrevForgotState] = useState(forgotState);
   if (forgotState !== prevForgotState) {
@@ -181,6 +176,9 @@ export default function LoginForm({
       const { error } = await supabase.auth.signInWithOAuth({
         provider,
         options: {
+          ...(provider === 'google'
+            ? { queryParams: { prompt: 'select_account' } }
+            : {}),
           redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeRedirectTo)}`,
         },
       });
@@ -255,8 +253,8 @@ export default function LoginForm({
             defaultEmail={defaultEmail}
             disabled={isExternalAuthLoading}
             onForgotPassword={() => setMode('forgot-password')}
-            onPasswordlessRequest={() => {
-              setPasswordlessEmail(defaultEmail);
+            onPasswordlessRequest={(email) => {
+              setPasswordlessEmail(email);
               setMode('passwordless-request');
             }}
             onTogglePassword={() => setShowPassword(!showPassword)}
@@ -287,9 +285,7 @@ export default function LoginForm({
           onUseDifferentEmail={() => setMode('passwordless-request')}
           redirectTo={safeRedirectTo}
           sendAction={passwordlessSendAction}
-          sendState={passwordlessSendState}
           verifyAction={passwordlessVerifyAction}
-          verifyState={passwordlessVerifyState}
         />
       )}
     </LoginFormShell>

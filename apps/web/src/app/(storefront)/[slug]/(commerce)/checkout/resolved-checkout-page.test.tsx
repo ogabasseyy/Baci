@@ -26,8 +26,8 @@ vi.mock('@/lib/experience/published-manifest', () => ({
 vi.mock('@/components/checkout-theme-provider', () => ({
   CheckoutThemeProvider: ({ children }: { children: ReactNode }) => children,
 }));
-vi.mock('@/components/storefront/new-template', () => ({
-  NewTemplateCheckoutPage: () => <p>Legacy demo checkout</p>,
+vi.mock('@/components/storefront/new-template/checkout-page', () => ({
+  CheckoutPage: () => <p>Legacy demo checkout</p>,
 }));
 vi.mock('@/components/storefront/ogabassey/pages/checkout-page', () => ({
   CheckoutPage: () => <p>Baci commerce checkout</p>,
@@ -87,12 +87,12 @@ it('keeps the existing Baci checkout and its native resume behavior for an exper
   expect(screen.queryByTestId('cart-capacity-gate')).toBeNull();
 });
 
-it('falls back to Baci checkout for Ogabassey without a published experience', async () => {
+it('renders Ogabassey checkout without waiting for an irrelevant published experience', async () => {
   f.merchant = { id: 'merchant', slug: 'qa1', template_id: 'ogabassey' };
 
   render(await ResolvedCheckoutPage(params('qa1')));
 
-  expect(f.head).toHaveBeenCalledOnce();
+  expect(f.head).not.toHaveBeenCalled();
   expect(screen.getByText('Baci commerce checkout')).toBeVisible();
   expect(screen.queryByTestId('cart-capacity-gate')).toBeNull();
 });

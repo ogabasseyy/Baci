@@ -3,10 +3,11 @@ import { Stack } from 'expo-router';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { OrderDetailsActionsCard } from '@/components/orders/OrderDetailsActionsCard';
+import { OrderDetailsAssuranceSection } from '@/components/orders/OrderDetailsAssuranceModals';
 import { OrderDetailsClosedStateCard } from '@/components/orders/OrderDetailsClosedStateCard';
 import { OrderDetailsHeaderCard } from '@/components/orders/OrderDetailsHeaderCard';
-import { OrderDetailsInsuranceCard } from '@/components/orders/OrderDetailsInsuranceCard';
 import { OrderDetailsItemsCard } from '@/components/orders/OrderDetailsItemsCard';
+import { OrderDetailsPaymentResumeCard } from '@/components/orders/OrderDetailsPaymentResumeCard';
 import { OrderDetailsScreenHeader } from '@/components/orders/OrderDetailsScreenHeader';
 import {
   OrderDetailsErrorState,
@@ -18,6 +19,7 @@ import {
   OrderDetailsSummaryCard,
 } from '@/components/orders/OrderDetailsSummaryCard';
 import { OrderDetailsTimelineCard } from '@/components/orders/OrderDetailsTimelineCard';
+import { OxygenOrderPlanCard } from '@/components/orders/OxygenOrderPlanCard';
 import { useOrderDetailsController } from '@/components/orders/use-order-details-controller';
 import { ReceiptPreviewModal } from '@/components/receipts/ReceiptPreviewModal';
 import { useColorScheme } from '@/components/useColorScheme';
@@ -38,8 +40,8 @@ import {
   canShowStorefrontRiderContact,
   isStorefrontReceiptAvailable,
 } from '@/lib/post-purchase-actions';
-import { createInsuranceFlowActions } from './insurance-flow-actions';
 import { orderDetailsScreenStyles as styles } from './OrderDetailsScreen.styles';
+import { OxygenOrderResume } from './OxygenOrderResume';
 import { formatOrderDetailsDate } from './order-details.helpers';
 
 export function OrderDetailsScreen() {
@@ -63,6 +65,8 @@ export function OrderDetailsScreen() {
     merchantInfo,
     order,
     receiptPreview,
+    refetch,
+    userId,
   } = useOrderDetailsController();
 
   if (isLoading) {
@@ -91,12 +95,23 @@ export function OrderDetailsScreen() {
     );
   }
 
+  const paymentContext = {
+    paymentStatus: order.payment_status,
+    paymentMethod: order.payment_method,
+  };
   const statusMeta = getCustomerOrderStatusMeta(
     order.shipping_status,
-    merchantInfo?.business_name
+    merchantInfo?.business_name,
+    paymentContext
   );
-  const statusPalette = getCustomerOrderStatusPalette(order.shipping_status);
-  const isClosedOrder = isCustomerOrderClosed(order.shipping_status);
+  const statusPalette = getCustomerOrderStatusPalette(
+    order.shipping_status,
+    paymentContext
+  );
+  const isClosedOrder = isCustomerOrderClosed(
+    order.shipping_status,
+    paymentContext
+  );
   const summaryBreakdown: OrderDetailsSummaryBreakdown =
     getOrderSummaryBreakdown({
       subtotal: order.subtotal,
@@ -110,11 +125,6 @@ export function OrderDetailsScreen() {
         insurancePolicy?.premium_amount
       ),
     });
-  const {
-    openInsuranceCertificateUrl,
-    openInsuranceClaimFallback,
-    openInsuranceFlowUrl,
-  } = createInsuranceFlowActions(handleContactSupport);
 
   return (
     <>
@@ -152,6 +162,12 @@ export function OrderDetailsScreen() {
           {!isClosedOrder && (
             <OrderDetailsTimelineCard
               shippingStatus={order.shipping_status}
+              paymentStatus={order.payment_status}
+              paymentMethod={order.payment_method}
+              deliveryMethod={order.delivery_method}
+              shippingProvider={order.shipping_provider}
+              shippingCity={order.shipping_address?.city}
+              shippingState={order.shipping_address?.state}
               statusMeta={statusMeta}
               statusPalette={statusPalette}
               colors={colors}
@@ -168,25 +184,27 @@ export function OrderDetailsScreen() {
             />
           )}
 
+          <OrderDetailsPaymentResumeCard
+            key={order.id}
+            order={order}
+            statusPalette={statusPalette}
+            onOrderRefresh={refetch}
+          />
+
+          <OxygenOrderResume order={order} />
+
           <OrderDetailsItemsCard
             colors={colors}
             items={order.items}
             onOpenProduct={handleOpenProduct}
           />
 
-          <OrderDetailsInsuranceCard
+          <OrderDetailsAssuranceSection
             colors={colors}
-            hasAssuranceItems={order.items.some((item) => item.has_assurance)}
             insurancePolicy={insurancePolicy}
-            isDelivered={
-              order.shipping_status === 'delivered' ||
-              order.shipping_status === 'completed'
-            }
-            isPaid={order.payment_status === 'paid'}
-            onCompleteInspection={openInsuranceFlowUrl}
-            onFileClaim={openInsuranceFlowUrl}
-            onFileClaimFallback={openInsuranceClaimFallback}
-            onOpenCertificate={openInsuranceCertificateUrl}
+            onContactSupport={handleContactSupport}
+            onRefresh={refetch}
+            order={order}
           />
 
           <OrderDetailsShippingAddressCard
@@ -202,6 +220,14 @@ export function OrderDetailsScreen() {
             paymentStatus={order.payment_status}
             summaryBreakdown={summaryBreakdown}
           />
+
+          {userId && order.payment_method === 'oxygen' && (
+            <OxygenOrderPlanCard
+              colors={colors}
+              orderId={order.id}
+              userId={userId}
+            />
+          )}
 
           <OrderDetailsActionsCard
             canCancel={canCancel}
@@ -249,6 +275,7 @@ export function OrderDetailsScreen() {
         visible={receiptPreview.isOpen}
         html={receiptPreview.html}
         isPaid={receiptPreview.isPaid}
+        documentType={receiptPreview.documentKind}
         onClose={receiptPreview.closePreview}
       />
     </>

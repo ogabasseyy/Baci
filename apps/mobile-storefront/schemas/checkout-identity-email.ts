@@ -1,3 +1,4 @@
-import { z } from 'zod';
+import { EmailSchema } from '@/lib/validation/auth-schemas';
 
-export const checkoutIdentityEmailSchema = z.email().max(254);
+// Match both storefront OTP endpoints and the shipping form before sending.
+export const checkoutIdentityEmailSchema = EmailSchema.max(254);

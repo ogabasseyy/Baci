@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { afterEach, expect, it, vi } from 'vitest';
-import { createBuilderAccountResolver } from './account-linking';
+import {
+  createBuilderAccountResolver,
+  createBuilderUserClientResolver,
+} from './account-linking';
 
 const actor = '10000000-0000-4000-8000-000000000001';
 const store = '20000000-0000-4000-8000-000000000001';
@@ -57,4 +60,20 @@ it('rejects upstream account mismatch, removed ownership and unconsented selecto
       'get_storefront_status'
     )
   ).rejects.toThrow();
+});
+
+it('forwards an operation-specific linked JWT lifetime to the private resolver', async () => {
+  vi.stubGlobal('fetch', async () =>
+    Response.json({ id: actor, aud: 'authenticated', role: 'authenticated' })
+  );
+  const resolveLinkedAccessToken = vi.fn(async () => 'linked-upstream');
+  const resolve = createBuilderUserClientResolver({
+    supabase: { url: 'https://fixture.supabase.co', anonKey: 'public-anon' },
+    resolveLinkedAccessToken,
+  });
+  await resolve(identity, 55 * 60_000);
+  expect(resolveLinkedAccessToken).toHaveBeenCalledExactlyOnceWith(
+    identity,
+    55 * 60_000
+  );
 });

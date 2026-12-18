@@ -53,7 +53,8 @@ function makeTrackedOrder(overrides: Record<string, unknown> = {}) {
 
 describe('GET /api/storefront/orders/track-order', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
+    mockAnonClient.rpc.mockResolvedValue({ data: null, error: null });
     vi.mocked(createAnonClient).mockReturnValue(mockAnonClient as never);
   });
 
@@ -87,7 +88,11 @@ describe('GET /api/storefront/orders/track-order', () => {
 
     expect(response.status).toBe(200);
     expect(data.order.order_number).toBe('#00001234');
-    expect(mockAnonClient.rpc).toHaveBeenCalledTimes(2);
+    expect(
+      mockAnonClient.rpc.mock.calls.filter(
+        ([name]) => name === 'get_order_tracking'
+      )
+    ).toHaveLength(2);
     expect(mockAnonClient.rpc).toHaveBeenNthCalledWith(
       1,
       'get_order_tracking',
@@ -127,7 +132,11 @@ describe('GET /api/storefront/orders/track-order', () => {
 
     expect(response.status).toBe(200);
     expect(data.order.order_number).toBe('ORD-241204-A7K3-2');
-    expect(mockAnonClient.rpc).toHaveBeenCalledTimes(1);
+    expect(
+      mockAnonClient.rpc.mock.calls.filter(
+        ([name]) => name === 'get_order_tracking'
+      )
+    ).toHaveLength(1);
     expect(mockAnonClient.rpc).toHaveBeenCalledWith('get_order_tracking', {
       p_merchant_slug: 'test-store',
       p_order_id: null,
@@ -135,6 +144,66 @@ describe('GET /api/storefront/orders/track-order', () => {
       p_email: null,
       p_tracking_token: 'track-token-123',
     });
+  });
+
+  it('loads the amendment using the same guest proof as the order', async () => {
+    mockAnonClient.rpc
+      .mockResolvedValueOnce({ data: [makeTrackedOrder()], error: null })
+      .mockResolvedValueOnce({
+        data: {
+          state: 'awaiting_refund',
+          holdFulfillment: true,
+          balanceDueMinor: 0,
+          refundOwedMinor: 5000000,
+          documentId: null,
+          documentNumber: null,
+          order: {
+            total: 250000,
+            subtotal: 250000,
+            amount_paid: 300000,
+            payment_status: 'paid',
+            shipping_status: 'cancelled',
+            updated_at: '2026-11-21T20:00:00Z',
+            cancelled_at: '2026-11-21T19:59:00Z',
+            paid_at: null,
+            shipped_at: null,
+            delivered_at: null,
+          },
+          items: [
+            {
+              id: 'fixture-line',
+              name: 'Replacement',
+              quantity: 1,
+              price: 250000,
+            },
+          ],
+        },
+        error: null,
+      });
+    const response = await GET(
+      new NextRequest(
+        'https://example.com/api/storefront/orders/track-order?token=track-token-123&merchant_slug=test-store'
+      )
+    );
+    const data = await response.json();
+    expect(response.status).toBe(200);
+    expect(data.order.amendment.state).toBe('awaiting_refund');
+    expect(data.order.total).toBe(250000);
+    expect(data.order.status).toBe('cancelled');
+    expect(data.timeline.at(-1)).toMatchObject({
+      title: 'Cancelled',
+      timestamp: '2026-11-21T19:59:00Z',
+    });
+    expect(data.items[0].product_name).toBe('Replacement');
+    expect(mockAnonClient.rpc).toHaveBeenCalledWith(
+      'read_paid_order_amendment_tracking',
+      {
+        p_order_id: 'order-123',
+        p_merchant_slug: 'test-store',
+        p_tracking_token: 'track-token-123',
+        p_email: null,
+      }
+    );
   });
 
   it('exposes tax and gift-wrapping components for settlement attribution', async () => {
@@ -160,10 +229,14 @@ describe('GET /api/storefront/orders/track-order', () => {
       data: [makeTrackedOrder({ notification_delivered: true })],
       error: null,
     });
+    mockAnonClient.rpc.mockResolvedValueOnce({ data: null, error: null });
+    mockAnonClient.rpc.mockResolvedValueOnce({ data: true, error: null });
     mockAnonClient.rpc.mockResolvedValueOnce({
       data: [makeTrackedOrder({})],
       error: null,
     });
+    mockAnonClient.rpc.mockResolvedValueOnce({ data: null, error: null });
+    mockAnonClient.rpc.mockResolvedValueOnce({ data: true, error: null });
 
     const request = new NextRequest(
       'https://example.com/api/storefront/orders/track-order?token=track-token-123&merchant_slug=test-store'
@@ -182,10 +255,14 @@ describe('GET /api/storefront/orders/track-order', () => {
       data: [makeTrackedOrder({ payment_method: 'invoice' })],
       error: null,
     });
+    mockAnonClient.rpc.mockResolvedValueOnce({ data: null, error: null });
+    mockAnonClient.rpc.mockResolvedValueOnce({ data: true, error: null });
     mockAnonClient.rpc.mockResolvedValueOnce({
       data: [makeTrackedOrder({})],
       error: null,
     });
+    mockAnonClient.rpc.mockResolvedValueOnce({ data: null, error: null });
+    mockAnonClient.rpc.mockResolvedValueOnce({ data: true, error: null });
 
     const request = new NextRequest(
       'https://example.com/api/storefront/orders/track-order?token=track-token-123&merchant_slug=test-store'
@@ -198,6 +275,52 @@ describe('GET /api/storefront/orders/track-order', () => {
     // Older RPC projections omit the method: mobile gates fail closed.
     expect(legacy.order.payment_method).toBeNull();
     expect(legacy.order.shipping_status).toBe('pending');
+  });
+
+  it('includes server-verified inventory_confirmed proof for paid orders and skips the RPC for unpaid orders', async () => {
+    mockAnonClient.rpc
+      .mockResolvedValueOnce({
+        data: [makeTrackedOrder({ payment_status: 'paid' })],
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: null, error: null })
+      .mockResolvedValueOnce({ data: true, error: null });
+
+    const paidRes = await GET(
+      new NextRequest(
+        'https://example.com/api/storefront/orders/track-order?token=track-token-123&merchant_slug=test-store'
+      )
+    );
+    expect(paidRes.status).toBe(200);
+    expect((await paidRes.json()).order.inventory_confirmed).toBe(true);
+    expect(mockAnonClient.rpc).toHaveBeenCalledWith(
+      'get_order_inventory_proof',
+      {
+        p_order_id: 'order-123',
+        p_tracking_token: 'track-token-123',
+        p_email: null,
+      }
+    );
+
+    mockAnonClient.rpc.mockClear();
+    mockAnonClient.rpc
+      .mockResolvedValueOnce({
+        data: [makeTrackedOrder({ payment_status: 'unpaid' })],
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: null, error: null });
+
+    const unpaidRes = await GET(
+      new NextRequest(
+        'https://example.com/api/storefront/orders/track-order?token=track-token-123&merchant_slug=test-store'
+      )
+    );
+    expect(unpaidRes.status).toBe(200);
+    expect((await unpaidRes.json()).order.inventory_confirmed).toBe(false);
+    expect(mockAnonClient.rpc).not.toHaveBeenCalledWith(
+      'get_order_inventory_proof',
+      expect.anything()
+    );
   });
 
   it('normalizes a legacy canceled row to cancelled with no delivery estimate', async () => {
@@ -245,5 +368,127 @@ describe('GET /api/storefront/orders/track-order', () => {
         (event: { title: string }) => event.title === 'Processing'
       )
     ).toBe(false);
+  });
+
+  it('forwards SSoT can_cancel flag from get_order_tracking', async () => {
+    mockAnonClient.rpc.mockResolvedValue({
+      data: [makeTrackedOrder({ can_cancel: true })],
+      error: null,
+    });
+
+    const request = new NextRequest(
+      'https://example.com/api/storefront/orders/track-order?token=track-token-123&merchant_slug=test-store'
+    );
+
+    const response = await GET(request);
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.order.can_cancel).toBe(true);
+  });
+
+  it('reports awaiting_payment instead of placed for unpaid non-POD orders', async () => {
+    mockAnonClient.rpc.mockResolvedValue({
+      data: [
+        makeTrackedOrder({
+          shipping_status: 'pending',
+          payment_status: 'unpaid',
+          payment_method: 'bank_transfer',
+        }),
+      ],
+      error: null,
+    });
+
+    const request = new NextRequest(
+      'https://example.com/api/storefront/orders/track-order?token=track-token-123&merchant_slug=test-store'
+    );
+
+    const response = await GET(request);
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.order.status).toBe('awaiting_payment');
+    expect(data.estimated_delivery).toBeNull();
+    expect(
+      data.timeline.map((event: { title: string }) => event.title)
+    ).toEqual(['Order Created', 'Awaiting Payment']);
+  });
+
+  it('reports payment_failed instead of placed when payment has failed', async () => {
+    mockAnonClient.rpc.mockResolvedValue({
+      data: [
+        makeTrackedOrder({
+          shipping_status: 'pending',
+          payment_status: 'failed',
+          payment_method: 'credit_direct',
+        }),
+      ],
+      error: null,
+    });
+
+    const request = new NextRequest(
+      'https://example.com/api/storefront/orders/track-order?token=track-token-123&merchant_slug=test-store'
+    );
+
+    const response = await GET(request);
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.order.status).toBe('payment_failed');
+    expect(data.estimated_delivery).toBeNull();
+    expect(
+      data.timeline.map((event: { title: string }) => event.title)
+    ).toEqual(['Order Created', 'Payment Failed']);
+  });
+
+  it('keeps pay_on_delivery unpaid orders as placed', async () => {
+    mockAnonClient.rpc.mockResolvedValue({
+      data: [
+        makeTrackedOrder({
+          shipping_status: 'pending',
+          payment_status: 'unpaid',
+          payment_method: 'pay_on_delivery',
+        }),
+      ],
+      error: null,
+    });
+
+    const request = new NextRequest(
+      'https://example.com/api/storefront/orders/track-order?token=track-token-123&merchant_slug=test-store'
+    );
+
+    const response = await GET(request);
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.order.status).toBe('placed');
+    expect(data.estimated_delivery).not.toBeNull();
+    expect(
+      data.timeline.map((event: { title: string }) => event.title)
+    ).toEqual(['Order Placed']);
+  });
+
+  it('reports cancelled with no delivery estimate when payment is refunded', async () => {
+    mockAnonClient.rpc.mockResolvedValue({
+      data: [
+        makeTrackedOrder({
+          shipping_status: 'pending',
+          payment_status: 'refunded',
+          payment_method: 'paystack',
+        }),
+      ],
+      error: null,
+    });
+
+    const request = new NextRequest(
+      'https://example.com/api/storefront/orders/track-order?token=track-token-123&merchant_slug=test-store'
+    );
+
+    const response = await GET(request);
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.order.status).toBe('cancelled');
+    expect(data.estimated_delivery).toBeNull();
   });
 });

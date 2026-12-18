@@ -31,7 +31,11 @@ export type ShippingProviderCode = (typeof SHIPPING_PROVIDER_CODES)[number];
  * timeout or transport error, this means the caller can safely allow a retry.
  */
 export class ShippingBookingRejectedError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    /** Carrier reference when a shipment already exists at the carrier. */
+    readonly providerReference?: string
+  ) {
     super(message);
     this.name = 'ShippingBookingRejectedError';
   }
@@ -79,6 +83,7 @@ export interface ShippingAddress {
 // =============================================================================
 
 export interface ShipmentItem {
+  product_id?: string;
   name: string;
   quantity: number;
   weight: number; // kg
@@ -103,8 +108,12 @@ export interface QuoteRequest {
   items: ShipmentItem[];
   shipmentType: 'domestic' | 'international';
   deliveryPreference?: 'door' | 'pickup_station';
+  /** Requests strictly the single GoStandard HomeDelivery quote (1 HTTP `/price/v3` call, no express/station expansion). */
+  standardDoorOnly?: boolean;
   /** Server-attested provenance for owner-scoped Admin order quotes. */
   admin_order_provenance?: 'server_gigl_v1';
+  /** Optional caller cancellation signal for aborting in-flight provider HTTP work. */
+  signal?: AbortSignal;
 }
 
 export interface ShippingQuote {

@@ -156,5 +156,22 @@ describe('shared_cart binding identity', () => {
     // that serialization (and therefore the hash) is unchanged.
     expect(payload.shared_cart).toBeUndefined();
     expect(JSON.stringify(payload)).not.toContain('shared_cart');
+    expect(payload.invoice_due_days).toBeUndefined();
+    expect(JSON.stringify(payload)).not.toContain('invoice_due_days');
+  });
+
+  it('distinguishes invoice_due_days presets in the idempotency payload', () => {
+    const threeDays = buildOrderIdempotencyPayload({
+      ...base,
+      invoice_due_days: 3,
+    });
+    const fourteenDays = buildOrderIdempotencyPayload({
+      ...base,
+      invoice_due_days: 14,
+    });
+
+    expect(threeDays.invoice_due_days).toBe(3);
+    expect(fourteenDays.invoice_due_days).toBe(14);
+    expect(threeDays).not.toEqual(fourteenDays);
   });
 });

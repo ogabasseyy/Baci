@@ -265,6 +265,62 @@ describe('finalizeOrderGatewayPayment', () => {
     );
   });
 
+  it('reports sideEffectsIncomplete when a side-effect step failed', async () => {
+    mocks.completeOrderGatewayPayment.mockResolvedValue(completion());
+    mocks.ensurePaidOrderInventoryConfirmed.mockResolvedValue(undefined);
+    mocks.runPaidOrderSideEffects.mockResolvedValue({
+      concurrentTakeoverSteps: [],
+      failedSteps: [{ error: 'smtp down', step: 'paid_email' }],
+      ranSteps: [],
+      skippedSteps: [],
+    });
+
+    const outcome = await finalizeOrderGatewayPayment(
+      baseArgs(buildSupabase({ data: richOrderRow }))
+    );
+
+    expect(outcome).toMatchObject({
+      kind: 'completed',
+      sideEffectsIncomplete: true,
+    });
+  });
+
+  it('reports sideEffectsIncomplete when a failed step was skipped in its backoff', async () => {
+    mocks.completeOrderGatewayPayment.mockResolvedValue(completion());
+    mocks.ensurePaidOrderInventoryConfirmed.mockResolvedValue(undefined);
+    mocks.runPaidOrderSideEffects.mockResolvedValue({
+      concurrentTakeoverSteps: [],
+      failedSteps: [],
+      incompleteSkippedSteps: ['merchant_settlement'],
+      ranSteps: ['paid_email'],
+      skippedSteps: ['merchant_settlement'],
+    });
+
+    const outcome = await finalizeOrderGatewayPayment(
+      baseArgs(buildSupabase({ data: richOrderRow }))
+    );
+
+    expect(outcome).toMatchObject({
+      kind: 'completed',
+      sideEffectsIncomplete: true,
+    });
+  });
+
+  it('reports sideEffectsIncomplete when the side-effect runner throws', async () => {
+    mocks.completeOrderGatewayPayment.mockResolvedValue(completion());
+    mocks.ensurePaidOrderInventoryConfirmed.mockResolvedValue(undefined);
+    mocks.runPaidOrderSideEffects.mockRejectedValue(new Error('boom'));
+
+    const outcome = await finalizeOrderGatewayPayment(
+      baseArgs(buildSupabase({ data: richOrderRow }))
+    );
+
+    expect(outcome).toMatchObject({
+      kind: 'completed',
+      sideEffectsIncomplete: true,
+    });
+  });
+
   it('forwards the email attempt cap to the paid-order side effects', async () => {
     mocks.completeOrderGatewayPayment.mockResolvedValue(completion());
     mocks.ensurePaidOrderInventoryConfirmed.mockResolvedValue(undefined);

@@ -74,6 +74,17 @@ describe('cart-storage', () => {
     );
   });
 
+  it('repairs old Santa line IDs without rewriting a confirmed shared cart ID', () => {
+    const santaOfferId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const santa = makeCartItem({ isSantaOffer: true, santaOfferId });
+    const shared = { ...santa, cartItemId: 'line', serverLineId: 'line' };
+    saveCartToStorage([santa, shared], 'ogabassey');
+    const [local, confirmed] = getCartFromStorage('ogabassey');
+    expect(local.cartItemId).not.toBe(santa.id);
+    expect(confirmed.cartItemId).toBe('line');
+    expect(generateCartItemId(santa.id, { santaOfferId })).toBe(santa.id);
+  });
+
   it('filters invalid storage entries and coerces price and quantity values', () => {
     localStorage.setItem(
       'baci-cart-ogabassey-guest',

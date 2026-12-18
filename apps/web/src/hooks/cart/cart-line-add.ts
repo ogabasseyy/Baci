@@ -1,5 +1,10 @@
+import {
+  isAccessoryOrGiftItem,
+  isAssuranceEligibleItem,
+} from '@baci/shared/insurance';
 import { resolveAddedLineAssurance } from '@baci/shared/lib';
 import type { Product } from '@/lib/products';
+import { canAddVerifiedVariant } from './can-add-verified-variant';
 import {
   capAddedSimpleLineQuantity,
   type SimpleLineAddCaps,
@@ -7,6 +12,7 @@ import {
 import { DEFAULT_ASSURANCE_RATE, generateCartItemId } from './cart-storage';
 import type { AddToCartOptions, CartItem } from './cart-types';
 import { findMergingCartLineIndex } from './find-merging-cart-line';
+import { canAddSantaOffer } from './santa-offer-add';
 
 export interface StorefrontCartLineAddAssurance {
   smartCartProEnabled: boolean;
@@ -20,6 +26,7 @@ export interface StorefrontCartLineAddInput {
   product: Product;
   productForCart: Product;
   normalizedOptions?: AddToCartOptions;
+  currency?: string | null;
   quantity: number;
   lineInstanceId?: string;
   caps: SimpleLineAddCaps;
@@ -39,11 +46,34 @@ export function applyStorefrontCartLineAdd({
   product,
   productForCart,
   normalizedOptions,
+  currency,
   quantity,
   lineInstanceId,
   caps,
   assurance,
 }: StorefrontCartLineAddInput): CartItem[] {
+  // The provider serializes same-tick adds through previousCart, even across
+  // different cards. Only explicit SKU projections carry SKU-level stock.
+  const sku =
+    normalizedOptions?.verifiedVariant === true && normalizedOptions.variantId;
+  if (
+    sku &&
+    !canAddVerifiedVariant(previousCart, productForCart, sku, quantity)
+  )
+    return previousCart;
+  const santaOffer = normalizedOptions?.santaOffer;
+  if (
+    santaOffer &&
+    !canAddSantaOffer(
+      santaOffer,
+      productForCart,
+      quantity,
+      previousCart.some((line) => line.id === productForCart.id),
+      currency
+    )
+  ) {
+    return previousCart;
+  }
   const cartItemId = generateCartItemId(productForCart.id, normalizedOptions);
   const existingIndex = findMergingCartLineIndex(
     previousCart,
@@ -99,6 +129,31 @@ export function applyStorefrontCartLineAdd({
   if ('keepPrevious' in capped) {
     return previousCart;
   }
+  const effectivePrice =
+    santaOffer && santaOffer.grantedPrice < productForCart.price
+      ? santaOffer.grantedPrice
+      : productForCart.price;
+  const assuranceInput = {
+    name: productForCart.name,
+    brand: productForCart.brand,
+    category:
+      productForCart.category ?? productForCart.categories?.name ?? null,
+    categorySlug:
+      productForCart.category_slug ?? productForCart.categories?.slug ?? null,
+    price: effectivePrice,
+    isQuizGift: assurance.hasQuizVoucher,
+  };
+  const freshHasAssurance =
+    normalizedOptions?.hasAssurance === undefined &&
+    (isAccessoryOrGiftItem(assuranceInput) ||
+      !isAssuranceEligibleItem(assuranceInput))
+      ? false
+      : resolveAddedLineAssurance(
+          normalizedOptions?.hasAssurance,
+          undefined,
+          assurance
+        );
+
   return [
     ...previousCart,
     {
@@ -122,12 +177,19 @@ export function applyStorefrontCartLineAdd({
       offerId: normalizedOptions?.offerId,
       quizAwardId: normalizedOptions?.quizAwardId,
       quizVoucherToken: normalizedOptions?.quizVoucherToken,
-      negotiationStatus: 'none',
-      hasAssurance: resolveAddedLineAssurance(
-        normalizedOptions?.hasAssurance,
-        undefined,
-        assurance
-      ),
+      ...(santaOffer
+        ? {
+            isSantaOffer: true,
+            santaOfferId: santaOffer.santaOfferId,
+            ...(santaOffer.grantedPrice < productForCart.price
+              ? {
+                  negotiatedPrice: santaOffer.grantedPrice,
+                  negotiationStatus: 'accepted' as const,
+                }
+              : { negotiationStatus: 'none' as const }),
+          }
+        : { negotiationStatus: 'none' as const }),
+      hasAssurance: freshHasAssurance,
       assuranceRate: DEFAULT_ASSURANCE_RATE,
     },
   ];

@@ -10,11 +10,11 @@ import type { CartMergeConflict } from '@/lib/cart/merge';
 import type { Product } from '@/lib/products';
 import type {
   AddToCartOptions,
-  CartItem,
   SharedCartDisplayItem,
   SharedCartImportStatus,
   SharedCartSyncStatus,
 } from './cart-types';
+import { canSendQueuedSantaAdd } from './santa-offer-add';
 import type { ExperienceCartHostPort } from './shared-cart-experience-runtime';
 
 import {
@@ -29,6 +29,7 @@ export interface UseSharedCartOptions {
   merchantSlug: string | null;
   sessionGeneration: number;
   enabled?: boolean;
+  bindingPending?: boolean;
   /** Task 8 wires the live subscription; until then the fallback poll owns convergence. */
   realtimeConnected?: boolean;
   realtimeEnabled?: boolean;
@@ -39,7 +40,15 @@ export interface UseSharedCartOptions {
 export interface UseSharedCartResult {
   experienceCommandPort?: ExperienceCartHostPort;
   cart: SharedCartDisplayItem[];
+  /**
+   * This tab's own lines without a sibling tab's preview. Anything that
+   * issues a command or checks capacity reads this, never the previewed
+   * `cart`. Absent when it is the same list as `cart`.
+   */
+  ownCart?: SharedCartDisplayItem[];
   cartId: string | null;
+  /** From this tab's snapshot or the bound merchant while provisioning. */
+  cartCurrency?: string | null;
   version: number | null;
   isTerminal: boolean;
   cartCount: number;
@@ -54,7 +63,7 @@ export interface UseSharedCartResult {
     product: Product,
     quantity?: number,
     options?: AddToCartOptions
-  ) => void;
+  ) => number;
   removeFromCart: (cartItemIdOrProductId: string, variantId?: string) => void;
   updateQuantity: (
     cartItemIdOrProductId: string,
@@ -72,6 +81,8 @@ export interface UseSharedCartResult {
   ) => void;
   /** Refetches the authoritative snapshot (checkout review refresh). */
   refreshSharedCart: () => Promise<void>;
+  /** Ensures the delegated cart has an active session proof for host integrations. */
+  ensureCartSession: () => Promise<EnsureCartResult>;
 }
 
 export type AdoptOutcome =
@@ -92,9 +103,11 @@ export type EnsureCartResult =
   | { ok: false; code: CartErrorCode; retryable: boolean }
   | null;
 
-export const FALLBACK_POLL_MS = 15_000;
+export const FALLBACK_POLL_MS = 60_000;
 
-export const RECONCILE_POLL_MS = 60_000;
+export const RECONCILE_POLL_MS = 180_000;
+
+export const PROVISION_RETRY_MS = 15_000;
 
 export const FETCH_COALESCE_MS = 5_000;
 
@@ -102,7 +115,7 @@ export const RETRY_BASE_MS = 1_000;
 
 export const RETRY_MAX_MS = 30_000;
 
-export const MAX_AUTO_RETRIES = 5;
+export { MAX_AUTO_RETRIES } from './shared-cart-display';
 
 export const ADOPT_RETRY_BASE_MS = 1_000;
 
@@ -146,9 +159,18 @@ export function targetForLine(
   return { kind: 'identity', key: cartLineIdentity(cartItemToIdentity(line)) };
 }
 
-export function seedProducts(cached: CartItem[]): Record<string, Product> {
+export function seedProducts(
+  cached: SharedCartDisplayItem[]
+): Record<string, Product> {
   const products: Record<string, Product> = {};
   for (const item of cached) {
+    // Old confirmed entries carry no catalog status. Recheck them once
+    // instead of treating the cached display fields as catalog data.
+    if (
+      item.catalogPlaceholder === true ||
+      (item.serverLineId && item.catalogPlaceholder !== false)
+    )
+      continue;
     products[cartLineIdentity(cartItemToIdentity(item))] = item as Product;
   }
   return products;
@@ -196,21 +218,15 @@ export function buildCommand(
     return { type: 'replace', lines: intent.lines };
   if (intent.kind === 'clear') return { type: 'clear' };
   if (intent.kind === 'add') {
+    if (!canSendQueuedSantaAdd(intent, state.confirmed)) return null;
     if (intent.input) {
       return {
-        ...(intent.input.negotiatedUnitPriceMinor != null
-          ? {
-              negotiatedUnitPriceMinor: intent.input.negotiatedUnitPriceMinor,
-            }
-          : {}),
-        ...(intent.input.negotiationStatus
-          ? { negotiationStatus: intent.input.negotiationStatus }
-          : {}),
-        ...(intent.input.voucherToken
-          ? { voucherToken: intent.input.voucherToken }
-          : {}),
-        ...(intent.input.voucherAwardId
-          ? { voucherAwardId: intent.input.voucherAwardId }
+        negotiatedUnitPriceMinor: intent.input.negotiatedUnitPriceMinor,
+        negotiationStatus: intent.input.negotiationStatus,
+        voucherToken: intent.input.voucherToken,
+        voucherAwardId: intent.input.voucherAwardId,
+        ...(intent.input.isSantaOffer
+          ? { isSantaOffer: true, santaOfferId: intent.input.santaOfferId }
           : {}),
         item: intent.input.item,
         quantity: intent.quantity,
@@ -248,6 +264,12 @@ export function buildCommand(
         ? {
             voucherAwardId: (intent.attachments?.voucherAwardId ??
               intent.options?.quizAwardId) as string,
+          }
+        : {}),
+      ...(intent.attachments?.isSantaOffer || intent.options?.santaOffer
+        ? {
+            isSantaOffer: true,
+            santaOfferId: intent.options?.santaOffer?.santaOfferId,
           }
         : {}),
       item,

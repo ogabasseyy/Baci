@@ -1,0 +1,7 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["BaciQuizAppCheckModule"] },
+  "android": {
+    "modules": ["expo.modules.baciquizappcheck.BaciQuizAppCheckModule"]
+  }
+}

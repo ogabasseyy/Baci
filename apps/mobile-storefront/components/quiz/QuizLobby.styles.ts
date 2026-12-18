@@ -1,4 +1,5 @@
 import { StyleSheet } from 'react-native';
+import { QUIZ_TILE } from './quiz-stage-colors';
 import type { QuizThemeColors } from './quiz-theme';
 
 export function createQuizLobbyStyles(colors: QuizThemeColors) {
@@ -54,7 +55,7 @@ export function createQuizLobbyStyles(colors: QuizThemeColors) {
       justifyContent: 'space-between',
     },
     prizeMoment: {
-      color: colors.primary,
+      color: colors.warning,
       fontSize: 13,
       fontWeight: '800',
       letterSpacing: 1.2,
@@ -78,7 +79,14 @@ export function createQuizLobbyStyles(colors: QuizThemeColors) {
       fontWeight: '900',
       letterSpacing: 1,
     },
-    prizeStage: { alignItems: 'center', flexDirection: 'row', minHeight: 156 },
+    prizeStage: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      minHeight: 172,
+      paddingLeft: 20,
+      paddingRight: 10,
+      paddingVertical: 8,
+    },
     prizeCopy: { flex: 1, gap: 8, zIndex: 1 },
     prizeImageFrame: {
       alignItems: 'center',
@@ -89,21 +97,31 @@ export function createQuizLobbyStyles(colors: QuizThemeColors) {
     },
     prizeImage: { height: 150, transform: [{ rotate: '9deg' }], width: 125 },
     eventTitle: {
-      color: colors.textSecondary,
-      fontSize: 13,
+      color: '#B91C1C',
+      fontFamily: 'serif',
+      fontSize: 15,
+      fontStyle: 'italic',
       fontWeight: '700',
+      letterSpacing: 0.2,
+    },
+    eventTitleAccent: {
+      color: '#B91C1C',
+      fontFamily: 'serif',
+      fontStyle: 'italic',
+      fontWeight: '900',
     },
     eventPrize: {
-      color: colors.text,
-      fontSize: 27,
+      color: QUIZ_TILE.text,
+      fontSize: 22,
       fontWeight: '900',
-      letterSpacing: -0.7,
+      letterSpacing: -0.5,
+      lineHeight: 27,
     },
     prizeCondition: {
       alignSelf: 'flex-start',
-      backgroundColor: colors.primaryLowOpacity,
+      backgroundColor: '#FDE7E7',
       borderRadius: 999,
-      color: colors.primary,
+      color: '#B91C1C',
       fontSize: 12,
       fontWeight: '800',
       overflow: 'hidden',
@@ -119,12 +137,16 @@ export function createQuizLobbyStyles(colors: QuizThemeColors) {
       width: 8,
     },
     countdownValue: {
-      color: colors.text,
+      color: colors.warning,
       fontSize: 22,
       fontVariant: ['tabular-nums'],
       fontWeight: '900',
     },
-    countdownLabel: { color: colors.textSecondary, fontSize: 13 },
+    countdownLabel: {
+      color: colors.textSecondary,
+      fontSize: 13,
+      fontWeight: '600',
+    },
     timingStrip: {
       alignItems: 'center',
       borderBottomColor: colors.border,
@@ -133,13 +155,18 @@ export function createQuizLobbyStyles(colors: QuizThemeColors) {
       borderTopWidth: 1,
       flexDirection: 'row',
       flexWrap: 'wrap',
-      gap: 7,
+      gap: 8,
       paddingVertical: 12,
+    },
+    timingItem: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: 4,
     },
     timingFact: {
       color: colors.textSecondary,
       fontSize: 12,
-      fontWeight: '600',
+      fontWeight: '700',
     },
     timingDot: { color: colors.muted },
     primaryButtonBox: {
@@ -158,13 +185,13 @@ export function createQuizLobbyStyles(colors: QuizThemeColors) {
       alignItems: 'center',
       borderRadius: 14,
       justifyContent: 'center',
-      minHeight: 50,
+      minHeight: 54,
       paddingHorizontal: 16,
     },
     primaryButtonText: {
       color: colors.primaryForeground,
-      fontSize: 16,
-      fontWeight: '800',
+      fontSize: 17,
+      fontWeight: '900',
     },
     disabledButtonText: {
       color: colors.textSecondary,
@@ -172,8 +199,10 @@ export function createQuizLobbyStyles(colors: QuizThemeColors) {
       fontWeight: '800',
     },
     everySecond: {
-      color: colors.textSecondary,
+      color: colors.warning,
       fontSize: 12,
+      fontWeight: '700',
+      letterSpacing: 0.3,
       textAlign: 'center',
     },
     rulesLink: {
@@ -194,7 +223,7 @@ export function createQuizLobbyStyles(colors: QuizThemeColors) {
       justifyContent: 'flex-end',
     },
     rulesSheet: {
-      backgroundColor: colors.card,
+      backgroundColor: '#2A0E11',
       borderTopLeftRadius: 28,
       borderTopRightRadius: 28,
       gap: 22,

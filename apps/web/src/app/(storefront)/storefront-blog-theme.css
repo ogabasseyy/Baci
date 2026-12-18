@@ -1,0 +1,7 @@
+/* Override the store-primary utility only for links inside the system theme. */
+@media (prefers-color-scheme: dark) {
+  .storefront-variant-ogabassey.storefront-mode-system
+    :is(a.text-store-primary, a:hover.hover\:text-store-primary) {
+    color: var(--storefront-dark-accent);
+  }
+}

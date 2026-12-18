@@ -211,4 +211,114 @@ describe('deriveCheckoutScreenModel', () => {
       false
     );
   });
+
+  it('hides discount input for accepted negotiated/Santa lines and keeps it visible for pending, rejected, or non-negotiated lines', () => {
+    const acceptedLegacyInput = makeInput();
+    acceptedLegacyInput.display.checkoutCart = [
+      {
+        ...acceptedLegacyInput.display.checkoutCart[0],
+        price: 100_000,
+        negotiatedPrice: 85_000,
+        negotiationStatus: 'accepted',
+      },
+    ];
+    expect(
+      deriveCheckoutScreenModel(acceptedLegacyInput).summary.presentation
+        .discount.visible
+    ).toBe(false);
+
+    const acceptedSharedCartInput = makeInput();
+    acceptedSharedCartInput.display.checkoutCart = [
+      {
+        ...acceptedSharedCartInput.display.checkoutCart[0],
+        price: 85_000,
+        negotiatedPrice: 85_000,
+        negotiationStatus: 'accepted',
+      },
+    ];
+    expect(
+      deriveCheckoutScreenModel(acceptedSharedCartInput).summary.presentation
+        .discount.visible
+    ).toBe(false);
+
+    const pendingInput = makeInput();
+    pendingInput.display.checkoutCart = [
+      {
+        ...pendingInput.display.checkoutCart[0],
+        price: 100_000,
+        negotiatedPrice: 85_000,
+        negotiationStatus: 'pending',
+      },
+    ];
+    expect(
+      deriveCheckoutScreenModel(pendingInput).summary.presentation.discount
+        .visible
+    ).toBe(true);
+
+    const rejectedInput = makeInput();
+    rejectedInput.display.checkoutCart = [
+      {
+        ...rejectedInput.display.checkoutCart[0],
+        price: 100_000,
+        negotiatedPrice: 85_000,
+        negotiationStatus: 'rejected',
+      },
+    ];
+    expect(
+      deriveCheckoutScreenModel(rejectedInput).summary.presentation.discount
+        .visible
+    ).toBe(true);
+
+    const nonNegotiatedInput = makeInput();
+    nonNegotiatedInput.display.checkoutCart = [
+      {
+        ...nonNegotiatedInput.display.checkoutCart[0],
+        price: 100_000,
+        negotiatedPrice: undefined,
+        negotiationStatus: 'none',
+      },
+    ];
+    expect(
+      deriveCheckoutScreenModel(nonNegotiatedInput).summary.presentation
+        .discount.visible
+    ).toBe(true);
+  });
+
+  it('keeps payment delivery validation unlocked when switching payment method on a resumed order without a live cart', () => {
+    const order: ResumedOrder = {
+      id: 'order-oxy-1',
+      short_id: 'ORD-101',
+      tracking_token: 'tracking-token',
+      total: 107_500,
+      shipping_cost: 2_500,
+      customer_name: 'Ada Okon',
+      customer_email: 'ada@example.test',
+      customer_phone: '+2348031234567',
+      shipping_address: {
+        address: '12 Broad Street',
+        city: 'Lagos Island',
+        state: 'Lagos',
+        phone: '+2348031234567',
+      },
+      items: [
+        {
+          id: 'item-1',
+          product_id: 'product-1',
+          product_name: 'Phone',
+          quantity: 1,
+          price: 105_000,
+        },
+      ],
+    };
+    const input = makeInput({
+      resumedOrder: order,
+      hasCheckoutCartItems: false,
+    });
+    input.display.checkoutCart = [];
+    input.sessions.attempt.preferredGateway = null;
+    input.sessions.delivery.validation.isValid = false;
+    expect(deriveCheckoutScreenModel(input).steps.payment.isDeliveryValid).toBe(
+      true
+    );
+  });
 });

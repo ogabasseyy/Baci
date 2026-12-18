@@ -16,126 +16,24 @@ import {
 } from '@/lib/committed-snapshot-store';
 import { runWhenPageActivated } from '@/lib/dom/run-when-page-activated';
 import type { Product } from '../types';
-
-interface ToastState {
-  show: boolean;
-  message: string;
-  type: 'add' | 'remove';
-}
-
-interface V2SavedContextType {
-  savedItems: Product[];
-  toggleSaved: (product: Product) => void;
-  isSaved: (productId: number | string) => boolean;
-  toastState: ToastState;
-  dismissToast: () => void;
-}
+import { readSavedItemsFromStorage } from './read-saved-items-storage';
+import {
+  type PendingSavedAction,
+  reconcilePendingSavedActions,
+  SAVED_STORAGE_KEY,
+  SERVER_SAVED_CONTEXT_FALLBACK,
+  type ToastState,
+  toggleSavedListItem,
+  type V2SavedContextType,
+  warnMissingSavedProvider,
+  warnSavedStorageUnavailable,
+  writeSavedItemsToStorage,
+} from './v2-saved-storage-helpers';
 
 const V2SavedContext = createContext<
   CommittedSnapshotStore<V2SavedContextType> | undefined
 >(undefined);
-const SAVED_STORAGE_KEY = 'ogabassey_v2_saved';
 const STORAGE_HYDRATION_TIMEOUT_MS = 1200;
-let hasWarnedMissingSavedProvider = false;
-
-const SERVER_SAVED_CONTEXT_FALLBACK: V2SavedContextType = {
-  savedItems: [],
-  toggleSaved: () => undefined,
-  isSaved: () => false,
-  toastState: {
-    show: false,
-    message: '',
-    type: 'add',
-  },
-  dismissToast: () => undefined,
-};
-
-function warnSavedStorageUnavailable(error: unknown) {
-  console.warn('Saved items storage is unavailable', error);
-}
-
-function warnMissingSavedProvider() {
-  if (hasWarnedMissingSavedProvider) {
-    return;
-  }
-
-  hasWarnedMissingSavedProvider = true;
-  console.warn('V2SavedProvider is missing; using inert saved-items fallback');
-}
-
-function hasRequiredStoredString(
-  value: Record<string, unknown>,
-  key: 'image' | 'name' | 'price'
-) {
-  const fieldValue = value[key];
-  return typeof fieldValue === 'string' && fieldValue.trim().length > 0;
-}
-
-function isStoredSavedProduct(value: unknown): value is Product {
-  if (typeof value !== 'object' || value === null) {
-    return false;
-  }
-
-  const product = value as Record<string, unknown>;
-  const hasValidId =
-    (typeof product.id === 'string' && product.id.trim().length > 0) ||
-    typeof product.id === 'number';
-
-  return (
-    hasValidId &&
-    hasRequiredStoredString(product, 'name') &&
-    hasRequiredStoredString(product, 'price') &&
-    hasRequiredStoredString(product, 'image') &&
-    typeof product.description === 'string'
-  );
-}
-
-function warnInvalidSavedStorageData() {
-  console.warn('Saved items storage returned invalid data');
-}
-
-function readSavedItemsFromStorage(): Product[] {
-  let stored: string | null = null;
-
-  try {
-    stored = window.localStorage.getItem(SAVED_STORAGE_KEY);
-  } catch (error) {
-    warnSavedStorageUnavailable(error);
-    return [];
-  }
-
-  if (!stored) {
-    return [];
-  }
-
-  try {
-    const parsedSavedItems: unknown = JSON.parse(stored);
-
-    if (Array.isArray(parsedSavedItems)) {
-      const validSavedItems = parsedSavedItems.filter(isStoredSavedProduct);
-
-      if (validSavedItems.length !== parsedSavedItems.length) {
-        warnInvalidSavedStorageData();
-      }
-
-      return validSavedItems;
-    }
-
-    warnInvalidSavedStorageData();
-    return [];
-  } catch (error) {
-    console.error('Failed to parse saved items', error);
-    return [];
-  }
-}
-
-function writeSavedItemsToStorage(savedItems: Product[]) {
-  try {
-    window.localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(savedItems));
-  } catch (error) {
-    warnSavedStorageUnavailable(error);
-  }
-}
 
 export const useV2Saved = () => {
   const store = use(V2SavedContext);
@@ -155,9 +53,10 @@ export const useV2Saved = () => {
 const getSavedFallback = () => SERVER_SAVED_CONTEXT_FALLBACK;
 const subscribeToMissingSaved = () => () => undefined;
 
-export const V2SavedProvider: React.FC<{ children: React.ReactNode }> = ({
-  children,
-}) => {
+export const V2SavedProvider: React.FC<{
+  children: React.ReactNode;
+  enabled?: boolean;
+}> = ({ children, enabled = true }) => {
   const [savedItems, setSavedItems] = useState<Product[]>([]);
   const [hasHydratedStorage, setHasHydratedStorage] = useState(false);
   const [toastState, setToastState] = useState<ToastState>({
@@ -166,13 +65,29 @@ export const V2SavedProvider: React.FC<{ children: React.ReactNode }> = ({
     type: 'add',
   });
   const hasHydratedStorageRef = useRef(false);
+  const pendingActionsRef = useRef<PendingSavedAction[]>([]);
+  const unhydratedItemsRef = useRef<Product[]>([]);
 
   const hydrateSavedItems = () => {
-    if (typeof window === 'undefined' || hasHydratedStorageRef.current) {
+    if (
+      !enabled ||
+      typeof window === 'undefined' ||
+      hasHydratedStorageRef.current
+    ) {
       return null;
     }
 
-    const nextSavedItems = readSavedItemsFromStorage();
+    const storedItems = readSavedItemsFromStorage(
+      SAVED_STORAGE_KEY,
+      warnSavedStorageUnavailable
+    );
+    const pendingActions = pendingActionsRef.current;
+    pendingActionsRef.current = [];
+    unhydratedItemsRef.current = [];
+    const nextSavedItems =
+      pendingActions.length > 0
+        ? reconcilePendingSavedActions(storedItems, pendingActions)
+        : storedItems;
 
     hasHydratedStorageRef.current = true;
     setHasHydratedStorage(true);
@@ -181,8 +96,18 @@ export const V2SavedProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   useEffect(() => {
-    if (typeof window === 'undefined' || hasHydratedStorageRef.current) {
+    if (
+      !enabled ||
+      typeof window === 'undefined' ||
+      hasHydratedStorageRef.current
+    ) {
       return undefined;
+    }
+
+    if (pendingActionsRef.current.length > 0) {
+      return runWhenPageActivated(() => {
+        hydrateSavedItems();
+      });
     }
 
     let cancelActivationGate: (() => void) | undefined;
@@ -231,38 +156,47 @@ export const V2SavedProvider: React.FC<{ children: React.ReactNode }> = ({
         window.cancelIdleCallback?.(idleCallbackId);
       }
     };
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && hasHydratedStorage) {
+    if (enabled && typeof window !== 'undefined' && hasHydratedStorage) {
       writeSavedItemsToStorage(savedItems);
     }
-  }, [hasHydratedStorage, savedItems]);
+  }, [enabled, hasHydratedStorage, savedItems]);
 
   const toggleSaved = (product: Product) => {
     const hydratedSavedItems = hydrateSavedItems();
+
+    if (!enabled && !hasHydratedStorageRef.current) {
+      const { action, nextList } = toggleSavedListItem(
+        unhydratedItemsRef.current,
+        product
+      );
+      unhydratedItemsRef.current = nextList;
+      pendingActionsRef.current.push({ action, product });
+      setSavedItems(nextList);
+      setToastState({
+        show: true,
+        message:
+          action === 'add' ? 'Added to Saved Items' : 'Removed from Saved',
+        type: action,
+      });
+      return;
+    }
 
     setSavedItems((prev) => {
       // First interaction may synchronously hydrate storage and enqueue that
       // state update in the same React batch; prefer the freshly-read storage
       // snapshot, otherwise use the already-hydrated state.
       const source = hydratedSavedItems ?? prev;
-      // Ensure we compare IDs correctly (handle string/number mismatch if any)
-      const exists = source.some((p) => String(p.id) === String(product.id));
-      if (exists) {
-        setToastState({
-          show: true,
-          message: 'Removed from Saved',
-          type: 'remove',
-        });
-        return source.filter((p) => String(p.id) !== String(product.id));
-      }
+      const { action, nextList } = toggleSavedListItem(source, product);
       setToastState({
         show: true,
-        message: 'Added to Saved Items',
-        type: 'add',
+        message:
+          action === 'add' ? 'Added to Saved Items' : 'Removed from Saved',
+        type: action,
       });
-      return [...source, product];
+      return nextList;
     });
   };
 
@@ -274,7 +208,14 @@ export const V2SavedProvider: React.FC<{ children: React.ReactNode }> = ({
     setToastState((prev) => ({ ...prev, show: false }));
   };
 
-  const value = { savedItems, toggleSaved, isSaved, toastState, dismissToast };
+  const value = {
+    isHydrated: hasHydratedStorage,
+    savedItems,
+    toggleSaved,
+    isSaved,
+    toastState,
+    dismissToast,
+  };
   const [store] = useState(() => createCommittedSnapshotStore(value));
   useLayoutEffect(() => store.publish(value));
 

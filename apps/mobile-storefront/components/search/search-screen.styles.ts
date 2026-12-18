@@ -24,6 +24,39 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     gap: 8,
   },
+  followUpContainer: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 4,
+    paddingVertical: 6,
+  },
+  composeRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  searchTag: {
+    alignSelf: 'flex-start',
+    alignItems: 'center',
+    flexDirection: 'row',
+    borderRadius: 999,
+    borderWidth: 1,
+    maxWidth: '100%',
+  },
+  tagEdit: {
+    flexShrink: 1,
+    paddingLeft: 10,
+    minHeight: 36,
+    justifyContent: 'center',
+  },
+  tagClear: {
+    minWidth: 40,
+    minHeight: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sendFollowUp: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   hintContainer: {
     paddingHorizontal: 16,
     paddingBottom: 8,
@@ -35,48 +68,6 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
     padding: 0,
-  },
-  suggestionsContainer: {
-    flex: 1,
-    paddingHorizontal: 16,
-  },
-  section: {
-    marginTop: 24,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    marginBottom: 16,
-  },
-  recentList: {
-    gap: 8,
-  },
-  recentItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-  },
-  recentText: {
-    fontSize: 15,
-  },
-  categoriesGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-  },
-  categoryCard: {
-    width: '47%',
-    alignItems: 'center',
-    paddingVertical: 20,
-    borderRadius: 12,
-    borderWidth: 1,
-    gap: 8,
-  },
-  categoryName: {
-    fontSize: 14,
-    fontWeight: '500',
   },
   loadingContainer: {
     flex: 1,

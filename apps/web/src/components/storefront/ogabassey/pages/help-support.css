@@ -1,0 +1,103 @@
+.ogabassey-support {
+  --support-paper: var(--store-background, var(--store-surface-paper-default, #faf8f5));
+  --support-ink: var(--store-background-text, var(--store-surface-ink-default, #231f1c));
+  --support-card: color-mix(in srgb, var(--support-paper) 97%, var(--support-ink));
+  --support-muted: color-mix(in srgb, var(--support-ink) 74%, var(--support-paper));
+  --support-line: var(--store-border, color-mix(in srgb, var(--support-ink) 16%, var(--support-paper)));
+  --support-soft: color-mix(in srgb, var(--support-paper) 92%, var(--support-ink));
+  --support-accent: color-mix(in srgb, var(--store-accent, var(--store-primary, var(--store-swap-primary-default, #c82b30))) 76%, var(--support-ink));
+  background: var(--support-paper);
+  color: var(--support-ink);
+}
+
+.support-wrap { padding: 24px 16px 48px; }
+.support-intro {
+  background: var(--support-soft);
+  border: 1px solid var(--support-line);
+  border-radius: 24px;
+  padding: clamp(24px, 4vw, 48px);
+  margin-bottom: 24px;
+}
+
+.support-intro h1 {
+  font-size: clamp(2rem, 4vw, 3.5rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -.045em;
+}
+
+.support-intro p { margin-top: 12px; color: var(--support-muted); }
+.support-columns { display: grid; gap: 24px; align-items: start; }
+.support-contact, .support-faq {
+  min-width: 0;
+  border: 1px solid var(--support-line);
+  border-radius: 24px;
+  background: var(--support-card);
+  padding: clamp(16px, 2.5vw, 28px);
+}
+
+.support-columns h2 { font-size: 1.25rem; font-weight: 750; letter-spacing: -.025em; }
+.support-contact > p { margin-top: 6px; color: var(--support-muted); }
+.support-channels { display: grid; gap: 10px; margin-top: 20px; }
+.support-channels a, .support-location {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px;
+  border: 1px solid var(--support-line);
+  border-radius: 14px;
+  background: var(--support-soft);
+  overflow-wrap: anywhere;
+}
+
+.support-channels a:hover, .support-topics :is(a, button):hover { border-color: var(--support-accent); }
+.support-channels svg, .support-location > svg { flex: none; color: var(--support-accent); margin-top: 2px; }
+.support-channels a span span, .support-location p { display: block; color: var(--support-muted); font-size: .875rem; }
+.support-channels strong, .support-location h3 { font-weight: 700; }
+.support-location { margin-top: 10px; }
+.support-location a { display: inline-flex; align-items: center; min-height: 44px; gap: 6px; font-size: .875rem; color: var(--support-accent); text-decoration: underline; }
+.support-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding-inline: 14px;
+  border: 1px solid var(--support-line);
+  border-radius: 12px;
+  background: var(--support-soft);
+  color: var(--support-muted);
+}
+
+.support-search input { width: 100%; min-width: 0; min-height: 48px; background: transparent; color: var(--support-ink); }
+.support-search input::placeholder { color: var(--support-muted); }
+.support-topics { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 14px 18px; }
+.support-topics :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding-inline: 12px;
+  border: 1px solid var(--support-line);
+  border-radius: 999px;
+  color: var(--support-ink);
+  font-size: .8rem;
+}
+.support-topics button[aria-pressed='true'] { color: var(--support-accent); border-color: var(--support-accent); }
+
+.support-question { border-top: 1px solid var(--support-line); }
+.support-question button { display: flex; width: 100%; min-height: 48px; align-items: center; justify-content: space-between; gap: 14px; text-align: left; font-weight: 650; padding-block: 10px; }
+.support-question button svg { flex: none; color: var(--support-accent); }
+.support-question button[aria-expanded='true'] svg { transform: rotate(180deg); }
+.support-question p { color: var(--support-muted); padding-bottom: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.support-questions > [role='status'] { color: var(--support-muted); }
+
+.ogabassey-support :is(a, button):focus-visible, .support-search:focus-within {
+  outline: 2px solid var(--support-accent);
+  outline-offset: 3px;
+}
+.support-search input:focus { outline: none; }
+
+@media (min-width: 768px) {
+  .support-wrap { padding-inline: 24px; }
+  .support-columns { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+}

@@ -147,6 +147,10 @@ describe('BlogAuthorPageContent', () => {
       })
     );
 
+    expect(container.querySelector('.min-h-screen')).toHaveClass(
+      'bg-store-background',
+      'text-store-background-text'
+    );
     expect(
       screen.getByRole('heading', { level: 1, name: 'Bassey John' })
     ).toBeInTheDocument();

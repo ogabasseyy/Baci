@@ -6,6 +6,7 @@ import { clearCheckoutIdempotencyKey } from '../checkout-idempotency';
 import { clearCreditDirectPopupMarker } from '../credit-direct-popup-return';
 import { CHECKOUT_PENDING_ORDER_STORAGE_KEY } from '../pending-checkout-order';
 import { useCreditDirectConfirmationRedirect } from './use-credit-direct-confirmation-redirect';
+import { readPendingHandoffEntries } from '@/lib/privacy/pending-handoff.test-support';
 
 vi.mock('../capture-bnpl-payment-completed', () => ({
   captureBnplPaymentCompleted: vi.fn(),
@@ -35,6 +36,7 @@ function options(overrides = {}) {
     trackingToken: 'track-1',
     lookupEmail: null,
     orderSuccessBasePath: '/test-store/order-success',
+    merchantSlug: 'test-store',
     router: router(),
     ...overrides,
   };
@@ -44,6 +46,7 @@ describe('useCreditDirectConfirmationRedirect', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.sessionStorage.clear();
+    window.history.replaceState({}, '', '/');
   });
 
   it('captures, cleans up, and navigates on confirmation', () => {
@@ -83,8 +86,9 @@ describe('useCreditDirectConfirmationRedirect', () => {
     expect(clearCheckoutIdempotencyKey).toHaveBeenCalledWith('fp-1');
     expect(clearCreditDirectPopupMarker).toHaveBeenCalledWith('order-1');
     expect(push).toHaveBeenCalledWith(
-      '/test-store/order-success?orderId=order-1&reference=txn-1&type=credit_direct&trackingToken=track-1'
+      '/test-store/order-success?orderId=order-1&reference=txn-1&type=credit_direct'
     );
+    expect(readPendingHandoffEntries()).toEqual([['trackingToken', 'track-1']]);
   });
 
   it('passes the lookup email when no tracking token exists', () => {
@@ -101,8 +105,11 @@ describe('useCreditDirectConfirmationRedirect', () => {
     );
 
     expect(push).toHaveBeenCalledWith(
-      '/test-store/order-success?orderId=order-1&reference=txn-1&type=credit_direct&email=guest%40example.com'
+      '/test-store/order-success?orderId=order-1&reference=txn-1&type=credit_direct'
     );
+    expect(readPendingHandoffEntries()).toEqual([
+      ['email', 'guest@example.com'],
+    ]);
   });
 
   it('does nothing before the confirmed phase', () => {
@@ -197,5 +204,27 @@ describe('useCreditDirectConfirmationRedirect', () => {
 
     expect(captureBnplPaymentCompleted).toHaveBeenCalledTimes(1);
     expect(push).toHaveBeenCalledTimes(1);
+  });
+
+  it('suppresses web completion and forwards attribution=native on native handoff', () => {
+    const push = vi.fn();
+    window.history.replaceState(
+      {},
+      '',
+      '/test-store/checkout/bnpl?orderId=order-1&attribution=native'
+    );
+
+    renderHook(() =>
+      useCreditDirectConfirmationRedirect(
+        options({
+          router: { push } as unknown as ReturnType<typeof useRouter>,
+        })
+      )
+    );
+
+    expect(captureBnplPaymentCompleted).not.toHaveBeenCalled();
+    expect(push).toHaveBeenCalledWith(
+      '/test-store/order-success?orderId=order-1&reference=txn-1&type=credit_direct&attribution=native'
+    );
   });
 });

@@ -1003,6 +1003,7 @@ export type Database = {
           reading_time_minutes: number | null;
           search_vector: unknown;
           seo_description: string | null;
+          seo_noindex: boolean;
           seo_title: string | null;
           slug: string;
           status: string | null;
@@ -1041,6 +1042,7 @@ export type Database = {
           reading_time_minutes?: number | null;
           search_vector?: unknown;
           seo_description?: string | null;
+          seo_noindex?: boolean;
           seo_title?: string | null;
           slug: string;
           status?: string | null;
@@ -1079,6 +1081,7 @@ export type Database = {
           reading_time_minutes?: number | null;
           search_vector?: unknown;
           seo_description?: string | null;
+          seo_noindex?: boolean;
           seo_title?: string | null;
           slug?: string;
           status?: string | null;
@@ -4289,33 +4292,39 @@ export type Database = {
           app_version: string | null;
           categories: string[] | null;
           created_at: string | null;
+          device: string | null;
           id: string;
           merchant_id: string | null;
           message: string | null;
           platform: string | null;
-          rating: number;
+          rating: number | null;
+          screen: string | null;
           user_id: string | null;
         };
         Insert: {
           app_version?: string | null;
           categories?: string[] | null;
           created_at?: string | null;
+          device?: string | null;
           id?: string;
           merchant_id?: string | null;
           message?: string | null;
           platform?: string | null;
-          rating: number;
+          rating?: number | null;
+          screen?: string | null;
           user_id?: string | null;
         };
         Update: {
           app_version?: string | null;
           categories?: string[] | null;
           created_at?: string | null;
+          device?: string | null;
           id?: string;
           merchant_id?: string | null;
           message?: string | null;
           platform?: string | null;
-          rating?: number;
+          rating?: number | null;
+          screen?: string | null;
           user_id?: string | null;
         };
         Relationships: [
@@ -6267,6 +6276,7 @@ export type Database = {
           loyalty_enabled: boolean | null;
           merchant_id: string;
           order_tracking_enabled: boolean | null;
+          oxygen_enabled: boolean;
           pay_on_delivery_enabled: boolean | null;
           paystack_enabled: boolean | null;
           preferred_international_gateway: string | null;
@@ -6352,6 +6362,7 @@ export type Database = {
           loyalty_enabled?: boolean | null;
           merchant_id: string;
           order_tracking_enabled?: boolean | null;
+          oxygen_enabled?: boolean;
           pay_on_delivery_enabled?: boolean | null;
           paystack_enabled?: boolean | null;
           preferred_international_gateway?: string | null;
@@ -6437,6 +6448,7 @@ export type Database = {
           loyalty_enabled?: boolean | null;
           merchant_id?: string;
           order_tracking_enabled?: boolean | null;
+          oxygen_enabled?: boolean;
           pay_on_delivery_enabled?: boolean | null;
           paystack_enabled?: boolean | null;
           preferred_international_gateway?: string | null;
@@ -7585,6 +7597,8 @@ export type Database = {
       notification_preferences: {
         Row: {
           banner_enabled: boolean | null;
+          chat_message_notifications: string;
+          chat_message_push_enabled: boolean;
           follow_up_notifications_enabled: boolean;
           in_app_enabled: boolean | null;
           merchant_id: string;
@@ -7596,6 +7610,8 @@ export type Database = {
         };
         Insert: {
           banner_enabled?: boolean | null;
+          chat_message_notifications?: string;
+          chat_message_push_enabled?: boolean;
           follow_up_notifications_enabled?: boolean;
           in_app_enabled?: boolean | null;
           merchant_id: string;
@@ -7607,6 +7623,8 @@ export type Database = {
         };
         Update: {
           banner_enabled?: boolean | null;
+          chat_message_notifications?: string;
+          chat_message_push_enabled?: boolean;
           follow_up_notifications_enabled?: boolean;
           in_app_enabled?: boolean | null;
           merchant_id?: string;
@@ -7964,6 +7982,7 @@ export type Database = {
       };
       order_insurance_policies: {
         Row: {
+          activation_failure_reason: string | null;
           activation_reminder_sent_at: string | null;
           certificate_url: string | null;
           claim_comment: string | null;
@@ -7975,19 +7994,26 @@ export type Database = {
           coverage_amount: number;
           created_at: string | null;
           customer_email: string | null;
+          customer_id: string | null;
           customer_name: string | null;
           customer_phone: string | null;
+          expiry_reminder_sent_at: string | null;
           id: string;
           inspection_link: string | null;
           inspection_status: string | null;
           items_insured: Json;
+          legacy_linked_notified_at: string | null;
           merchant_id: string;
           mycover_customer_id: string | null;
-          mycover_policy_id: string;
+          mycover_policy_id: string | null;
           mycover_policy_number: string | null;
           mycover_product_id: string | null;
+          mycover_provider_reference_id: string | null;
           mycover_purchase_id: string | null;
-          order_id: string;
+          mycover_reference_id: string | null;
+          mycover_request_id: string | null;
+          order_id: string | null;
+          order_item_id: string | null;
           policy_expiry_date: string | null;
           policy_start_date: string | null;
           policy_type: string | null;
@@ -7995,10 +8021,12 @@ export type Database = {
           premium_currency: string | null;
           provider_name: string | null;
           shipping_address: Json | null;
+          source: string;
           status: string | null;
           updated_at: string | null;
         };
         Insert: {
+          activation_failure_reason?: string | null;
           activation_reminder_sent_at?: string | null;
           certificate_url?: string | null;
           claim_comment?: string | null;
@@ -8010,19 +8038,26 @@ export type Database = {
           coverage_amount: number;
           created_at?: string | null;
           customer_email?: string | null;
+          customer_id?: string | null;
           customer_name?: string | null;
           customer_phone?: string | null;
+          expiry_reminder_sent_at?: string | null;
           id?: string;
           inspection_link?: string | null;
           inspection_status?: string | null;
           items_insured: Json;
+          legacy_linked_notified_at?: string | null;
           merchant_id: string;
           mycover_customer_id?: string | null;
-          mycover_policy_id: string;
+          mycover_policy_id?: string | null;
           mycover_policy_number?: string | null;
           mycover_product_id?: string | null;
+          mycover_provider_reference_id?: string | null;
           mycover_purchase_id?: string | null;
-          order_id: string;
+          mycover_reference_id?: string | null;
+          mycover_request_id?: string | null;
+          order_id?: string | null;
+          order_item_id?: string | null;
           policy_expiry_date?: string | null;
           policy_start_date?: string | null;
           policy_type?: string | null;
@@ -8030,10 +8065,12 @@ export type Database = {
           premium_currency?: string | null;
           provider_name?: string | null;
           shipping_address?: Json | null;
+          source?: string;
           status?: string | null;
           updated_at?: string | null;
         };
         Update: {
+          activation_failure_reason?: string | null;
           activation_reminder_sent_at?: string | null;
           certificate_url?: string | null;
           claim_comment?: string | null;
@@ -8045,19 +8082,26 @@ export type Database = {
           coverage_amount?: number;
           created_at?: string | null;
           customer_email?: string | null;
+          customer_id?: string | null;
           customer_name?: string | null;
           customer_phone?: string | null;
+          expiry_reminder_sent_at?: string | null;
           id?: string;
           inspection_link?: string | null;
           inspection_status?: string | null;
           items_insured?: Json;
+          legacy_linked_notified_at?: string | null;
           merchant_id?: string;
           mycover_customer_id?: string | null;
-          mycover_policy_id?: string;
+          mycover_policy_id?: string | null;
           mycover_policy_number?: string | null;
           mycover_product_id?: string | null;
+          mycover_provider_reference_id?: string | null;
           mycover_purchase_id?: string | null;
-          order_id?: string;
+          mycover_reference_id?: string | null;
+          mycover_request_id?: string | null;
+          order_id?: string | null;
+          order_item_id?: string | null;
           policy_expiry_date?: string | null;
           policy_start_date?: string | null;
           policy_type?: string | null;
@@ -8065,10 +8109,18 @@ export type Database = {
           premium_currency?: string | null;
           provider_name?: string | null;
           shipping_address?: Json | null;
+          source?: string;
           status?: string | null;
           updated_at?: string | null;
         };
         Relationships: [
+          {
+            foreignKeyName: 'order_insurance_policies_customer_id_fkey';
+            columns: ['customer_id'];
+            isOneToOne: false;
+            referencedRelation: 'customers';
+            referencedColumns: ['id'];
+          },
           {
             foreignKeyName: 'order_insurance_policies_merchant_id_fkey';
             columns: ['merchant_id'];
@@ -8093,8 +8145,15 @@ export type Database = {
           {
             foreignKeyName: 'order_insurance_policies_order_id_fkey';
             columns: ['order_id'];
-            isOneToOne: true;
+            isOneToOne: false;
             referencedRelation: 'orders';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'order_insurance_policies_order_item_id_fkey';
+            columns: ['order_item_id'];
+            isOneToOne: false;
+            referencedRelation: 'order_items';
             referencedColumns: ['id'];
           },
         ];
@@ -8859,6 +8918,7 @@ export type Database = {
           delivered_at: string | null;
           delivery_method: string | null;
           airport_type: string | null;
+          assurance_activation_reminder_sent_at: string | null;
           discount_amount: number | null;
           discount_code_id: string | null;
           exchange_rate: number | null;
@@ -8946,6 +9006,7 @@ export type Database = {
           delivered_at?: string | null;
           delivery_method?: string | null;
           airport_type?: string | null;
+          assurance_activation_reminder_sent_at?: string | null;
           discount_amount?: number | null;
           discount_code_id?: string | null;
           exchange_rate?: number | null;
@@ -9033,6 +9094,7 @@ export type Database = {
           delivered_at?: string | null;
           delivery_method?: string | null;
           airport_type?: string | null;
+          assurance_activation_reminder_sent_at?: string | null;
           discount_amount?: number | null;
           discount_code_id?: string | null;
           exchange_rate?: number | null;
@@ -9321,6 +9383,110 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: 'top_merchants';
             referencedColumns: ['merchant_id'];
+          },
+        ];
+      };
+      pay_on_delivery_rules: {
+        Row: {
+          active: boolean;
+          brand_id: string | null;
+          canonical_target_id: string | null;
+          category_id: string | null;
+          created_at: string;
+          effect: string;
+          id: string;
+          maximum_product_subtotal: number | null;
+          merchant_id: string;
+          minimum_product_subtotal: number | null;
+          product_id: string | null;
+          row_version: number;
+          target_label_snapshot: string | null;
+          target_type: string;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          active?: boolean;
+          brand_id?: string | null;
+          category_id?: string | null;
+          created_at?: string;
+          effect: string;
+          id?: string;
+          maximum_product_subtotal?: number | null;
+          merchant_id: string;
+          minimum_product_subtotal?: number | null;
+          product_id?: string | null;
+          row_version?: number;
+          target_label_snapshot?: string | null;
+          target_type: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          active?: boolean;
+          brand_id?: string | null;
+          category_id?: string | null;
+          created_at?: string;
+          effect?: string;
+          id?: string;
+          maximum_product_subtotal?: number | null;
+          merchant_id?: string;
+          minimum_product_subtotal?: number | null;
+          product_id?: string | null;
+          row_version?: number;
+          target_label_snapshot?: string | null;
+          target_type?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'pay_on_delivery_rules_merchant_id_fkey';
+            columns: ['merchant_id'];
+            isOneToOne: false;
+            referencedRelation: 'merchants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      pay_on_delivery_settings: {
+        Row: {
+          created_at: string;
+          currency: string;
+          maximum_product_subtotal: number | null;
+          merchant_id: string;
+          minimum_product_subtotal: number | null;
+          settings_version: number;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          created_at?: string;
+          currency?: string;
+          maximum_product_subtotal?: number | null;
+          merchant_id: string;
+          minimum_product_subtotal?: number | null;
+          settings_version?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          currency?: string;
+          maximum_product_subtotal?: number | null;
+          merchant_id?: string;
+          minimum_product_subtotal?: number | null;
+          settings_version?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'pay_on_delivery_settings_merchant_id_fkey';
+            columns: ['merchant_id'];
+            isOneToOne: true;
+            referencedRelation: 'merchants';
+            referencedColumns: ['id'];
           },
         ];
       };
@@ -12285,31 +12451,37 @@ export type Database = {
         Row: {
           created_at: string;
           event_id: string;
+          granted_by_standing_membership: boolean;
           id: string;
           invited_by: string | null;
           merchant_id: string;
           revoked_at: string | null;
           revoked_by: string | null;
+          revoked_by_standing_membership: boolean;
           user_id: string;
         };
         Insert: {
           created_at?: string;
           event_id: string;
+          granted_by_standing_membership?: boolean;
           id?: string;
           invited_by?: string | null;
           merchant_id: string;
           revoked_at?: string | null;
           revoked_by?: string | null;
+          revoked_by_standing_membership?: boolean;
           user_id: string;
         };
         Update: {
           created_at?: string;
           event_id?: string;
+          granted_by_standing_membership?: boolean;
           id?: string;
           invited_by?: string | null;
           merchant_id?: string;
           revoked_at?: string | null;
           revoked_by?: string | null;
+          revoked_by_standing_membership?: boolean;
           user_id?: string;
         };
         Relationships: [
@@ -16409,6 +16581,127 @@ export type Database = {
       };
     };
     Functions: {
+      create_jumia_product_update_request: {
+        Args: {
+          p_merchant_id: string;
+          p_integration_id: string;
+          p_mapping_id: string;
+          p_idempotency_key: string;
+          p_operation: string;
+        };
+        Returns: {
+          request_id: string;
+          status: string;
+          replayed: boolean;
+        }[];
+      };
+      check_pay_on_delivery_catalog_eligibility_v1: {
+        Args: {
+          p_currency?: string | null;
+          p_discount_amount?: number;
+          p_items: Json;
+          p_merchant_id: string;
+        };
+        Returns: Json;
+      };
+      claim_customer_insurance_activation: {
+        Args: {
+          p_items_insured: Json;
+          p_mycover_product_id: string;
+          p_order_id: string;
+          p_order_item_id: string;
+          p_provider_name: string;
+          p_reference_id: string;
+        };
+        Returns: Json;
+      };
+      fail_merchant_insurance_claim: {
+        Args: {
+          p_failure_reason?: string;
+          p_merchant_id: string;
+          p_order_id: string;
+          p_reference_id: string;
+          p_server_proof?: Json;
+        };
+        Returns: boolean;
+      };
+      finalize_customer_insurance_activation: {
+        Args: {
+          p_certificate_url?: string;
+          p_failure_reason?: string;
+          p_items_insured?: Json;
+          p_mycover_customer_id?: string;
+          p_mycover_policy_id?: string;
+          p_mycover_policy_number?: string;
+          p_mycover_provider_reference_id?: string;
+          p_mycover_purchase_id?: string;
+          p_mycover_request_id?: string;
+          p_policy_expiry_date?: string;
+          p_policy_id: string;
+          p_policy_start_date?: string;
+          p_premium_amount?: number;
+          p_reference_id?: string;
+          p_server_proof?: Json;
+          p_status: string;
+        };
+        Returns: boolean;
+      };
+      link_customer_legacy_insurance_policies: {
+        Args: { p_merchant_id?: string };
+        Returns: number;
+      };
+      commerce_cart_prepare_checkout_subset: {
+        Args: {
+          p_cart_id: string;
+          p_expected_version: number;
+          p_operation_id: string;
+          p_selected_line_ids?: string[] | null;
+        };
+        Returns: Json;
+      };
+      delete_pay_on_delivery_rule_v1: {
+        Args: {
+          p_expected_row_version: number;
+          p_expected_settings_version: number;
+          p_merchant_id: string;
+          p_rule_id: string;
+        };
+        Returns: Json;
+      };
+      is_storefront_pod_order_idempotency_hash: {
+        Args: {
+          p_checkout_idempotency_key: string;
+          p_checkout_request_hash: string;
+          p_merchant_id: string;
+        };
+        Returns: boolean;
+      };
+      update_pay_on_delivery_settings_v1: {
+        Args: {
+          p_currency?: string | null;
+          p_enabled: boolean;
+          p_expected_settings_version: number;
+          p_maximum_product_subtotal: number | null;
+          p_merchant_id: string;
+          p_minimum_product_subtotal: number | null;
+        };
+        Returns: Json;
+      };
+      upsert_pay_on_delivery_rule_v1: {
+        Args: {
+          p_active: boolean;
+          p_effect: string;
+          p_expected_row_version: number;
+          p_expected_settings_version: number;
+          p_maximum_product_subtotal: number | null;
+          p_merchant_id: string;
+          p_minimum_product_subtotal: number | null;
+          p_rule_id: string | null;
+          p_target_id: string | null;
+          p_target_type: string;
+        };
+        Returns: Json;
+      };
       search_repair_devices: {
         Args: { p_merchant_id: string; p_query: string };
         Returns: {
@@ -18496,6 +18789,22 @@ export type Database = {
           total_sent: number;
         }[];
       };
+      get_chat_message_alert_level: {
+        Args: { p_merchant_id: string };
+        Returns: string;
+      };
+      get_chat_message_push_preference: {
+        Args: { p_merchant_id: string };
+        Returns: boolean;
+      };
+      set_chat_message_alert_level: {
+        Args: { p_level: string; p_merchant_id: string };
+        Returns: string;
+      };
+      set_chat_message_push_preference: {
+        Args: { p_enabled: boolean; p_merchant_id: string };
+        Returns: boolean;
+      };
       get_follow_up_notification_preference: {
         Args: { p_order_id: string };
         Returns: boolean;
@@ -18734,6 +19043,18 @@ export type Database = {
         Args: { p_merchant_id: string };
         Returns: Json;
       };
+      get_merchant_integration_secret_presence: {
+        Args: { p_merchant_id: string };
+        Returns: Json;
+      };
+      get_merchant_zoho_refresh_token: {
+        Args: { p_merchant_id: string };
+        Returns: string | null;
+      };
+      set_merchant_zoho_refresh_token: {
+        Args: { p_merchant_id: string; p_refresh_token: string };
+        Returns: undefined;
+      };
       get_google_ads_connection_secret: {
         Args: { p_merchant_id: string };
         Returns: {
@@ -18920,6 +19241,10 @@ export type Database = {
           platform: string;
           token: string;
         }[];
+      };
+      get_merchant_quiz_edge_schedule_v2: {
+        Args: { p_merchant_id: string };
+        Returns: Json;
       };
       get_merchant_signup_policy_health: { Args: never; Returns: Json };
       get_merchant_signup_policy_health_pre_mobile_v2: {
@@ -19177,8 +19502,11 @@ export type Database = {
           total_count: number;
         }[];
       };
-      get_quiz_attempt_result_v2: {
-        Args: { p_attempt_id: string };
+      get_quiz_attempt_result_v2:
+        | { Args: { p_attempt_id: string }; Returns: Json }
+        | { Args: { p_attempt_id: string; p_event_id: string }; Returns: Json };
+      get_quiz_manifest_result_recovery_scope_v2: {
+        Args: { p_event_id: string };
         Returns: Json;
       };
       get_quiz_event_question_counts: {
@@ -19426,6 +19754,7 @@ export type Database = {
           klump_max_amount: number;
           klump_min_amount: number;
           korapay_enabled: boolean;
+          oxygen_enabled: boolean;
           pay_on_delivery_enabled: boolean;
           paystack_enabled: boolean;
           vat_rate: number;
@@ -20155,6 +20484,7 @@ export type Database = {
           published_at: string | null;
           reading_time_minutes: number | null;
           seo_description: string | null;
+          seo_noindex: boolean;
           seo_title: string | null;
           slug: string;
           status: string | null;
@@ -20192,6 +20522,7 @@ export type Database = {
           published_at: string | null;
           reading_time_minutes: number | null;
           seo_description: string | null;
+          seo_noindex: boolean;
           seo_title: string | null;
           slug: string;
           status: string | null;
@@ -22099,6 +22430,20 @@ export type Database = {
           p_question_id: string;
           p_route_proof: Json;
           p_user_id: string;
+        };
+        Returns: Json;
+      };
+      submit_storefront_product_review: {
+        Args: {
+          p_body?: string | null;
+          p_customer_email: string;
+          p_customer_name?: string | null;
+          p_merchant_id?: string | null;
+          p_order_id?: string | null;
+          p_product_id: string;
+          p_rating: number;
+          p_review_token?: string | null;
+          p_title?: string | null;
         };
         Returns: Json;
       };

@@ -45,19 +45,26 @@ describe('platform ads.txt route', () => {
     }
   });
 
-  it('ignores port suffixes and casing when matching owned hosts', async () => {
-    const response = GET(requestForHost('Ogabassey.com:443'));
-
-    await expect(response.text()).resolves.toContain(
-      'pub-9332275663101466, DIRECT'
-    );
+  it('ignores port suffixes, trailing dots, and casing when matching owned hosts', async () => {
+    for (const host of ['Ogabassey.com:443', 'ogabassey.com.']) {
+      const response = GET(requestForHost(host));
+      await expect(response.text()).resolves.toContain(
+        'pub-9332275663101466, DIRECT'
+      );
+    }
   });
 
-  it('returns the no-sellers stub for unrecognized third-party domains', async () => {
-    const response = GET(requestForHost('some-third-party-store.com'));
-
-    await expect(response.text()).resolves.toContain(
-      'No authorized digital sellers'
-    );
+  it('returns the no-sellers stub for unrecognized or malformed Host values', async () => {
+    for (const host of [
+      'some-third-party-store.com',
+      'x@ogabassey.com',
+      'ogabassey.com/evil',
+      'ogabassey.com?x=1',
+    ]) {
+      const response = GET(requestForHost(host));
+      await expect(response.text()).resolves.toContain(
+        'No authorized digital sellers'
+      );
+    }
   });
 });

@@ -1,5 +1,9 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, vi } from 'vitest';
+import {
+  createFeatureRouteMockSupabase,
+  type FeatureRouteSupabaseTestState,
+} from './create-feature-route-mock-supabase.test-support';
 
 vi.mock('@/env', () => ({
   getSupabaseUrl: () => 'https://test.supabase.co',
@@ -10,12 +14,17 @@ vi.mock('@/env', () => ({
 
 const mockRevalidateFeatures = vi.fn();
 const mockRevalidateMerchant = vi.fn();
+const mockRevalidateMerchantShippingRates = vi.fn();
 const mockRevalidateRepairsCatalog = vi.fn();
 vi.mock('@/lib/cache-revalidation', () => ({
   revalidateFeatures: (...args: unknown[]) => mockRevalidateFeatures(...args),
   revalidateMerchant: (...args: unknown[]) => mockRevalidateMerchant(...args),
   revalidateRepairsCatalog: (...args: unknown[]) =>
     mockRevalidateRepairsCatalog(...args),
+}));
+vi.mock('@/lib/revalidate-merchant-shipping-rates', () => ({
+  revalidateMerchantShippingRates: (...args: unknown[]) =>
+    mockRevalidateMerchantShippingRates(...args),
 }));
 
 const mockGetMerchantFeatureAccess = vi.fn();
@@ -34,7 +43,7 @@ vi.mock('@/lib/merchant-feature-gates', () => ({
 
 const MERCHANT_ID = '11111111-1111-4111-8111-111111111111';
 
-interface TestState {
+interface TestState extends FeatureRouteSupabaseTestState {
   accessResult: { merchantId: string; role: string } | null;
   authResult: {
     error?: string;
@@ -46,20 +55,6 @@ interface TestState {
   hasMarketingView: boolean;
   hasSettingsEdit: boolean;
   hasSettingsView: boolean;
-  insertData: unknown;
-  insertError: unknown;
-  insertPayload: unknown;
-  selectColumns: string | null;
-  selectFilter: { column: string; value: unknown } | null;
-  settingsData: unknown;
-  settingsError: unknown;
-  throwOnInsert: boolean;
-  updateData: unknown;
-  updateError: unknown;
-  updatePayload: unknown;
-  upsertData: unknown;
-  upsertError: unknown;
-  upsertPayload: unknown;
 }
 
 function createInitialTestState(): TestState {
@@ -74,7 +69,17 @@ function createInitialTestState(): TestState {
     insertData: null,
     insertError: null,
     insertPayload: null,
+    presenceData: {
+      facebook_capi_token: false,
+      tiktok_access_token: false,
+      snapchat_capi_token: false,
+      ga4_api_secret: false,
+    },
+    presenceError: null,
+    rpcCalls: [],
+    rpcError: null,
     selectColumns: null,
+    selectLog: [],
     selectFilter: null,
     settingsData: {
       id: 'settings-1',
@@ -172,90 +177,7 @@ vi.mock('@/lib/get-merchant-for-api-request', () => ({
 }));
 
 function createMockSupabase() {
-  return {
-    from: vi.fn((table: string) => {
-      if (table === 'merchant_feature_settings') {
-        return {
-          select: vi.fn((columns: string) => {
-            testState.selectColumns = columns;
-            return {
-              eq: vi.fn((column: string, value: unknown) => {
-                testState.selectFilter = { column, value };
-                return {
-                  single: vi.fn(() =>
-                    Promise.resolve({
-                      data: testState.settingsData,
-                      error: testState.settingsError,
-                    })
-                  ),
-                  maybeSingle: vi.fn(() =>
-                    Promise.resolve({
-                      data: testState.settingsData,
-                      error: testState.settingsError,
-                    })
-                  ),
-                };
-              }),
-            };
-          }),
-          insert: vi.fn((payload: unknown) => {
-            if (testState.throwOnInsert) {
-              throw new Error('GET must not persist default settings');
-            }
-            testState.insertPayload = payload;
-            return {
-              select: vi.fn((columns: string) => {
-                testState.selectColumns = columns;
-                return {
-                  single: vi.fn(() =>
-                    Promise.resolve({
-                      data: testState.insertData,
-                      error: testState.insertError,
-                    })
-                  ),
-                };
-              }),
-            };
-          }),
-          update: vi.fn((payload: unknown) => {
-            testState.updatePayload = payload;
-            return {
-              eq: vi.fn().mockReturnValue({
-                select: vi.fn((columns: string) => {
-                  testState.selectColumns = columns;
-                  return {
-                    single: vi.fn(() =>
-                      Promise.resolve({
-                        data: testState.updateData,
-                        error: testState.updateError,
-                      })
-                    ),
-                  };
-                }),
-              }),
-            };
-          }),
-          upsert: vi.fn((payload: unknown) => {
-            testState.upsertPayload = payload;
-            return {
-              select: vi.fn((columns: string) => {
-                testState.selectColumns = columns;
-                return {
-                  single: vi.fn(() =>
-                    Promise.resolve({
-                      data: testState.upsertData,
-                      error: testState.upsertError,
-                    })
-                  ),
-                };
-              }),
-            };
-          }),
-        };
-      }
-      return { select: vi.fn().mockReturnThis() };
-    }),
-  };
+  return createFeatureRouteMockSupabase(testState);
 }
 
 function makeRequest(
@@ -292,6 +214,7 @@ export {
   mockGetMerchantFeatureAccess,
   mockRevalidateFeatures,
   mockRevalidateMerchant,
+  mockRevalidateMerchantShippingRates,
   mockRevalidateRepairsCatalog,
   resetMerchantFeatureSchemaMocks,
   testState,

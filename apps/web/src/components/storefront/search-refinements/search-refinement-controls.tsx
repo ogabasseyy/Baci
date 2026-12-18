@@ -138,6 +138,7 @@ export function SearchRefinementControls({
     categories,
     getSearchCurrencyFormatter(currency).format
   );
+  const sortLabel = getSearchSortLabel(criteria.sort) ?? 'Relevance';
 
   return (
     <div aria-busy={pending}>
@@ -149,7 +150,6 @@ export function SearchRefinementControls({
             ({ label, key, active }) => (
               <button
                 className={`flex min-h-10 min-w-28 shrink-0 grow basis-0 items-center justify-center gap-1.5 rounded-full border bg-store-background-text/5 px-2.5 text-sm ${active ? 'border-store-primary text-store-primary' : 'border-transparent'}`}
-                aria-label={label}
                 aria-haspopup="dialog"
                 aria-expanded={panel === 'filters' && focusGroup === key}
                 type="button"
@@ -172,7 +172,7 @@ export function SearchRefinementControls({
         >
           <button
             type="button"
-            aria-label="Sort"
+            aria-label={`Sort by: ${sortLabel}`}
             className="flex min-h-12 min-w-0 flex-1 items-center justify-center gap-2 px-3"
             onClick={() => {
               trigger.current =
@@ -183,13 +183,10 @@ export function SearchRefinementControls({
             }}
           >
             <ArrowDownUp size={18} aria-hidden="true" />
-            <span className="truncate text-sm font-medium">
-              {getSearchSortLabel(criteria.sort)}
-            </span>
+            <span className="truncate text-sm font-medium">{sortLabel}</span>
           </button>
           <button
             type="button"
-            aria-label="Filters"
             className="flex min-h-12 flex-1 items-center justify-center gap-2 border-l border-store-background-text/15 px-3"
             onClick={() => open('price')}
           >

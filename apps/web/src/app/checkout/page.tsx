@@ -943,6 +943,7 @@ function Step1_Shipping({
             receiverPhone={watchPhone}
             receiverName={`${watchFirstName} ${watchLastName}`}
             cartItems={cart.map((item) => ({
+              id: item.id,
               name: item.name,
               quantity: item.quantity,
               price: item.price,

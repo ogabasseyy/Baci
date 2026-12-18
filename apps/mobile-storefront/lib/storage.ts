@@ -7,20 +7,29 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { createMMKV } from 'react-native-mmkv';
+import { legacyStorageMigrationMarker } from './legacy-storage-migration-marker';
 import { createLogger } from './logger';
 import {
+  getOxygenStagingProfile,
+  oxygenStagingStorageKey,
+} from './oxygen-staging-profile';
+import {
   getAsyncStorageEntries,
+  getStorageEntriesAcrossBackends,
   removeAsyncStorageItems,
 } from './storage-batch';
 
 const log = createLogger('Storage');
+const installedProfile = getOxygenStagingProfile();
+if (process.env.EXPO_PUBLIC_OXYGEN_STAGING === '1' && !installedProfile)
+  throw new Error('Install the Oxygen staging profile before opening storage');
 
 // Safe instantiation of high-performance MMKV storage (native only, guarded against Web/SSR/Go failures)
 let mmkvStorage: ReturnType<typeof createMMKV> | null = null;
 try {
   if (Platform.OS !== 'web' && process.env.NODE_ENV !== 'test') {
     mmkvStorage = createMMKV({
-      id: 'baci-storefront-storage',
+      id: installedProfile?.storagePrefix ?? 'baci-storefront-storage',
     });
   }
 } catch (error) {
@@ -30,17 +39,10 @@ try {
   );
 }
 
-// biome-ignore lint/suspicious/useAwait: async wraps the sync mmkv/array return paths to match the declared Promise<...> signature callers await
-export async function getStorageEntries(
+export function getStorageEntries(
   keys: readonly string[]
 ): Promise<[string, string | null][]> {
-  if (keys.length === 0) return [];
-
-  if (mmkvStorage) {
-    return keys.map((key) => [key, mmkvStorage?.getString(key) ?? null]);
-  }
-
-  return getAsyncStorageEntries(keys);
+  return getStorageEntriesAcrossBackends(keys, mmkvStorage);
 }
 
 export async function removeStorageItems(
@@ -50,7 +52,7 @@ export async function removeStorageItems(
 
   if (mmkvStorage) {
     for (const key of keys) {
-      mmkvStorage.remove(key);
+      mmkvStorage.remove(oxygenStagingStorageKey(key));
     }
     await removeAsyncStorageItems(keys);
     return;
@@ -64,7 +66,8 @@ export async function removeStorageItems(
  * Fully fallback-safe for Expo Go / Web SSR contexts
  */
 export const asyncStorage = {
-  getItem: async (name: string): Promise<string | null> => {
+  getItem: async (inputName: string): Promise<string | null> => {
+    const name = oxygenStagingStorageKey(inputName);
     try {
       if (mmkvStorage) {
         const value = mmkvStorage.getString(name) ?? null;
@@ -85,7 +88,8 @@ export const asyncStorage = {
       return null;
     }
   },
-  setItem: async (name: string, value: string): Promise<void> => {
+  setItem: async (inputName: string, value: string): Promise<void> => {
+    const name = oxygenStagingStorageKey(inputName);
     try {
       if (mmkvStorage) {
         mmkvStorage.set(name, value);
@@ -96,7 +100,8 @@ export const asyncStorage = {
       log.warn('Failed to set item:', name, error);
     }
   },
-  removeItem: async (name: string): Promise<void> => {
+  removeItem: async (inputName: string): Promise<void> => {
+    const name = oxygenStagingStorageKey(inputName);
     try {
       if (mmkvStorage) {
         mmkvStorage.remove(name);
@@ -128,7 +133,17 @@ export const asyncStorage = {
       log.warn('Failed to get legacy AsyncStorage keys:', error);
     }
 
-    return Array.from(new Set(keys));
+    const prefix = getOxygenStagingProfile()?.storagePrefix;
+    const normalized = prefix
+      ? keys
+          .filter((key) => key.startsWith(prefix))
+          .map((key) => key.slice(prefix.length))
+      : keys;
+    return Array.from(
+      new Set(
+        normalized.filter((key) => key !== legacyStorageMigrationMarker.key)
+      )
+    );
   },
 };
 
@@ -151,7 +166,8 @@ function isServerWebRender(): boolean {
 }
 
 export const syncStorage = {
-  getItem: (name: string): string | null => {
+  getItem: (inputName: string): string | null => {
+    const name = oxygenStagingStorageKey(inputName);
     if (mmkvStorage) {
       return mmkvStorage.getString(name) ?? null;
     }
@@ -168,7 +184,8 @@ export const syncStorage = {
     }
     return memoryCache[name] ?? null;
   },
-  setItem: (name: string, value: string): void => {
+  setItem: (inputName: string, value: string): void => {
+    const name = oxygenStagingStorageKey(inputName);
     if (mmkvStorage) {
       mmkvStorage.set(name, value);
       return;
@@ -179,7 +196,8 @@ export const syncStorage = {
       log.warn('Failed to persist item:', name, error)
     );
   },
-  removeItem: (name: string): void => {
+  removeItem: (inputName: string): void => {
+    const name = oxygenStagingStorageKey(inputName);
     if (mmkvStorage) {
       mmkvStorage.remove(name);
       AsyncStorage.removeItem(name).catch((error) =>
@@ -195,16 +213,12 @@ export const syncStorage = {
   },
 };
 
-/**
- * Check if storage has been initialized
- */
+// Check if storage has been initialized
 export function isStorageReady(): boolean {
   return isStorageInitialized;
 }
 
-/**
- * Wait for storage initialization to complete
- */
+// Wait for storage initialization to complete
 export async function waitForStorageReady(): Promise<void> {
   if (isStorageInitialized) return;
   if (initializationPromise) {
@@ -217,9 +231,7 @@ export async function waitForStorageReady(): Promise<void> {
   }
 }
 
-/**
- * Initialize storage by loading persisted data into memory cache
- */
+// Initialize storage by loading persisted data into memory cache
 export function initializeStorage(keys: readonly string[]): Promise<void> {
   if (initializationPromise) {
     log.debug('Initialization already in progress, waiting...');
@@ -231,6 +243,15 @@ export function initializeStorage(keys: readonly string[]): Promise<void> {
     return Promise.resolve();
   }
 
+  if (
+    mmkvStorage &&
+    legacyStorageMigrationMarker.hasMigrated(mmkvStorage, keys)
+  ) {
+    isStorageInitialized = true;
+    log.debug('Legacy keys already migrated to MMKV, skipping AsyncStorage');
+    return Promise.resolve();
+  }
+
   initializationPromise = (async () => {
     try {
       log.debug('Initializing with keys:', keys);
@@ -239,21 +260,25 @@ export function initializeStorage(keys: readonly string[]): Promise<void> {
       for (const [key, value] of pairs) {
         if (value !== null) {
           if (mmkvStorage) {
-            const existingValue = mmkvStorage.getString(key) ?? null;
+            const existingValue =
+              mmkvStorage.getString(oxygenStagingStorageKey(key)) ?? null;
             if (existingValue === null) {
-              mmkvStorage.set(key, value);
+              mmkvStorage.set(oxygenStagingStorageKey(key), value);
               log.debug(`Migrated "${key}" from AsyncStorage to MMKV`);
             }
             migratedKeys.push(key);
           } else {
-            memoryCache[key] = value;
+            memoryCache[oxygenStagingStorageKey(key)] = value;
             log.debug(`Loaded "${key}" from AsyncStorage`);
           }
         }
       }
-      if (mmkvStorage && migratedKeys.length > 0) {
-        await removeAsyncStorageItems(migratedKeys);
-        log.debug('Removed migrated legacy AsyncStorage keys');
+      if (mmkvStorage) {
+        if (migratedKeys.length > 0) {
+          await removeAsyncStorageItems(migratedKeys);
+          log.debug('Removed migrated legacy AsyncStorage keys');
+        }
+        legacyStorageMigrationMarker.markMigrated(mmkvStorage, keys);
       }
       isStorageInitialized = true;
       log.debug('Initialization complete');

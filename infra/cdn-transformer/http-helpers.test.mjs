@@ -5,7 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { Writable } from 'node:stream';
 import test from 'node:test';
-import { sendImageHead, serveFile } from './http-helpers.mjs';
+import {
+  FALLBACK_IMAGE_CACHE_CONTROL,
+  IMAGE_CACHE_CONTROL,
+  sendImageHead,
+  serveFile,
+} from './http-helpers.mjs';
 
 function createResponseRecorder() {
   return {
@@ -34,6 +39,16 @@ async function runSendImageHeadTest({ expectedVary, headerOptions }) {
     assert.equal(response.statusCode, 200);
     assert.equal(response.headers.Vary, expectedVary);
     assert.equal(response.headers['Content-Type'], 'image/webp');
+    assert.equal(response.headers['Cache-Control'], IMAGE_CACHE_CONTROL);
+    assert.equal(response.headers['CDN-Cache-Control'], IMAGE_CACHE_CONTROL);
+    assert.match(
+      response.headers['CDN-Cache-Control'],
+      /stale-while-revalidate=86400/
+    );
+    assert.match(
+      response.headers['CDN-Cache-Control'],
+      /stale-if-error=604800/
+    );
     assert.equal(response.ended, true);
   } finally {
     await rm(tempDir, { force: true, recursive: true });
@@ -52,6 +67,34 @@ test('sendImageHead keeps Accept variation for auto-format responses', async () 
     expectedVary: 'Accept',
     headerOptions: { varyAccept: true },
   });
+});
+
+test('sendImageHead honors custom bounded cacheControl without immutable on codec fallback', async () => {
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), 'baci-cdn-fallback-'));
+  try {
+    const imagePath = path.join(tempDir, 'image.avif');
+    await writeFile(imagePath, 'avif');
+    const response = createResponseRecorder();
+
+    await sendImageHead(response, imagePath, 'avif', {
+      cacheControl: FALLBACK_IMAGE_CACHE_CONTROL,
+      varyAccept: true,
+    });
+
+    assert.equal(response.statusCode, 200);
+    assert.equal(
+      response.headers['Cache-Control'],
+      FALLBACK_IMAGE_CACHE_CONTROL
+    );
+    assert.equal(
+      response.headers['CDN-Cache-Control'],
+      FALLBACK_IMAGE_CACHE_CONTROL
+    );
+    assert.doesNotMatch(response.headers['Cache-Control'], /immutable/);
+    assert.equal(response.headers.Vary, 'Accept');
+  } finally {
+    await rm(tempDir, { force: true, recursive: true });
+  }
 });
 
 // Shared scaffolding for the serveFile client-abort tests: a cache image large

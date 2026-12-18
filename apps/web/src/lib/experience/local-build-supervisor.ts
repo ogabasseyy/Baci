@@ -1,7 +1,6 @@
 import type { ExperienceManifest } from '@baci/shared/experience';
 import { sourceDigest } from '@baci/shared/experience';
 import { parseExperienceManifest } from '@/schemas/experience-manifest';
-import { runLocalQualification } from '../../../tools/experience-runner/local-oci-executor';
 import {
   acceptJobOutput,
   signJobTicket,
@@ -12,19 +11,26 @@ import { packPrivateBuild } from '../../../tools/experience-runner/private-build
 import { loadOfflineAssets } from './asset-service';
 import {
   type OwnerRequestContext,
-  ownerRpcArgs,
   requireExperienceOwner,
 } from './authorization';
 import { retainBuildPerformanceReport } from './build-performance-retention';
+import { startBuildQualificationAttempt } from './build-qualification-attempt';
 import { verifyCompiledCandidate } from './build-service';
 import { assertCandidatePerformanceBudget } from './candidate-performance-budget';
+import {
+  compileVerifiedWorkerCandidate,
+  retainVerifiedWorkerCandidate,
+  workerReceiptMetadata,
+} from './compile-worker-release-step';
 import { finalizeExperienceBuild } from './finalize-build';
 import type { ExperienceBuildDependencies } from './local-build-supervisor-types';
 import { digestBytes } from './manifest-digest';
 import { productionOrigin } from './production-origins';
 import { qualifyBuildRender } from './qualify-build-render';
+import { recordBuildReceipt } from './record-build-receipt';
 import { recoverFinalizedBuild } from './recover-finalized-build';
 import { createExperienceRepository } from './repository';
+import { settleBuildFailure } from './settle-build-failure';
 
 export type { VerifierReceipt } from './local-build-supervisor-types';
 export async function runExperienceBuild(
@@ -54,16 +60,13 @@ export async function runExperienceBuild(
       previewOrigin: deps.previewOrigin,
       profile: deps.profile,
       artifacts: deps.prerenderArtifacts,
+      workerCompiler: deps.workerCompiler,
       execute: deps.execute,
     });
   if (job.status !== 'queued' || Date.parse(job.expires_at) <= Date.now())
     throw Error('BUILD_FAILED');
-  const claim = await ctx.supabase.rpc('experience_claim_build', {
-    ...ownerRpcArgs(ctx),
-    p_job: job.id,
-    p_attempt: job.attempt_nonce,
-  });
-  if (claim.error) throw Error('BUILD_FAILED');
+  const { lease, execute, createPerformanceExecutor, fail, yieldBusy } =
+    await startBuildQualificationAttempt(ctx, job, deps);
   let transientId: string | undefined;
   try {
     const source = await ctx.supabase
@@ -83,19 +86,7 @@ export async function runExperienceBuild(
         ? await deps.bootstrap(ctx, manifest)
         : deps.bootstrap;
     await requireExperienceOwner(ctx);
-    const execute = deps.execute ?? runLocalQualification;
-    const ticket = signJobTicket(
-      {
-        jobId: job.id,
-        sourceDigest: job.source_digest,
-        attemptNonce: job.attempt_nonce,
-        audience: 'experience-output',
-        toolchainDigest: deps.toolchainDigest,
-        expiresAt: Math.min(Date.parse(job.expires_at), Date.now() + 600000),
-        maxBytes: 16777216,
-      },
-      deps.key
-    );
+    const compilationStartedAt = Date.now();
     const first = await execute(
       deps.prerenderArtifacts ? 'prerender-build' : 'compile',
       packPrivateBuild(manifest, hostOrigin, deps.profile, deps.previewOrigin)
@@ -116,11 +107,7 @@ export async function runExperienceBuild(
           manifest.assets.map((a) => a.assetId)
         )
       : [];
-    assertCandidatePerformanceBudget({
-      javascript: '',
-      css: '',
-      assets,
-    });
+    assertCandidatePerformanceBudget({ javascript: '', css: '', assets });
     const independent = await execute(
       deps.prerenderArtifacts ? 'prerender-build' : 'compile',
       packPrivateBuild(manifest, hostOrigin, deps.profile, deps.previewOrigin)
@@ -155,6 +142,14 @@ export async function runExperienceBuild(
         assets: [],
       });
     }
+    const verifiedWorker = deps.workerCompiler
+      ? await compileVerifiedWorkerCandidate(
+          execute,
+          manifest,
+          deps.workerCompiler
+        )
+      : undefined;
+    const measure = createPerformanceExecutor();
     const performance = deps.performanceMeasurement
       ? await deps.performanceMeasurement({
           ctx,
@@ -164,9 +159,26 @@ export async function runExperienceBuild(
           rendererKind: prepared ? 'prerender' : 'client',
           assets,
           sourceDigest: job.source_digest,
+          ...(measure ? { execute: measure } : {}),
         })
       : { status: 'not-measured' as const, jobIds: [] };
     await requireExperienceOwner(ctx);
+    lease?.signal.throwIfAborted();
+    const ticket = signJobTicket(
+      {
+        jobId: job.id,
+        sourceDigest: job.source_digest,
+        attemptNonce: job.attempt_nonce,
+        audience: 'experience-output',
+        toolchainDigest: deps.toolchainDigest,
+        expiresAt: Math.min(
+          Date.parse(job.expires_at),
+          (lease ? Date.now() : compilationStartedAt) + 600_000
+        ),
+        maxBytes: 16777216,
+      },
+      deps.key
+    );
     const acceptedId = await acceptJobOutput(ticket, candidate, {
       key: deps.key,
       store: deps.transient,
@@ -178,6 +190,7 @@ export async function runExperienceBuild(
     });
     transientId = acceptedId;
     const proofs = await qualifyBuildRender({
+      pairWidths: Boolean(lease),
       execute,
       candidate,
       independentOutput: repeated?.client ?? independent.output,
@@ -205,6 +218,7 @@ export async function runExperienceBuild(
         buildDigest: candidate.digest,
         toolchainDigest: deps.toolchainDigest,
         ...(prepared ? { rendererDigest: prepared.renderer.digest } : {}),
+        ...workerReceiptMetadata(verifiedWorker),
         performanceStatus: performance.status,
         performanceJobIds: performance.jobIds,
         ...(performance.report
@@ -219,14 +233,20 @@ export async function runExperienceBuild(
         proofs,
       })
     );
-    await deps.recordVerifiedEvidence({
-      merchantId: ctx.merchantId,
-      jobId: job.id,
-      attemptNonce: job.attempt_nonce,
-      buildDigest: candidate.digest,
-      receiptDigest,
-      hostOrigin,
-    });
+    lease?.signal.throwIfAborted();
+    await recordBuildReceipt(
+      ctx,
+      job,
+      deps,
+      {
+        buildDigest: candidate.digest,
+        receiptDigest,
+        hostOrigin,
+        workerBuildDigest: verifiedWorker?.release.buildDigest,
+      },
+      lease?.signal
+    );
+    lease?.signal.throwIfAborted();
     const result = await finalizeExperienceBuild(ctx, input, {
       jobId: job.id,
       attemptNonce: job.attempt_nonce,
@@ -234,27 +254,31 @@ export async function runExperienceBuild(
       candidate,
       receiptDigest,
     });
+    const binding = {
+      merchantId: ctx.merchantId,
+      buildId: result.buildId,
+      buildDigest: candidate.digest,
+      sourceDigest: job.source_digest,
+    };
     const performanceStatus = await retainBuildPerformanceReport(
       ctx,
-      {
-        merchantId: ctx.merchantId,
-        buildId: result.buildId,
-        buildDigest: candidate.digest,
-        sourceDigest: job.source_digest,
-      },
+      binding,
       performance,
       deps.performanceReports
     );
     if (prepared && deps.prerenderArtifacts) {
       await requireExperienceOwner(ctx);
       deps.prerenderArtifacts.retain({
-        merchantId: ctx.merchantId,
-        buildId: result.buildId,
-        buildDigest: candidate.digest,
-        sourceDigest: job.source_digest,
+        ...binding,
         renderer: prepared.renderer,
       });
     }
+    await retainVerifiedWorkerCandidate(
+      ctx,
+      binding,
+      verifiedWorker,
+      deps.workerCompiler
+    );
     return {
       ...result,
       proofs,
@@ -265,13 +289,9 @@ export async function runExperienceBuild(
       },
     };
   } catch (error) {
-    await ctx.supabase.rpc('experience_fail_build', {
-      ...ownerRpcArgs(ctx),
-      p_job: job.id,
-      p_attempt: job.attempt_nonce,
-    });
-    throw error;
+    return settleBuildFailure(error, Boolean(lease), yieldBusy, fail);
   } finally {
+    await lease?.stop();
     if (transientId) deps.transient.remove(transientId);
   }
 }

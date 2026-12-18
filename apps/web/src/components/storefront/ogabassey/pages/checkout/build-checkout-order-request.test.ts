@@ -100,6 +100,7 @@ it('omits shared_cart for legacy checkouts', () => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   localStorage.clear();
 });
 it('reads current consent and SDK references when building the actual checkout request', () => {
@@ -135,4 +136,56 @@ it('reads current consent and SDK references when building the actual checkout r
   expect(denied).toMatchObject({ ad_tracking: { chatgptConsent: false } });
   expect(denied).not.toHaveProperty('ad_tracking.oppref');
   expect(denied).not.toHaveProperty('ad_tracking.obref');
+});
+
+it('includes trimmed billing_company_name only for invoice orders', () => {
+  const invoicePayload = buildCheckoutOrderRequest({
+    ...input,
+    paymentMethod: 'invoice',
+    billingCompanyName: '  Access Bank Plc  ',
+  });
+  expect(invoicePayload).toMatchObject({
+    payment_method: 'invoice',
+    billing_company_name: 'Access Bank Plc',
+  });
+
+  const blankInvoicePayload = buildCheckoutOrderRequest({
+    ...input,
+    paymentMethod: 'invoice',
+    billingCompanyName: '   ',
+  });
+  expect(blankInvoicePayload).not.toHaveProperty('billing_company_name');
+
+  const cardPayload = buildCheckoutOrderRequest({
+    ...input,
+    paymentMethod: 'paystack',
+    billingCompanyName: 'Access Bank Plc',
+    invoiceDueDays: 3,
+  });
+  expect(cardPayload).not.toHaveProperty('billing_company_name');
+  expect(cardPayload).not.toHaveProperty('invoice_due_days');
+
+  const invoiceWithDueDaysPayload = buildCheckoutOrderRequest({
+    ...input,
+    paymentMethod: 'invoice',
+    invoiceDueDays: 3,
+  });
+  expect(invoiceWithDueDaysPayload).toMatchObject({
+    payment_method: 'invoice',
+    invoice_due_days: 3,
+  });
+});
+
+it('propagates persisted PostHog distinct_id in ad_tracking for checkout funnel stitching', () => {
+  vi.stubEnv('NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN', 'phc_ogabassey_test');
+  localStorage.setItem(
+    'ph_phc_ogabassey_test_posthog',
+    JSON.stringify({ distinct_id: 'ph-web-checkout-anon-9' })
+  );
+
+  expect(buildCheckoutOrderRequest(input)).toMatchObject({
+    ad_tracking: {
+      posthog_distinct_id: 'ph-web-checkout-anon-9',
+    },
+  });
 });

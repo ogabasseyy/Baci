@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearPlacesAutocompleteCache } from './cache';
 import {
   createGoogleResponse,
   GET,
@@ -13,6 +14,7 @@ vi.mock('../provider-budget', () => ({
 
 describe('GET /api/places/autocomplete', () => {
   beforeEach(() => {
+    clearPlacesAutocompleteCache();
     vi.clearAllMocks();
   });
 
@@ -244,5 +246,41 @@ describe('GET /api/places/autocomplete', () => {
 
     expect(response.status).toBe(200);
     expect(data.predictions).toEqual([]);
+  });
+
+  it('keeps Google predictions uncached with no-store across repeated queries', async () => {
+    const mockGoogleData = createGoogleResponse([
+      {
+        placeId: 'ChIJ1234',
+        mainText: 'Lekki',
+        secondaryText: 'Lagos, Nigeria',
+        fullText: 'Lekki, Lagos, Nigeria',
+      },
+    ]);
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => mockGoogleData,
+        text: async () => JSON.stringify(mockGoogleData),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => mockGoogleData,
+        text: async () => JSON.stringify(mockGoogleData),
+      } as Response);
+
+    const first = await GET(
+      makeRequest({ input: 'Lekki', country: 'ng', sessionToken: 'sess-1' })
+    );
+    expect(first.status).toBe(200);
+    expect(first.headers.get('Cache-Control')).toBe('no-store');
+
+    const second = await GET(
+      makeRequest({ input: '  lekki ', country: 'NG', sessionToken: 'sess-2' })
+    );
+    expect(second.status).toBe(200);
+    expect(second.headers.get('Cache-Control')).toBe('no-store');
+    expect(mockFetch).toHaveBeenCalledTimes(2);
   });
 });

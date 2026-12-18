@@ -11,12 +11,13 @@ describe('trackCheckoutPaymentCompleted', () => {
     jest.clearAllMocks();
   });
 
-  it('emits the funnel payment_completed event', () => {
+  it('emits the funnel payment_completed event with immediate flush', () => {
     trackCheckoutPaymentCompleted({ orderId: 'o2', paymentMethod: 'paystack' });
 
     expect(trackEvent).toHaveBeenCalledWith(
       'payment_completed',
-      expect.objectContaining({ payment_status: 'paid' })
+      expect.objectContaining({ payment_status: 'paid' }),
+      { flush: true }
     );
   });
 });

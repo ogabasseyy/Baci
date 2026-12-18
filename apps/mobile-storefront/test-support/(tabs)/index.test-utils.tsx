@@ -43,6 +43,7 @@ const originalRequestIdleCallback = idleGlobal.requestIdleCallback;
 type MockBlock = { props?: { id?: string }; type: string };
 
 type MockHomeFeedListProps = {
+  nextDrop?: boolean;
   blocks: MockBlock[];
   contentBottomPadding?: number;
   onScroll?: (event: unknown) => void;
@@ -202,6 +203,10 @@ jest.mock('@/hooks/use-merchant', () => ({
   useMerchant: () => ({ data: { id: 'merchant-1' } }),
 }));
 
+jest.mock('@/hooks/use-home-order-shortcuts', () => ({
+  useHomeOrderShortcuts: () => undefined,
+}));
+
 jest.mock('@/hooks/use-network-state', () => ({
   useNetworkState: () => ({ isOnline: true }),
 }));
@@ -217,6 +222,7 @@ jest.mock('@/hooks/use-permission-booster', () => ({
 jest.mock('@/lib/config', () => ({
   CONFIG: {
     BUSINESS_TYPE: 'gadgets',
+    MERCHANT_SLUG: 'ogabassey',
     TEMPLATE_ID: 'default',
   },
 }));

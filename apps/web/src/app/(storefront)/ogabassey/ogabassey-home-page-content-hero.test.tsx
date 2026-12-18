@@ -83,21 +83,31 @@ vi.mock('@/components/storefront/store-not-published', () => ({
   ),
 }));
 
-vi.mock('@/components/storefront/ogabassey/components/Hero', () => ({
+vi.mock('@/components/storefront/ogabassey/redesign/access-home-hero', () => ({
   Hero: ({
     omitDocumentHeading,
+    omitHeroIllustrationPreload,
     omitMobileCarousel,
     slides,
   }: {
     omitDocumentHeading?: boolean;
+    omitHeroIllustrationPreload?: boolean;
     omitMobileCarousel?: boolean;
     slides: unknown[];
   }) => {
-    mockHeroRender({ omitDocumentHeading, omitMobileCarousel, slides });
+    mockHeroRender({
+      omitDocumentHeading,
+      omitHeroIllustrationPreload,
+      omitMobileCarousel,
+      slides,
+    });
     return (
       <section
         aria-label="Product hero"
         data-omit-document-heading={omitDocumentHeading ? 'true' : 'false'}
+        data-omit-hero-illustration-preload={
+          omitHeroIllustrationPreload ? 'true' : 'false'
+        }
         data-omit-mobile-carousel={omitMobileCarousel ? 'true' : 'false'}
         data-slide-count={slides.length}
       />
@@ -121,6 +131,13 @@ vi.mock('next/link', () => ({
   ),
 }));
 
+vi.mock('./ogabassey-home-hero-reserve-fallback', () => ({
+  OgabasseyHomeHeroReserveFallback: () => (
+    <div aria-hidden="true" data-testid="hero-reserve" />
+  ),
+}));
+
+import { OGABASSEY_TITLE } from '@/config/ogabassey';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
 import { OgabasseyHomePageContent } from './ogabassey-home-page-content';
 
@@ -245,7 +262,7 @@ describe('OgabasseyHomePageContent committed hero', () => {
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: 'OgaBassey - Official Online Store',
+        name: OGABASSEY_TITLE,
       })
     ).toBeInTheDocument();
   });
@@ -268,5 +285,26 @@ describe('OgabasseyHomePageContent committed hero', () => {
       screen.queryByRole('region', { name: /dynamic home content/i })
     ).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
+  });
+
+  it('threads omitHeroIllustrationPreload while keeping Hero H1 active', async () => {
+    const result = await OgabasseyHomePageContent({
+      canonicalDomain: true,
+      omitDocumentHeading: false,
+      omitHeroIllustrationPreload: true,
+      pathPrefix: '',
+      shellMerchantId: 'merchant-1',
+      shellSlides: [SHELL_SLIDE],
+    });
+
+    render(result as ReactElement);
+
+    expect(
+      screen.getByRole('region', { name: /product hero/i })
+    ).toHaveAttribute('data-omit-document-heading', 'false');
+    expect(
+      screen.getByRole('region', { name: /product hero/i })
+    ).toHaveAttribute('data-omit-hero-illustration-preload', 'true');
+    expect(getRequestScopedMerchant).toHaveBeenCalledWith('ogabassey.com');
   });
 });

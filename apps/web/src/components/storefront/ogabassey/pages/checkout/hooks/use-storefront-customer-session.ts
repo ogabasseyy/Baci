@@ -110,22 +110,28 @@ export function useStorefrontCustomerSession(
   const [status, setStatus] = useState<StorefrontCustomerSessionStatus>(
     merchantSlug ? 'loading' : 'guest'
   );
-  const [revision, setRevision] = useState(0);
+  const [revision, setRevision] = useState(1);
   const [accountId, setAccountId] = useState<string | null>(null);
-  const revisionRef = useRef(0);
+  const revisionRef = useRef(1);
+  const hasInitializedRef = useRef(false);
   // Latest in-flight (or settled) resolution promise. A checkout submit that
   // fires before the session resolves awaits THIS instead of racing the initial
   // `loading` state down the guest branch.
   const pendingRef = useRef<Promise<boolean>>(Promise.resolve(false));
 
   useEffect(() => {
+    const isInitialMount = !hasInitializedRef.current;
+    hasInitializedRef.current = true;
+
     const advanceRevision = () => {
       revisionRef.current += 1;
       setRevision(revisionRef.current);
     };
 
     if (!merchantSlug) {
-      advanceRevision();
+      if (!isInitialMount) {
+        advanceRevision();
+      }
       pendingRef.current = Promise.resolve(false);
       setStatus('guest');
       return;
@@ -133,13 +139,15 @@ export function useStorefrontCustomerSession(
 
     let activeController: AbortController | null = null;
 
-    const runLoad = () => {
+    const runLoad = (shouldAdvance = true) => {
       // Supersede any in-flight request so a slow earlier fetch can't clobber
       // the result of a newer auth transition.
       activeController?.abort();
       const controller = new AbortController();
       activeController = controller;
-      advanceRevision();
+      if (shouldAdvance) {
+        advanceRevision();
+      }
       setStatus('loading');
       const pending = loadSessionAuthenticated(merchantSlug, controller.signal);
       pendingRef.current = pending.then((result) => result.authenticated);
@@ -152,11 +160,13 @@ export function useStorefrontCustomerSession(
       });
     };
 
+    const handleAuthChanged = () => runLoad(true);
+
     // Email-code verification writes the session on the server and does not emit a browser auth event.
-    window.addEventListener(CHECKOUT_AUTH_CHANGED, runLoad);
+    window.addEventListener(CHECKOUT_AUTH_CHANGED, handleAuthChanged);
 
     // Initial evaluation on mount / merchant change.
-    runLoad();
+    runLoad(!isInitialMount);
 
     // Re-evaluate whenever auth changes mid-checkout. INITIAL_SESSION is the
     // subscribe-time replay and is already covered by the explicit runLoad above,
@@ -171,12 +181,12 @@ export function useStorefrontCustomerSession(
       if (event === 'INITIAL_SESSION') {
         return;
       }
-      runLoad();
+      runLoad(true);
     });
 
     return () => {
       activeController?.abort();
-      window.removeEventListener(CHECKOUT_AUTH_CHANGED, runLoad);
+      window.removeEventListener(CHECKOUT_AUTH_CHANGED, handleAuthChanged);
       subscription.unsubscribe();
     };
   }, [merchantSlug]);

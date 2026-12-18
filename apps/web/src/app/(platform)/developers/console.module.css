@@ -1,0 +1,164 @@
+.panel {
+  min-width: 0;
+  scroll-margin-top: 90px;
+  font-size: 14px;
+}
+.title,
+.choice,
+.tabs,
+.tabs button,
+.result div {
+  display: flex;
+  align-items: center;
+}
+.title {
+  font-weight: 650;
+  gap: 9px;
+  font-size: 16px;
+  height: 34px;
+  margin-bottom: 15px;
+}
+.title svg {
+  color: var(--accent-ink);
+}
+.console {
+  background: #10172a;
+  color: #e6ecff;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid #28344d;
+  box-shadow: 0 8px 24px #11183b10;
+}
+.choice {
+  gap: 10px;
+  position: relative;
+  padding: 16px 18px;
+  background: #1a2339;
+}
+.choice span,
+.result span {
+  font:
+    600 11px / 20px ui-monospace,
+    monospace;
+  padding: 1px 7px;
+  border-radius: 5px;
+  color: #79e7c3;
+  background: #173d38;
+}
+.choice span[data-method="POST"] {
+  color: #91caff;
+  background: #233f65;
+}
+.choice select {
+  appearance: none;
+  cursor: pointer;
+  flex: 1;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-weight: 550;
+  min-width: 0;
+  padding-right: 18px;
+}
+.choice select option {
+  color: #10172a;
+  background: white;
+}
+.choice svg {
+  pointer-events: none;
+  position: absolute;
+  right: 18px;
+}
+.tabs {
+  padding: 0 17px;
+  border-bottom: 1px solid #2a3348;
+  gap: 18px;
+}
+.tabs button {
+  color: #a9b6d2;
+  gap: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  height: 45px;
+  border-bottom: 2px solid transparent;
+}
+.tabs button[aria-pressed="true"] {
+  color: #fff;
+  border-color: #90a6ff;
+}
+.tabs button:hover {
+  color: white;
+}
+.tabs button:last-child {
+  margin-left: auto;
+}
+.console pre {
+  font:
+    12.5px / 1.75 ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    monospace;
+  padding: 18px;
+  overflow: auto;
+  max-height: min(46vh, 440px);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+.literal {
+  color: #9be5c8;
+}
+.property {
+  color: #95caff;
+}
+.keyword {
+  color: #ffc682;
+}
+.result {
+  border-top: 1px solid #2a3348;
+  padding: 16px 18px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #c7d1e7;
+}
+.result div {
+  gap: 10px;
+  font-size: 12px;
+}
+.result p {
+  margin-top: 10px;
+}
+.help,
+.anchor {
+  display: block;
+  margin-top: 13px;
+  color: var(--secondary-ink);
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.anchor {
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.anchor:hover {
+  text-decoration: underline;
+}
+@media (min-width: 1150px) {
+  .panel {
+    position: sticky;
+    top: 96px;
+    align-self: start;
+    max-height: calc(100dvh - 114px);
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+}
+@media (max-width: 400px) {
+  .tabs {
+    gap: 12px;
+  }
+  .console pre {
+    font-size: 12px;
+  }
+}

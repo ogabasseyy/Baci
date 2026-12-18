@@ -58,6 +58,7 @@ describe('useStorefrontCartDelegation', () => {
     });
     expect(composed.delegation).toHaveBeenCalledWith(
       expect.objectContaining({
+        awaitingTenantBinding: undefined,
         merchantId: 'merchant-1',
         merchantSlug: 'shop',
         sharedCartEnabled: true,
@@ -69,7 +70,8 @@ describe('useStorefrontCartDelegation', () => {
     expect(composed.actions).toHaveBeenCalledWith(
       shared,
       expect.objectContaining({ current: false }),
-      expect.any(Function)
+      expect.any(Function),
+      expect.any(WeakMap)
     );
   });
 

@@ -1,7 +1,9 @@
 import { unstable_rethrow } from 'next/navigation';
 import { hasBlogAuthorPage } from '@/lib/blog-authors';
 import { getRequestScopedBlogPost } from '@/lib/cached-data';
+import { resolveBlogReadingTimeMinutes } from '@/lib/resolve-blog-reading-time';
 import { generateSlug } from '@/lib/seo-utils';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
 import { isDomainIdentifier } from '@/lib/validation';
 import type { BlogPostHeaderProps } from './BlogPostHeader';
@@ -76,6 +78,9 @@ export async function resolveBlogPostHeroShell(
   }
 
   const { merchant, post } = data;
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
   const heroSrc = post.featured_image_url?.trim();
   if (!heroSrc) {
     return null;
@@ -102,7 +107,11 @@ export async function resolveBlogPostHeroShell(
       authorHref: authorSlug ? `/blog/author/${authorSlug}` : undefined,
       category: post.category,
       published_at: post.published_at,
-      reading_time_minutes: post.reading_time_minutes,
+      reading_time_minutes: resolveBlogReadingTimeMinutes(post),
+      summary:
+        merchant.slug === 'ogabassey' && post.category === 'Smartphones'
+          ? post.excerpt
+          : undefined,
       title: post.title,
     },
   };

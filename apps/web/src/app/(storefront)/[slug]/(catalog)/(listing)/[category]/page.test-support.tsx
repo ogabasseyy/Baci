@@ -14,21 +14,24 @@ export const mockCategoryPageContent = vi.fn((_props: unknown) => (
 
 export function defaultCategoryPageImplementation({
   currentPage,
-  hubContent,
 }: {
   currentPage?: number;
   hubContent?: CategoryHubModel;
 }) {
-  return (
-    <div>
-      <div>Current page: {currentPage}</div>
-      <div>Hub heading: {hubContent?.intro.heading ?? 'none'}</div>
-      {hubContent?.bestForCards.map((card) => (
+  return <div>Current page: {currentPage}</div>;
+}
+
+export const categoryPageSpy = vi.fn(defaultCategoryPageImplementation);
+export const categoryHubSectionsSpy = vi.fn(
+  ({ hub }: { hub?: CategoryHubModel }) => (
+    <section aria-label="Category hub sections">
+      <div>Hub heading: {hub?.intro.heading ?? 'none'}</div>
+      {hub?.bestForCards.map((card) => (
         <div key={`best-for-${card.title}-${card.href}`}>
           Best for: {card.title}
         </div>
       ))}
-      {hubContent?.brandCards.map((card) => (
+      {hub?.brandCards.map((card) => (
         <div key={`brand-${card.title}-${card.href}`}>
           <div>Brand: {card.title}</div>
           {card.secondaryLabel ? (
@@ -36,31 +39,29 @@ export function defaultCategoryPageImplementation({
           ) : null}
         </div>
       ))}
-      {hubContent?.priceBandCards.map((card) => (
+      {hub?.priceBandCards.map((card) => (
         <div key={`price-band-${card.title}-${card.href}`}>
           Price band: {card.title}
         </div>
       ))}
-      {hubContent?.comparisonLinks.map((link) => (
+      {hub?.comparisonLinks.map((link) => (
         <div key={`compare-link-${link.label}-${link.href}`}>
           Compare link: {link.label}
         </div>
       ))}
-      {hubContent?.guideLinks.map((link) => (
+      {hub?.guideLinks.map((link) => (
         <div key={`guide-link-${link.title}-${link.href}`}>
           Guide link: {link.title}
         </div>
       ))}
-      {hubContent?.faqItems.map((item) => (
+      {hub?.faqItems.map((item) => (
         <div key={`faq-${item.question}-${item.answer}`}>
           FAQ: {item.question}
         </div>
       ))}
-    </div>
-  );
-}
-
-export const categoryPageSpy = vi.fn(defaultCategoryPageImplementation);
+    </section>
+  )
+);
 export const mockBuildStoreUrl = vi.fn();
 export const mockBuildRequestScopedStoreUrl = vi.fn();
 export const mockGenerateBreadcrumbSchema = vi.fn(() => ({}));
@@ -83,6 +84,11 @@ vi.mock('@/components/storefront/ogabassey/pages/category-page', () => ({
       ...props,
       hubContent: props.hubSections?.props?.hub,
     }),
+}));
+
+vi.mock('@/components/storefront/ogabassey/seo/category-hub-sections', () => ({
+  CategoryHubSections: (props: { hub?: CategoryHubModel }) =>
+    categoryHubSectionsSpy(props),
 }));
 
 vi.mock('./category-page-deferred-compare-links', () => ({
@@ -214,6 +220,26 @@ vi.mock(
 
 vi.mock('@/lib/storefront-category/get-cached-brand-authority-entries', () => ({
   getCachedBrandAuthorityEntries: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock('./category-lead-image-preload', () => ({
+  CategoryLeadImagePreload: () => null,
+}));
+
+vi.mock('./category-committed-header-hero', () => ({
+  CategoryCommittedHeaderHero: () => null,
+}));
+
+vi.mock('./category-listing-filtered-marker', () => ({
+  CategoryListingFilteredMarker: () => null,
+}));
+
+vi.mock('./category-listing-stream-fallback', () => ({
+  CategoryListingStreamFallback: () => (
+    <div role="status" aria-label="Loading product listing">
+      Loading product listing
+    </div>
+  ),
 }));
 
 vi.mock('./category-page-content', async (importOriginal) => {

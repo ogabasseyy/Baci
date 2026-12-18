@@ -1,5 +1,9 @@
 'use client';
 
+import {
+  formatProductConditionDisplayLabel,
+  type ProductConditionLabelPreset,
+} from '@baci/shared/lib/product-condition';
 import { getProductImageAlt } from '@baci/shared/lib/product-image-alt';
 import Link from 'next/link';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
@@ -9,13 +13,21 @@ import { getProductUrl } from '@/lib/product-url';
 import { asRoute } from '@/lib/routes';
 import type { Product } from '../types';
 import { getProductConditionClass } from './product-condition-class';
-import { HOME_PRODUCT_GRID_CARD_IMAGE_SIZES } from './product-grid-image-sizes';
+import {
+  HOME_PRODUCT_GRID_CARD_IMAGE_HEIGHT,
+  HOME_PRODUCT_GRID_CARD_IMAGE_SIZES,
+  HOME_PRODUCT_GRID_CARD_IMAGE_WIDTH,
+  HOME_PRODUCT_GRID_CARD_MAX_SRCSET_WIDTH,
+  HOME_PRODUCT_GRID_CARD_MIN_SRCSET_WIDTH,
+} from './product-grid-image-sizes';
 import { resolveProductImageSource } from './product-image-source';
 import { ProductRatingRow } from './ProductRatingRow';
 
 interface HomeProductGridCardProps {
   product: Product;
   basePath?: string;
+  ctaLabel?: string;
+  conditionPreset?: ProductConditionLabelPreset;
   deferImageLoading?: boolean;
   /**
    * Render the fallback's JPEG tier instead of the AVIF tier: set for
@@ -28,6 +40,8 @@ interface HomeProductGridCardProps {
 export function HomeProductGridCard({
   product,
   basePath = '',
+  ctaLabel = 'Check Price',
+  conditionPreset = 'nigerian_electronics',
   deferImageLoading = false,
   disableAvifTier = false,
 }: HomeProductGridCardProps) {
@@ -53,6 +67,11 @@ export function HomeProductGridCard({
         renderedImageUrl: productImage.src,
       });
 
+  const conditionLabel = product.condition
+    ? (formatProductConditionDisplayLabel(product.condition, conditionPreset) ??
+      product.condition)
+    : undefined;
+
   // Keep geometry-affecting classes in sync with storefront-home-critical.css;
   // the homepage critical CSS provides a semantic card shell to prevent mobile CLS.
   return (
@@ -72,11 +91,11 @@ export function HomeProductGridCard({
         ref={imageViewportRef}
         className="ogabassey-home-product-card__media"
       >
-        {product.condition && (
+        {product.condition && conditionLabel && (
           <div
             className={`ogabassey-home-product-card__condition ${getProductConditionClass(product.condition)}`}
           >
-            {product.condition}
+            {conditionLabel}
           </div>
         )}
 
@@ -84,7 +103,10 @@ export function HomeProductGridCard({
           <CdnFormatImage
             src={productImage.src}
             alt={productImageAlt}
-            fill
+            width={HOME_PRODUCT_GRID_CARD_IMAGE_WIDTH}
+            height={HOME_PRODUCT_GRID_CARD_IMAGE_HEIGHT}
+            minSrcSetWidth={HOME_PRODUCT_GRID_CARD_MIN_SRCSET_WIDTH}
+            maxSrcSetWidth={HOME_PRODUCT_GRID_CARD_MAX_SRCSET_WIDTH}
             sizes={HOME_PRODUCT_GRID_CARD_IMAGE_SIZES}
             loading="lazy"
             fetchPriority="low"
@@ -113,7 +135,7 @@ export function HomeProductGridCard({
             {product.price}
           </span>
           <span className="ogabassey-home-product-card__details">
-            Details
+            {ctaLabel}
           </span>
         </div>
       </div>

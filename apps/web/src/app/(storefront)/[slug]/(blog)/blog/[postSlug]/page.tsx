@@ -7,7 +7,10 @@ import { resolveBlogPostKeywords } from '@/lib/resolve-blog-post-keywords';
 import { generateMetaDescription } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
+import { buildBlogPostSeoDecision } from '@/lib/storefront-seo/build-blog-post-seo-decision';
+import { toBlogPostRobotsMetadata } from '@/lib/storefront-seo/to-blog-post-robots-metadata';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
+import { isOgabasseyBlogStaticTenant } from '../blog-category-routing';
 import { BlogPostBodyFallback } from './BlogPostBodyFallback';
 import { BlogPostPageFallback } from './BlogPostPageFallback';
 import { resolveBlogCatalogPlainText } from './blog-catalog-plain-text';
@@ -112,6 +115,17 @@ export async function generateMetadata({
   const socialImageAlt = post.title
     ? `${post.title} — ${merchant.business_name}`
     : title;
+  const seoDecision = buildBlogPostSeoDecision({
+    isStorePublished: merchant.is_published !== false,
+    isPublished:
+      post.status !== 'draft' &&
+      post.status !== 'archived' &&
+      post.status !== 'scheduled' &&
+      Boolean(post.published_at),
+    seoNoindex: post.seo_noindex === true,
+    title: post.title,
+    canonicalUrl: url,
+  });
 
   return {
     title: metadataTitle,
@@ -149,13 +163,7 @@ export async function generateMetadata({
         'application/rss+xml': `${baseUrl}/api/blog/feed/${merchant.slug}`,
       },
     },
-    robots: {
-      index: true,
-      follow: true,
-      'max-image-preview': 'large',
-      'max-snippet': -1,
-      'max-video-preview': -1,
-    },
+    robots: toBlogPostRobotsMetadata(seoDecision),
   };
 }
 
@@ -191,6 +199,7 @@ export default async function BlogPostPage({ params }: PageProps) {
     return (
       <BlogPostShell
         blogHref={heroShell.blogHref}
+        editorialTheme={isOgabasseyBlogStaticTenant(slug)}
         header={heroShell.header}
         hero={heroShell.hero}
       >

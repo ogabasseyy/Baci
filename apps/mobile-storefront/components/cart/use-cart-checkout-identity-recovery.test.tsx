@@ -82,7 +82,7 @@ it('does not show the expiry alert after Cart loses focus', () => {
   jest.useRealTimers();
 });
 
-it('keeps authenticated recovery pending until Cart is focused again', async () => {
+it('keeps authenticated recovery pending until Cart is focused within the deadline', async () => {
   jest.useFakeTimers();
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const recoverCheckout = jest.fn(async () => {});
@@ -105,7 +105,7 @@ it('keeps authenticated recovery pending until Cart is focused again', async () 
   act(() => result.current());
   rerender({ isAuthenticated: false, isRouteFocused: false });
   rerender({ isAuthenticated: true, isRouteFocused: false });
-  act(() => jest.advanceTimersByTime(CHECKOUT_IDENTITY_RESUME_TIMEOUT_MS));
+  act(() => jest.advanceTimersByTime(CHECKOUT_IDENTITY_RESUME_TIMEOUT_MS - 1));
   expect(recoverCheckout).not.toHaveBeenCalled();
   expect(alert).not.toHaveBeenCalled();
 
@@ -148,4 +148,20 @@ it('clears a retained resume after sign-out when its timeout expired unfocused',
   unmount();
   alert.mockRestore();
   jest.useRealTimers();
+});
+
+it('does not reopen checkout after an authenticated shopper leaves Cart past expiry', () => {
+  jest.useFakeTimers();
+  const recoverCheckout = jest.fn(async () => {});
+  const { result, rerender } = renderHook(
+    ({ active, signedIn }: { active: boolean; signedIn: boolean }) =>
+      useCartCheckoutIdentityRecovery(signedIn, recoverCheckout, active),
+    { initialProps: { active: true, signedIn: false } }
+  );
+  act(() => result.current());
+  rerender({ active: false, signedIn: true });
+  act(() => jest.advanceTimersByTime(CHECKOUT_IDENTITY_RESUME_TIMEOUT_MS));
+  rerender({ active: true, signedIn: true });
+  jest.useRealTimers();
+  expect(recoverCheckout).not.toHaveBeenCalled();
 });

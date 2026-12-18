@@ -1,4 +1,11 @@
 import { expireProductBlogCache } from '@/lib/expire-product-blog-cache';
+import { confirmQuizAdmissionLaunch } from '@/lib/quiz/confirm-quiz-admission-launch';
+import { quizArchiveLaunchApprovalRequired } from '@/lib/quiz/quiz-archive-launch-approval';
+import { expiredImmediateQuizLaunch } from '@/lib/quiz/quiz-edge-provision-response';
+import {
+  prepareEdgeRoomsBeforeLaunch,
+  resolveLateEdgeLaunchFallback,
+} from '@/lib/quiz/quiz-launch-edge';
 import { getQuizRulesVersion } from '@/lib/quiz/quiz-rules-version';
 import { scheduleReservationProductPurge } from '@/lib/schedule-reservation-product-purge';
 import type { MerchantQuizActivationV2Input } from '@/schemas/quiz';
@@ -10,7 +17,7 @@ import { isQuizDraftEvent } from '../generate/quiz-generate-helpers';
 
 export type QuizLaunchV2Result =
   | { event: QuizDraftEvent; ok: true }
-  | { code: string; message: string; ok: false };
+  | { code: string; message: string; ok: false; retryAfter?: string };
 
 export async function findLaunchedMerchantQuizV2(args: {
   eventId: string;
@@ -50,7 +57,14 @@ function resolveTiming(input: MerchantQuizActivationV2Input, now: Date) {
   };
 }
 
-function getLiveLaunchFailure(code?: string): QuizLaunchV2Result {
+function getLiveLaunchFailure(code?: string): {
+  code: string;
+  message: string;
+  ok: false;
+} {
+  if (code === quizArchiveLaunchApprovalRequired.rpcCode)
+    return quizArchiveLaunchApprovalRequired.failure;
+  if (code === 'QZ076') return expiredImmediateQuizLaunch;
   if (code === 'QZ047')
     return {
       code: 'QUIZ_LIVE_REGULATORY_EVIDENCE_REQUIRED',
@@ -108,9 +122,45 @@ export async function launchMerchantQuizDraftV2(args: {
       ok: false,
     };
   }
+  if (input.mode === 'live' && !input.regulatoryCompliance) {
+    return getLiveLaunchFailure('QZ047');
+  }
 
-  const timing = resolveTiming(input, now);
+  let timing = resolveTiming(input, now);
   const questionCount = input.answerKeyReview.questions.length;
+  const wantsEdgeRooms = input.backendMode === 'edge_rooms';
+  const expectedRoomCount =
+    input.edgeRoomCount ?? (input.mode === 'live' ? 16 : 4);
+
+  if (wantsEdgeRooms) {
+    const edgeOutcome = await prepareEdgeRoomsBeforeLaunch({
+      eventId: input.eventId,
+      expectedRoomCount,
+      admissionSettlementVersion: input.admissionSettlementVersion,
+      launchConfig: {
+        endsAt: timing.endsAt,
+        ...(input.timing.kind === 'immediate' && {
+          immediateDurationSeconds: input.timing.liveWindowSeconds,
+        }),
+        maxAttempts: input.maxAttempts,
+        mode: input.mode,
+        questionCount,
+        rulesVersion: input.rulesVersion,
+        startsAt: timing.startsAt,
+        status: timing.status,
+        timePerQuestionSeconds: input.timePerQuestionSeconds,
+      },
+      merchantId,
+      supabase,
+    });
+    if (edgeOutcome && 'preparedTiming' in edgeOutcome) {
+      timing = { ...edgeOutcome.preparedTiming, status: 'active' };
+    } else if (edgeOutcome) {
+      if (edgeOutcome.ok) await confirmQuizAdmissionLaunch(input);
+      return edgeOutcome;
+    }
+  }
+
   if (input.mode === 'live') {
     const regulatory = input.regulatoryCompliance;
     if (!regulatory) return getLiveLaunchFailure('QZ047');
@@ -128,6 +178,7 @@ export async function launchMerchantQuizDraftV2(args: {
       p_time_zone: input.timeZone,
     });
     if (isQuizDraftEvent(data)) {
+      await confirmQuizAdmissionLaunch(input);
       expireProductBlogCache(merchantId);
       scheduleReservationProductPurge({
         merchantId,
@@ -139,28 +190,47 @@ export async function launchMerchantQuizDraftV2(args: {
     }
 
     if (error?.code === 'QZ046') {
-      const alreadyLaunched = await findLaunchedMerchantQuizV2({
-        eventId: input.eventId,
-        merchantId,
-        supabase,
-      });
-      if (alreadyLaunched) {
-        expireProductBlogCache(merchantId);
-        scheduleReservationProductPurge({
-          merchantId,
-          sourceId: input.eventId,
-          source: 'quiz',
-          supabase,
-        });
-        return { event: alreadyLaunched, ok: true };
+      const fallback = wantsEdgeRooms
+        ? await resolveLateEdgeLaunchFallback({
+            eventId: input.eventId,
+            expectedRoomCount,
+            admissionSettlementVersion: input.admissionSettlementVersion,
+            merchantId,
+            raceLabel: 'live',
+            supabase,
+          })
+        : await findLaunchedMerchantQuizV2({
+            eventId: input.eventId,
+            merchantId,
+            supabase,
+          }).then((event) => (event ? { event, ok: true as const } : null));
+      if (fallback) {
+        if (fallback.ok) {
+          await confirmQuizAdmissionLaunch(input);
+          expireProductBlogCache(merchantId);
+          scheduleReservationProductPurge({
+            merchantId,
+            sourceId: input.eventId,
+            source: 'quiz',
+            supabase,
+          });
+        }
+        return fallback;
       }
     }
+
     return getLiveLaunchFailure(error?.code);
   }
 
   const { data, error } = await supabase
     .from('quiz_events')
     .update({
+      ...(wantsEdgeRooms
+        ? {
+            backend_mode: 'edge_rooms',
+            expected_room_count: expectedRoomCount,
+          }
+        : {}),
       contract_version: 2,
       ends_at: timing.endsAt,
       live_window_seconds: Math.floor(
@@ -181,14 +251,28 @@ export async function launchMerchantQuizDraftV2(args: {
     .eq('status', 'draft')
     .select('id, slug, status, title')
     .maybeSingle();
-  if (error) {
-    return {
-      code: 'QUIZ_LAUNCH_FAILED',
-      message: 'The reviewed quiz could not be launched.',
-      ok: false,
-    };
-  }
+
+  const genericFailure = {
+    code: 'QUIZ_LAUNCH_FAILED',
+    message: 'The reviewed quiz could not be launched.',
+    ok: false as const,
+  };
+  if (error)
+    return error.code === 'QZ076' ? expiredImmediateQuizLaunch : genericFailure;
   if (isQuizDraftEvent(data)) return { event: data, ok: true };
+
+  if (wantsEdgeRooms) {
+    const fallback = await resolveLateEdgeLaunchFallback({
+      eventId: input.eventId,
+      expectedRoomCount,
+      admissionSettlementVersion: input.admissionSettlementVersion,
+      merchantId,
+      raceLabel: 'test-mode',
+      supabase,
+    });
+    if (fallback) return fallback;
+    return genericFailure;
+  }
 
   const alreadyLaunched = await findLaunchedMerchantQuizV2({
     eventId: input.eventId,
@@ -197,9 +281,5 @@ export async function launchMerchantQuizDraftV2(args: {
   });
   return alreadyLaunched
     ? { event: alreadyLaunched, ok: true }
-    : {
-        code: 'QUIZ_LAUNCH_FAILED',
-        message: 'The reviewed quiz could not be launched.',
-        ok: false,
-      };
+    : genericFailure;
 }

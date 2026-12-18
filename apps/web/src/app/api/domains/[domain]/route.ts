@@ -17,26 +17,8 @@ import {
 } from '@/lib/go54';
 import { requireMerchantFeatureAccess } from '@/lib/merchant-feature-gates';
 import { vercel } from '@/lib/vercel';
-
-const nameserverDataSchema = z.object({
-  nameserver1: z.string(),
-  nameserver2: z.string(),
-  nameserver3: z.string().optional(),
-  nameserver4: z.string().optional(),
-  nameserver5: z.string().optional(),
-});
-
-const lockDataSchema = z.object({
-  lock: z.boolean(),
-});
-
-const domainActionSchema = z.discriminatedUnion('action', [
-  z.object({
-    action: z.literal('update_nameservers'),
-    data: nameserverDataSchema,
-  }),
-  z.object({ action: z.literal('update_lock'), data: lockDataSchema }),
-]);
+import { domainActionSchema } from '@/schemas/domains';
+import { handleSaasDomainDeletion } from './saas-deletion-handler';
 
 export async function GET(
   request: NextRequest,
@@ -240,11 +222,43 @@ export async function DELETE(
     }
 
     const merchantId = access.merchantId;
+    const normalizedDomain = domain.trim().toLowerCase();
 
+    // Resolve owned domain row first — return 404 with zero provider calls if absent
+    const { data: ownedDomain, error: lookupError } = await supabase
+      .from('domains')
+      .select('id, domain')
+      .eq('domain', normalizedDomain)
+      .eq('merchant_id', merchantId)
+      .maybeSingle();
+
+    if (lookupError) {
+      return NextResponse.json(
+        { error: 'Failed to look up domain' },
+        { status: 500 }
+      );
+    }
+
+    if (!ownedDomain) {
+      return NextResponse.json({ error: 'Domain not found' }, { status: 404 });
+    }
+
+    // Handle Cloudflare for SaaS binding deletion if present
+    const saasDeletionResponse = await handleSaasDomainDeletion({
+      domainId: ownedDomain.id,
+      merchantId,
+      normalizedDomain,
+      supabase,
+    });
+    if (saasDeletionResponse) {
+      return saasDeletionResponse;
+    }
+
+    // Legacy Vercel BYOD or Baci-purchased domain cleanup (no SaaS binding)
     const { error: deleteError } = await supabase
       .from('domains')
       .delete()
-      .eq('domain', domain)
+      .eq('id', ownedDomain.id)
       .eq('merchant_id', merchantId);
 
     if (deleteError) {
@@ -256,7 +270,7 @@ export async function DELETE(
 
     // Try to remove from Vercel as well (best effort)
     try {
-      await vercel.removeDomain(domain);
+      await vercel.removeDomain(normalizedDomain);
     } catch (vercelError) {
       console.warn('Failed to remove domain from Vercel:', vercelError);
       // We do not fail the request because DB deletion succeeded

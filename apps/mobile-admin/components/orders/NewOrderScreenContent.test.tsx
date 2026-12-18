@@ -105,6 +105,9 @@ vi.mock('@/components/ui/SuccessModal', () => ({
     ) : null,
 }));
 
+vi.mock('./NewOrderBillingCompanyField', () => ({
+  NewOrderBillingCompanyField: () => null,
+}));
 vi.mock('./NewOrderChannelSection', () => ({
   NewOrderChannelSection: () => null,
 }));

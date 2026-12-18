@@ -77,4 +77,26 @@ describe('ImeiCheckerDeviceSearch', () => {
 
     expect(container.querySelector('.animate-spin')).toBeTruthy();
   });
+
+  it('wires explicit id, name, and htmlFor label association on the device search input', () => {
+    const { container } = render(
+      <ImeiCheckerDeviceSearch
+        deviceQuery=""
+        onDeviceQueryChange={vi.fn()}
+        onDeviceSearchFocus={vi.fn()}
+        onSelectDevice={vi.fn()}
+        searchLoading={false}
+        selectedDevice={null}
+        showSuggestions={false}
+        suggestions={[]}
+      />
+    );
+
+    const input = screen.getByLabelText('Search for a device name');
+    expect(input).toHaveAttribute('id');
+    expect(input.getAttribute('id')).toBeTruthy();
+    expect(input).toHaveAttribute('name', 'deviceQuery');
+    const label = container.querySelector(`label[for="${input.id}"]`);
+    expect(label).toHaveTextContent('Search for a device name');
+  });
 });

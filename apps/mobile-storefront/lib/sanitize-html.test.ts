@@ -143,6 +143,18 @@ describe('sanitizeHtml', () => {
     expect(sanitizeHtml(input)).toBe(input);
   });
 
+  it('preserves quoted angle brackets and normalizes tag names', () => {
+    expect(sanitizeHtml(`<A title="A > B" href='/catalogue'>Browse</A>`)).toBe(
+      `<a title="A > B" href='/catalogue'>Browse</a>`
+    );
+  });
+
+  it('preserves allowed attribute value styles and self-closing tags', () => {
+    expect(
+      sanitizeHtml(`<IMG src=/catalogue.png alt="Catalogue" title />`)
+    ).toBe(`<img src=/catalogue.png alt="Catalogue" title/>`);
+  });
+
   it('does not treat tag-name prefixes as dangerous tags', () => {
     const input =
       '<embedded-player>Safe component</embedded-player><formatting>Safe tag</formatting>';

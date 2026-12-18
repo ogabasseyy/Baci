@@ -60,7 +60,7 @@ export function RepairStatusTimeline({
   const currentIndex = REPAIR_STATUS_TIMELINE.indexOf(status);
 
   return (
-    <div className="rounded-xl border border-store-border bg-store-background-text/5 p-6 text-store-background-text">
+    <div className="repair-status-timeline rounded-2xl border border-store-border bg-store-background-text/5 p-5 text-store-background-text sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-sm text-store-background-text/60">
@@ -96,7 +96,7 @@ export function RepairStatusTimeline({
             : 'This repair request was not accepted.'}
         </p>
       ) : (
-        <ol className="mt-6 space-y-4">
+        <ol aria-label="Repair progress" className="mt-6 space-y-4">
           {REPAIR_STATUS_TIMELINE.map((step, index) => {
             const state =
               index < currentIndex
@@ -105,7 +105,12 @@ export function RepairStatusTimeline({
                   ? 'current'
                   : 'upcoming';
             return (
-              <li key={step} className="flex items-center gap-3">
+              <li
+                aria-current={state === 'current' ? 'step' : undefined}
+                data-step-state={state}
+                key={step}
+                className="flex items-center gap-3"
+              >
                 <span
                   className={cn(
                     'inline-flex h-8 w-8 items-center justify-center rounded-full border',

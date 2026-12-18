@@ -18,6 +18,11 @@ export interface GuestTrackingOrderRow {
   shipping_fee?: unknown;
   total: unknown;
   amount_paid?: unknown;
+  wallet_amount_used?: unknown;
+  wallet_ledger_used?: unknown;
+  savings_ledger_used?: unknown;
+  wallet_reversal_completed?: unknown;
+  wallet_reversed_credit?: unknown;
   customer_name?: unknown;
   customer_email?: unknown;
   customer_phone?: unknown;
@@ -25,10 +30,12 @@ export interface GuestTrackingOrderRow {
   payment_status?: unknown;
   shipping_status?: unknown;
   payment_method?: unknown;
+  source?: string | null;
   external_source?: unknown;
   import_job_id?: unknown;
   merchant_id?: unknown;
   notification_delivered?: unknown;
+  can_cancel?: unknown;
 }
 
 export interface GuestOrderResponseInput {
@@ -49,6 +56,7 @@ export function buildGuestOrderResponse(input: GuestOrderResponseInput) {
   const { order, token, items, virtualAccount, inventoryConfirmed } = input;
   return sanitizePublicOrder({
     id: order.id,
+    account_document_eligible: false,
     order_number: order.order_number,
     short_id: order.order_number,
     currency: order.currency,
@@ -59,6 +67,20 @@ export function buildGuestOrderResponse(input: GuestOrderResponseInput) {
     shipping_cost: order.shipping_cost ?? order.shipping_fee ?? 0,
     total: order.total,
     amount_paid: order.amount_paid,
+    wallet_amount_used: order.wallet_amount_used ?? 0,
+    ...(order.wallet_ledger_used !== undefined &&
+    order.wallet_ledger_used !== null
+      ? { wallet_ledger_used: order.wallet_ledger_used }
+      : {}),
+    ...(order.savings_ledger_used !== undefined &&
+    order.savings_ledger_used !== null
+      ? { savings_ledger_used: order.savings_ledger_used }
+      : {}),
+    wallet_reversal_completed: Boolean(order.wallet_reversal_completed),
+    ...(order.wallet_reversed_credit !== undefined &&
+    order.wallet_reversed_credit !== null
+      ? { wallet_reversed_credit: order.wallet_reversed_credit }
+      : {}),
     customer_name: order.customer_name,
     customer_email: order.customer_email,
     customer_phone: order.customer_phone,
@@ -66,6 +88,7 @@ export function buildGuestOrderResponse(input: GuestOrderResponseInput) {
     payment_status: order.payment_status,
     shipping_status: order.shipping_status,
     payment_method: order.payment_method,
+    source: order.source ?? null,
     external_source: order.external_source ?? null,
     import_job_id: order.import_job_id ?? null,
     merchant_id: order.merchant_id,
@@ -80,5 +103,6 @@ export function buildGuestOrderResponse(input: GuestOrderResponseInput) {
     // Server-confirmed inventory: the status poll gates confirmation
     // on this instead of the approved status alone.
     inventory_confirmed: inventoryConfirmed,
+    can_cancel: order.can_cancel ?? false,
   });
 }

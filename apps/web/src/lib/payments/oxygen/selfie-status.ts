@@ -21,7 +21,10 @@ export async function readOxygenSelfieStatus(
   if (
     !current.executionEnabled ||
     !current.state.validated ||
-    !current.state.selfieUrl ||
+    !current.state.applicationReference ||
+    // A saved DONE result permits a read after renewal cleared the stale URL.
+    // The same bound provider still decides the returned status.
+    (!current.state.selfieUrl && current.state.kyc?.selfie_status !== 'DONE') ||
     current.state.bookingReference
   )
     throw new Error('Selfie unavailable');

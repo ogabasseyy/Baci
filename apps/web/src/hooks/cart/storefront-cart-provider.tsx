@@ -28,6 +28,7 @@ import { useStorefrontCartNegotiationHandlers } from './use-storefront-cart-nego
 import { useStorefrontCartSessionHandlers } from './use-storefront-cart-session-handlers';
 
 export function StorefrontCartProvider({
+  awaitingTenantBinding = false,
   children,
   enableSmartCartPro = false,
   merchantSlug: initialMerchantSlug = null,
@@ -52,6 +53,7 @@ export function StorefrontCartProvider({
     initialMerchantSlug
   );
   const merchantSlugRef = useRef<string | null>(initialMerchantSlug);
+  const awaitingTenantBindingRef = useRef(awaitingTenantBinding);
   const [isHydrated, setIsHydrated] = useState(false);
   // Tracks idle/interaction-driven activation only. The non-deferred case is
   // derived below so the activation effect never sets state synchronously.
@@ -66,6 +68,7 @@ export function StorefrontCartProvider({
   const upsellTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { bumpSessionGeneration, delegated, delegatedActions, shared } =
     useStorefrontCartDelegation({
+      awaitingTenantBinding,
       sharedCartEnabled,
       sharedCartRealtimeEnabled,
       merchantId,
@@ -92,6 +95,10 @@ export function StorefrontCartProvider({
   // Keep the handler-facing refs aligned with committed state. Handlers read
   // the refs to avoid stale closures; syncing here (not during render) keeps
   // them consistent with what actually committed.
+  useLayoutEffect(() => {
+    awaitingTenantBindingRef.current = awaitingTenantBinding;
+  }, [awaitingTenantBinding]);
+
   useEffect(() => {
     merchantSlugRef.current = merchantSlug;
   }, [merchantSlug]);
@@ -119,11 +126,11 @@ export function StorefrontCartProvider({
   // than risked in a bulk cleanup. (react-doctor's set-state-in-effect is a
   // React Compiler diagnostic and cannot be inline-suppressed; the migration is
   // the real resolution.)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: mount-only hydration; initialMerchantSlug prop changes handled during render
+  // biome-ignore lint/correctness/useExhaustiveDependencies: mount-only hydration; tenant-binding transitions and prop changes are handled during render
   useEffect(() => {
-    // Delegated mounts seed from the same cache inside the shared hook; the
-    // legacy cart state stays parked so there is exactly one writer.
-    if (delegated) return;
+    // Delegated mounts seed from the same cache inside the shared hook; pending
+    // tenant resolution defers hydration so another store's cart never loads.
+    if (delegated || awaitingTenantBinding) return;
     const slugToUse = initialMerchantSlug || getMerchantSlugFromStorage();
     const merchantCartState = getMerchantCartState(slugToUse);
     merchantSlugRef.current = slugToUse;
@@ -154,25 +161,28 @@ export function StorefrontCartProvider({
   });
 
   useEffect(() => {
-    // The shared hook persists its own display cache; a legacy write here
-    // would overwrite it with the parked (stale) legacy cart.
-    if (delegated) return;
-    if (isHydrated) {
+    if (!delegated && !awaitingTenantBinding && isHydrated) {
       saveCartToStorage(cart, merchantSlug);
       saveCartWideNegotiationToStorage(cartWideNegotiationActive, merchantSlug);
     }
-  }, [cart, cartWideNegotiationActive, isHydrated, merchantSlug, delegated]);
+  }, [
+    awaitingTenantBinding,
+    cart,
+    cartWideNegotiationActive,
+    isHydrated,
+    merchantSlug,
+    delegated,
+  ]);
 
   useEffect(() => {
     return () => {
-      if (upsellTimerRef.current) {
-        clearTimeout(upsellTimerRef.current);
-      }
+      if (upsellTimerRef.current) clearTimeout(upsellTimerRef.current);
     };
   }, []);
 
   const { clearCart, setMerchantSlug, completeOxygenPurchasedLines } =
     useStorefrontCartSessionHandlers({
+      awaitingTenantBindingRef,
       bumpSessionGeneration,
       cartWideNegotiationActive,
       cartRef,
@@ -190,6 +200,7 @@ export function StorefrontCartProvider({
     });
   const { addToCart, removeFromCart, updateQuantity } =
     useStorefrontCartLineHandlers({
+      awaitingTenantBindingRef,
       cartRef,
       cartWideNegotiationActiveRef,
       delegated,
@@ -210,6 +221,7 @@ export function StorefrontCartProvider({
     dismissUpsell,
     toggleAssurance,
   } = useStorefrontCartNegotiationHandlers({
+    awaitingTenantBindingRef,
     cart,
     cartWideNegotiationActiveRef,
     delegated,
@@ -230,7 +242,11 @@ export function StorefrontCartProvider({
     return total + itemTotal + assuranceCost;
   }, 0);
 
-  const hydrated = delegated ? shared.isHydrated : isHydrated;
+  const hydrated = awaitingTenantBinding
+    ? false
+    : delegated
+      ? shared.isHydrated
+      : isHydrated;
   const value: CartContextType = {
     cart: delegated ? shared.cart : cart,
     merchantSlug,
@@ -260,6 +276,7 @@ export function StorefrontCartProvider({
     dismissUpsell,
     hasSmartCartPro: enableSmartCartPro,
     // Revocation/reset must still fence readiness immediately.
+    awaitingTenantBinding,
     isHydrated: hydrated,
     sharedCartEnabled: delegated,
     sharedCartAccountsEnabled: delegated && sharedCartAccountsEnabled,

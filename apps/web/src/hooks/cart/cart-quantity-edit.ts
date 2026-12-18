@@ -1,26 +1,32 @@
 import { capUpdatedSimpleLineQuantity } from './cart-stock-caps';
 import type { CartItem } from './cart-types';
 
-/**
- * Quantity-edit line targeting, shared by the applied-ness probe and
- * the cart updater so the two can never diverge: an explicit variant
- * id pins the line, otherwise the V2 cart item id or a variant-less
- * product id matches.
- */
+// A Santa line and the same ordinary product can coexist. Only the
+// ordinary line may be addressed by the historical product-ID fallback.
+export function matchesLocalCartLine(
+  item: CartItem,
+  cartItemIdOrProductId: string,
+  variantId?: string
+): boolean {
+  if (item.isSantaOffer)
+    return !variantId && item.cartItemId === cartItemIdOrProductId;
+  if (variantId) {
+    return item.id === cartItemIdOrProductId && item.variantId === variantId;
+  }
+  return (
+    item.cartItemId === cartItemIdOrProductId ||
+    (item.id === cartItemIdOrProductId && !item.variantId)
+  );
+}
+
 export function findQuantityEditTargetIndex(
   cart: CartItem[],
   cartItemIdOrProductId: string,
   variantId?: string
 ): number {
-  return cart.findIndex((item) => {
-    if (variantId) {
-      return item.id === cartItemIdOrProductId && item.variantId === variantId;
-    }
-    return (
-      item.cartItemId === cartItemIdOrProductId ||
-      (item.id === cartItemIdOrProductId && !item.variantId)
-    );
-  });
+  return cart.findIndex((item) =>
+    matchesLocalCartLine(item, cartItemIdOrProductId, variantId)
+  );
 }
 
 /**
@@ -56,6 +62,9 @@ export function probeQuantityEditApplied({
   const probeItem = cart[probeIndex];
   const probeMinimum = probeItem.minimum_order_quantity || 1;
   const probeQuantity = quantity < probeMinimum ? probeMinimum : quantity;
+  if (probeItem.isSantaOffer && probeQuantity > 1) {
+    return false;
+  }
   return !(
     'keepPrevious' in
     capUpdatedSimpleLineQuantity({
@@ -113,6 +122,9 @@ export function applyStorefrontCartQuantityEdit({
   const minimumOrderQuantity = item.minimum_order_quantity || 1;
   let nextQuantity =
     quantity < minimumOrderQuantity ? minimumOrderQuantity : quantity;
+  if (item.isSantaOffer && nextQuantity > 1) {
+    return previousCart;
+  }
   // Update-path caps (offer allocation + strict pool) live in
   // cart-stock-caps with the add-path rules.
   const capped = capUpdatedSimpleLineQuantity({

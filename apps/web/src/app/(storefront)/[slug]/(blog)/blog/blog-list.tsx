@@ -86,16 +86,21 @@ export function BlogList({
           const isListingLcpImage = index === firstImageIndex;
 
           return (
-            <Link key={post.id} href={`${basePath}/blog/${post.slug}` as Route}>
+            <Link
+              key={post.id}
+              href={`${basePath}/blog/${post.slug}` as Route}
+              prefetch={false}
+            >
               <Card className="group h-full overflow-hidden transition-shadow hover:shadow-lg">
                 {post.featured_image_url && (
                   <div className="relative aspect-video overflow-hidden">
                     <Image
                       src={post.featured_image_url}
                       alt={post.featured_image_alt || post.title}
-                      fill
+                      width={640}
+                      height={360}
                       sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                      className="object-cover transition-transform duration-300 group-hover:scale-105"
+                      className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
                       {...(isListingLcpImage
                         ? { fetchPriority: 'high', loading: 'eager' as const }
                         : { fetchPriority: 'low', loading: 'lazy' as const })}

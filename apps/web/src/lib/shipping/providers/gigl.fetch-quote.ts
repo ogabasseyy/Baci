@@ -16,6 +16,87 @@ import {
 import type { GiglStation } from './gigl.schemas';
 import { giglSchemas } from './gigl.schemas';
 
+const RETRYABLE_GIGL_QUOTE_STATUSES = new Set([502, 503, 504]);
+const GIGL_QUOTE_MAX_ATTEMPTS = 2;
+const GIGL_QUOTE_RETRY_DELAY_MS = 100;
+
+async function discardRetryableResponseBody(response: Response): Promise<void> {
+  if (response.bodyUsed) return;
+  if (response.body && typeof response.body.cancel === 'function') {
+    await response.body.cancel().catch(() => undefined);
+    return;
+  }
+  if (typeof response.text === 'function') {
+    await response.text().catch(() => undefined);
+  }
+}
+
+async function waitForQuoteRetryDelay(
+  delayMs: number,
+  signal: AbortSignal
+): Promise<void> {
+  if (signal.aborted) {
+    throw signal.reason ?? new DOMException('Aborted', 'AbortError');
+  }
+  await new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, delayMs);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+async function fetchGiglQuoteWithRetry(
+  io: GiglQuoteIo,
+  signal: AbortSignal,
+  maxAttempts: number,
+  requestEnvelope: () => ReturnType<
+    GiglApiClient['safeFetchEnvelopeWithAccessToken']
+  >
+) {
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const { envelope, response } = await requestEnvelope();
+    if (response.ok) {
+      return { envelope, response };
+    }
+
+    const canRetry =
+      attempt + 1 < maxAttempts &&
+      RETRYABLE_GIGL_QUOTE_STATUSES.has(response.status) &&
+      !signal.aborted;
+    if (canRetry) {
+      io.log('warn', 'GIGL quote request failed; retrying', {
+        attempt: attempt + 1,
+        status: response.status,
+      });
+      await discardRetryableResponseBody(response);
+      await waitForQuoteRetryDelay(GIGL_QUOTE_RETRY_DELAY_MS, signal);
+      continue;
+    }
+
+    if (signal.aborted) {
+      await discardRetryableResponseBody(response);
+      throw signal.reason ?? new DOMException('Aborted', 'AbortError');
+    }
+
+    const error = response.bodyUsed
+      ? ''
+      : await response.text().catch(() => '');
+    io.log('warn', 'GIGL quote request failed', {
+      status: response.status,
+      error,
+    });
+    throw new Error(`GIGL quote request failed (${response.status})`);
+  }
+
+  throw new Error('GIGL quote request failed');
+}
+
 export async function fetchGiglQuote(
   apiClient: GiglApiClient,
   io: GiglQuoteIo,
@@ -28,60 +109,63 @@ export async function fetchGiglQuote(
   totalWeight: number,
   signal: AbortSignal
 ): Promise<ShippingQuote | null> {
+  // Disable per-destination retries for unauthenticated schema benchmark probes
+  // so 1 reserved quote-budget unit equals at most 1 `/price/v3` HTTP request.
+  const maxAttempts = request.standardDoorOnly ? 1 : GIGL_QUOTE_MAX_ATTEMPTS;
   try {
-    const activeTokenData = apiClient.currentToken ?? tokenData;
-    const { envelope, response } =
-      await apiClient.safeFetchEnvelopeWithAccessToken(
-        `${apiClient.baseUrl}/price/v3`,
-        activeTokenData,
-        () => ({
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            SenderStationId: senderStation.StationId,
-            ReceiverStationId: receiverStation.StationId,
-            SenderLocation: {
-              Latitude:
-                request.sender?.latitude ?? senderStation.Latitude ?? 6.5244,
-              Longitude:
-                request.sender?.longitude ?? senderStation.Longitude ?? 3.3792,
+    const { envelope } = await fetchGiglQuoteWithRetry(
+      io,
+      signal,
+      maxAttempts,
+      () =>
+        apiClient.safeFetchEnvelopeWithAccessToken(
+          `${apiClient.baseUrl}/price/v3`,
+          apiClient.currentToken ?? tokenData,
+          () => ({
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
             },
-            ReceiverLocation: {
-              Latitude:
-                request.receiver.latitude ?? receiverStation.Latitude ?? 6.5244,
-              Longitude:
-                request.receiver.longitude ??
-                receiverStation.Longitude ??
-                3.3792,
-            },
-            VehicleType: getVehicleTypeForWeight(totalWeight),
-            PickUpOptions: pickupOption,
-            IsPriorityShipment: deliveryType === GiglDeliveryType.GoFaster,
-            ShipmentItems: request.items.map((item) => ({
-              ItemName: item.name,
-              Description: item.description || item.name,
-              Quantity: item.quantity,
-              Weight: item.weight,
-              Value: item.value,
-              IsVolumetric: false,
-              ShipmentType: ShipmentType.Regular,
-              SpecialPackageId: GIGL_DEFAULT_SPECIAL_PACKAGE_ID,
-            })),
-          }),
-          timeout: GIGL_QUOTE_TIMEOUT_MS,
-          signal,
-        })
-      );
-    if (!response.ok) {
-      const error = await response.text();
-      io.log('warn', 'GIGL quote request failed', {
-        status: response.status,
-        error,
-      });
-      throw new Error(`GIGL quote request failed (${response.status})`);
-    }
+            body: JSON.stringify({
+              SenderStationId: senderStation.StationId,
+              ReceiverStationId: receiverStation.StationId,
+              SenderLocation: {
+                Latitude:
+                  request.sender?.latitude ?? senderStation.Latitude ?? 6.5244,
+                Longitude:
+                  request.sender?.longitude ??
+                  senderStation.Longitude ??
+                  3.3792,
+              },
+              ReceiverLocation: {
+                Latitude:
+                  request.receiver.latitude ??
+                  receiverStation.Latitude ??
+                  6.5244,
+                Longitude:
+                  request.receiver.longitude ??
+                  receiverStation.Longitude ??
+                  3.3792,
+              },
+              VehicleType: getVehicleTypeForWeight(totalWeight),
+              PickUpOptions: pickupOption,
+              IsPriorityShipment: deliveryType === GiglDeliveryType.GoFaster,
+              ShipmentItems: request.items.map((item) => ({
+                ItemName: item.name,
+                Description: item.description || item.name,
+                Quantity: item.quantity,
+                Weight: item.weight,
+                Value: item.value,
+                IsVolumetric: false,
+                ShipmentType: ShipmentType.Regular,
+                SpecialPackageId: GIGL_DEFAULT_SPECIAL_PACKAGE_ID,
+              })),
+            }),
+            timeout: GIGL_QUOTE_TIMEOUT_MS,
+            signal,
+          })
+        )
+    );
     if (envelope?.status !== 200) {
       throw new Error(
         `GIGL quote request failed (${envelope?.status ?? 'unknown'})`

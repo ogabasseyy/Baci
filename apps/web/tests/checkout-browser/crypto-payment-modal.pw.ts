@@ -46,6 +46,9 @@ test('renders the modal with storefront layout styles and fixture merchant theme
 }) => {
   await page.goto('/crypto-payment-modal');
   await page.getByRole('button', { name: 'Open crypto payment modal' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Pay with Crypto' })
+  ).toBeVisible();
 
   await expect
     .poll(() =>
@@ -163,6 +166,9 @@ test('copies the synthetic recipient address with the browser clipboard', async 
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/crypto-payment-modal');
   await page.getByRole('button', { name: 'Open crypto payment modal' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Pay with Crypto' })
+  ).toBeVisible();
   await page.clock.pauseAt(new Date(Date.now() + 10_000));
   await page.getByTitle('Copy Address').click();
 

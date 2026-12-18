@@ -95,7 +95,7 @@ it.each([
         routingMode: 'path',
       })
     );
-    expect(screen.getByText('Native store')).toBeVisible();
+    expect(await screen.findByText('Native store')).toBeVisible();
     expect(screen.getByText('Native route')).toBeVisible();
   } finally {
     location.path = '/qa1';

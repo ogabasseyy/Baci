@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { isValidElement, type ReactNode, Suspense } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockLoginClient = vi.hoisted(() =>
   vi.fn((props: { defaultEmail: string; redirectTo: string }) => (
@@ -10,6 +10,12 @@ const mockLoginClient = vi.hoisted(() =>
     </div>
   ))
 );
+
+vi.mock('./pilot-login-client', () => ({
+  PilotLoginClient: (props: { redirectTo: string }) => (
+    <output aria-label="pilot return">{props.redirectTo}</output>
+  ),
+}));
 
 vi.mock('@/app/(auth)/login/login-client', () => ({
   default: mockLoginClient,
@@ -22,6 +28,45 @@ import LoginPage, { metadata } from '@/app/(auth)/login/page';
 describe('LoginPage', () => {
   beforeEach(() => {
     mockLoginClient.mockClear();
+  });
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  const preview = '/builder/experience/preview';
+  const destination = `${preview}?merchant=10000000-0000-4000-8000-000000000001&build=20000000-0000-4000-8000-000000000001&routeId=home`;
+  const fromChatGPT = `${destination}&utm_source=chatgpt.com`;
+
+  it.each([
+    [destination, destination],
+    [fromChatGPT, destination],
+    [`${fromChatGPT}&utm_source=chatgpt.com`, preview],
+    [`${fromChatGPT}&redirect=https://elsewhere.test`, preview],
+    [`${destination}&utm_source=other`, preview],
+    [`${destination}&routeId=other`, preview],
+    ['//elsewhere.test/builder/experience/preview', preview],
+    ['/dashboard', preview],
+    ['/builder/experience/preview?build=other', preview],
+  ])('preserves the pilot destination across ChatGPT sign-in only for valid return paths (%s)', async (redirect, expected) => {
+    vi.stubEnv('BUILDER_PRIVATE_PILOT', '1');
+    vi.stubEnv('NEXT_PUBLIC_ROOT_DOMAIN', 'builder-mcp.usebaci.com');
+    render(
+      await LoginPageContent({ searchParams: Promise.resolve({ redirect }) })
+    );
+    expect(
+      screen.getByRole('status', { name: 'pilot return' }).textContent
+    ).toBe(expected);
+    expect(mockLoginClient).not.toHaveBeenCalled();
+  });
+
+  it('does not use the pilot form on the normal app host', async () => {
+    vi.stubEnv('BUILDER_PRIVATE_PILOT', '1');
+    vi.stubEnv('NEXT_PUBLIC_ROOT_DOMAIN', 'usebaci.com');
+    render(
+      await LoginPageContent({
+        searchParams: Promise.resolve({ redirect: '/dashboard' }),
+      })
+    );
+    expect(mockLoginClient).toHaveBeenCalledOnce();
   });
 
   it('passes canonical redirect and email search params to the login client', async () => {

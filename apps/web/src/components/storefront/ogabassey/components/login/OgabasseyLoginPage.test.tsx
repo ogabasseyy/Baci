@@ -5,10 +5,14 @@ import { OgabasseyLoginPage } from './OgabasseyLoginPage';
 // Mock next/navigation
 const mockPush = vi.fn();
 const mockRouter = { push: mockPush };
-const mockSearchParams = new URLSearchParams();
+let mockSearchParams = new URLSearchParams();
+const setSearchParams = (values: Record<string, string> = {}) => {
+  mockSearchParams = new URLSearchParams(values);
+};
 
 vi.mock('next/navigation', () => ({
   useRouter: vi.fn(() => mockRouter),
+  usePathname: vi.fn(() => '/account/login'),
   useSearchParams: vi.fn(() => mockSearchParams),
 }));
 
@@ -104,7 +108,7 @@ describe('OgabasseyLoginPage', () => {
       handleAppleSignIn: vi.fn(),
       codeInputRefs: { current: [] },
     });
-    mockSearchParams.get = vi.fn(() => null);
+    setSearchParams();
   });
 
   it.each([
@@ -183,7 +187,7 @@ describe('OgabasseyLoginPage', () => {
         isAuthenticated: true,
         isLoading: false,
       });
-      mockSearchParams.get = vi.fn(() => null);
+      setSearchParams();
 
       // Act
       render(<OgabasseyLoginPage />);
@@ -199,7 +203,7 @@ describe('OgabasseyLoginPage', () => {
         isAuthenticated: true,
         isLoading: false,
       });
-      mockSearchParams.get = vi.fn(() => '/account/orders');
+      setSearchParams({ redirect: '/account/orders' });
 
       // Act
       render(<OgabasseyLoginPage />);
@@ -242,9 +246,7 @@ describe('OgabasseyLoginPage', () => {
   describe('Email form view', () => {
     it('passes a sanitized email hint to the login hook', () => {
       // Arrange
-      mockSearchParams.get = vi.fn((key) =>
-        key === 'email' ? '  BasseyBJohn@Yahoo.CO.UK  ' : null
-      );
+      setSearchParams({ email: '  BasseyBJohn@Yahoo.CO.UK  ' });
 
       // Act
       render(<OgabasseyLoginPage />);
@@ -264,9 +266,7 @@ describe('OgabasseyLoginPage', () => {
         })
       );
       vi.stubGlobal('fetch', fetchMock);
-      mockSearchParams.get = vi.fn((key) =>
-        key === 'redirect' ? '/receipts/claim/token_123' : null
-      );
+      setSearchParams({ redirect: '/receipts/claim/token_123' });
       mockUseOgabasseyLogin.mockReturnValue({
         email: '',
         code: ['', '', '', '', '', ''],
@@ -317,9 +317,7 @@ describe('OgabasseyLoginPage', () => {
           : new Response(JSON.stringify({}), { status: 200 })
       );
       vi.stubGlobal('fetch', fetchMock);
-      mockSearchParams.get = vi.fn((key) =>
-        key === 'redirect' ? '/receipts/claim/token_123' : null
-      );
+      setSearchParams({ redirect: '/receipts/claim/token_123' });
 
       const { rerender } = render(<OgabasseyLoginPage />);
 
@@ -331,9 +329,7 @@ describe('OgabasseyLoginPage', () => {
         ).toBeInTheDocument();
       });
 
-      mockSearchParams.get = vi.fn((key) =>
-        key === 'redirect' ? '/receipts/claim/token_456' : null
-      );
+      setSearchParams({ redirect: '/receipts/claim/token_456' });
       rerender(<OgabasseyLoginPage />);
 
       await waitFor(() => {
@@ -583,7 +579,7 @@ describe('OgabasseyLoginPage', () => {
     it('passes redirectTo from searchParams to useOgabasseyLogin', () => {
       // Arrange
       const redirectPath = '/account/orders';
-      mockSearchParams.get = vi.fn(() => redirectPath);
+      setSearchParams({ redirect: redirectPath });
       mockUseMerchant.mockReturnValue({ loading: false });
       mockUseCustomerAuth.mockReturnValue({
         isAuthenticated: false,
@@ -602,7 +598,7 @@ describe('OgabasseyLoginPage', () => {
 
     it('passes default /account redirectTo when no redirect param in URL', () => {
       // Arrange
-      mockSearchParams.get = vi.fn(() => null);
+      setSearchParams();
       mockUseMerchant.mockReturnValue({ loading: false });
       mockUseCustomerAuth.mockReturnValue({
         isAuthenticated: false,
@@ -621,36 +617,18 @@ describe('OgabasseyLoginPage', () => {
   });
 
   describe('Layout structure', () => {
-    it('renders background gradient elements when not loading', () => {
-      // Arrange
+    it('keeps the sign-in heading in the main landmark', () => {
       mockUseMerchant.mockReturnValue({ loading: false });
       mockUseCustomerAuth.mockReturnValue({
         isAuthenticated: false,
         isLoading: false,
       });
 
-      // Act
-      const { container } = render(<OgabasseyLoginPage />);
+      render(<OgabasseyLoginPage />);
 
-      // Assert
-      const gradients = container.querySelectorAll('.bg-\\[\\#D62027\\]\\/5');
-      expect(gradients.length).toBeGreaterThan(0);
-    });
-
-    it('renders primary accent line at top when not loading', () => {
-      // Arrange
-      mockUseMerchant.mockReturnValue({ loading: false });
-      mockUseCustomerAuth.mockReturnValue({
-        isAuthenticated: false,
-        isLoading: false,
-      });
-
-      // Act
-      const { container } = render(<OgabasseyLoginPage />);
-
-      // Assert
-      const accentLine = container.querySelector('.bg-\\[\\#D62027\\].h-1\\.5');
-      expect(accentLine).toBeInTheDocument();
+      expect(screen.getByRole('main')).toContainElement(
+        screen.getByRole('heading', { name: 'Sign in or Create account' })
+      );
     });
 
     it('does not render layout elements when loading', () => {

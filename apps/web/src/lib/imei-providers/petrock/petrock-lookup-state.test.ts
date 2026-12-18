@@ -130,4 +130,95 @@ describe('Petrock lookup state transitions', () => {
       })
     ).resolves.toBe(true);
   });
+
+  describe('a failed check paid from the PiggyVest wallet', () => {
+    const refusal = {
+      code: '55000',
+      message: 'petrock_imei_wallet_refund_not_owed',
+    };
+    const finalizeInput = (rpc: ReturnType<typeof vi.fn>) => ({
+      body: { success: false } as never,
+      leaseToken: 'lease-1',
+      lookupId: 'lookup-1',
+      providerStatus: 'rejected',
+      status: 502,
+      supabaseAdmin: { rpc } as never,
+      terminalStatus: 'refunded_error' as const,
+    });
+
+    it('opens the PiggyVest refund under the lease, then saves the failure', async () => {
+      const rpc = vi
+        .fn()
+        .mockResolvedValueOnce({ data: null, error: refusal })
+        .mockResolvedValueOnce({ data: true, error: null });
+      const openWalletRefund = vi.fn().mockResolvedValue('refund_owed');
+      await expect(
+        finalizePetrockLookup({ ...finalizeInput(rpc), openWalletRefund })
+      ).resolves.toBe(true);
+      expect(openWalletRefund).toHaveBeenCalledWith({
+        leaseToken: 'lease-1',
+        lookupId: 'lookup-1',
+      });
+      expect(rpc).toHaveBeenCalledTimes(2);
+      // Saved with the PiggyVest refund marker the app reads (Codex P2).
+      expect(rpc.mock.calls[1][1]).toMatchObject({
+        p_cached_response: { success: false, refund: 'piggyvest_wallet' },
+      });
+      expect(rpc.mock.calls[0][1].p_cached_response).not.toHaveProperty(
+        'refund'
+      );
+    });
+
+    it('an already owed refund is saved too (exactly once in the ledger)', async () => {
+      const rpc = vi
+        .fn()
+        .mockResolvedValueOnce({ data: null, error: refusal })
+        .mockResolvedValueOnce({ data: true, error: null });
+      const openWalletRefund = vi.fn().mockResolvedValue('duplicate');
+      await expect(
+        finalizePetrockLookup({ ...finalizeInput(rpc), openWalletRefund })
+      ).resolves.toBe(true);
+    });
+
+    it('a refund this caller may not open saves nothing and raises', async () => {
+      const rpc = vi.fn().mockResolvedValue({ data: null, error: refusal });
+      const openWalletRefund = vi.fn().mockResolvedValue('conflict');
+      await expect(
+        finalizePetrockLookup({ ...finalizeInput(rpc), openWalletRefund })
+      ).rejects.toEqual(refusal);
+      expect(rpc).toHaveBeenCalledTimes(1);
+    });
+
+    it('a completed result never opens a refund', async () => {
+      const notDelivering = {
+        code: '55000',
+        message: 'petrock_imei_wallet_payment_not_delivering',
+      };
+      const rpc = vi
+        .fn()
+        .mockResolvedValue({ data: null, error: notDelivering });
+      const openWalletRefund = vi.fn();
+      await expect(
+        finalizePetrockLookup({
+          ...finalizeInput(rpc),
+          openWalletRefund,
+          terminalStatus: 'completed',
+        })
+      ).rejects.toEqual(notDelivering);
+      expect(openWalletRefund).not.toHaveBeenCalled();
+    });
+
+    it('a store-credit failure (any other error) never touches the wallet', async () => {
+      const other = {
+        code: 'P0001',
+        message: 'no_imei_wallet_payment_to_refund',
+      };
+      const rpc = vi.fn().mockResolvedValue({ data: null, error: other });
+      const openWalletRefund = vi.fn();
+      await expect(
+        finalizePetrockLookup({ ...finalizeInput(rpc), openWalletRefund })
+      ).rejects.toEqual(other);
+      expect(openWalletRefund).not.toHaveBeenCalled();
+    });
+  });
 });

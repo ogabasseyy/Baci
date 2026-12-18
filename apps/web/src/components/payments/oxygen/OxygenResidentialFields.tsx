@@ -1,7 +1,7 @@
 'use client';
 // Interactive address search and editable form values; no map SDK is loaded.
 import { FileCheck2, House, Upload } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import {
   AddressAutocomplete,
   type PlaceDetails,
@@ -29,13 +29,15 @@ export function OxygenResidentialFields({
   onFile,
   file,
   disabled = false,
+  collectProof = true,
 }: {
   initial?: Record<string, string>;
   checkout?: boolean;
   disabled?: boolean;
   onChange?: (address: ResidentialAddress) => void;
-  onFile: (file: File | null) => void;
-  file: File | null;
+  onFile?: (file: File | null) => void;
+  file?: File | null;
+  collectProof?: boolean;
 }) {
   const id = useId();
   const [address, setAddress] = useState(() => residentialAddress(initial));
@@ -48,9 +50,27 @@ export function OxygenResidentialFields({
     residentialKeys.filter((key) => key === 'landmark' || !initial[key])
   );
   const [search, setSearch] = useState('');
+  const [searchPending, setSearchPending] = useState(false);
   const [searchFailed, setSearchFailed] = useState(false);
   const [error, setError] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const summary = [
+    address.house_number,
+    address.street,
+    address.city,
+    address.state,
+  ]
+    .filter(Boolean)
+    .join(', ');
   function update(next: ResidentialAddress) {
+    const materialChanged = (
+      ['street', 'city', 'lga', 'state', 'house_number'] as const
+    ).some((key) => next[key] !== address[key]);
+    if (file && materialChanged) {
+      onFile?.(null);
+      setError('');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
     setAddress(next);
     onChange?.(next);
   }
@@ -69,6 +89,7 @@ export function OxygenResidentialFields({
       residentialKeys.filter((key) => key === 'landmark' || !next[key])
     );
     setSearch(place.formattedAddress);
+    setSearchPending(false);
     setEditing('search');
   }
   return (
@@ -98,8 +119,9 @@ export function OxygenResidentialFields({
             Your home address
           </h3>
           <p className="mt-1 text-sm leading-relaxed text-gray-500">
-            Oxygen needs your home address and a matching utility bill to verify
-            where you live.
+            {collectProof
+              ? 'Oxygen needs your home address and a matching utility bill to verify where you live.'
+              : 'Oxygen needs your home address to process this application.'}
           </p>
         </div>
       </div>
@@ -109,16 +131,7 @@ export function OxygenResidentialFields({
             <p className="text-xs font-medium text-gray-500">
               {checkout ? 'From your checkout' : 'Your address'}
             </p>
-            <p className="mt-1 text-sm text-gray-900">
-              {[
-                address.house_number,
-                address.street,
-                address.city,
-                address.state,
-              ]
-                .filter(Boolean)
-                .join(', ')}
-            </p>
+            <p className="mt-1 text-sm text-gray-900">{summary}</p>
           </div>
           <button
             type="button"
@@ -126,16 +139,8 @@ export function OxygenResidentialFields({
             className="min-h-11 shrink-0 px-2 text-sm font-semibold text-store-primary"
             onClick={() => {
               setEditing('search');
-              setSearch(
-                [
-                  address.house_number,
-                  address.street,
-                  address.city,
-                  address.state,
-                ]
-                  .filter(Boolean)
-                  .join(', ')
-              );
+              setSearchPending(false);
+              setSearch(summary);
             }}
           >
             Change address
@@ -145,6 +150,11 @@ export function OxygenResidentialFields({
       {/* Editable details stay available even when search has no results or fails. */}
       {editing && (
         <div className="mb-4 space-y-3">
+          <input
+            type="hidden"
+            name="home_search_pending"
+            value={editing === 'search' && searchPending ? '1' : ''}
+          />
           <label
             htmlFor={`${id}-search`}
             className="text-xs font-semibold text-gray-700"
@@ -159,7 +169,7 @@ export function OxygenResidentialFields({
             placeholder="Search street or area"
             onChange={(value) => {
               setSearch(typeof value === 'string' ? value : value.target.value);
-              update(residentialAddress());
+              setSearchPending(true);
             }}
             onSelect={select}
             onError={setSearchFailed}
@@ -176,7 +186,10 @@ export function OxygenResidentialFields({
           <button
             type="button"
             disabled={disabled}
-            onClick={() => setEditing(manual ? 'search' : 'manual')}
+            onClick={() => {
+              setSearchPending(false);
+              setEditing(manual ? 'search' : 'manual');
+            }}
             className="min-h-11 text-xs font-semibold text-store-primary"
           >
             {manual ? 'Use address search' : 'Enter address manually'}
@@ -193,85 +206,93 @@ export function OxygenResidentialFields({
             'lga',
             'landmark',
           ] as const
-        ).map((key) => (
-          <label
-            key={key}
-            hidden={
-              !manual && (!address.street || !missingFields.includes(key))
-            }
-            className={`grid gap-1.5 text-xs font-semibold text-gray-700 ${!manual && (!address.street || !missingFields.includes(key)) ? 'hidden' : manual && (key === 'street' || key === 'landmark') ? 'min-[400px]:col-span-2' : ''}`}
-          >
-            {labels[key]}
-            <input
-              className={field}
-              name={`home_${key}`}
-              required
-              maxLength={200}
-              value={address[key]}
-              disabled={disabled}
-              autoComplete="off"
-              onChange={(event) =>
-                update({ ...address, [key]: event.target.value })
-              }
-            />
-          </label>
-        ))}
+        ).map((key) => {
+          const isHidden =
+            !manual && (!address.street || !missingFields.includes(key));
+          return (
+            <label
+              key={key}
+              hidden={isHidden}
+              className={`grid gap-1.5 text-xs font-semibold text-gray-700 ${isHidden ? 'hidden' : manual && (key === 'street' || key === 'landmark') ? 'min-[400px]:col-span-2' : ''}`}
+            >
+              {labels[key]}
+              <input
+                className={field}
+                name={`home_${key}`}
+                required={!isHidden && key !== 'landmark'}
+                maxLength={200}
+                value={address[key]}
+                disabled={disabled}
+                autoComplete="off"
+                onChange={(event) =>
+                  update({ ...address, [key]: event.target.value })
+                }
+              />
+            </label>
+          );
+        })}
       </div>
-      <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-dashed border-store-primary/30 bg-white p-4">
-        {file ? (
-          <FileCheck2
-            className="mt-0.5 size-5 shrink-0 text-store-primary"
-            aria-hidden="true"
-          />
-        ) : (
-          <Upload
-            className="mt-0.5 size-5 shrink-0 text-store-primary"
-            aria-hidden="true"
-          />
-        )}
-        <span className="grid min-w-0 flex-1 gap-1">
-          <span className="text-sm font-semibold text-gray-900">
-            Utility bill / proof of address
-          </span>
-          <span className="text-xs font-normal text-gray-500">
-            PDF, JPG or PNG · up to 1.5 MB · must match this address
-          </span>
-          {file && (
-            <span className="truncate text-xs font-medium text-store-primary">
-              {file.name}
+      {collectProof && (
+        <>
+          <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-dashed border-store-primary/30 bg-white p-4">
+            {file ? (
+              <FileCheck2
+                className="mt-0.5 size-5 shrink-0 text-store-primary"
+                aria-hidden="true"
+              />
+            ) : (
+              <Upload
+                className="mt-0.5 size-5 shrink-0 text-store-primary"
+                aria-hidden="true"
+              />
+            )}
+            <span className="grid min-w-0 flex-1 gap-1">
+              <span className="text-sm font-semibold text-gray-900">
+                Utility bill / proof of address
+              </span>
+              <span className="text-xs font-normal text-gray-500">
+                PDF, JPG or PNG · up to 1.5 MB · must match this address
+              </span>
+              {file && (
+                <span className="truncate text-xs font-medium text-store-primary">
+                  {file.name}
+                </span>
+              )}
+              <input
+                ref={fileInputRef}
+                aria-label="Proof of address"
+                type="file"
+                data-ph-block
+                accept="application/pdf,image/jpeg,image/png"
+                disabled={disabled}
+                className="mt-2 block w-full text-xs font-normal file:mr-3 file:rounded-lg file:border-0 file:bg-store-primary/10 file:px-3 file:py-2 file:font-semibold file:text-store-primary"
+                onChange={(event) => {
+                  const next = event.target.files?.[0] ?? null;
+                  const problem = next ? residentialFileError(next) : '';
+                  setError(problem);
+                  onFile?.(problem ? null : next);
+                  if (problem) event.target.value = '';
+                }}
+              />
             </span>
+          </label>
+          {error && (
+            <p role="alert" className="mt-2 text-sm text-store-primary">
+              {error}
+            </p>
           )}
-          <input
-            aria-label="Proof of address"
-            type="file"
-            accept="application/pdf,image/jpeg,image/png"
-            disabled={disabled}
-            className="mt-2 block w-full text-xs font-normal file:mr-3 file:rounded-lg file:border-0 file:bg-store-primary/10 file:px-3 file:py-2 file:font-semibold file:text-store-primary"
-            onChange={(event) => {
-              const next = event.target.files?.[0] ?? null;
-              const problem = next ? residentialFileError(next) : '';
-              setError(problem);
-              onFile(problem ? null : next);
-              if (problem) event.target.value = '';
-            }}
-          />
-        </span>
-      </label>
-      {error && (
-        <p role="alert" className="mt-2 text-sm text-store-primary">
-          {error}
-        </p>
+          <label className="mt-4 flex items-start gap-2 text-sm text-gray-600">
+            <input
+              type="checkbox"
+              name="home_confirmed"
+              required
+              disabled={disabled}
+              className="mt-1 size-4 shrink-0 accent-store-primary"
+            />
+            This is my home address and matches my proof of address.
+          </label>
+        </>
       )}
-      <label className="mt-4 flex items-start gap-2 text-sm text-gray-600">
-        <input
-          type="checkbox"
-          name="home_confirmed"
-          required
-          disabled={disabled}
-          className="mt-1 size-4 shrink-0 accent-store-primary"
-        />
-        This is my home address and matches my proof of address.
-      </label>
     </section>
   );
 }

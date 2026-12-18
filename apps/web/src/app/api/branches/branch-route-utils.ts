@@ -1,6 +1,10 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import { getMerchantForApiRequest } from '@/lib/get-merchant-for-api-request';
+import {
+  isPlanUpgradeDbError,
+  merchantFeatureUpgradeResponse,
+} from '@/lib/merchant-feature-gates';
 import { requestedMerchantIdSchema } from '@/schemas/branches';
 
 const BRANCH_LIST_BASE_COLUMNS = `
@@ -83,6 +87,10 @@ export function mapBranchMutationError(
   if (error.code === '42501') {
     console.error('[Branches] Forbidden branch mutation:', error);
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
+
+  if (isPlanUpgradeDbError(error)) {
+    return merchantFeatureUpgradeResponse('multi_branch');
   }
 
   const lowerMessage = error.message?.toLowerCase() ?? '';

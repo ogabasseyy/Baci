@@ -17,7 +17,6 @@ import {
   getPayment,
   getPaymentSession,
   initializePayment,
-  verifyPayment,
 } from './payments';
 import type { JuicywayPaymentInitRequest } from './types';
 
@@ -199,53 +198,6 @@ describe('getPayment', () => {
     expect(result.success).toBe(false);
     if (!result.success) {
       expect(result.error).toBe('Not found');
-    }
-  });
-});
-
-describe('verifyPayment', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('returns success true when payment succeeded', async () => {
-    const paymentId = '550e8400-e29b-41d4-a716-446655440000';
-    mockJuicywayRequest.mockResolvedValue({
-      success: true,
-      data: { id: paymentId, status: 'succeeded', amount: 5000 },
-    });
-
-    const result = await verifyPayment(paymentId);
-
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data.success).toBe(true);
-      expect(result.data.status).toBe('succeeded');
-    }
-  });
-
-  it('returns success false when payment failed', async () => {
-    const paymentId = '550e8400-e29b-41d4-a716-446655440000';
-    mockJuicywayRequest.mockResolvedValue({
-      success: true,
-      data: { id: paymentId, status: 'failed', amount: 5000 },
-    });
-
-    const result = await verifyPayment(paymentId);
-
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data.success).toBe(false);
-      expect(result.data.status).toBe('failed');
-    }
-  });
-
-  it('propagates getPayment errors', async () => {
-    const result = await verifyPayment('bad-id');
-
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.code).toBe('VALIDATION_ERROR');
     }
   });
 });

@@ -1,4 +1,11 @@
-import { isProductNegotiable } from '@baci/shared/lib';
+import {
+  isAccessoryOrGiftItem,
+  isAssuranceEligibleItem,
+} from '@baci/shared/insurance';
+import {
+  isProductNegotiable,
+  type ProductConditionLabelPreset,
+} from '@baci/shared/lib';
 import { Check, Minus, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
@@ -9,12 +16,16 @@ import {
 } from '@/lib/checkout/cart-entitlement-sanitizer';
 import { DEFAULT_ASSURANCE_RATE } from '@/lib/checkout/constants';
 import { asRoute } from '@/lib/routes';
+import { getCartItemConditionBadge } from '../components/cart-item-condition-badge';
 import { CartVariantDetails } from '../components/cart-variant-details';
+import { cleanUsableImage } from '../components/category-recent-carousel-images';
 import { CartAssuranceRow } from './cart-assurance-row';
 import { CartPageNegotiationIcon } from './cart-page-negotiation-icon';
 
 interface CartPageLineItemProps {
+  conditionPreset?: ProductConditionLabelPreset;
   hasPriceNegotiation: boolean;
+  isFirstItem?: boolean;
   item: CartItem;
   merchantSlug?: string;
   onOpenItemNegotiation: (item: CartItem) => void;
@@ -26,7 +37,9 @@ interface CartPageLineItemProps {
 }
 
 export function CartPageLineItem({
+  conditionPreset,
   hasPriceNegotiation,
+  isFirstItem = false,
   item,
   merchantSlug,
   onOpenItemNegotiation,
@@ -45,25 +58,53 @@ export function CartPageLineItem({
   const itemTotal = priceToUse * itemQuantity;
   const assuranceRate = item.assuranceRate ?? DEFAULT_ASSURANCE_RATE;
   const assuranceRateLabel = `${Number((assuranceRate * 100).toFixed(2))}%`;
+  const assuranceInput = {
+    name: item.name,
+    brand: item.brand,
+    category: item.category ?? item.categories?.name ?? null,
+    categorySlug: item.category_slug ?? item.categories?.slug ?? null,
+    price: priceToUse,
+    isQuizGift,
+  };
+  const showAssuranceControl =
+    Boolean(item.hasAssurance) ||
+    (Boolean(shippingInsuranceEnabled) &&
+      !isAccessoryOrGiftItem(assuranceInput) &&
+      isAssuranceEligibleItem(assuranceInput));
   const assuranceCost = item.hasAssurance ? itemTotal * assuranceRate : 0;
   const itemIsNegotiable = isProductNegotiable({
     brand: item.brand,
     name: item.name,
   });
 
+  const conditionBadge = getCartItemConditionBadge(item, conditionPreset);
+  const trimmedImage = item.image?.trim() || '';
+  const hasRealImage = Boolean(cleanUsableImage(trimmedImage));
+  const shouldPrioritizeImage = isFirstItem && hasRealImage;
+
   return (
-    <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 relative overflow-hidden transition-all md:hover:shadow-md active:scale-[0.99] md:active:scale-100 touch-manipulation">
-      <div className="flex gap-4">
+    <div className="ogabassey-cart-page__line">
+      <div className="ogabassey-cart-page__line-main">
         <Link
           href={asRoute(productHref)}
-          className="ogabassey-product-card-image-surface w-20 h-20 md:w-28 md:h-28 bg-gray-50 rounded-xl border border-gray-100 p-2 shrink-0 flex items-center justify-center relative overflow-hidden"
+          className="ogabassey-cart-page__image ogabassey-product-card-image-surface"
         >
+          {conditionBadge && (
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute top-1 left-1 z-10 px-1.5 py-0.5 rounded-full text-[10px] leading-none font-bold uppercase tracking-wider shadow-2xs ${conditionBadge.badgeClassName}`}
+            >
+              {conditionBadge.label}
+            </span>
+          )}
           <CdnFormatImage
-            src={item.image || '/placeholder.png'}
+            src={trimmedImage || '/placeholder.png'}
             alt={item.name}
             fill
-            sizes="(max-width: 768px) 80px, 112px"
-            className="object-contain mix-blend-multiply p-2"
+            preload={shouldPrioritizeImage}
+            loading={shouldPrioritizeImage ? 'eager' : 'lazy'}
+            fetchPriority={shouldPrioritizeImage ? 'high' : undefined}
+            sizes="(max-width: 767px) 88px, 120px"
             onError={(event) => {
               event.currentTarget.onerror = null;
               event.currentTarget.src = '/placeholder.png';
@@ -71,84 +112,77 @@ export function CartPageLineItem({
           />
         </Link>
 
-        <div className="flex-1 min-w-0 pr-8">
+        <div className="ogabassey-cart-page__details">
           <Link href={asRoute(productHref)}>
-            <h3 className="font-bold text-gray-900 text-sm md:text-base line-clamp-2 leading-tight mb-2 hover:text-store-primary transition-colors">
+            <h2 className="ogabassey-cart-page__name">
               {item.name}
-            </h3>
+            </h2>
           </Link>
 
-          <CartVariantDetails item={item} presentation="chips" />
+          <CartVariantDetails
+            item={item}
+            presentation="chips"
+            className="ogabassey-cart-page__variants"
+          />
         </div>
 
         <button
           type="button"
           onClick={() => onRemove(item.cartItemId)}
-          className="absolute top-4 right-4 text-store-primary md:hover:text-store-primary p-1.5 md:hover:bg-store-primary/5 rounded-full transition-colors active:bg-store-primary/5"
+          className="ogabassey-cart-page__remove"
           aria-label={`Remove ${item.name} from cart`}
         >
           <Trash2 size={16} />
         </button>
       </div>
 
-      <div className="my-3 border-t border-dashed border-gray-100" />
-
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center border border-gray-200 rounded-lg h-9 md:h-10 bg-gray-50">
+      <div className="ogabassey-cart-page__line-total">
+        <div className="ogabassey-cart-page__quantity">
           <button
             type="button"
             onClick={() => onUpdateQuantity(item.cartItemId, itemQuantity - 1)}
-            className="px-3 h-full hover:bg-white text-gray-500 rounded-l-lg transition-colors border-r border-gray-200 active:bg-gray-200"
             disabled={itemQuantity <= 1}
             aria-label={`Decrease quantity for ${item.name}`}
           >
             <Minus size={14} />
           </button>
-          <span className="w-8 text-center text-xs md:text-sm font-bold text-gray-900">
-            {itemQuantity}
-          </span>
+          <span>{itemQuantity}</span>
           <button
             type="button"
             onClick={() => onUpdateQuantity(item.cartItemId, itemQuantity + 1)}
-            className="px-3 h-full hover:bg-white text-gray-500 rounded-r-lg transition-colors border-l border-gray-200 active:bg-gray-200"
+            disabled={isQuizGift}
             aria-label={`Increase quantity for ${item.name}`}
           >
             <Plus size={14} />
           </button>
         </div>
 
-        <div className="text-right">
+        <div className="ogabassey-cart-page__price">
           {isQuizGift ? (
-            <div className="font-bold text-store-primary text-base md:text-xl">
-              Free gift
-            </div>
+            <div className="ogabassey-cart-page__accent">Free gift</div>
           ) : item.negotiatedPrice ? (
             <div className="flex flex-col items-end">
-              <span className="text-[10px] text-store-background-text/45 line-through decoration-store-primary/40">
+              <span className="ogabassey-cart-page__previous-price">
                 ₦{((item.price || 0) * item.quantity).toLocaleString()}
               </span>
-              <span className="font-bold text-store-primary text-base md:text-xl">
+              <span className="ogabassey-cart-page__accent">
                 ₦{(itemTotal || 0).toLocaleString()}
               </span>
             </div>
           ) : (
-            <div className="font-bold text-gray-900 text-base md:text-xl">
-              ₦{(itemTotal || 0).toLocaleString()}
-            </div>
+            <div>₦{(itemTotal || 0).toLocaleString()}</div>
           )}
         </div>
       </div>
 
-      {(shippingInsuranceEnabled ||
-        item.hasAssurance ||
-        (hasPriceNegotiation && !isQuizGift)) && (
+      {(showAssuranceControl || (hasPriceNegotiation && !isQuizGift)) && (
         <fieldset
           aria-label="Product extras"
-          className="mt-4 pt-3 border-t border-gray-100 flex flex-wrap gap-3 justify-between items-center"
+          className="ogabassey-cart-page__line-actions"
         >
           {/* An assured line keeps its removal control even when the
             setting is off, so the fee stays removable pre-checkout. */}
-          {(shippingInsuranceEnabled || item.hasAssurance) &&
+          {showAssuranceControl &&
             (merchantSlug === 'ogabassey' ? (
               <CartAssuranceRow
                 hasAssurance={item.hasAssurance}
@@ -158,7 +192,7 @@ export function CartPageLineItem({
                 onToggle={onToggleAssurance}
               />
             ) : (
-              <label className="flex items-start gap-2 cursor-pointer select-none group active:opacity-70 max-w-[70%]">
+              <label>
                 <span className="relative flex items-center mt-0.5">
                   <input
                     type="checkbox"
@@ -166,18 +200,21 @@ export function CartPageLineItem({
                     onChange={() => onToggleAssurance?.(item.cartItemId)}
                     className="peer sr-only"
                   />
-                  <span className="block w-9 h-5 bg-store-background-text/20 peer-focus:outline-hidden peer-focus:ring-2 peer-focus:ring-store-primary rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-store-primary-text after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-store-background after:border-store-border after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-store-primary" />
+                  <span
+                    className="ogabassey-cart-page__switch"
+                    aria-hidden="true"
+                  />
                 </span>
                 <span className="flex flex-col">
-                  <span className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
+                  <span className="ogabassey-cart-page__assurance-title">
                     <ShieldCheck size={12} className="text-store-primary" />
                     Order Protection
                   </span>
-                  <span className="block text-[10px] text-gray-500 leading-tight mt-0.5">
+                  <span className="ogabassey-cart-page__assurance-description">
                     {item.hasAssurance ? (
                       <>
                         Standard Shipping Protection
-                        <span className="ml-1 text-store-primary font-bold">
+                        <span className="ml-1 font-bold ogabassey-cart-page__accent">
                           +₦{(assuranceCost || 0).toLocaleString('en-NG')}
                         </span>
                       </>
@@ -192,7 +229,7 @@ export function CartPageLineItem({
           {hasPriceNegotiation && !isQuizGift && (
             <div className="flex items-center gap-2">
               {item.negotiationStatus === 'accepted' ? (
-                <div className="flex items-center gap-1.5 text-xs font-bold text-store-primary bg-store-primary/5 px-3 py-1.5 rounded-lg border border-store-primary/15">
+                <div className="ogabassey-cart-page__option ogabassey-cart-page__accent">
                   <Check size={12} strokeWidth={3} />
                   <span>
                     Matched @ ₦{(item.negotiatedPrice || 0).toLocaleString()}
@@ -202,13 +239,13 @@ export function CartPageLineItem({
                 <button
                   type="button"
                   onClick={() => onOpenItemNegotiation(item)}
-                  className="flex items-center gap-1.5 text-xs font-bold text-store-primary md:hover:bg-store-primary/5 px-2 py-1.5 rounded-lg transition-colors border border-store-primary/15 md:hover:border-store-primary/40 active:bg-store-primary/5 active:scale-95"
+                  className="ogabassey-cart-page__secondary ogabassey-cart-page__accent"
                 >
                   <CartPageNegotiationIcon size={14} />
                   <span>Negotiate</span>
                 </button>
               ) : (
-                <div className="flex items-center gap-1.5 text-xs font-bold text-gray-500 bg-gray-50 px-3 py-1.5 rounded-lg border border-gray-200">
+                <div className="ogabassey-cart-page__option">
                   <Check size={12} strokeWidth={3} />
                   <span>Best price</span>
                 </div>

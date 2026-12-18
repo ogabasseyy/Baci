@@ -177,7 +177,59 @@ describe('getCachedPdpSemanticInventory', () => {
     ).rejects.toMatchObject({ message: 'statement timeout' });
   });
 
-  it('rejects with TimeoutError at the three-second boundary when transport ignores abort', async () => {
+  it('resolves when a cold-start read settles at 3,070 ms within the 4.5-second boundary', async () => {
+    vi.useFakeTimers();
+    try {
+      const slowRow = {
+        brand: 'Apple',
+        category: 'Smartphones',
+        category_id: 'category-1',
+        condition: 'new',
+        created_at: '2026-04-10T10:00:00.000Z',
+        id: 'product-slow-1',
+        manage_stock: true,
+        name: 'iPhone 12',
+        price: 450000,
+        product_categories: [
+          {
+            categories: { slug: 'smartphones' },
+            category_id: 'category-1',
+          },
+        ],
+        slug: 'iphone-12',
+        stock: 3,
+      };
+      const query = createProductsQuery({ data: [slowRow], error: null });
+      query.then.mockImplementation(
+        (resolve: (value: { data: unknown[]; error: null }) => unknown) =>
+          new Promise((innerResolve) => {
+            setTimeout(
+              () => innerResolve(resolve({ data: [slowRow], error: null })),
+              3_070
+            );
+          })
+      );
+      mocks.getPublicSupabaseClient.mockReturnValue({
+        from: vi.fn().mockReturnValue(query),
+      });
+
+      const pending = getCachedPdpSemanticInventory('merchant-1', 'laptops');
+      await vi.advanceTimersByTimeAsync(3_070);
+
+      await expect(pending).resolves.toEqual([
+        expect.objectContaining({
+          id: 'product-slow-1',
+          name: 'iPhone 12',
+          slug: 'iphone-12',
+        }),
+      ]);
+      expect(query.then).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('rejects with TimeoutError at the 4.5-second boundary when transport ignores abort', async () => {
     vi.useFakeTimers();
     try {
       const query = createProductsQuery({ data: [], error: null });
@@ -190,7 +242,7 @@ describe('getCachedPdpSemanticInventory', () => {
       const assertion = expect(pending).rejects.toMatchObject({
         name: 'TimeoutError',
       });
-      await vi.advanceTimersByTimeAsync(3_001);
+      await vi.advanceTimersByTimeAsync(4_501);
 
       await assertion;
       expect(query.then).toHaveBeenCalledOnce();

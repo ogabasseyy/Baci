@@ -1,21 +1,8 @@
 'use client';
 
-import { ArrowLeft, Loader2 } from 'lucide-react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { OgabasseyV2AddressBook } from '@/components/storefront/ogabassey/pages/address-book';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   type SavedAddress,
@@ -23,8 +10,10 @@ import {
 } from '@/contexts/customer-auth-context';
 import { useMerchant } from '@/hooks/use-merchant-client';
 import { useToast } from '@/hooks/use-toast';
-import { asRoute } from '@/lib/routes';
+import { asRoute, joinRouteBasePath } from '@/lib/routes';
 import { normalizeSavedAddresses } from '@/lib/saved-addresses';
+import { AddressDialog } from './address-dialog';
+import './addresses-editorial.css';
 
 const emptyAddress: Omit<SavedAddress, 'id'> = {
   label: '',
@@ -41,7 +30,7 @@ const emptyAddress: Omit<SavedAddress, 'id'> = {
 export default function CustomerAddressesPage() {
   const router = useRouter();
   const { toast } = useToast();
-  const { merchant, loading: merchantLoading } = useMerchant();
+  const { merchant, loading: merchantLoading, basePath = '' } = useMerchant();
   const {
     customer,
     isAuthenticated,
@@ -74,10 +63,14 @@ export default function CustomerAddressesPage() {
 
   // Redirect to login if not authenticated
   useEffect(() => {
-    if (!authLoading && !isAuthenticated) {
-      router.push(asRoute('/account/login?redirect=/account/addresses'));
+    if (!merchantLoading && !authLoading && !isAuthenticated) {
+      const loginPath = joinRouteBasePath(basePath, '/account/login');
+      const returnPath = joinRouteBasePath(basePath, '/account/addresses');
+      router.push(
+        asRoute(`${loginPath}?redirect=${encodeURIComponent(returnPath)}`)
+      );
     }
-  }, [authLoading, isAuthenticated, router]);
+  }, [merchantLoading, authLoading, isAuthenticated, router, basePath]);
 
   const handleAddNew = () => {
     setEditingAddress(null);
@@ -168,17 +161,21 @@ export default function CustomerAddressesPage() {
   const handleSave = async () => {
     setIsSaving(true);
 
+    const fields = {
+      ...formData,
+      label: formData.label.trim() || formData.address,
+    };
     let newAddresses: SavedAddress[];
 
     if (editingAddress) {
       // Update existing
       newAddresses = addresses.map((a) =>
-        a.id === editingAddress.id ? { ...formData, id: editingAddress.id } : a
+        a.id === editingAddress.id ? { ...fields, id: editingAddress.id } : a
       );
     } else {
       // Add new
       const newAddress: SavedAddress = {
-        ...formData,
+        ...fields,
         id: `addr_${Date.now()}`,
       };
 
@@ -224,8 +221,8 @@ export default function CustomerAddressesPage() {
 
   if (merchantLoading || authLoading) {
     return (
-      <div className="min-h-screen bg-gray-50">
-        <div className="container mx-auto px-4 py-8 max-w-4xl">
+      <div className="min-h-screen">
+        <div className="oga-addresses">
           <Skeleton className="h-8 w-48 mb-8" />
           <div className="grid gap-4 md:grid-cols-2">
             {[1, 2].map((i) => (
@@ -242,185 +239,24 @@ export default function CustomerAddressesPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <header className="border-b bg-white">
-        <div className="container mx-auto px-4 h-16 flex items-center">
-          <Link
-            href={asRoute('/account')}
-            className="flex items-center gap-2 text-gray-500 hover:text-gray-900 transition-colors"
-          >
-            <ArrowLeft className="size-4" />
-            <span>Back to account</span>
-          </Link>
-        </div>
-      </header>
-
-      {/* Main content */}
-      <main className="w-full">
-        <OgabasseyV2AddressBook
-          addresses={addresses}
-          onAdd={handleAddNew}
-          onEdit={handleEdit}
-          onDelete={handleDelete}
-          onSetDefault={handleSetDefault}
-        />
-      </main>
-
-      {/* Add/Edit Dialog */}
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>
-              {editingAddress ? 'Edit Address' : 'Add New Address'}
-            </DialogTitle>
-            <DialogDescription>
-              {editingAddress
-                ? 'Update your shipping address details'
-                : 'Enter your shipping address details'}
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="grid gap-4 py-4">
-            <div className="grid gap-2">
-              <Label htmlFor="label">Label (optional)</Label>
-              <Input
-                id="label"
-                placeholder="e.g., Home, Office"
-                value={formData.label}
-                onChange={(e) =>
-                  setFormData({ ...formData, label: e.target.value })
-                }
-              />
-            </div>
-
-            <div className="grid gap-2">
-              <Label htmlFor="full_name">Full Name</Label>
-              <Input
-                id="full_name"
-                placeholder="John Doe"
-                value={formData.full_name}
-                onChange={(e) =>
-                  setFormData({ ...formData, full_name: e.target.value })
-                }
-                required
-              />
-            </div>
-
-            <div className="grid gap-2">
-              <Label htmlFor="phone">Phone Number</Label>
-              <Input
-                id="phone"
-                type="tel"
-                placeholder="+1 (555) 000-0000"
-                value={formData.phone}
-                onChange={(e) =>
-                  setFormData({ ...formData, phone: e.target.value })
-                }
-                required
-              />
-            </div>
-
-            <div className="grid gap-2">
-              <Label htmlFor="address">Street Address</Label>
-              <Input
-                id="address"
-                placeholder="123 Main Street, Apt 4"
-                value={formData.address}
-                onChange={(e) =>
-                  setFormData({ ...formData, address: e.target.value })
-                }
-                required
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-2">
-                <Label htmlFor="city">City</Label>
-                <Input
-                  id="city"
-                  placeholder="New York"
-                  value={formData.city}
-                  onChange={(e) =>
-                    setFormData({ ...formData, city: e.target.value })
-                  }
-                  required
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="state">State/Province</Label>
-                <Input
-                  id="state"
-                  placeholder="NY"
-                  value={formData.state}
-                  onChange={(e) =>
-                    setFormData({ ...formData, state: e.target.value })
-                  }
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-2">
-                <Label htmlFor="postal_code">Postal Code</Label>
-                <Input
-                  id="postal_code"
-                  placeholder="10001"
-                  value={formData.postal_code}
-                  onChange={(e) =>
-                    setFormData({ ...formData, postal_code: e.target.value })
-                  }
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="country">Country</Label>
-                <Input
-                  id="country"
-                  placeholder="United States"
-                  value={formData.country}
-                  onChange={(e) =>
-                    setFormData({ ...formData, country: e.target.value })
-                  }
-                  required
-                />
-              </div>
-            </div>
-
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                className="rounded border-gray-300"
-                checked={formData.is_default}
-                onChange={(e) =>
-                  setFormData({ ...formData, is_default: e.target.checked })
-                }
-              />
-              <span className="text-sm">Set as default shipping address</span>
-            </label>
-          </div>
-
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setIsDialogOpen(false)}
-              disabled={isSaving}
-            >
-              Cancel
-            </Button>
-            <Button onClick={handleSave} disabled={isSaving}>
-              {isSaving ? (
-                <>
-                  <Loader2 className="mr-2 size-4 animate-spin" />
-                  Saving…
-                </>
-              ) : (
-                'Save Address'
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
+    <>
+      <OgabasseyV2AddressBook
+        addresses={addresses}
+        backHref={asRoute(joinRouteBasePath(basePath, '/account'))}
+        onAdd={handleAddNew}
+        onEdit={handleEdit}
+        onDelete={handleDelete}
+        onSetDefault={handleSetDefault}
+      />
+      <AddressDialog
+        open={isDialogOpen}
+        editing={Boolean(editingAddress)}
+        isSaving={isSaving}
+        formData={formData}
+        setFormData={setFormData}
+        onOpenChange={setIsDialogOpen}
+        onSave={handleSave}
+      />
+    </>
   );
 }

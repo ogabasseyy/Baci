@@ -189,4 +189,42 @@ describe('useViewportActivation', () => {
     expect(screen.getByText('active')).toBeInTheDocument();
     resolveLcpWindow();
   });
+
+  it('staggers post-LCP activation by postLcpDelayMs while still allowing immediate interaction', async () => {
+    function StaggeredHarness() {
+      const { ref, isActive } = useViewportActivation<HTMLDivElement>({
+        timeoutMs: 5000,
+        deferUntilLcp: true,
+        postLcpDelayMs: 300,
+      });
+      return (
+        <div>
+          <div ref={ref}>target</div>
+          <span>{isActive ? 'active' : 'idle'}</span>
+        </div>
+      );
+    }
+
+    render(<StaggeredHarness />);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(299);
+      fireIntersect();
+      await Promise.resolve();
+    });
+    expect(screen.getByText('idle')).toBeInTheDocument();
+
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+      await Promise.resolve();
+    });
+    await act(async () => {
+      fireIntersect();
+      await Promise.resolve();
+    });
+    expect(screen.getByText('active')).toBeInTheDocument();
+  });
 });

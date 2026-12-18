@@ -6,6 +6,7 @@ import {
   getMerchantForApiRequest,
   toUserAccess,
 } from '@/lib/get-merchant-for-api-request';
+import { bindRetainedJumiaWebClient } from '@/lib/jumia/bind-retained-jumia-web-client';
 import {
   JumiaApiError,
   JumiaClient,
@@ -92,6 +93,11 @@ export async function getJumiaConsignmentStock(
         { status: 400 }
       );
     }
+    bindRetainedJumiaWebClient(
+      jumiaClient,
+      'consignment-stock',
+      request.signal
+    );
     const stock = await getConsignmentStock(
       jumiaClient,
       resolvedBusinessClientCode.businessClientCode,

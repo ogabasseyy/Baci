@@ -1,0 +1,2 @@
+supabase/tests/jumia_create_claim.sql
+supabase/tests/jumia_create_settlement.sql

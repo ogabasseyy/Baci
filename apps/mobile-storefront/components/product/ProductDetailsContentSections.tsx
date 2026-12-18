@@ -1,4 +1,5 @@
 import { Text, View } from 'react-native';
+import { AdSlot } from '@/components/ads/AdSlot';
 import { ReviewsList } from '@/components/product/ReviewsList';
 import { HTMLRenderer } from '@/components/ui/HTMLRenderer';
 import type Colors from '@/constants/Colors';
@@ -17,6 +18,7 @@ interface ProductDetailsContentSectionsProps {
   reviews: Review[];
   reviewStats: ReviewStats | null;
   reviewsLoading: boolean;
+  suppressAds?: boolean;
 }
 
 export function ProductDetailsContentSections({
@@ -28,6 +30,7 @@ export function ProductDetailsContentSections({
   reviews,
   reviewStats,
   reviewsLoading,
+  suppressAds = false,
 }: ProductDetailsContentSectionsProps) {
   return (
     <>
@@ -75,6 +78,10 @@ export function ProductDetailsContentSections({
             </View>
           </View>
         )}
+
+      {suppressAds ? null : (
+        <AdSlot clearance="wide" placement="PRODUCT_GRID_MPU" />
+      )}
 
       <View style={styles.section}>
         <Text style={[styles.sectionTitle, { color: colors.text }]}>

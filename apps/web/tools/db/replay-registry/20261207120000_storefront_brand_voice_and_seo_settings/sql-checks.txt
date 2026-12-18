@@ -1,0 +1,1 @@
+supabase/migrations/tests/storefront_brand_settings_contract.sql

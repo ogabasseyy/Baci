@@ -85,7 +85,7 @@ describe('live checkout contact step', () => {
     expect(
       screen.queryByRole('textbox', { name: 'First Name *' })
     ).not.toBeInTheDocument();
-    const header = screen.getByRole('button', { name: 'Contact Information' });
+    const header = screen.getByRole('button', { name: /Contact Information/i });
     expect(header).toHaveAttribute('aria-expanded', 'false');
     await user.click(header);
     expect(screen.getByRole('textbox', { name: 'First Name *' })).toHaveValue(

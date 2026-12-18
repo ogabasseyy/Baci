@@ -103,6 +103,18 @@ describe('HeroUtilityPanelGate', () => {
       resolveLcpWindow();
       await Promise.resolve();
     });
+    // Still staggered for 150ms past LCP so it does not collide with sibling islands.
+    await act(async () => {
+      vi.advanceTimersByTime(149);
+      fireViewportApproach();
+      await Promise.resolve();
+    });
+    expect(loader).not.toHaveBeenCalled();
+
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+      await Promise.resolve();
+    });
     await act(async () => {
       fireViewportApproach();
       await Promise.resolve();

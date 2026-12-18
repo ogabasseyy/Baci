@@ -21,30 +21,8 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-vi.mock('../components/empty-state', () => ({
-  EmptyState: ({ title }: { title: string }) => <div>{title}</div>,
-}));
-
-vi.mock('./navbar-notifications-panel', () => ({
-  NavbarNotificationsPanel: ({
-    basePath,
-    onClose,
-  }: {
-    basePath: string;
-    onClose: () => void;
-  }) => (
-    <div>
-      <h3>Notifications</h3>
-      <div>No Notifications</div>
-      <a href={`${basePath}/account`} onClick={onClose}>
-        View All
-      </a>
-    </div>
-  ),
-}));
-
 describe('NavbarNotifications', () => {
-  it('toggles the notification panel and links to the account page', async () => {
+  it('toggles the notification panel and links to the inbox', async () => {
     const user = userEvent.setup();
 
     render(<NavbarNotifications basePath="/ogabassey" />);
@@ -54,9 +32,8 @@ describe('NavbarNotifications', () => {
     );
 
     expect(await screen.findByText('Notifications')).toBeInTheDocument();
-    expect(await screen.findByText('No Notifications')).toBeInTheDocument();
     const viewAll = screen.getByRole('link', { name: 'View All' });
-    expect(viewAll).toHaveAttribute('href', '/ogabassey/account');
+    expect(viewAll).toHaveAttribute('href', '/ogabassey/account/notifications');
 
     await user.click(viewAll);
 

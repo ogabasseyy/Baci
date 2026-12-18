@@ -46,7 +46,7 @@ export function createNativeCartAccountOps(deps: {
         options.status('pending');
         await deps.accept(await deps.coordinator.linkAccount(input));
       }),
-    reviewCheckout: (operationId: string) =>
+    reviewCheckout: (operationId: string, selectedLineIds?: string[]) =>
       deps.serial(async () => {
         const current = await deps.ensureCart();
         if (!options.client.prepareCheckout)
@@ -57,6 +57,9 @@ export function createNativeCartAccountOps(deps: {
             cartId: current.cartId,
             expectedVersion: current.version,
             operationId,
+            ...(selectedLineIds && selectedLineIds.length > 0
+              ? { selectedLineIds }
+              : {}),
           });
         } finally {
           if (options.isCurrent()) options.status('ready');

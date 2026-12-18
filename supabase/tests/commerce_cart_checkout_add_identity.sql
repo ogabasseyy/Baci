@@ -28,6 +28,67 @@ BEGIN
  PERFORM pg_temp.check_checkout_add(r->>'ok'='true' AND (SELECT count(*)=1 AND min(quantity)=2 FROM public.commerce_cart_lines WHERE cart_id=c AND negotiated_unit_price_minor IS NULL),'ordinary add failed beside negotiation siblings');
 END $$;
 DO $$
+DECLARE
+  m uuid := '11111111-1111-4111-8111-111111111111';
+  p uuid := 'aaaaaaaa-4400-4000-8000-000000000003';
+  c uuid := 'aaaaaaaa-4400-4000-8000-000000000002';
+  g uuid := 'bbbbbbbb-4400-4000-8000-000000000002';
+  quoted_price integer := 1470;
+  added jsonb;
+  reviewed jsonb;
+BEGIN
+  INSERT INTO public.products(id,merchant_id,price,status,stock_quantity,stock,manage_stock)
+  VALUES(p,m,15,'active',10,10,true);
+  INSERT INTO public.commerce_carts(id,merchant_id,expires_at)
+  VALUES(c,m,now()+interval '1 day');
+  INSERT INTO public.commerce_cart_grants(id,merchant_id,cart_id,principal_id,expires_at)
+  VALUES(g,m,c,'santa-wish',now()+interval '1 day');
+  PERFORM pg_temp.checkout_add_claim(c,g,'santa-wish');
+
+  added := public.commerce_cart_mutate(c,'santa-offer-add',1,jsonb_build_object(
+    'type','add','item',jsonb_build_object('productId',p),'quantity',1,
+    'negotiatedUnitPriceMinor',quoted_price,'negotiationStatus','accepted'
+  ));
+  PERFORM pg_temp.check_checkout_add(
+    added->>'ok'='true' AND EXISTS(
+      SELECT 1 FROM public.commerce_cart_lines
+      WHERE cart_id=c AND product_id=p AND quantity=1
+        AND negotiation_status='accepted' AND negotiated_unit_price_minor=quoted_price
+    ), 'Santa quote did not become the accepted cart price'
+  );
+
+  reviewed := public.commerce_cart_prepare_checkout(c,2,'santa-offer-checkout-review');
+  PERFORM pg_temp.check_checkout_add(
+    reviewed->>'ok'='true'
+      AND (reviewed #>> '{snapshot,lines,0,effectiveUnitPriceMinor}')::integer=quoted_price,
+    'checkout review changed the accepted Santa price'
+  );
+
+  UPDATE public.products SET price=16 WHERE id=p;
+  reviewed := public.commerce_cart_prepare_checkout(c,2,'santa-offer-price-changed');
+  PERFORM pg_temp.check_checkout_add(
+    reviewed->>'ok'='true'
+      AND (reviewed #> '{snapshot,lines,0}') @> '{"priceChanged":true,"negotiationInvalidated":true,"effectiveUnitPriceMinor":1600}',
+    'checkout review kept the Santa discount after it fell outside the current price band'
+  );
+
+  UPDATE public.products SET price=15,brand='Tecno' WHERE id=p;
+  reviewed := public.commerce_cart_prepare_checkout(c,2,'santa-offer-no-longer-negotiable');
+  PERFORM pg_temp.check_checkout_add(
+    reviewed->>'ok'='true'
+      AND (reviewed #> '{snapshot,lines,0}') @> '{"priceChanged":false,"negotiationInvalidated":true,"effectiveUnitPriceMinor":1500}',
+    'checkout review kept the Santa discount on a product that is no longer negotiable'
+  );
+
+  UPDATE public.products SET brand=NULL,stock_quantity=0,stock=0 WHERE id=p;
+  reviewed := public.commerce_cart_prepare_checkout(c,2,'santa-offer-out-of-stock');
+  PERFORM pg_temp.check_checkout_add(
+    reviewed->>'ok'='true'
+      AND (reviewed #> '{snapshot,lines,0}') @> '{"available":false,"unavailableReason":"out_of_stock","negotiationInvalidated":false}',
+    'checkout review marked the sold-out Santa offer as available'
+  );
+END $$;
+DO $$
 DECLARE m uuid:='11111111-1111-4111-8111-111111111111'; p uuid:='44444444-4444-4444-8444-444444444444';
  c uuid; g uuid; sid uuid; r jsonb; replay jsonb; args jsonb; n integer; gen integer;
 BEGIN

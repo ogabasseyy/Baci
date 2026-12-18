@@ -150,7 +150,7 @@ describe('buildStoreReadiness', () => {
 
     expect(
       readiness.items.filter((item) => item.priority === 'required')
-    ).toEqual(launch.items);
+    ).toEqual(launch.items.filter((item) => item.priority === 'required'));
     expect(readiness.items.every((item) => !('href' in item))).toBe(true);
   });
 
@@ -183,14 +183,14 @@ describe('buildStoreReadiness', () => {
     expect(mobile.items.map((item) => item.id)).not.toContain(
       'terms_conditions'
     );
-    expect(mobile.totalRequired).toBe(6);
-    expect(mobile.completedRequired).toBe(6);
-    expect(mobile.totalRecommended).toBe(2);
-    expect(mobile.completedRecommended).toBe(2);
+    expect(mobile.totalRequired).toBe(4);
+    expect(mobile.completedRequired).toBe(4);
+    expect(mobile.totalRecommended).toBe(4);
+    expect(mobile.completedRecommended).toBe(4);
     expect(mobile.overallProgress).toBe(100);
     expect(web.surface).toBe('web');
     expect(web.items.map((item) => item.id)).toContain('about_page');
-    expect(web.totalRecommended).toBe(5);
+    expect(web.totalRecommended).toBe(7);
   });
 
   it('calculates overall progress from the filtered item list', () => {

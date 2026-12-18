@@ -1,4 +1,5 @@
-import { AlertTriangle, RefreshCcw, Settings2 } from 'lucide-react';
+import { AlertTriangle, Lock, RefreshCcw, Settings2 } from 'lucide-react';
+import Link from 'next/link';
 import { Children, Fragment, isValidElement, type ReactNode } from 'react';
 import { Responsive, WidthProvider } from 'react-grid-layout/legacy';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -43,6 +44,7 @@ interface AnalyticsGridViewModeProps
     | 'canManageAdsIntegrations'
     | 'canCustomizeLayout'
     | 'categoryError'
+    | 'categoryUpgradeRequired'
     | 'data'
     | 'merchant'
     | 'onAnalyticsRetry'
@@ -62,6 +64,7 @@ export function AnalyticsGridViewMode({
   canManageAdsIntegrations,
   canCustomizeLayout,
   categoryError,
+  categoryUpgradeRequired,
   data,
   formatCurrency,
   formatPercent,
@@ -124,21 +127,34 @@ export function AnalyticsGridViewMode({
   return (
     <div className="w-full max-w-full space-y-4 overflow-hidden">
       {categoryError && (
-        <Alert className="mb-4" variant="destructive">
-          <AlertTriangle className="size-4" />
+        <Alert
+          className="mb-4"
+          variant={categoryUpgradeRequired ? 'default' : 'destructive'}
+        >
+          {categoryUpgradeRequired ? (
+            <Lock className="size-4" />
+          ) : (
+            <AlertTriangle className="size-4" />
+          )}
           <AlertDescription>
             <p>{categoryError}</p>
-            {onAnalyticsRetry && (
-              <Button
-                className="mt-2"
-                onClick={onAnalyticsRetry}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                <RefreshCcw className="size-4" />
-                Retry analytics
+            {categoryUpgradeRequired ? (
+              <Button asChild className="mt-2" size="sm" variant="outline">
+                <Link href="/pricing">View Pro Plans</Link>
               </Button>
+            ) : (
+              onAnalyticsRetry && (
+                <Button
+                  className="mt-2"
+                  onClick={onAnalyticsRetry}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  <RefreshCcw className="size-4" />
+                  Retry analytics
+                </Button>
+              )
             )}
           </AlertDescription>
         </Alert>

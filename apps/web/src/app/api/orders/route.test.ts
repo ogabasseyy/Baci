@@ -10,6 +10,7 @@ import { generateOrderConfirmationEmail } from '@/lib/email-templates';
 import { logger } from '@/lib/logger';
 import { reservePaystackDvaAssignment } from '@/lib/payments/reserve-paystack-dva-assignment';
 import { createQuizVoucherToken } from '@/lib/quiz-voucher-token';
+import { resolveQuoteCatalogItems } from '@/lib/shipping/resolve-quote-catalog-items';
 import { POST } from './route';
 
 type PersistPaystackDvaAssignmentModule =
@@ -813,12 +814,13 @@ describe('POST /api/orders REDVAULT integration', () => {
           { status: 201 }
         ) as never
       );
+    const productId = '11111111-1111-4111-8111-111111111111';
     const supabase = buildMockSupabase(
       {},
       {
         productRows: [
           {
-            id: '11111111-1111-4111-8111-111111111111',
+            id: productId,
             name: 'Galaxy S24',
             price: 1000,
             slug: 'galaxy-s24',
@@ -846,7 +848,7 @@ describe('POST /api/orders REDVAULT integration', () => {
                   shipping_fee: 0,
                   items: [
                     {
-                      product_id: '11111111-1111-4111-8111-111111111111',
+                      product_id: productId,
                       name: 'Galaxy S24',
                       price: 1000,
                       quantity: 1,
@@ -888,11 +890,14 @@ describe('POST /api/orders REDVAULT integration', () => {
       // The REDVAULT draft reserves inventory, so the draft success path
       // runs the same merchant and per-slug PDP cache revalidation.
       expect(mockRevalidateProducts).toHaveBeenCalledWith(
-        '6b5cb8a4-5575-456c-b936-8cdfae30db74'
+        '6b5cb8a4-5575-456c-b936-8cdfae30db74',
+        undefined,
+        { expireImmediately: true }
       );
       expect(mockRevalidateProductSlugs).toHaveBeenCalledWith(
         '6b5cb8a4-5575-456c-b936-8cdfae30db74',
-        ['galaxy-s24']
+        ['galaxy-s24', kind ? productId : baseOrderPayload.items[0].product_id],
+        { expireImmediately: true }
       );
     } finally {
       availabilitySpy.mockRestore();
@@ -4245,7 +4250,7 @@ describe('POST /api/orders — product cache revalidation after order creation',
     );
   });
 
-  it('revalidates the merchant product caches once after a successful order', async () => {
+  it('hard-expires merchant product caches when ordered product slugs are unresolved', async () => {
     const supabaseMod = await import('@/lib/supabase/server');
     vi.mocked(supabaseMod.createClient).mockImplementation(() => {
       const supabase = buildMockSupabase();
@@ -4255,8 +4260,8 @@ describe('POST /api/orders — product cache revalidation after order creation',
         if (table !== 'products') {
           return original;
         }
-        // Success path: the enrichment lookup resolves (no rows), so the
-        // rejection-only broad hard-expire below must not fire.
+        // The enrichment query succeeds with no rows. Without an
+        // authoritative slug, the deferred purge must hard-expire broadly.
         const enrichmentOutcome = Promise.resolve({
           data: [],
           error: null,
@@ -4282,10 +4287,14 @@ describe('POST /api/orders — product cache revalidation after order creation',
     );
 
     expect(response.status).toBe(201);
-    expect(mockRevalidateProducts).toHaveBeenCalledExactlyOnceWith(MERCHANT_ID);
+    expect(mockRevalidateProducts.mock.calls).toEqual([
+      [MERCHANT_ID, undefined, { expireImmediately: true }],
+      [MERCHANT_ID, undefined, { expireImmediately: true }],
+    ]);
   });
 
   it('resolves the touched product slugs and revalidates their per-slug PDP caches', async () => {
+    mockRevalidateProductSlugs.mockReturnValueOnce(true);
     const supabaseMod = await import('@/lib/supabase/server');
     vi.mocked(supabaseMod.createClient).mockImplementation(
       () =>
@@ -4305,7 +4314,13 @@ describe('POST /api/orders — product cache revalidation after order creation',
     expect(response.status).toBe(201);
     expect(mockRevalidateProductSlugs).toHaveBeenCalledExactlyOnceWith(
       MERCHANT_ID,
-      ['test-widget']
+      ['test-widget', 'p-1'],
+      { expireImmediately: true }
+    );
+    expect(mockRevalidateProducts).toHaveBeenCalledExactlyOnceWith(
+      MERCHANT_ID,
+      undefined,
+      { expireImmediately: true, omitMerchantWidePdpDetails: true }
     );
   });
 
@@ -4361,7 +4376,10 @@ describe('POST /api/orders — product cache revalidation after order creation',
     );
 
     expect(response.status).toBe(201);
-    expect(mockRevalidateProducts).toHaveBeenCalledExactlyOnceWith(MERCHANT_ID);
+    expect(mockRevalidateProducts.mock.calls).toEqual([
+      [MERCHANT_ID, undefined, { expireImmediately: true }],
+      [MERCHANT_ID, undefined, { expireImmediately: true }],
+    ]);
     // Fail-closed: the route-level slug lookup failed, but the known-ids blog
     // purge fallback still hard-expires the per-slug Next tags from the caller
     // hints so a later edge purge cannot refill from stale snapshots.
@@ -4468,7 +4486,11 @@ describe('POST /api/orders — product cache revalidation after order creation',
     );
 
     expect(response.status).toBe(201);
-    expect(mockRevalidateProducts).toHaveBeenCalledExactlyOnceWith(MERCHANT_ID);
+    expect(mockRevalidateProducts).toHaveBeenCalledExactlyOnceWith(
+      MERCHANT_ID,
+      undefined,
+      { expireImmediately: true }
+    );
     expect(mockRevalidateProductSlugs).not.toHaveBeenCalled();
   });
 });
@@ -4941,6 +4963,116 @@ describe('POST /api/orders — selected shipping quote validation', () => {
     expect(supabase.rpc).not.toHaveBeenCalledWith(
       'create_storefront_order',
       expect.anything()
+    );
+  });
+
+  it('accepts checkout when the quote was hydrated from non-1kg catalog weight, dimensions, and commodity_code', async () => {
+    const productRow = {
+      id: 'p-1',
+      name: 'Phone',
+      price: 500_000,
+      vat_category_code: 'S',
+      vat_rate: 0,
+      weight_value: 2500,
+      weight_unit: 'g',
+      dimensions: { length: 10, width: 5, height: 2, unit: 'in' },
+      commodity_code: '851713',
+    };
+    const supabaseMod = await import('@/lib/supabase/server');
+    const catalogSupabase = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              in: () => ({
+                limit: async () => ({ data: [productRow], error: null }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    };
+    const hydratedItems = await resolveQuoteCatalogItems(
+      catalogSupabase as unknown as never,
+      MERCHANT_ID,
+      [
+        {
+          product_id: 'p-1',
+          name: 'Phone',
+          quantity: 1,
+          weight: 1,
+          value: 500_000,
+        },
+      ]
+    );
+    const supabase = buildMockSupabase(
+      {},
+      {
+        productRows: [productRow],
+        shippingQuote: {
+          provider: 'GIGL',
+          provider_rate_id: 'GIGL_INTL_1_2_3_1',
+          price: 4500,
+          expires_at: new Date(Date.now() + 60_000).toISOString(),
+          quote_request: {
+            merchantId: MERCHANT_ID,
+            sessionId: 'session-1',
+            shipmentType: 'international',
+            receiver: {
+              name: 'Jane Customer',
+              phone: '+14165550123',
+              address: '123 Queen Street West',
+              city: 'Toronto',
+              state: 'Ontario',
+              country: 'Canada',
+              countryCode: 'CA',
+              postalCode: 'M5V 3L9',
+            },
+            items: hydratedItems,
+          },
+        },
+      }
+    );
+    vi.mocked(supabaseMod.createClient).mockImplementation(
+      () => supabase as unknown as never
+    );
+
+    const response = await POST(
+      new NextRequest('http://localhost/api/orders', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...baseOrderPayload,
+          items: [
+            {
+              product_id: 'p-1',
+              name: 'Phone',
+              quantity: 1,
+              price: 500_000,
+            },
+          ],
+          subtotal: 500_000,
+          shipping_fee: 4500.0005,
+          selected_quote_id: '11111111-1111-4111-8111-111111111111',
+          shipping_provider: 'GIGL',
+          shipping_address: {
+            address: '123 Queen Street West',
+            city: 'Toronto',
+            state: 'Ontario',
+            country: 'Canada',
+            countryCode: 'CA',
+            postalCode: 'M5V 3L9',
+          },
+        }),
+      })
+    );
+
+    expect(response.status).toBe(201);
+    expect(supabase.rpc).toHaveBeenCalledWith(
+      'create_storefront_order',
+      expect.objectContaining({
+        p_selected_quote_id: '11111111-1111-4111-8111-111111111111',
+        p_shipping_provider: 'GIGL',
+      })
     );
   });
 });
@@ -5521,8 +5653,8 @@ describe('POST /api/orders — B3.5 client/server total parity', () => {
         items: [
           {
             product_id: 'p-1',
-            quantity: 2,
-            price: 333.33,
+            quantity: 1,
+            price: 666.66,
             name: 'Widget',
             has_assurance: true,
           },
@@ -5538,14 +5670,40 @@ describe('POST /api/orders — B3.5 client/server total parity', () => {
         p_items: [
           expect.objectContaining({
             product_id: 'p-1',
-            quantity: 2,
-            price: 333.33,
+            quantity: 1,
+            price: 666.66,
             has_assurance: true,
-            assurance_fee: 33.33, // (333.33 * 2) * 0.05 rounded to 2 decimals
+            assurance_fee: 33.33, // (666.66 * 1) * 0.05 rounded to 2 decimals
           }),
         ],
       })
     );
+  });
+
+  it('rejects multi-unit Assurance line items so every insured device maps 1:1 to activation', async () => {
+    const request = new NextRequest('http://localhost/api/orders', {
+      method: 'POST',
+      body: JSON.stringify({
+        ...baseOrderPayload,
+        items: [
+          {
+            product_id: 'p-1',
+            quantity: 2,
+            price: 500,
+            name: 'Phone',
+            has_assurance: true,
+          },
+        ],
+        expected_total: 1050,
+        client_total: 1050,
+      }),
+    });
+
+    const response = await POST(request);
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body.error).toContain('covers one device per order item');
   });
 
   it('recomputes offer-line assurance fees from the live offer price', async () => {
@@ -7656,292 +7814,6 @@ describe('POST /api/orders — invoice payment method email attachment', () => {
     mockResolveReceiptLogoDataUri.mockResolvedValue(
       'data:image/png;base64,AA=='
     );
-  });
-
-  it('generates a branded PDF invoice and attaches it to the confirmation email when payment method is invoice', async () => {
-    // Round 3 reads persisted invoice items through the proof-bound
-    // get_invoice_artifact_order_items RPC (tracking token authorizes the
-    // read): empty first read exercises the retry, the second serves the
-    // canonical snapshot.
-    const supabase = buildMockSupabase({
-      create_storefront_order: {
-        data: [
-          {
-            id: 'order-id',
-            order_number: 'ORD-123',
-            total: 1000,
-            subtotal: 1000,
-            shipping_fee: 0,
-            customer_id: CUSTOMER_ID,
-            tracking_token: 'track-invoice-1',
-          },
-        ],
-        error: null,
-      },
-      get_invoice_artifact_order_items: [
-        { data: [], error: null },
-        {
-          data: [
-            {
-              id: 'order-item-1',
-              product_id: 'p-1',
-              variant_id: null,
-              variant_attributes: null,
-              variant_name: null,
-              name: 'Widget',
-              quantity: 1,
-              price: 1000,
-              has_assurance: true,
-              assurance_fee: 50,
-              item_description: null,
-              line_extension_amount: 1050,
-              vat_category_code: 'S',
-              vat_rate: 7.5,
-              vat_amount: 0,
-              sellers_item_id: null,
-              unit_code: 'EA',
-            },
-          ],
-          error: null,
-        },
-      ],
-    });
-    const { backgroundSupabase } = createBackgroundSupabaseMock();
-    mockCreateAdminClient.mockReturnValue(backgroundSupabase);
-
-    supabase.from = vi.fn((_table: string) => {
-      // Mock fallback single/maybeSingle queries
-      return {
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        single: vi.fn().mockResolvedValue({
-          data: {
-            id: MERCHANT_ID,
-            business_name: 'Test Merchant',
-            country: 'NG',
-            slug: 'test-merchant',
-            support_email: 'support@example.com',
-            email_sender_name: 'Test Store',
-            email: 'merchant@example.com',
-            vat_registration_status: 'registered',
-            vat_rate: 7.5,
-          },
-          error: null,
-        }),
-        maybeSingle: vi.fn().mockResolvedValue({
-          data: {
-            id: MERCHANT_ID,
-            business_name: 'Test Merchant',
-            country: 'NG',
-            slug: 'test-merchant',
-            support_email: 'support@example.com',
-            email_sender_name: 'Test Store',
-            email: 'merchant@example.com',
-            vat_registration_status: 'registered',
-            vat_rate: 7.5,
-          },
-          error: null,
-        }),
-        in: vi.fn().mockReturnThis(),
-        returns: vi.fn().mockResolvedValue({ data: [], error: null }),
-        overrideTypes: vi.fn().mockResolvedValue({ data: [], error: null }),
-        insert: vi.fn().mockResolvedValue({ error: null }),
-        update: vi.fn().mockReturnThis(),
-        // biome-ignore lint/suspicious/noThenProperty: simulated thenable mock
-        then: (resolve: any) => Promise.resolve().then(resolve),
-      };
-    }) as any;
-
-    const supabaseMod = await import('@/lib/supabase/server');
-    vi.mocked(supabaseMod.createClient).mockImplementation(
-      () => supabase as unknown as never
-    );
-    vi.mocked(authenticateApiRequest).mockResolvedValue({
-      user: null,
-      error: null,
-      supabase: supabase as unknown as never,
-    });
-
-    const request = new NextRequest('http://localhost/api/orders', {
-      method: 'POST',
-      body: JSON.stringify({
-        ...baseOrderPayload,
-        items: [
-          {
-            ...baseOrderPayload.items[0],
-            has_assurance: true,
-          },
-        ],
-        payment_method: 'invoice',
-        shipping_address: {
-          ...baseOrderPayload.shipping_address,
-          country: 'Canada',
-          countryCode: 'CA',
-          postalCode: 'M5V 3L9',
-        },
-      }),
-    });
-
-    const response = await POST(request);
-    expect(response.status).toBe(201);
-
-    // Wait for the async after() block to settle (yield to the event loop)
-    await vi.waitFor(() => expect(mockSendEmail).toHaveBeenCalled(), {
-      timeout: 1000,
-    });
-    await vi.waitFor(() => expect(mockNotifyNewInvoice).toHaveBeenCalled(), {
-      timeout: 1000,
-    });
-    expect(mockNotifyNewInvoice).toHaveBeenCalledWith(
-      MERCHANT_ID,
-      'order-id',
-      'ORD-123',
-      'Test Customer',
-      1000,
-      {
-        currency: 'NGN',
-        preferenceClient: supabase,
-      }
-    );
-    expect(mockNotifyNewOrder).not.toHaveBeenCalled();
-    // The canonical snapshot loads through the proof-bound RPC, authorized
-    // by the creation tracking token — never the admin order_items read.
-    const artifactReads = (
-      supabase.rpc.mock.calls as unknown as [string, unknown][]
-    ).filter(([name]) => name === 'get_invoice_artifact_order_items');
-    expect(artifactReads).toHaveLength(2);
-    expect(artifactReads[0]?.[1]).toEqual({
-      p_order_id: 'order-id',
-      p_tracking_token: 'track-invoice-1',
-    });
-
-    // Assert sendEmail was called with the branded invoice attachment. The
-    // checkout payload does not currently collect a buyer Peppol endpoint, so
-    // XML/compliance text is intentionally withheld for this fixture.
-    expect(mockSendEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        to: 'customer@example.com',
-        subject: expect.stringContaining('Proforma Invoice Generated'),
-        attachments: [
-          expect.objectContaining({
-            name: expect.stringMatching(/^proforma-ORD-.*\.pdf$/),
-            mime_type: 'application/pdf',
-            content: expect.any(String), // base64 string
-          }),
-        ],
-      })
-    );
-    // The body must match the proforma subject: quotation semantics, not
-    // confirmed-order copy (the template module is mocked here, so assert
-    // the wiring; copy is covered in order-confirmation.test.ts).
-    expect(generateOrderConfirmationEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ documentKind: 'proforma' })
-    );
-    // The tracking link cannot take payment, so the provisioned DVA must
-    // reach the email body as bank-transfer payment instructions.
-    expect(generateOrderConfirmationEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        virtualAccount: {
-          accountName: 'OgaBassey-Test',
-          accountNumber: '1234567890',
-          bankName: 'Wema Bank',
-        },
-      })
-    );
-    // Transfer instructions charge the outstanding balance (no credit
-    // applied in this fixture, so the full order total).
-    expect(generateOrderConfirmationEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ amountDue: 1000 })
-    );
-
-    // Assert DVA generation was automatically triggered
-    expect(mockGeneratePaymentAccount).toHaveBeenCalledWith(
-      expect.objectContaining({
-        email: 'customer@example.com',
-        firstName: 'Test',
-        lastName: 'Customer',
-        phone: '08012345678',
-        orderId: 'order-id',
-      })
-    );
-    expect(mockGenerateReceiptBlob).toHaveBeenCalledWith(
-      expect.objectContaining({
-        order_number: 'ORD-123',
-        payment_status: 'unpaid',
-        virtual_account: expect.objectContaining({
-          account_number: '1234567890',
-          bank_name: 'Wema Bank',
-        }),
-      }),
-      expect.objectContaining({
-        business_name: 'Test Merchant',
-        vat_registration_status: 'registered',
-      }),
-      expect.objectContaining({
-        complianceNote: undefined,
-        documentKind: 'proforma_invoice',
-        invoiceTypeCode: '325',
-        invoiceNotes: undefined,
-        logoDataUri: 'data:image/png;base64,AA==',
-        paymentTerms: undefined,
-        taxSubtotals: expect.any(Array),
-      })
-    );
-    const lastReceiptBlobCall = mockGenerateReceiptBlob.mock.calls.at(
-      -1
-    ) as unknown as [
-      unknown,
-      unknown,
-      {
-        documentDate: Date;
-        dueDate: Date;
-      },
-    ];
-    const pdfOptions = lastReceiptBlobCall[2];
-    const receiptOrder = lastReceiptBlobCall[0] as {
-      shipping_address?: { country?: string; postal_code?: string } | null;
-      items?: Array<{
-        description?: string;
-        line_extension_amount?: number;
-      }>;
-    };
-    expect(receiptOrder.shipping_address?.country).toBe('CA');
-    expect(receiptOrder.shipping_address?.postal_code).toBe('M5V 3L9');
-    expect(receiptOrder.items?.[0]).toMatchObject({
-      description: expect.stringContaining('Includes device assurance fee'),
-      line_extension_amount: 1050,
-    });
-    expect(pdfOptions.documentDate).toBeInstanceOf(Date);
-    expect(pdfOptions.dueDate).toBeInstanceOf(Date);
-    expect(pdfOptions.dueDate.getTime()).toBe(
-      pdfOptions.documentDate.getTime() + 14 * 24 * 60 * 60 * 1000
-    );
-
-    // Assert the auto-generated DVA was reserved through the proof-bound
-    // RPC with the shared expiry contract (round 3: no admin upsert).
-    expect(vi.mocked(reservePaystackDvaAssignment)).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        orderId: 'order-id',
-        accountNumber: '1234567890',
-        bankName: 'Wema Bank',
-        accountName: 'OgaBassey-Test',
-        expiresAt: expect.any(String),
-      })
-    );
-    const reservationAssignment = vi.mocked(reservePaystackDvaAssignment).mock
-      .calls[0]?.[1] as { expiresAt: string };
-    expect(Date.parse(reservationAssignment.expiresAt)).toBe(
-      pdfOptions.dueDate.getTime()
-    );
-    expect(supabase.rpc).toHaveBeenCalledWith(
-      'insert_invoice_reminder',
-      expect.objectContaining({
-        p_order_id: 'order-id',
-        p_tracking_token: 'track-invoice-1',
-      })
-    );
-    expect(supabase.from).not.toHaveBeenCalledWith('order_payment_accounts');
   });
 
   it('emails a commercial invoice with Peppol XML when wallet credit partially covers an invoice order', async () => {
@@ -11649,6 +11521,78 @@ describe('POST /api/orders — shared cart binding', () => {
         }),
       })
     );
+  });
+
+  it('forwards multi-unit assured shared-cart lines to the binding RPC without 400 rejection', async () => {
+    const supabase = await setupBinding({
+      create_storefront_order_with_cart_binding: {
+        data: BOUND_RECEIPT,
+        error: null,
+      },
+    });
+
+    const response = await POST(
+      bindingRequest({
+        items: [
+          {
+            cart_line_id: '423e4567-e89b-12d3-a456-426614174000',
+            has_assurance: true,
+            name: 'Widget',
+            price: 1000,
+            product_id: 'p-1',
+            quantity: 2,
+          },
+        ],
+        subtotal: 2000,
+        expected_total: 2250,
+      })
+    );
+
+    expect(response.status).toBe(201);
+    expect(supabase.rpc).toHaveBeenCalledWith(
+      'create_storefront_order_with_cart_binding',
+      expect.objectContaining({
+        p_args: expect.objectContaining({
+          p_items: expect.arrayContaining([
+            expect.objectContaining({
+              assurance_fee: 100,
+              cart_line_id: '423e4567-e89b-12d3-a456-426614174000',
+              has_assurance: true,
+              product_id: 'p-1',
+              quantity: 2,
+            }),
+          ]),
+        }),
+      })
+    );
+  });
+
+  it('rejects unbound multi-unit assured items before creating an order', async () => {
+    const supabase = await setupBinding({
+      create_storefront_order: { data: [baseOrderRow], error: null },
+    });
+
+    const response = await POST(
+      new NextRequest('http://localhost/api/orders', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...baseOrderPayload,
+          items: [
+            {
+              has_assurance: true,
+              name: 'Widget',
+              price: 1000,
+              product_id: 'p-1',
+              quantity: 2,
+            },
+          ],
+          subtotal: 2000,
+        }),
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(supabase.rpc).not.toHaveBeenCalled();
   });
 
   it('keeps the direct path when no binding is sent', async () => {

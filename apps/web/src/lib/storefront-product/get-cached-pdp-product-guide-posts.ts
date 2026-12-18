@@ -3,10 +3,12 @@ import { getBlogContentLinksCacheTag } from '@/lib/blog-content-link-cache-tags'
 import { createStorefrontReadDeadline } from '@/lib/create-storefront-read-deadline';
 import { prepareStorefrontSingleAttemptQuery } from '@/lib/prepare-storefront-single-attempt-query';
 import { getPublicSupabaseClient } from '@/lib/public-supabase-client';
+import { SingleFlight } from '@/lib/single-flight';
 import type { PublishedClusterPost } from '@/lib/storefront-content/content-cluster-types';
 import { isPublishedClusterPost } from '@/lib/storefront-content/is-published-cluster-post';
 import { loadClassifiedClusterPosts } from '@/lib/storefront-content/load-classified-cluster-posts';
 
+const pendingProductGuides = new SingleFlight<LinkedPostInput[]>(128);
 const PDP_PRODUCT_GUIDE_LIMIT = 8;
 const PDP_PRODUCT_GUIDE_TIMEOUT_MS = 3_000;
 
@@ -94,6 +96,16 @@ async function getCachedPdpProductGuidePostsForValidProduct(
     // Unit tests do not run with Next cacheComponents enabled.
   }
 
+  return await pendingProductGuides.run(
+    JSON.stringify([merchantId, productId]),
+    () => readProductGuidePosts(merchantId, productId)
+  );
+}
+
+async function readProductGuidePosts(
+  merchantId: string,
+  productId: string
+): Promise<LinkedPostInput[]> {
   const query = getPublicSupabaseClient()
     .from('blog_post_products')
     .select(

@@ -18,15 +18,49 @@ function readStorefrontFile(fileName: string): string {
 }
 
 describe('critical PDP description geometry', () => {
-  it('omits redundant visible-summary and selection-hint rules from critical summary CSS', () => {
-    const summaryCss = readStorefrontFile(
-      'storefront-pdp-critical-summary.css'
+  it('sizes the gallery grid from its available width on mobile', () => {
+    expect(readStorefrontFile('storefront-pdp-critical.css')).toMatch(
+      /\[data-ogabassey-pdp-grid\]\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/
     );
+  });
+  it('uses column layout before the PDP merchant theme binds', () => {
+    expect(readStorefrontFile('storefront-pdp-critical.css')).toMatch(
+      /\.storefront-pending-shell:has\(\[data-ogabassey-pdp-critical-shell\]\)\s*\{[^}]*flex-direction: column[^}]*line-height: 1\.5/
+    );
+  });
+  it('reserves the wrapped note while mobile purchase controls resolve', () => {
+    expect(readStorefrontFile('storefront-pdp-critical-summary.css')).toMatch(
+      /@media \(width < 1024px\)[^{]*\{\s*\[data-ogabassey-pdp-commerce-controls\]:has\(\s*> \[data-ogabassey-pdp-commerce-primary-action\]\[aria-busy="true"\]\s*\)\s*\{[^}]*min-block-size: 7\.25rem/
+    );
+  });
+  it('omits redundant visible-summary and selection-hint rules from critical summary CSS', () => {
+    const summaryCss = [
+      'storefront-pdp-critical-summary.css',
+      'storefront-pdp-critical-commerce.css',
+      'storefront-pdp-editorial.css',
+    ]
+      .map(readStorefrontFile)
+      .join('\n');
 
     expect(summaryCss).not.toMatch(/\[data-ogabassey-pdp-visible-summary\]/);
     expect(summaryCss).not.toMatch(
       /\[data-ogabassey-pdp-commerce-selection-hint\]/
     );
+  });
+
+  it('keeps the desktop navbar geometry shared when the PDP styles arrive', () => {
+    const editorialCss = readStorefrontFile('storefront-pdp-editorial.css');
+    expect(editorialCss).not.toMatch(/\.ogabassey-navbar/);
+  });
+
+  it('loads editorial colors with the critical PDP styles without depending on globals', () => {
+    expect(readStorefrontFile('storefront-pdp-critical.css')).toMatch(
+      /@import ["']\.\/storefront-pdp-design-tokens\.css["']/
+    );
+    const tokens = readStorefrontFile('storefront-pdp-design-tokens.css');
+    expect(tokens).toContain('--ogabassey-gallery-accent:');
+    expect(tokens).toContain('--ogabassey-sustainability-surface:');
+    expect(tokens).toContain('--ogabassey-sustainability-text:');
   });
 
   it('keeps only the initial deferred description geometry in critical PDP CSS', () => {

@@ -1,5 +1,12 @@
+import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import type { CachedMerchant } from '@/lib/cached-data';
 import { sanitizeMarkdownText } from '@/lib/llms-markdown-sanitize';
+import {
+  buildMerchantIntro,
+  buildStorefrontAboutMarkdown,
+  resolvePublicSupportEmail,
+  resolvePublicSupportPhone,
+} from '@/lib/llms-markdown-storefront-about';
 import {
   getStorefrontFaqItems,
   type StorefrontFaqSource,
@@ -7,40 +14,22 @@ import {
 import { buildProductKeySpecsSection } from '@/lib/llms-product-specs-markdown';
 import { normalizeOrigin } from '@/lib/normalize-origin';
 import { normalizeProduct, type RawDbProduct } from '@/lib/normalize-product';
+import { isRepairsCatalogEnabled } from '@/lib/repairs/repairs-feature';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import {
   coerceStorefrontManageStock,
   getStorefrontAgentAvailability,
 } from '@/lib/storefront-agent-availability';
 import { buildAgentProductUrl } from '@/lib/storefront-agent-urls';
-import type { MerchantAboutPage } from '@/types/about-page';
+import {
+  buildMerchantTrustProfile,
+  hasPublishableReturnsPolicy,
+  hasPublishableWarrantyPolicy,
+} from '@/lib/storefront-trust/build-merchant-trust-profile';
+
+export { buildStorefrontAboutMarkdown };
 
 const MAX_PRODUCTS_IN_CATEGORY_MARKDOWN = 24;
-
-function buildMerchantIntro(
-  merchant: StorefrontFaqSource,
-  origin: string
-): string[] {
-  const description =
-    merchant.site_description ||
-    merchant.site_tagline ||
-    `Storefront for ${merchant.business_name}.`;
-  const phone = sanitizeMarkdownText(merchant.phone);
-  const email = sanitizeMarkdownText(merchant.email);
-
-  return [
-    `# ${sanitizeMarkdownText(merchant.business_name)}`,
-    '',
-    `> ${sanitizeMarkdownText(description)}`,
-    '',
-    '## Storefront Summary',
-    `- Business type: ${sanitizeMarkdownText(merchant.business_type || 'Not specified')}`,
-    `- Canonical host: ${origin}`,
-    phone ? `- Phone: ${phone}` : '',
-    email ? `- Email: ${email}` : '',
-    '',
-  ].filter(Boolean);
-}
 
 function getProductMarkdownMirrorUrl(productUrl: string): string {
   return `${productUrl.replace(/\/+$/, '')}.md`;
@@ -61,6 +50,14 @@ export function buildStorefrontHomeMarkdown(
   origin: string
 ): string {
   const normalizedOrigin = normalizeOrigin(origin);
+  const isOgabasseyTemplate = merchant.template_id === OGABASSEY_TEMPLATE_ID;
+  const trustProfile = buildMerchantTrustProfile(merchant, normalizedOrigin);
+  const repairsEnabled =
+    isOgabasseyTemplate ||
+    isRepairsCatalogEnabled({
+      businessType: merchant.business_type,
+      repairsCatalogEnabled: merchant.feature_settings?.repairs_catalog_enabled,
+    });
 
   return [
     ...buildMerchantIntro(merchant, normalizedOrigin),
@@ -69,11 +66,31 @@ export function buildStorefrontHomeMarkdown(
     `- ${normalizedOrigin}/cart`,
     `- ${normalizedOrigin}/checkout`,
     `- ${normalizedOrigin}/track-order`,
-    merchant.pages?.about || merchant.about_page
+    repairsEnabled
+      ? `- ${normalizedOrigin}/repairs (Device repairs, diagnostics, and upfront quotes)`
+      : '',
+    isOgabasseyTemplate
+      ? `- ${normalizedOrigin}/swap (Device trade-in and upgrade valuation)`
+      : '',
+    isOgabasseyTemplate
+      ? `- ${normalizedOrigin}/imei-check (Pre-purchase phone IMEI verification and blacklist safety check)`
+      : '',
+    isOgabasseyTemplate
+      ? `- ${normalizedOrigin}/business (Corporate device buyback and business fleet repair enquiries)`
+      : '',
+    merchant.pages?.about || merchant.about_page || isOgabasseyTemplate
       ? `- ${normalizedOrigin}/about`
       : '',
-    merchant.pages?.contact || merchant.email || merchant.phone
+    merchant.pages?.contact ||
+    resolvePublicSupportEmail(merchant) ||
+    resolvePublicSupportPhone(merchant)
       ? `- ${normalizedOrigin}/contact`
+      : '',
+    hasPublishableWarrantyPolicy(trustProfile)
+      ? `- ${normalizedOrigin}/warranty`
+      : '',
+    hasPublishableReturnsPolicy(trustProfile)
+      ? `- ${normalizedOrigin}/returns`
       : '',
     getStorefrontFaqItems(merchant).length > 0
       ? `- ${normalizedOrigin}/faq`
@@ -101,48 +118,13 @@ export function buildStorefrontHomeMarkdown(
     .join('\n');
 }
 
-export function buildStorefrontAboutMarkdown(
-  merchant: CachedMerchant,
-  origin: string
-): string {
-  const normalizedOrigin = normalizeOrigin(origin);
-  const aboutPage: Partial<MerchantAboutPage> = merchant.about_page || {};
-  const values =
-    aboutPage.values && aboutPage.values.length > 0
-      ? aboutPage.values.map((value) => `- ${sanitizeMarkdownText(value)}`)
-      : [];
-
-  return [
-    ...buildMerchantIntro(merchant, normalizedOrigin),
-    '# About',
-    '',
-    sanitizeMarkdownText(
-      aboutPage.story ||
-        merchant.pages?.about ||
-        `About ${merchant.business_name}`
-    ),
-    '',
-    aboutPage.mission
-      ? `## Mission\n${sanitizeMarkdownText(aboutPage.mission)}\n`
-      : '',
-    aboutPage.vision
-      ? `## Vision\n${sanitizeMarkdownText(aboutPage.vision)}\n`
-      : '',
-    values.length > 0 ? '## Values' : '',
-    ...values,
-    '',
-  ]
-    .filter(Boolean)
-    .join('\n');
-}
-
 export function buildStorefrontContactMarkdown(
   merchant: CachedMerchant,
   origin: string
 ): string {
   const normalizedOrigin = normalizeOrigin(origin);
-  const phone = sanitizeMarkdownText(merchant.phone);
-  const email = sanitizeMarkdownText(merchant.email);
+  const phone = resolvePublicSupportPhone(merchant);
+  const email = resolvePublicSupportEmail(merchant);
   const address = sanitizeMarkdownText(merchant.business_address);
 
   return [

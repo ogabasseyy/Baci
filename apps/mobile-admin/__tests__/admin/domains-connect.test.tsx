@@ -166,8 +166,48 @@ describe('ConnectDomainScreen', () => {
 
     expect(screen.getByText('Domain Added!')).toBeTruthy();
     expect(
-      screen.getByText(/please add the following TXT record/i)
+      screen.getByText(/please add the following DNS record/i)
     ).toBeTruthy();
+  });
+
+  it('renders both CNAME and TXT records for a Cloudflare for SaaS onboarding response', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 201,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => ({
+        domain: { domain: 'shop.example.com' },
+        lifecycleState: 'pending_verification',
+        verificationRecords: [
+          {
+            name: 'shop.example.com',
+            purpose: 'routing',
+            status: 'pending',
+            type: 'CNAME',
+            value: 'customers.usebaci.com',
+          },
+          {
+            name: '_cf-custom-hostname.shop.example.com',
+            purpose: 'cloudflare_ownership',
+            status: 'pending',
+            type: 'TXT',
+            value: 'cf-verify-token',
+          },
+        ],
+      }),
+    });
+
+    render(<ConnectDomainScreen />);
+
+    fireEvent.change(screen.getByPlaceholderText('example.com'), {
+      target: { value: 'shop.example.com' },
+    });
+    fireEvent.click(screen.getByText('Connect Domain'));
+
+    await waitFor(() => {
+      expect(screen.getByText('customers.usebaci.com')).toBeTruthy();
+      expect(screen.getByText('cf-verify-token')).toBeTruthy();
+    });
   });
 
   it('shows an error alert when the domain request fails', async () => {

@@ -1,11 +1,12 @@
 'use client';
 
 // Owns the browser-only Pixel queue; keep window-backed tracking behind this client boundary.
+
 import { isAnalyticsAllowed } from '@/lib/analytics-consent';
 
 type PixelQueue = ((...args: unknown[]) => void) & { q?: unknown[][] };
 type PixelWindow = Window & { oaiq?: PixelQueue };
-function queue(): PixelQueue | undefined {
+export function chatgptQueue(): PixelQueue | undefined {
   if (typeof window === 'undefined') return undefined;
   const target = window as PixelWindow;
   if (!target.oaiq) {
@@ -19,19 +20,45 @@ function queue(): PixelQueue | undefined {
   }
   return target.oaiq;
 }
-export function setChatgptMeasurementConsent(allowed: boolean): void {
-  queue()?.('consent', allowed);
+// A failed clear must survive the component that initiated it. Block this
+// pixel's next measurement until the SDK accepts the identity reset.
+const pendingClears = new Set<string>();
+export function clearChatgptIdentity(pixelId: string) {
+  pendingClears.add(pixelId);
+  try {
+    const queue = chatgptQueue();
+    if (!queue) return;
+    queue('init', { pixelId, user: {} });
+    pendingClears.delete(pixelId);
+  } catch {
+    /* Retry before the next event. */
+  }
 }
+export function measurementQueue(pixelId: string) {
+  if (pendingClears.has(pixelId)) clearChatgptIdentity(pixelId);
+  return pendingClears.has(pixelId) ? undefined : chatgptQueue();
+}
+export function setChatgptMeasurementConsent(allowed: boolean): void {
+  chatgptQueue()?.('consent', allowed);
+}
+const CHATGPT_PIXEL_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+
+export function isValidChatgptPixelId(pixelId: string): boolean {
+  return CHATGPT_PIXEL_ID_PATTERN.test(pixelId);
+}
+
 export function initializeChatgptPixel(
   pixelId: string,
   allowed: boolean
 ): void {
-  if (!/^[A-Za-z0-9_-]{1,128}$/.test(pixelId)) return;
-  const pixel = queue();
+  if (!isValidChatgptPixelId(pixelId)) return;
+  const pixel = chatgptQueue();
   pixel?.('consent', allowed);
   pixel?.('init', { pixelId });
 }
 export function measureChatgptPage(pixelId: string): void {
-  if (!isAnalyticsAllowed()) return;
-  queue()?.('measureSingle', pixelId, 'page_viewed', { type: 'contents' });
+  if (!isValidChatgptPixelId(pixelId) || !isAnalyticsAllowed()) return;
+  measurementQueue(pixelId)?.('measureSingle', pixelId, 'page_viewed', {
+    type: 'contents',
+  });
 }

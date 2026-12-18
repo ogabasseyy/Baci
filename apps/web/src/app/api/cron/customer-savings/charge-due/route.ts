@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getCronSecret } from '@/env';
 import { hasValidCronSecret } from '@/lib/cron-secret-auth';
 import { chargeDueCustomerSavingsGoals } from '@/lib/customer-savings-auto-debit';
+import { logger } from '@/lib/logger';
 import { createServiceClient } from '@/lib/supabase/service';
 
 function formatChargeDueResponse(
@@ -12,7 +13,16 @@ function formatChargeDueResponse(
     failed: result.failed,
     processed: result.processed,
     skipped: result.skipped,
-    success: result.errored === 0,
+    ...(result.santaPreparationSweepFailed && {
+      santaPreparationSweepFailed: result.santaPreparationSweepFailed,
+    }),
+    ...(result.santaReconciliationClaimFailed && {
+      santaReconciliationClaimFailed: result.santaReconciliationClaimFailed,
+    }),
+    success:
+      result.errored === 0 &&
+      !result.santaPreparationSweepFailed &&
+      !result.santaReconciliationClaimFailed,
   };
 }
 
@@ -22,20 +32,30 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  let stage: 'create_client' | 'charge_due' = 'create_client';
   try {
     const supabase = createServiceClient();
-    const result = await chargeDueCustomerSavingsGoals({ supabase });
+    stage = 'charge_due';
+    const body = formatChargeDueResponse(
+      await chargeDueCustomerSavingsGoals({ supabase })
+    );
 
-    // An unexpected per-goal error fails the run so schedulers alert; ordinary
-    // declines are counted in `failed` and keep it a successful run.
-    return NextResponse.json(formatChargeDueResponse(result), {
-      status: result.errored > 0 ? 500 : 200,
+    // Ordinary declines remain counted in `failed`. Operational failures alert
+    // whether they occur while processing goals or maintaining Santa attempts.
+    return NextResponse.json(body, {
+      status: body.success ? 200 : 500,
     });
   } catch (error) {
-    const message =
-      error instanceof Error
-        ? error.message
-        : 'Failed to charge due customer savings goals';
+    const message = 'Failed to charge due customer savings goals';
+    const code =
+      error &&
+      typeof error === 'object' &&
+      'code' in error &&
+      typeof error.code === 'string' &&
+      /^[0-9A-Z]{5}$/.test(error.code)
+        ? error.code
+        : undefined;
+    logger.error({ message, stage, ...(code && { code }) });
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

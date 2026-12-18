@@ -177,6 +177,28 @@ describe('AboutPage', () => {
       },
     });
   });
+
+  it('omits AboutJsonLd when an About merchant is unpublished', async () => {
+    mockedGenerateAboutPageJsonLd.mockClear();
+    vi.mocked(getMerchantByIdentifier).mockResolvedValue({
+      business_name: 'Draft Store',
+      is_published: false,
+      about_page: { story: 'Draft founder story' },
+      pages: {},
+      logo_url: null,
+      slug: 'draft-store',
+      custom_domain: null,
+      country: 'NG',
+    } as unknown as Awaited<ReturnType<typeof getMerchantByIdentifier>>);
+
+    const ui = await AboutJsonLd({
+      params: Promise.resolve({ slug: 'draft-store' }),
+    });
+
+    expect(ui).toBeNull();
+    expect(mockBuildMerchantTrustProfile).not.toHaveBeenCalled();
+    expect(mockedGenerateAboutPageJsonLd).not.toHaveBeenCalled();
+  });
 });
 
 describe('generateMetadata', () => {
@@ -207,6 +229,12 @@ describe('generateMetadata', () => {
     });
 
     expect(metadata.title).toBe('About Us');
+    expect(metadata.description).not.toContain('Learn more about');
+    expect(metadata.description).toContain("Test Store's story");
+    expect(metadata.twitter).toMatchObject({
+      card: 'summary_large_image',
+      title: 'About Test Store',
+    });
     expect(notFound).not.toHaveBeenCalled();
   });
 

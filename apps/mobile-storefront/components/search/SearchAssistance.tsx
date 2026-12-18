@@ -3,15 +3,18 @@ import {
   type SearchAssistanceProposal,
   type SearchSuggestionProduct,
 } from '@baci/shared/lib';
+import Ionicons from '@react-native-vector-icons/ionicons';
 import { Pressable, ScrollView, Text } from 'react-native';
 import type Colors from '@/constants/Colors';
+import { resolveSearchAssistanceCurrency } from './search-assistance-currency';
 export default function SearchAssistance({
   query,
   resultQuery,
   products,
   onApply,
   colors,
-  currency = 'NGN',
+  currency,
+  activeFilters = {},
 }: {
   query: string;
   resultQuery: string;
@@ -19,13 +22,15 @@ export default function SearchAssistance({
   onApply: (proposal: SearchAssistanceProposal) => void;
   colors: (typeof Colors)['light'];
   currency?: string;
+  activeFilters?: SearchAssistanceProposal['filters'];
 }) {
   const suggestions = buildCatalogSearchSuggestions(
     query,
     resultQuery,
     products,
     {
-      currency,
+      currency: resolveSearchAssistanceCurrency(currency),
+      activeFilters,
     }
   );
   if (!suggestions.length) return null;
@@ -51,9 +56,21 @@ export default function SearchAssistance({
             paddingHorizontal: 14,
             minHeight: 44,
             justifyContent: 'center',
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 6,
             backgroundColor: colors.card,
           }}
         >
+          <Ionicons
+            name={
+              suggestion.proposal.filters.maxPrice !== undefined
+                ? 'pricetag-outline'
+                : 'options-outline'
+            }
+            size={14}
+            color={colors.icon}
+          />
           <Text style={{ color: colors.text }}>{suggestion.label}</Text>
         </Pressable>
       ))}

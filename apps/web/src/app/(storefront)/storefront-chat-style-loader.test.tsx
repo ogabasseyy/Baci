@@ -28,10 +28,15 @@ describe('StorefrontChatStyleLoader', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders no visible content and loads chat CSS when the deferred launcher mounts', async () => {
-    const { container } = render(<StorefrontChatStyleLoader />);
+  it('keeps the launcher out of document flow until its stylesheet settles', async () => {
+    const { container, findByRole } = render(
+      <StorefrontChatStyleLoader>
+        <button type="button">Chat</button>
+      </StorefrontChatStyleLoader>
+    );
 
     expect(container).toBeEmptyDOMElement();
+    expect(await findByRole('button')).toBeVisible();
     await waitFor(() => {
       expect(mockChatCssImport.state.load).toHaveBeenCalledOnce();
     });

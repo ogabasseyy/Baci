@@ -116,9 +116,6 @@ export async function registerForPushNotifications(): Promise<string | null> {
     });
 
     const token = tokenResponse.data;
-    if (__DEV__) {
-      console.log('[Push] Expo Push Token:', token);
-    }
 
     // Configure Android notification channels
     if (isRuntimePlatform('android')) {

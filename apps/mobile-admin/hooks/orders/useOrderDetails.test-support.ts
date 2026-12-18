@@ -69,6 +69,7 @@ const supabaseMock = vi.hoisted(() => {
       'select',
       'eq',
       'in',
+      'or',
       'gte',
       'lte',
       'order',

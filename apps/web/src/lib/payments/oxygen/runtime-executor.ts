@@ -1,6 +1,6 @@
-import { oxygenOtpResendResponseSchema } from '@/schemas/oxygen-otp-response';
 import 'server-only';
 import { z } from 'zod';
+import { oxygenOtpResendResponseSchema } from '@/schemas/oxygen-otp-response';
 import {
   type OxygenProviderContext,
   type OxygenProviderState,
@@ -13,15 +13,19 @@ import {
 import type { OxygenWorkflowStage } from '@/schemas/oxygen-workflow';
 import { oxygenEligibilityPrerequisites } from './eligibility-prerequisites';
 import { toOxygenMinorUnits } from './money';
-import type { OxygenProvider } from './provider';
+import { type OxygenProvider, OxygenProviderFailure } from './provider';
 import { assertOxygenProviderEnvironment } from './provider-environment';
 import { bookOxygenPlan } from './runtime-booking';
+import {
+  cancelOxygenBooking,
+  OxygenPaidBookingRequiresReconciliationError,
+} from './runtime-booking-cancel';
 import { parseOxygenBreakdown } from './runtime-details';
 import { refreshOxygenEligibility } from './runtime-eligibility';
-
 import { hosted, requireValue, stageFor } from './runtime-policy';
 
 export { oxygenActionAllowed } from './runtime-policy';
+export { OxygenPaidBookingRequiresReconciliationError };
 
 import { oxygenActionAllowed } from './runtime-policy';
 /** Each invocation performs only an explicitly allowlisted staging operation.
@@ -135,12 +139,35 @@ export async function executeOxygenAction(
         );
       break;
     }
-    case 'selfie_link':
-      s.selfieUrl = hosted(
-        z.object({ url: z.string() }).parse(await p.call('selfie', refs())).url,
-        hosts
-      );
+    case 'selfie_link': {
+      try {
+        s.selfieUrl = hosted(
+          z.object({ url: z.string() }).parse(await p.call('selfie', refs()))
+            .url,
+          hosts
+        );
+      } catch (failure) {
+        if (
+          !(failure instanceof OxygenProviderFailure) ||
+          failure.outcome !== 'rejected' ||
+          failure.diagnostic?.operation !== 'selfie' ||
+          failure.diagnostic.httpStatus !== 400 ||
+          failure.diagnostic.providerMessage
+            ?.trim()
+            .replace(/\s+/g, ' ')
+            .replace(/[.!?]+$/, '')
+            .toLowerCase() !== 'selfie validation done'
+        ) {
+          throw failure;
+        }
+        // The link response is not authoritative proof of selfie completion.
+        const kyc = oxygenKycSchema.parse(await p.call('kyc', refs()));
+        if (kyc.selfie_status !== 'DONE') throw failure;
+        s.kyc = kyc;
+        delete s.selfieUrl;
+      }
       break;
+    }
     case 'book':
       await bookOxygenPlan(c, s, a, p);
       break;
@@ -226,32 +253,7 @@ export async function executeOxygenAction(
       break;
     }
     case 'cancel_booking': {
-      // Reconcile first: never cancel/rebook an already funded booking.
-      const response = z
-        .object({
-          split_payment: z.object({ completed: z.boolean() }),
-          repayment_setup: z.object({ completed: z.boolean() }),
-        })
-        .parse(await p.call('payment', loan()));
-      if (response.split_payment.completed)
-        throw new Error('Paid booking requires reconciliation');
-      const cancel = z
-        .object({ message: z.literal('Loan cancelled successfully') })
-        .parse(await p.call('cancel', loan()));
-      if (!/cancel/i.test(cancel.message))
-        throw new Error('Cancellation unconfirmed');
-      for (const key of [
-        'bookingReference',
-        'booking',
-        'activityToken',
-        'schedule',
-        'quotedCharges',
-        'paymentUrl',
-        'setupUrl',
-        'paymentComplete',
-        'setupComplete',
-      ] as const)
-        delete s[key];
+      await cancelOxygenBooking(s, loan, p);
       break;
     }
     case 'refresh_details': {

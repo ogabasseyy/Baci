@@ -22,9 +22,10 @@ vi.mock('@/env', () => ({
   getOllamaBasicAuth: () => mockGetOllamaBasicAuth(),
 }));
 
+const mockHostedSignal = vi.hoisted(() => vi.fn());
+
 vi.mock('@/lib/quiz/quiz-question-provider-chain', () => ({
-  createHostedQuizQuestionProviderSignal: (routeSignal: AbortSignal) =>
-    AbortSignal.any([routeSignal, AbortSignal.timeout(60_000)]),
+  createHostedQuizQuestionProviderSignal: mockHostedSignal,
   hasHostedQuizQuestionProvider: mockHasHostedProvider,
   runQuizQuestionProviderChain: mockRunProviderChain,
 }));
@@ -65,6 +66,9 @@ describe('hosted Gemma quiz question generation', () => {
     mockGetAiChatModel.mockReturnValue('gemma4:e2b');
     mockGetOllamaBaseUrl.mockReturnValue(undefined);
     mockGetOllamaBasicAuth.mockReturnValue(undefined);
+    mockHostedSignal.mockImplementation((routeSignal: AbortSignal) =>
+      AbortSignal.any([routeSignal, AbortSignal.timeout(60_000)])
+    );
     mockHasHostedProvider.mockReturnValue(true);
   });
 
@@ -177,5 +181,15 @@ describe('hosted Gemma quiz question generation', () => {
       QuizQuestionGenerationUnavailableError
     );
     expect(mockRunProviderChain).not.toHaveBeenCalled();
+  });
+
+  it('bounds the hosted phase below the batch deadline', async () => {
+    mockRunProviderChain.mockResolvedValueOnce([]);
+
+    await generateQuizQuestionsWithGemma({ ...input, timeoutMs: 55_000 });
+
+    const hostedLimit = mockHostedSignal.mock.calls[0]?.[1] as number;
+    expect(hostedLimit).toBeLessThan(55_000);
+    expect(hostedLimit).toBeGreaterThan(0);
   });
 });

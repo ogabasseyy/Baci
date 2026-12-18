@@ -22,42 +22,11 @@ vi.mock('../../tools/experience-runner/preview-gateway', () => ({
 }));
 
 import { runCheckpointB } from './checkpoint-b-worker';
-import { fixtureCatalog } from './fixtures/qualification-fixtures';
+import { workerInput } from './checkpoint-b-worker.test-support';
 
 beforeEach(() => {
   vi.clearAllMocks();
   f.close.mockResolvedValue(undefined);
-});
-const workerInput = (): Parameters<typeof runCheckpointB>[0] => ({
-  engine: 'chromium' as const,
-  width: 390,
-  bundle: {
-    javascript: 'export default null;',
-    css: '',
-    digest: 'a'.repeat(64),
-  },
-  manifest: {
-    format: 'baci.experience/v2' as const,
-    runtime: 'react-browser-sandbox/v1' as const,
-    sdkVersion: 'commerce-bridge/v1' as const,
-    entry: 'app.tsx',
-    files: [{ path: 'app.tsx', content: 'export default null;' }],
-    packages: [],
-    routes: [{ path: '/', view: 'home' as const }],
-    assets: [],
-    capabilities: ['navigation'],
-  },
-  bootstrap: {
-    catalog: fixtureCatalog,
-    capabilities: ['navigation'],
-    route: {
-      epoch: 1,
-      routeId: 'home',
-      canonicalPath: '/',
-      params: {},
-      publicDataRevision: fixtureCatalog.revision,
-    },
-  },
 });
 it('rejects a failed host bind and closes the already-open private gateway', async () => {
   const error = Object.assign(Error('synthetic occupied port'), {
@@ -142,4 +111,165 @@ it('reports the bounded action phase when a post-ready browser action fails', as
   output.mockRestore();
   expect(browser.close).toHaveBeenCalledOnce();
   expect(f.close).toHaveBeenCalledOnce();
+});
+
+it.each([
+  [true, 'https://preview.example.org', 15_000],
+  [false, 'https://preview.example.org', undefined],
+  [true, 'http://127.0.0.1:4100', undefined],
+] as const)('bounds initial navigation for verificationOnly=%s at %s', async (verificationOnly, hostOrigin, timeout) => {
+  f.createServer.mockReturnValue(
+    Object.assign(new EventEmitter(), {
+      listen: (_port: number, _host: string, callback: () => void) =>
+        callback(),
+      closeAllConnections: vi.fn(),
+      close: (callback: () => void) => callback(),
+    })
+  );
+  const waitFor = vi.fn().mockRejectedValue(Error('synthetic heading failure'));
+  const page = {
+    setDefaultTimeout: vi.fn(),
+    on: vi.fn(),
+    goto: vi.fn().mockResolvedValue(undefined),
+    frameLocator: vi.fn(() => ({
+      getByRole: () => ({ first: () => ({ waitFor }) }),
+    })),
+  };
+  const browser = {
+    newContext: async () => ({ route: vi.fn(), newPage: async () => page }),
+    close: vi.fn(async () => {}),
+  };
+  f.launch.mockResolvedValue(browser);
+  await expect(
+    runCheckpointB({
+      ...workerInput(),
+      engine: 'firefox',
+      verificationOnly,
+      hostOrigin,
+    })
+  ).rejects.toThrow('synthetic heading failure');
+  expect(page.setDefaultTimeout).toHaveBeenCalledWith(6000);
+  expect(page.frameLocator).toHaveBeenCalledWith('iframe');
+  expect(page.goto.mock.calls[0]?.[0]).toBe(hostOrigin);
+  expect(page.goto.mock.calls[0]?.[1]?.timeout).toBe(timeout);
+  const remaining = waitFor.mock.calls[0]?.[0]?.timeout;
+  if (timeout) {
+    expect(remaining).toBeGreaterThan(0);
+    expect(remaining).toBeLessThanOrEqual(timeout);
+  } else {
+    expect(remaining).toBeUndefined();
+  }
+  expect(browser.close).toHaveBeenCalledOnce();
+  expect(f.close).toHaveBeenCalledOnce();
+});
+
+it.each([
+  [true, false],
+  [false, false],
+  [true, true],
+])('checks HTML image decoding (%s) across paired origins (%s)', async (decodes, paired) => {
+  f.createServer.mockReturnValue(
+    Object.assign(new EventEmitter(), {
+      listen: (_port: number, _host: string, callback: () => void) =>
+        callback(),
+      closeAllConnections: vi.fn(),
+      close: (callback: () => void) => callback(),
+    })
+  );
+  const decode = vi.fn(async () => {
+    if (!decodes) throw Error('Invalid image');
+  });
+  const image = {
+    evaluate: (fn: (el: unknown) => unknown) =>
+      fn({ decode, naturalWidth: 240 }),
+  };
+  const svg = {
+    evaluate: (fn: (el: unknown) => unknown) => fn({ role: 'img' }),
+  };
+  const frame = {
+    getByRole: (role: string) => ({
+      first: () => ({ waitFor: async () => {} }),
+      all: async () => (role === 'img' ? [svg, image] : []),
+    }),
+    locator: (selector: string) => ({
+      evaluate: async () => {},
+      all: async () => (selector === 'img' ? [image] : []),
+    }),
+  };
+  const page = {
+    setDefaultTimeout: vi.fn(),
+    on: vi.fn(),
+    goto: vi.fn(),
+    frameLocator: () => frame,
+    getByRole: () => ({ getByRole: () => ({ all: async () => [] }) }),
+    screenshot: async () => Buffer.from('image'),
+  };
+  const closeContext = vi.fn();
+  const newContext = vi.fn(async () => ({
+    route: vi.fn(),
+    newPage: async () => page,
+    close: closeContext,
+  }));
+  f.launch.mockResolvedValue({ newContext, close: vi.fn() });
+  const run = runCheckpointB({
+    ...workerInput(),
+    ...(paired
+      ? {
+          hostOrigin: 'https://shop.example.com',
+          secondHostOrigin: 'https://preview.example.com',
+        }
+      : {}),
+    verificationOnly: true,
+    pairWidths: true,
+  });
+  if (paired) {
+    await expect(run).resolves.toMatchObject({
+      originPairs: [
+        'https://shop.example.com',
+        'https://preview.example.com',
+      ].map((hostOrigin) => ({
+        hostOrigin,
+        captures: [{ width: 390 }, { width: 1440 }],
+      })),
+    });
+    expect(f.launch).toHaveBeenCalledOnce();
+    expect(newContext).toHaveBeenCalledTimes(4);
+    expect(closeContext).toHaveBeenCalledTimes(4);
+    expect(page.goto.mock.calls.map((call) => call[0])).toEqual([
+      'https://shop.example.com',
+      'https://shop.example.com',
+      'https://preview.example.com',
+      'https://preview.example.com',
+    ]);
+    return;
+  }
+  if (decodes) {
+    await expect(run).resolves.toMatchObject({
+      captures: [
+        { width: 390, engine: workerInput().engine, status: 'passed' },
+        { width: 1440, engine: workerInput().engine, status: 'passed' },
+      ],
+    });
+    expect(f.launch).toHaveBeenCalledOnce();
+    expect(newContext).toHaveBeenCalledTimes(2);
+    expect(closeContext).toHaveBeenCalledTimes(2);
+    expect(closeContext.mock.invocationCallOrder[0]).toBeLessThan(
+      newContext.mock.invocationCallOrder[1] ?? 0
+    );
+  } else await expect(run).rejects.toThrow('Invalid image');
+  expect(decode).toHaveBeenCalledTimes(decodes ? 2 : 1);
+});
+
+it('rejects repeated origins before launching a paired browser', async () => {
+  const hostOrigin = 'https://shop.example.com';
+  await expect(
+    runCheckpointB({
+      ...workerInput(),
+      hostOrigin,
+      secondHostOrigin: hostOrigin,
+      pairWidths: true,
+      verificationOnly: true,
+    })
+  ).rejects.toThrow('INVALID_CAPTURE_PAIR');
+  expect(f.launch).not.toHaveBeenCalled();
 });

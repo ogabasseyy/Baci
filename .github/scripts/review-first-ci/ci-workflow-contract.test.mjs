@@ -5,6 +5,7 @@
 // a skipped job as passed, so a skipped "Build" or "Quality Gate" would let a pull
 // request merge before Codex has looked at it. (The nudge workflow has its own file.)
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 const launcher = readFileSync(new URL('./launch-stage.sh', import.meta.url), 'utf8');
 import { describe, it } from 'node:test';
@@ -66,11 +67,12 @@ describe('heavy jobs wait for the full stage, quick jobs do not', () => {
     'needs.changes.outputs.cwv_runner': 'true',
     'needs.changes.outputs.deploy_scripts': 'true',
     'needs.changes.outputs.piggyvest_runbook': 'true',
+    'needs.changes.outputs.agent_gate_scripts': 'true',
     'needs.changes.outputs.test_plan_mode': 'full-affected',
     'github.event_name': 'pull_request',
   };
-  const HEAVY = ['cwv-runner-contracts', 'quality-test', 'quality-test-web', 'quality-db-replay', 'quality-disposable-sql'];
-  const QUICK = ['quality-lint', 'quality-typecheck', 'quality-misc', 'silent-revert-guard'];
+  const HEAVY = ['cwv-runner-contracts', 'quality-typecheck', 'quality-typecheck-build', 'quality-test', 'quality-test-web', 'quality-repo-scans', 'quality-misc', 'quality-migration-applier', 'quality-db-replay', 'quality-disposable-sql'];
+  const QUICK = ['quality-lint', 'silent-revert-guard'];
 
   for (const jobId of HEAVY) {
     it(`${jobId} runs only in the full stage`, () => {
@@ -87,8 +89,10 @@ describe('heavy jobs wait for the full stage, quick jobs do not', () => {
     });
   }
 
-  it('mobile admin guardrails run in every stage (no job-level condition)', () => {
-    assert.equal(ci.jobs['mobile-quality'].if, undefined);
+  it('only starts mobile admin guardrails when the app is affected', () => {
+    const condition = ci.jobs['mobile-quality'].if;
+    assert.equal(Boolean(evaluateExpression(condition, facts)), true);
+    assert.equal(Boolean(evaluateExpression(condition, { ...facts, 'needs.changes.outputs.mobile_admin': 'false' })), false);
   });
 
   it('the production approval job stays push / merge_group only', () => {
@@ -98,6 +102,84 @@ describe('heavy jobs wait for the full stage, quick jobs do not', () => {
 
   it('every job that the aggregate waits for exists', () => {
     for (const need of ci.jobs.quality.needs) assert.ok(ci.jobs[need], `missing job ${need}`);
+  });
+});
+
+describe('split speed jobs (2026-11-15) still gate the Quality Gate aggregate', () => {
+  const SPLIT = {
+    'quality-typecheck-build': 'TYPECHECK_BUILD_RESULT',
+    'quality-repo-scans': 'REPO_SCANS_RESULT',
+    'quality-migration-applier': 'MIGRATION_APPLIER_RESULT',
+  };
+  const verify = ci.jobs.quality.steps.find((step) => step.name === 'Verify split quality gate results');
+  const runAggregate = (overrides) => {
+    const results = Object.fromEntries(Object.keys(verify.env).filter((name) => name.endsWith('_RESULT')).map((name) => [name, 'success']));
+    return spawnSync('bash', [new URL('../verify-quality-gate.sh', import.meta.url).pathname], {
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, ...results, QUIZ_DB_CHANGED: 'false', WEB_CHANGED: 'true', MOBILE_ADMIN_CHANGED: 'false', MOBILE_STOREFRONT_CHANGED: 'false', TEST_PLAN_MODE: 'targeted-web-vitest', ...overrides },
+    });
+  };
+
+  for (const [jobId, envName] of Object.entries(SPLIT)) {
+    it(`${jobId} is awaited and a failure fails the aggregate`, () => {
+      assert.ok(ci.jobs.quality.needs.includes(jobId));
+      assert.equal(verify.env[envName], `\${{ needs['${jobId}'].result }}`);
+      assert.equal(runAggregate({}).status, 0);
+      for (const bad of ['failure', 'cancelled']) assert.notEqual(runAggregate({ [envName]: bad }).status, 0, `${jobId} ${bad}`);
+    });
+  }
+
+  it('the split-out jobs serialize production typecheck and scope migration applier to DB/deploy changes and the merge queue', () => {
+    assert.deepEqual(ci.jobs['quality-typecheck-build'].needs, ['changes', 'quality-typecheck']);
+    assert.equal(ci.jobs['quality-typecheck-build'].if, "needs.changes.outputs.web == 'true' && needs.changes.outputs.test_plan_mode != 'config-smoke' && needs.changes.outputs.stage == 'full'");
+    assert.match(ci.jobs['quality-migration-applier'].if, /quiz_db == 'true' \|\| needs\.changes\.outputs\.deploy_scripts == 'true' \|\| github\.event_name == 'merge_group'/);
+    assert.equal(ci.jobs['quality-misc'].steps.some((step) => step.name === 'Test Migration Applier Collision Handling'), false);
+    assert.notEqual(runAggregate({ TYPECHECK_RESULT: 'failure', TYPECHECK_BUILD_RESULT: 'skipped' }).status, 0);
+    assert.equal(runAggregate({ MIGRATION_APPLIER_RESULT: 'skipped' }).status, 0);
+    assert.notEqual(runAggregate({ QUIZ_DB_CHANGED: 'true', MIGRATION_APPLIER_RESULT: 'skipped' }).status, 0);
+  });
+
+  it('the repository scans job hydrates blobs and the test jobs skip the scans', () => {
+    const checkout = ci.jobs['quality-repo-scans'].steps[0];
+    assert.equal(checkout.with['fetch-depth'], 0);
+    assert.equal(checkout.with.filter, '');
+    assert.equal(checkout.with['persist-credentials'], false);
+    for (const jobId of ['quality-test', 'quality-test-web']) assert.equal(ci.jobs[jobId].env.BACI_VITEST_EXCLUDE_REPOSITORY_SCANS, '1', jobId);
+    assert.equal(ci.jobs['quality-repo-scans'].env?.BACI_VITEST_EXCLUDE_REPOSITORY_SCANS, undefined);
+  });
+});
+
+describe('background steps (2026-11-16)', () => {
+  for (const [jobId, startName, waitName] of [
+    ['quality-db-replay', 'Start pinned Supabase database image download', 'Prepare pinned Supabase database image'],
+  ]) {
+    it(`${jobId}: the wait step runs only when its start step succeeded, after failures too`, () => {
+      const steps = ci.jobs[jobId].steps;
+      const start = steps.find((step) => step.name === startName);
+      const wait = steps.find((step) => step.name === waitName);
+      assert.ok(start?.id, `${startName} needs an id`);
+      // The start step only spawns: a failure in other work there would skip the wait and cleanup
+      // while the background command keeps running.
+      assert.match(start.run, /^bash \.github\/scripts\/background-step\.sh start \S+( \S+)*$/);
+      // No chained or substituted shell: `&&`, `;`, `||`, pipes, backgrounding, redirects, subshells.
+      assert.doesNotMatch(start.run, /[;&|`<>()]|\$\(/);
+      assert.match(wait.run, /background-step\.sh wait /);
+      assert.ok(steps.indexOf(wait) > steps.indexOf(start));
+      assert.match(wait.if, /!cancelled\(\)/);
+      assert.ok(wait.if.includes(`steps.${start.id}.outcome == 'success'`), wait.if);
+    });
+  }
+});
+
+describe('cancelled DB replay jobs stop the image download', () => {
+  it('runs an always() stop step right after the wait', () => {
+    const steps = ci.jobs['quality-db-replay'].steps;
+    const wait = steps.findIndex((step) => step.name === 'Prepare pinned Supabase database image');
+    const stop = steps.findIndex((step) => step.name === 'Stop pinned Supabase database image download');
+    assert.equal(stop, wait + 1);
+    assert.match(steps[stop].if, /always\(\)/);
+    assert.match(steps[stop].if, /steps\.replay-image-start\.outcome == 'success'/);
+    assert.equal(steps[stop].run, 'bash .github/scripts/background-step.sh stop replay-image');
   });
 });
 
@@ -113,13 +195,13 @@ describe('the changes job (pinned by the capability-gate contract)', () => {
     { label: 'same-repo PR', context: pr(), reviewable: true },
   ];
 
-  it('stays plain: hosted ubuntu-24.04, no job-level if / needs / env / container', () => {
-    assert.equal(changes['runs-on'], 'ubuntu-24.04');
+  it('has the reviewed private route and no job-level if / needs / env / container', () => {
+    assert.equal(changes['runs-on'], ci.jobs.quality['runs-on']);
     for (const key of ['if', 'needs', 'env', 'container', 'uses', 'continue-on-error']) assert.equal(changes[key], undefined, key);
   });
 
   it('asks for read-only permissions only', () => {
-    assert.deepEqual(changes.permissions, { contents: 'read', issues: 'read', 'pull-requests': 'read' });
+    assert.deepEqual(changes.permissions, { actions: 'read', contents: 'read', issues: 'read', 'pull-requests': 'read' });
   });
 
   it('exposes the stage', () => {
@@ -177,41 +259,23 @@ describe('triggers of the CI workflow are not narrowed (capability-gate contract
   });
 });
 
-describe('checkout browser regression follows the same stage', () => {
-  it('has a stage job built like the one in ci.yml', () => {
-    const job = browser.jobs.stage;
-    assert.equal(job['runs-on'], 'ubuntu-24.04');
-    assert.deepEqual(job.permissions, { contents: 'read', issues: 'read', 'pull-requests': 'read' });
-    assert.deepEqual(job.steps.map((step) => step.id).filter(Boolean), ['stage_full', 'stage_review']);
-    assert.equal(job.steps.find((step) => step.id === 'stage_review').run, 'bash .github/scripts/review-first-ci/launch-stage.sh');
-  });
-
-  it('decides the stage with exactly the same base-owned script step as ci.yml', () => {
-    const fromCi = ci.jobs.changes.steps.find((step) => step.id === 'stage_review');
-    const fromBrowser = browser.jobs.stage.steps.find((step) => step.id === 'stage_review');
-    assert.equal(fromBrowser.run, fromCi.run);
-    assert.deepEqual(fromBrowser.env, fromCi.env);
-    assert.equal(fromBrowser.if, fromCi.if);
-    const checkout = browser.jobs.stage.steps.find((step) => String(step.uses).startsWith('actions/checkout@'));
-    assert.equal(checkout.with['fetch-depth'], 0, 'the base commit must be in the checkout for git archive');
-  });
-
-  it('only runs the browser job in the full stage', () => {
-    const job = browser.jobs['checkout-browser'];
-    assert.deepEqual(job.needs, ['stage']);
-    assert.equal(Boolean(evaluateExpression(job.if, { 'needs.stage.outputs.stage': 'full' })), true);
-    assert.equal(Boolean(evaluateExpression(job.if, { 'needs.stage.outputs.stage': 'quick' })), false);
-    assert.equal(Boolean(evaluateExpression(job.if, {})), false);
-  });
-
-  it('keeps its triggers', () => {
-    assert.deepEqual(Object.keys(browser.on).sort(), ['merge_group', 'pull_request', 'push', 'workflow_dispatch']);
+describe('checkout browser regression gates the same run', () => {
+  it('runs as a read-only reusable workflow and cannot start independently on a draft', () => {
+    assert.deepEqual(Object.keys(browser.on).sort(), ['workflow_call', 'workflow_dispatch']);
+    assert.deepEqual(browser.permissions, { contents: 'read' });
+    assert.deepEqual(Object.keys(browser.jobs), ['checkout-browser']);
+    const job = ci.jobs['checkout-regression'];
+    assert.equal(job.uses, './.github/workflows/checkout-browser.yml');
+    assert.equal(job.name, 'Checkout regression');
+    assert.deepEqual(job.needs, ['changes']);
+    assert.equal(job.secrets, undefined);
+    assert.ok(ci.jobs.quality.needs.includes('checkout-regression'));
+    const runs = (value, scope) => Boolean(evaluateExpression(job.if, {
+      ...stage(value), 'needs.changes.outputs.checkout_browser': scope,
+    }));
+    assert.equal(runs('full', 'true'), true);
+    assert.equal(runs('quick', 'true'), false);
+    assert.equal(runs('full', 'false'), false);
+    assert.equal(runs('full', ''), true);
   });
 });
-
- it('shares the extracted stage launcher between both workflows', () => {
-   for (const workflow of [ci, browser]) {
-     const step = Object.values(workflow.jobs).flatMap((job) => job.steps ?? []).find((entry) => entry.id === 'stage_review');
-     assert.equal(step.run, 'bash .github/scripts/review-first-ci/launch-stage.sh');
-   }
- });

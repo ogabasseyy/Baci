@@ -215,3 +215,53 @@ it('does not start a second send for the same email while the first is pending',
   expect(mockSendCode).toHaveBeenCalledTimes(1);
   reopened.unmount();
 });
+
+it('clears stale send and verification errors when editing their fields', async () => {
+  mockSendCode.mockResolvedValueOnce({ success: false, error: 'Send failed' });
+  mockVerifyCode.mockResolvedValueOnce({ success: false, error: 'Wrong code' });
+  renderForm();
+  const email = screen.getByLabelText('Email address');
+  fireEvent.changeText(email, 'old@example.com');
+  fireEvent.press(screen.getByText('Continue with email'));
+  await screen.findByText('Send failed');
+  fireEvent.changeText(email, 'new@example.com');
+  expect(screen.queryByText('Send failed')).toBeNull();
+  fireEvent.press(screen.getByText('Continue with email'));
+  const code = await screen.findByLabelText('Verification code');
+  fireEvent.changeText(code, '123456');
+  fireEvent.press(screen.getByText('Verify & continue checkout'));
+  await screen.findByText('Wrong code');
+  fireEvent.changeText(code, '12345');
+  expect(screen.queryByText('Wrong code')).toBeNull();
+});
+
+it('joins verification if the cart remounts before the code request settles', async () => {
+  let finish!: (result: { success: boolean }) => void;
+  mockVerifyCode.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    })
+  );
+  const email = 'remount-verification@example.com';
+  const first = renderForm();
+  fireEvent.changeText(screen.getByLabelText('Email address'), email);
+  fireEvent.press(screen.getByText('Continue with email'));
+  fireEvent.changeText(
+    await screen.findByLabelText('Verification code'),
+    '123456'
+  );
+  fireEvent.press(screen.getByText('Verify & continue checkout'));
+  first.unmount();
+  const second = renderForm();
+  fireEvent.changeText(screen.getByLabelText('Email address'), email);
+  fireEvent.press(screen.getByText('Enter verification code'));
+  fireEvent.changeText(
+    await screen.findByLabelText('Verification code'),
+    '123456'
+  );
+  fireEvent.press(screen.getByText('Verify & continue checkout'));
+  await act(async () => finish({ success: true }));
+  expect(mockVerifyCode).toHaveBeenCalledTimes(1);
+  expect(first.onVerified).not.toHaveBeenCalled();
+  expect(second.onVerified).toHaveBeenCalledTimes(1);
+});

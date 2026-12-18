@@ -5,116 +5,40 @@
  * Documentation: https://docs.mycover.ai
  */
 
-const MYCOVER_BASE_URL = 'https://v2.api.mycover.ai/v2';
-
-/** Known product configs — avoids API calls just to get provider name */
-export const MYCOVER_PRODUCTS: Record<
-  string,
-  { name: string; providerName: string }
-> = {
-  'eec0711c-1e4a-453b-a26c-2726e0a1a7cc': {
-    name: 'Gadget Cover V2',
-    providerName: 'Sovereign Trust Insurance Plc',
-  },
-};
-
-interface MyCoverConfig {
-  secretKey: string;
-  publicKey?: string;
-}
-
-export interface PurchaseGadgetParams {
-  product_id: string;
-
-  // Customer details
-  first_name: string;
-  last_name: string;
-  email: string;
-  phone_number: string; // International format: 234...
-  gender: 'Male' | 'Female';
-  date_of_birth: string; // YYYY-MM-DD
-  address: string;
-
-  // Device details
-  device_type: 'Phone' | 'Laptop' | 'Others';
-  device_make: string;
-  device_model: string;
-  device_color: string;
-  serial_number: string;
-  device_purchase_date: string; // YYYY-MM-DD
-  image_url: string;
-  value: number;
-}
-
-export interface MyCoverPolicy {
-  id: string;
-  policy_number: string;
-  is_active: boolean;
-  customer_id: string;
-  distributor_id?: string;
-  start_date: string;
-  expiration_date: string;
-  amount: string; // Premium charged (source of truth)
-  purchase_id: string;
-  product_id: string;
-  provider_id: string;
-  certificate_url: string | null;
-  meta?: { policy_number?: string };
-}
-
-interface MyCoverResponse<T> {
-  responseCode: number;
-  responseText: string;
-  data: T;
-}
-
-interface WalletBalance {
-  balance: string;
-  commission_balance: string;
-}
-
-interface ListPoliciesParams {
-  page?: number;
-  limit?: number;
-  is_active?: boolean;
-  search?: string;
-  product_id?: string;
-  activated_at_start?: string;
-  activated_at_end?: string;
-  expired_at_start?: string;
-  expired_at_end?: string;
-}
-
-interface ListClaimsParams {
-  page?: number;
-  limit?: number;
-  status?: string;
-  type?: string;
-  start_date?: string;
-  end_date?: string;
-  customer_id?: string;
-  search?: string;
-}
-
-interface MyCoverClaim {
-  id: string;
-  [key: string]: unknown;
-}
-
-interface MyCoverProduct {
-  id: string;
-  name: string;
-  description: string;
-  base_price: string;
-  cover_period: string;
-  is_percentage?: boolean;
-  is_claimable?: boolean;
-  is_inspectable?: boolean;
-  is_certificateable?: boolean;
-  provider: { id: string; organization_name: string };
-  category: { id: string; name: string };
-  [key: string]: unknown;
-}
+import {
+  getMyCoverPublicKey,
+  getMyCoverSecretKey,
+} from '@/lib/insurance/config';
+import {
+  estimateInsurancePremium,
+  MYCOVER_BASE_URL,
+  MYCOVER_DEVICE_COLORS_UTILITY_ID,
+  MYCOVER_DEVICE_TYPES_UTILITY_ID,
+  MYCOVER_PRODUCTS,
+  MYCOVER_STATES_UTILITY_ID,
+  normalizeMyCoverDeviceColor,
+  normalizeMyCoverDeviceMake,
+} from './mycover-products';
+import {
+  initiateMyCoverGadgetPurchase,
+  purchaseMyCoverGadgetInsurance,
+  uploadMyCoverFile,
+} from './mycover-purchase';
+import {
+  type ListClaimsParams,
+  type ListPoliciesParams,
+  type MyCoverClaim,
+  type MyCoverConfig,
+  MyCoverError,
+  type MyCoverInitiateResponse,
+  type MyCoverPolicy,
+  type MyCoverProduct,
+  type MyCoverProductConfig,
+  type MyCoverRequestStatusResponse,
+  type MyCoverResponse,
+  type PurchaseGadgetParams,
+  type WalletBalance,
+} from './mycover-types';
 
 export class MyCoverClient {
   private secretKey: string;
@@ -151,250 +75,175 @@ export class MyCoverClient {
     return response.json();
   }
 
-  /**
-   * Get wallet balance
-   */
-  async getWalletBalance(): Promise<WalletBalance> {
-    const response =
-      await this.request<MyCoverResponse<WalletBalance>>('/wallet/balance');
+  private async requestData<T>(endpoint: string): Promise<T> {
+    const response = await this.request<MyCoverResponse<T>>(endpoint);
     return response.data;
   }
 
-  /**
-   * Purchase gadget insurance via unified v2 endpoint
-   */
-  async purchaseGadgetInsurance(
-    params: PurchaseGadgetParams
+  /** Get wallet balance */
+  getWalletBalance(): Promise<WalletBalance> {
+    return this.requestData<WalletBalance>('/wallet/balance');
+  }
+
+  /** Initiate an async gadget/laptop insurance purchase (v2 recommended flow). */
+  initiateGadgetPurchase(
+    params: PurchaseGadgetParams,
+    idempotencyKey?: string
+  ): Promise<MyCoverInitiateResponse & Partial<MyCoverPolicy>> {
+    return initiateMyCoverGadgetPurchase(
+      (endpoint, opts) => this.request(endpoint, opts),
+      params,
+      idempotencyKey
+    );
+  }
+
+  /** Poll async purchase request status by request_id (or reference). */
+  getRequestStatus(requestId: string): Promise<MyCoverRequestStatusResponse> {
+    return this.requestData<MyCoverRequestStatusResponse>(
+      `/products/requests/status/${encodeURIComponent(requestId)}`
+    );
+  }
+
+  /** Purchase gadget insurance via async v2 initiate + status polling. */
+  purchaseGadgetInsurance(
+    params: PurchaseGadgetParams,
+    options: {
+      idempotencyKey?: string;
+      pollAttempts?: number;
+      pollIntervalMs?: number;
+    } = {}
   ): Promise<MyCoverPolicy> {
-    const response = await this.request<MyCoverResponse<MyCoverPolicy>>(
-      '/products/buy',
-      {
-        method: 'POST',
-        body: JSON.stringify(params),
-      }
+    return purchaseMyCoverGadgetInsurance(
+      (endpoint, opts) => this.request(endpoint, opts),
+      (requestId) => this.getRequestStatus(requestId),
+      params,
+      options
     );
-    return response.data;
   }
 
-  /**
-   * Get a policy by ID
-   */
-  async getPolicy(policyId: string): Promise<MyCoverPolicy> {
-    const response = await this.request<MyCoverResponse<MyCoverPolicy>>(
-      `/policies/${policyId}`
-    );
-    return response.data;
+  /** Get a policy by ID */
+  getPolicy(policyId: string): Promise<MyCoverPolicy> {
+    return this.requestData<MyCoverPolicy>(`/policies/${policyId}`);
   }
 
-  /**
-   * List policies with filters (v2)
-   */
-  async listPolicies(
+  /** List policies with filters (v2) */
+  listPolicies(
     params: ListPoliciesParams = {}
   ): Promise<{ total_result: number; policies: MyCoverPolicy[] }> {
-    const searchParams = new URLSearchParams();
-    for (const [key, value] of Object.entries(params)) {
-      if (value !== undefined) searchParams.set(key, String(value));
-    }
-    const qs = searchParams.toString();
-    const endpoint = qs ? `/policies?${qs}` : '/policies';
-
-    const response =
-      await this.request<
-        MyCoverResponse<{ total_result: number; policies: MyCoverPolicy[] }>
-      >(endpoint);
-    return response.data;
+    return this.requestData<{
+      total_result: number;
+      policies: MyCoverPolicy[];
+    }>(withQuery('/policies', params));
   }
 
-  /**
-   * Get recent wallet transactions
-   */
-  async getRecentTransactions(): Promise<unknown[]> {
-    const response = await this.request<MyCoverResponse<unknown[]>>(
-      '/wallet/recent-transactions'
-    );
-    return response.data;
+  /** Get recent wallet transactions */
+  getRecentTransactions(): Promise<unknown[]> {
+    return this.requestData<unknown[]>('/wallet/recent-transactions');
   }
 
-  /**
-   * List claims with filters (v2)
-   */
-  async getClaims(
+  /** List claims with filters (v2) */
+  getClaims(
     params: ListClaimsParams = {}
   ): Promise<{ total_result: number; claims: MyCoverClaim[] }> {
-    const searchParams = new URLSearchParams();
-    for (const [key, value] of Object.entries(params)) {
-      if (value !== undefined) searchParams.set(key, String(value));
-    }
-    const qs = searchParams.toString();
-    const endpoint = qs ? `/claims?${qs}` : '/claims';
-
-    const response =
-      await this.request<
-        MyCoverResponse<{ total_result: number; claims: MyCoverClaim[] }>
-      >(endpoint);
-    return response.data;
-  }
-
-  /**
-   * Get a single claim by ID (v2)
-   */
-  async getClaimById(claimId: string): Promise<{ claim: MyCoverClaim }> {
-    const response = await this.request<
-      MyCoverResponse<{ claim: MyCoverClaim }>
-    >(`/claims/${claimId}`);
-    return response.data;
-  }
-
-  /**
-   * Get a product by ID (v2)
-   */
-  async getProductById(productId: string): Promise<MyCoverProduct> {
-    const response = await this.request<MyCoverResponse<MyCoverProduct>>(
-      `/products/${productId}`
+    return this.requestData<{ total_result: number; claims: MyCoverClaim[] }>(
+      withQuery('/claims', params)
     );
-    return response.data;
   }
 
-  /**
-   * List products with optional category filter (v2)
-   */
-  async listProducts(
+  /** Get a single claim by ID (v2) */
+  getClaimById(claimId: string): Promise<{ claim: MyCoverClaim }> {
+    return this.requestData<{ claim: MyCoverClaim }>(`/claims/${claimId}`);
+  }
+
+  /** Get a product by ID (v2) */
+  getProductById(productId: string): Promise<MyCoverProduct> {
+    return this.requestData<MyCoverProduct>(`/products/${productId}`);
+  }
+
+  /** List products with optional category filter (v2) */
+  listProducts(
     categoryId?: string
   ): Promise<{ total_count: number; products: MyCoverProduct[] }> {
-    const params = new URLSearchParams();
-    if (categoryId) params.set('category_id', categoryId);
-    const qs = params.toString();
-    const endpoint = qs ? `/products/all?${qs}` : '/products/all';
-
-    const response =
-      await this.request<
-        MyCoverResponse<{ total_count: number; products: MyCoverProduct[] }>
-      >(endpoint);
-    return response.data;
+    return this.requestData<{
+      total_count: number;
+      products: MyCoverProduct[];
+    }>(withQuery('/products/all', { category_id: categoryId }));
   }
 
-  /** Product categories (v2) — for dynamic product discovery. */
-  async getProductCategories(): Promise<unknown> {
-    const response = await this.request<MyCoverResponse<unknown>>(
-      '/products/categories'
-    );
-    return response.data;
+  /** Product categories (v2) */
+  getProductCategories(): Promise<unknown> {
+    return this.requestData('/products/categories');
   }
 
   /** All customers on the integration (v2). */
-  async listCustomers(
+  listCustomers(
     params: Record<string, string | number> = {}
   ): Promise<unknown> {
-    const endpoint = withQuery('/customers', params);
-    const response = await this.request<MyCoverResponse<unknown>>(endpoint);
-    return response.data;
+    return this.requestData(withQuery('/customers', params));
   }
 
   /** A single customer's profile (v2). */
-  async getCustomerById(customerId: string): Promise<unknown> {
-    const response = await this.request<MyCoverResponse<unknown>>(
-      `/customers/${encodeURIComponent(customerId)}`
-    );
-    return response.data;
+  getCustomerById(customerId: string): Promise<unknown> {
+    return this.requestData(`/customers/${encodeURIComponent(customerId)}`);
   }
 
   /** A customer's purchase history (v2). */
-  async getCustomerPurchases(customerId: string): Promise<unknown> {
-    const response = await this.request<MyCoverResponse<unknown>>(
+  getCustomerPurchases(customerId: string): Promise<unknown> {
+    return this.requestData(
       `/customers/${encodeURIComponent(customerId)}/purchases`
     );
-    return response.data;
   }
 
   /** A customer's policy history (v2). */
-  async getCustomerPolicies(customerId: string): Promise<unknown> {
-    const response = await this.request<MyCoverResponse<unknown>>(
+  getCustomerPolicies(customerId: string): Promise<unknown> {
+    return this.requestData(
       `/customers/${encodeURIComponent(customerId)}/policies`
     );
-    return response.data;
   }
 
   /** All purchases & renewals (Sales, v2). */
-  async listPurchases(
+  listPurchases(
     params: Record<string, string | number> = {}
   ): Promise<unknown> {
-    const endpoint = withQuery('/purchases', params);
-    const response = await this.request<MyCoverResponse<unknown>>(endpoint);
-    return response.data;
+    return this.requestData(withQuery('/purchases', params));
   }
 
   /** A single purchase/renewal record (v2). */
-  async getPurchaseById(purchaseId: string): Promise<unknown> {
-    const response = await this.request<MyCoverResponse<unknown>>(
-      `/purchases/${encodeURIComponent(purchaseId)}`
-    );
-    return response.data;
+  getPurchaseById(purchaseId: string): Promise<unknown> {
+    return this.requestData(`/purchases/${encodeURIComponent(purchaseId)}`);
   }
 
   /** Supported gender options (auxiliary, v2). */
-  async getGenders(): Promise<unknown> {
-    const response =
-      await this.request<MyCoverResponse<unknown>>('/utilities/genders');
-    return response.data;
+  getGenders(): Promise<unknown> {
+    return this.requestData('/utilities/genders');
   }
 
   /** Nigerian states & LGAs (auxiliary, v2). */
-  async getStates(): Promise<unknown> {
-    const response = await this.request<MyCoverResponse<unknown>>(
-      `/products/utility/${MYCOVER_STATES_UTILITY_ID}`
-    );
-    return response.data;
+  getStates(): Promise<unknown> {
+    return this.requestData(`/products/utility/${MYCOVER_STATES_UTILITY_ID}`);
   }
 
-  /**
-   * Upload a file (e.g. device photo / claim evidence) and get an `upload_id`
-   * to attach to inspectable products (auxiliary, v2). Uses multipart, so it
-   * bypasses the JSON `request()` helper.
-   */
-  async uploadFile(
-    file: Blob,
-    filename = 'upload'
-  ): Promise<{ upload_id: string }> {
-    const form = new FormData();
-    form.append('file', file, filename);
+  /** Supported device types utility (v2). */
+  getDeviceTypes(): Promise<unknown> {
+    return this.requestData(
+      `/products/utility/${MYCOVER_DEVICE_TYPES_UTILITY_ID}`
+    );
+  }
 
-    let response: Response;
-    try {
-      response = await fetch(`${MYCOVER_BASE_URL}/utilities/files/upload`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${this.secretKey}` },
-        body: form,
-        signal: AbortSignal.timeout(30_000),
-      });
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : 'File upload failed';
-      throw new MyCoverError(message, 0, { cause: error });
-    }
+  /** Supported device colors utility (v2). */
+  getDeviceColors(): Promise<unknown> {
+    return this.requestData(
+      `/products/utility/${MYCOVER_DEVICE_COLORS_UTILITY_ID}`
+    );
+  }
 
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({}));
-      throw new MyCoverError(
-        error.responseText || `File upload failed (${response.status})`,
-        response.status,
-        error
-      );
-    }
-
-    const json = (await response.json()) as MyCoverResponse<{
-      upload_id: string;
-    }>;
-    return json.data;
+  /** Upload a file and get an `upload_id` to attach to inspectable products. */
+  uploadFile(file: Blob, filename = 'upload'): Promise<{ upload_id: string }> {
+    return uploadMyCoverFile(this.secretKey, file, filename);
   }
 }
 
-const MYCOVER_STATES_UTILITY_ID = 'e55de863-7d98-4236-bd61-40328cd7f7fc';
-
-function withQuery(
-  path: string,
-  params: Record<string, string | number>
-): string {
+function withQuery(path: string, params: object): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== null && value !== '') {
@@ -405,46 +254,10 @@ function withQuery(
   return qs ? `${path}?${qs}` : path;
 }
 
-export class MyCoverError extends Error {
-  status: number;
-  details: unknown;
-
-  constructor(message: string, status: number, details?: unknown) {
-    super(message);
-    this.name = 'MyCoverError';
-    this.status = status;
-    this.details = details;
-  }
-}
-
-/**
- * Estimate insurance premium for UI display.
- *
- * NOTE: This is a UX-only estimate. The actual premium is determined by
- * MyCover at purchase time and returned in the response `amount` field.
- * Always persist the response `amount`, never this estimate.
- */
-export function estimateInsurancePremium(itemValue: number): {
-  estimated: number;
-  range: { min: number; max: number };
-} {
-  const rate = 0.05; // Gadget Cover V2 is 5%
-
-  return {
-    estimated: Math.round(itemValue * rate),
-    range: {
-      min: Math.round(itemValue * rate),
-      max: Math.round(itemValue * rate),
-    },
-  };
-}
-
-/**
- * Create MyCover client instance from environment variables
- */
+/** Create MyCover client instance from environment variables */
 export function createMyCoverClient(): MyCoverClient | null {
-  const secretKey = process.env.MYCOVER_SECRET_KEY;
-  const publicKey = process.env.MYCOVER_PUBLIC_KEY;
+  const secretKey = getMyCoverSecretKey();
+  const publicKey = getMyCoverPublicKey();
 
   if (!secretKey) {
     console.warn('MyCover.ai: MYCOVER_SECRET_KEY not configured');
@@ -454,13 +267,24 @@ export function createMyCoverClient(): MyCoverClient | null {
   return new MyCoverClient({ secretKey, publicKey });
 }
 
-// Type exports for use in other modules
 export type {
   ListClaimsParams,
   ListPoliciesParams,
   MyCoverClaim,
   MyCoverConfig,
+  MyCoverInitiateResponse,
+  MyCoverPolicy,
   MyCoverProduct,
+  MyCoverProductConfig,
+  MyCoverRequestStatusResponse,
   MyCoverResponse,
+  PurchaseGadgetParams,
   WalletBalance,
+};
+export {
+  estimateInsurancePremium,
+  MYCOVER_PRODUCTS,
+  MyCoverError,
+  normalizeMyCoverDeviceColor,
+  normalizeMyCoverDeviceMake,
 };

@@ -1,25 +1,20 @@
 'use client';
 
-import {
-  Menu,
-  ShoppingCart,
-  User,
-} from 'lucide-react';
+import { Menu, ShoppingBag, User } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import type React from 'react';
 import { useRef, useState } from 'react';
 import { useCart } from '@/hooks/cart';
 import { useMerchantSafe } from '@/hooks/merchant/use-merchant';
-import { Logo } from './logo';
-import { GadgetPattern } from '../components/GadgetPattern';
 import { useOgabasseyScrollVisibility } from '../scroll-visibility-store';
+import { Logo } from './logo';
 import { NavbarNotifications } from './navbar-notifications';
 import { NavbarSearch } from './navbar-search';
 import { NavbarSecondaryNav } from './navbar-secondary-nav';
 
 interface NavbarProps {
+  merchantId?: string;
   storeSlug?: string;
 }
 
@@ -39,14 +34,55 @@ function NavbarSearchPlaceholder() {
   );
 }
 
+function NavbarCartLink({ basePath }: { basePath: string }) {
+  const { totalItems, isHydrated, setIsCartOpen } = useCart();
+  const visibleCartItems = isHydrated ? totalItems : 0;
+
+  return (
+    <Link
+      href={`${basePath}/cart` as `/${string}`}
+      prefetch={false}
+      onClick={(e) => {
+        if (
+          e.button !== 0 ||
+          e.metaKey ||
+          e.ctrlKey ||
+          e.shiftKey ||
+          e.altKey ||
+          (typeof window !== 'undefined' &&
+            typeof window.matchMedia === 'function' &&
+            window.matchMedia('(max-width: 767px)').matches)
+        ) {
+          return;
+        }
+        e.preventDefault();
+        setIsCartOpen(true);
+      }}
+      className="ogabassey-navbar__icon-link"
+    >
+      <ShoppingBag size={22} aria-hidden="true" />
+      <span className="sr-only">
+        {visibleCartItems > 0
+          ? `Open cart (${visibleCartItems} ${visibleCartItems === 1 ? 'item' : 'items'})`
+          : 'Open cart'}
+      </span>
+      <span
+        aria-hidden="true"
+        className="ogabassey-navbar__cart-badge"
+        data-visible={visibleCartItems > 0 ? 'true' : undefined}
+      >
+        {visibleCartItems}
+      </span>
+    </Link>
+  );
+}
+
 export const OgabasseyNavbar: React.FC<NavbarProps> = ({
+  merchantId: propMerchantId,
   storeSlug,
 }) => {
-  const { totalItems, isHydrated, setIsCartOpen } = useCart();
   const merchantContext = useMerchantSafe();
-  const merchantId = merchantContext?.merchant?.id;
-  const pathname = usePathname();
-  const isBlogPage = pathname?.includes('/blog');
+  const merchantId = propMerchantId ?? merchantContext?.merchant?.id;
   const basePath = storeSlug
     ? storeSlug.startsWith('/')
       ? encodeURI(storeSlug)
@@ -60,7 +96,6 @@ export const OgabasseyNavbar: React.FC<NavbarProps> = ({
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const isVisible = useOgabasseyScrollVisibility();
-  const visibleCartItems = isHydrated ? totalItems : 0;
 
   return (
     <>
@@ -68,12 +103,7 @@ export const OgabasseyNavbar: React.FC<NavbarProps> = ({
         className="ogabassey-navbar"
         data-visible={isVisible ? 'true' : undefined}
       >
-        {/* --- TOP HEADER ROW (BLACK) --- */}
         <div className="ogabassey-navbar__top">
-          {/* Dark Pattern Background Container - Optimized CSS-only implementation */}
-          {/* Dark Pattern Background Container - Restored Gadget Pattern */}
-          <GadgetPattern opacity={0.1} />
-
           <div className="ogabassey-navbar__inner">
             <div className="ogabassey-navbar__primary-row">
               {/* Header Row: Menu, Logo, Icons (Mobile: Spaced out | Desktop: Grouped Left) */}
@@ -97,7 +127,7 @@ export const OgabasseyNavbar: React.FC<NavbarProps> = ({
                     prefetch={false}
                     className="ogabassey-navbar__logo-link"
                   >
-                    <Logo className="ogabassey-navbar__logo" />
+                    <Logo className="ogabassey-navbar__logo" color="current" />
                   </Link>
                 </div>
               </div>
@@ -107,7 +137,7 @@ export const OgabasseyNavbar: React.FC<NavbarProps> = ({
                 {merchantId ? (
                   <NavbarSearch
                     basePath={basePath}
-                    isBlogPage={Boolean(isBlogPage)}
+                    isBlogPage={false}
                     merchantId={merchantId}
                   />
                 ) : (
@@ -119,29 +149,7 @@ export const OgabasseyNavbar: React.FC<NavbarProps> = ({
               <div className="ogabassey-navbar__desktop-actions">
                 <NavbarNotifications basePath={basePath} />
 
-                <Link
-                  href={`${basePath}/cart` as `/${string}`}
-                  prefetch={false}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setIsCartOpen(true);
-                  }}
-                  className="ogabassey-navbar__icon-link"
-                >
-                  <ShoppingCart size={22} aria-hidden="true" />
-                  <span className="sr-only">
-                    {visibleCartItems > 0
-                      ? `Open cart (${visibleCartItems} ${visibleCartItems === 1 ? 'item' : 'items'})`
-                      : 'Open cart'}
-                  </span>
-                  <span
-                    aria-hidden="true"
-                    className="ogabassey-navbar__cart-badge"
-                    data-visible={visibleCartItems > 0 ? 'true' : undefined}
-                  >
-                    {visibleCartItems}
-                  </span>
-                </Link>
+                <NavbarCartLink basePath={basePath} />
                 <Link
                   href={`${basePath}/account` as `/${string}`}
                   prefetch={false}

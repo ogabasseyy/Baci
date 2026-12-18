@@ -67,16 +67,22 @@ export function useCheckoutShippingQuotes({
   const quoteAbortController = useRef<AbortController | null>(null);
   const resetQuotesForAddressChange = (options?: {
     preserveDeliveryMethod?: boolean;
+    preserveDeliveryCoordinates?: boolean;
+    clearProviderRate?: boolean;
   }) => {
     invalidatePendingQuoteRequests(quoteRequestSequence, quoteAbortController);
     setIsLoadingQuotes(false);
     setResolvedQuoteRequest(null);
+    if (options?.clearProviderRate) {
+      setCheckoutField('selectedProviderRateId', '');
+    }
     resetDeliveryQuotesForAddressChange({
       setDeliveryMethod,
       setSelectedQuoteId,
       setShippingQuotes,
-      clearDeliveryCoordinates: () =>
-        setCheckoutFields({ deliveryCoordinates: null }),
+      clearDeliveryCoordinates: options?.preserveDeliveryCoordinates
+        ? undefined
+        : () => setCheckoutFields({ deliveryCoordinates: null }),
       preserveDeliveryMethod: options?.preserveDeliveryMethod,
     });
   };
@@ -134,7 +140,7 @@ export function useCheckoutShippingQuotes({
             requirePreferredQuoteMatch: currentStep === 'payment',
           }
         )
-      : resetQuotesForAddressChange();
+      : resetQuotesForAddressChange({ preserveDeliveryMethod: true });
 
   const isNewDeliveryAddressReady = isCheckoutDeliveryAddressReady({
     address: newAddressStreet,
@@ -181,7 +187,13 @@ export function useCheckoutShippingQuotes({
       deliveryMethod === 'airport'
     ) {
       if (!merchantId) {
-        resetQuotesForAddressChange();
+        invalidatePendingQuoteRequests(
+          quoteRequestSequence,
+          quoteAbortController
+        );
+        setIsLoadingQuotes(false);
+        setResolvedQuoteRequest(null);
+        setShippingQuotes([]);
         return;
       }
 

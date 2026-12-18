@@ -67,9 +67,10 @@ jest.mock('react-native-reanimated', () => {
     Extrapolate: { CLAMP: 'clamp' },
     FadeIn: { duration: () => ({}) },
     interpolate: () => 0,
+    useAnimatedReaction: jest.fn(),
     useAnimatedScrollHandler: () => jest.fn(),
     useAnimatedStyle: () => ({}),
-    useSharedValue: () => ({ value: 0 }),
+    useSharedValue: () => ({ get: () => 0, set: jest.fn(), value: 0 }),
     withTiming: (value: unknown) => value,
   };
 });

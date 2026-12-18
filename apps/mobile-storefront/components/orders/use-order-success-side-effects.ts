@@ -6,7 +6,21 @@ import { SERVER_CONFIRMED_ORDER_NOTIFICATION_METHODS } from '@/services/payment-
 import { scheduleLocalNotification } from '@/services/push-notifications';
 import { useOrderSuccessPermissionFlow } from './use-order-success-permission-flow';
 
+// Async-settlement methods can reach /order-success before payment is
+// confirmed (e.g. legacy bank transfer "I've sent the money", or a pending
+// BNPL / Juicyway / Oxygen redirect). Only schedule the local "Order
+// Received!" notification when payment is confirmed.
+const ASYNC_UNCONFIRMED_NOTIFICATION_METHODS = new Set([
+  'bank_transfer',
+  'credit_direct',
+  'credpal',
+  'juicyway',
+  'klump',
+  'oxygen',
+]);
+
 interface OrderSuccessSideEffectsInput {
+  isPaymentConfirmed?: boolean;
   isReconciliation: boolean;
   /**
    * Whether the deferred-order status is authoritative yet (and no
@@ -29,6 +43,7 @@ interface OrderSuccessSideEffectsInput {
 // permission soft-ask. Extracted from OrderSuccessScreen so the screen
 // stays under the 300-line limit; behavior is unchanged.
 export function useOrderSuccessSideEffects({
+  isPaymentConfirmed = false,
   isReconciliation,
   statusAuthoritative,
   orderId,
@@ -73,6 +88,13 @@ export function useOrderSuccessSideEffects({
       return;
     }
 
+    if (
+      ASYNC_UNCONFIRMED_NOTIFICATION_METHODS.has(paymentMethod) &&
+      !isPaymentConfirmed
+    ) {
+      return;
+    }
+
     const notificationOrderNumber = orderNumber?.trim() || orderId.trim();
     if (!notificationOrderNumber) {
       return;
@@ -93,6 +115,7 @@ export function useOrderSuccessSideEffects({
       console.warn('Failed to schedule order received notification', error);
     });
   }, [
+    isPaymentConfirmed,
     isReconciliation,
     statusAuthoritative,
     orderId,

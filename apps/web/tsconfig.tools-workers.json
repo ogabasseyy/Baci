@@ -12,10 +12,17 @@
     ]
   },
   "include": [
+    "src/scripts/build-brilstash-catalogue.ts",
+    "src/scripts/manage-brilstash-catalogue.ts",
+    "src/scripts/verify-brilstash-feed.ts",
+    "src/scripts/refresh-brilstash-full.ts",
+    "src/scripts/refresh-brilstash-full.test.ts",
     "../../tools/staging/prefunded-card/treasury-snapshot-cli.ts",
     "../../tools/staging/prefunded-card/treasury-snapshot-cli.test.ts",
     "tools/events/**/*.ts",
     "tools/db/**/*.ts",
+    "tools/imei-vercel-prerender-bypass.ts",
+    "tools/imei-vercel-prerender-bypass.test.ts",
     "tools/piggyvest-capture-replay/**/*.ts",
     "tools/cost/**/*.ts",
     "tools/messaging/**/*.ts",

@@ -3,6 +3,8 @@ import { connection } from 'next/server';
 import { cache } from 'react';
 import { brandAuthorityPageLoader } from '@/lib/storefront-category/load-brand-authority-page';
 import { modelFamilyAuthorityPageLoader } from '@/lib/storefront-category/load-model-family-authority-page';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
+import { isDomainIdentifier } from '@/lib/validation';
 import { BrandAuthorityPageContent } from '../../brand-authority-page-content';
 
 export interface ModelFamilyPageRouteProps {
@@ -44,8 +46,14 @@ async function loadIndexableModelFamilyPage(props: ModelFamilyPageRouteProps) {
 }
 
 async function renderModelFamilyPage(props: ModelFamilyPageRouteProps) {
-  await connection();
   const { page, merchantSlug } = await loadIndexableModelFamilyPage(props);
+  if (isStorefrontUnpublished(page.merchant)) {
+    return null;
+  }
+  if (isDomainIdentifier(merchantSlug)) {
+    return <BrandAuthorityPageContent page={{ ...page, pathPrefix: '' }} />;
+  }
+  await connection();
   const pathPrefix = await brandAuthorityPageLoader.getStorefrontPathPrefix(
     merchantSlug,
     page.merchant.slug

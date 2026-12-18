@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { bankOfferCheckoutReferenceStorage } from '../bank-offer-checkout-reference-storage';
 import { paymentDispatchContext } from './checkout-payment-dispatch-context.test-support';
 import { completeCheckoutOrder } from './complete-checkout-order';
 import { dispatchCheckoutPayment } from './dispatch-checkout-payment';
@@ -66,6 +67,35 @@ describe('dispatchCheckoutPayment', () => {
       expect(context.capturePaymentStarted).not.toHaveBeenCalled();
     else expect(context.capturePaymentStarted).toHaveBeenCalledWith('ref');
   });
+  it('uses Paystack when the saved order is a bank offer', async () => {
+    const context = paymentDispatchContext();
+    context.paymentMethod = 'korapay';
+    context.order.payment_method = 'bank_card_offer';
+    vi.mocked(initializeCheckoutGateway).mockResolvedValue({
+      success: true,
+      reference: `BCO-${'a'.repeat(32)}`,
+      authorization_url: 'https://checkout.paystack.com/example',
+    });
+
+    vi.mocked(context.redirect).mockImplementationOnce(() => {
+      expect(
+        bankOfferCheckoutReferenceStorage.read(
+          context.merchant.id,
+          context.order.id
+        )
+      ).toBe(`BCO-${'a'.repeat(32)}`);
+    });
+    await dispatchCheckoutPayment(context);
+
+    expect(initializeCheckoutGateway).toHaveBeenCalledWith(
+      expect.objectContaining({ gateway: 'paystack', order: context.order })
+    );
+    expect(context.redirect).toHaveBeenCalledWith(
+      'https://checkout.paystack.com/example'
+    );
+    expect(context.clearCart).not.toHaveBeenCalled();
+  });
+
   it('opens crypto selection using the residual amount and canonical total without initializing a gateway', async () => {
     const context = paymentDispatchContext();
     context.paymentMethod = 'juicyway';
@@ -158,6 +188,55 @@ describe('dispatchCheckoutPayment', () => {
     vi.mocked(openCheckoutCredpal).mock.calls[0][0].releaseSubmitLock();
     expect(context.isOrderInFlightRef.current).toBe(false);
     expect(context.clearCart).not.toHaveBeenCalled();
+  });
+  it('opens CredPal without awaiting analytics modules and loads them on callback', async () => {
+    vi.resetModules();
+    let resolveCompleted!: (m: {
+      captureCheckoutPaymentCompleted: unknown;
+    }) => void;
+    let resolveFailed!: (m: { captureCheckoutPaymentFailed: unknown }) => void;
+    const completedSpy = vi.fn();
+    const failedSpy = vi.fn();
+    const openIsolatedCredpal = vi.fn();
+    vi.doMock('./open-checkout-credpal', () => ({
+      openCheckoutCredpal: openIsolatedCredpal,
+    }));
+    vi.doMock(
+      '../capture-checkout-payment-completed',
+      () =>
+        new Promise<{ captureCheckoutPaymentCompleted: unknown }>((r) => {
+          resolveCompleted = r;
+        })
+    );
+    vi.doMock(
+      '../capture-checkout-payment-failed',
+      () =>
+        new Promise<{ captureCheckoutPaymentFailed: unknown }>((r) => {
+          resolveFailed = r;
+        })
+    );
+
+    const { dispatchCheckoutPayment: dispatchIsolated } = await import(
+      './dispatch-checkout-payment'
+    );
+    const context = paymentDispatchContext();
+    context.paymentMethod = 'credpal';
+    await dispatchIsolated(context);
+    expect(openIsolatedCredpal).toHaveBeenCalledOnce();
+    const options = openIsolatedCredpal.mock.calls[0][0];
+    options.onPaymentCompleted('cred-ref');
+    options.onPaymentFailed();
+    await vi.waitFor(() => {
+      expect(resolveCompleted).toBeTypeOf('function');
+      expect(resolveFailed).toBeTypeOf('function');
+    });
+    resolveCompleted({ captureCheckoutPaymentCompleted: completedSpy });
+    resolveFailed({ captureCheckoutPaymentFailed: failedSpy });
+    await vi.waitFor(() => expect(completedSpy).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(failedSpy).toHaveBeenCalledOnce());
+    vi.doUnmock('./open-checkout-credpal');
+    vi.doUnmock('../capture-checkout-payment-completed');
+    vi.doUnmock('../capture-checkout-payment-failed');
   });
   it.each([
     'invoice',

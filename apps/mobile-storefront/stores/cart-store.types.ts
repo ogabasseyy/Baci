@@ -7,8 +7,11 @@ export interface CartItem {
   variant_attributes?: Record<string, string>;
   name: string;
   brand?: string;
+  category?: string;
+  category_slug?: string;
+  is_gift?: boolean;
   price: number;
-  /** Catalog unit price retained for a zero-priced quiz voucher line. */
+  /** Unit price before discounts and vouchers, used for merchant shipping rates. */
   catalog_price?: number;
   compare_at_price?: number;
   quantity: number;
@@ -29,6 +32,9 @@ export interface CartItem {
    */
   assurancePendingSetting?: boolean;
   assuranceRate?: number;
+  isSantaOffer?: boolean;
+  /** Grant for importing a local Santa line. Authoritative snapshots omit it. */
+  santaOfferId?: string;
   voucher_token?: string;
   voucher_award_id?: string;
 }

@@ -2,7 +2,10 @@ import { router } from 'expo-router';
 import { showAppAlert } from '@/components/ui/show-app-alert';
 import { initializeSavingsAuthorization } from '@/lib/customer-savings';
 import type { UseStartSavingsSubmitInput } from './run-savings-goal-submission';
-import { getErrorMessage } from './start-savings-controller.utils';
+import {
+  getErrorMessage,
+  getSavingsStartReturnTo,
+} from './start-savings-controller.utils';
 
 const CARD_AUTHORIZATION_AMOUNT = 100;
 
@@ -18,7 +21,10 @@ export async function runSavingsCardAuthorization(
       merchantSlug: input.activeMerchantSlug,
     });
     if (!isCurrent()) return;
+    // The single review sheet holds the card picker: close it fully (both
+    // flags) so it never stays on top of the Paystack screen.
     input.setShowFundingModal(false);
+    input.setShowPreviewModal(false);
     router.push({
       pathname: '/payment-gateway',
       params: {
@@ -28,7 +34,7 @@ export async function runSavingsCardAuthorization(
         merchantSlug: input.activeMerchantSlug,
         paymentKind: 'savings_auth',
         reference: result.reference,
-        returnTo: '/wallet/savings/start',
+        returnTo: getSavingsStartReturnTo(input.santaTargetPercent),
       },
     });
   } catch (error) {

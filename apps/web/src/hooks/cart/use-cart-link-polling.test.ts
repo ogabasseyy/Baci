@@ -14,6 +14,7 @@ vi.mock('./cart-storage', () => ({
 }));
 vi.mock('./shared-cart-hook-support', () => ({
   FALLBACK_POLL_MS: 1,
+  PROVISION_RETRY_MS: 1,
   RECONCILE_POLL_MS: 1,
   jittered: (ms: number) => ms,
 }));

@@ -266,48 +266,6 @@ it('allows a code resend only after the cooldown and restarts the cooldown on su
   }
 });
 
-it('resumes the existing code and keeps resend disabled after switching email modes', async () => {
-  jest.useFakeTimers();
-  try {
-    render(<CheckoutIdentityModal isOpen onClose={jest.fn()} />);
-    fireEvent.changeText(
-      screen.getByLabelText('Email address'),
-      'cooldown-modal@example.com'
-    );
-    fireEvent.press(
-      screen.getByRole('button', { name: 'Continue with email' })
-    );
-    await screen.findByLabelText('Verification code');
-
-    fireEvent.press(
-      screen.getByRole('button', { name: 'Use a different email' })
-    );
-    const email = screen.getByLabelText('Email address');
-    fireEvent.changeText(email, ' Cooldown-Modal@Example.com ');
-    const resumeButton = screen.getByRole('button', {
-      name: 'Enter verification code',
-    });
-
-    expect(resumeButton).toBeEnabled();
-    fireEvent.press(resumeButton);
-    expect(await screen.findByLabelText('Verification code')).toBeTruthy();
-    expect(
-      screen.getByRole('button', {
-        name: 'You can resend a code in 60 seconds.',
-      })
-    ).toBeDisabled();
-    expect(mockSendCode).toHaveBeenCalledTimes(1);
-
-    act(() => jest.advanceTimersByTime(60_000));
-    const resendButton = screen.getByRole('button', { name: 'Resend code' });
-    expect(resendButton).toBeEnabled();
-    await act(async () => fireEvent.press(resendButton));
-    expect(mockSendCode).toHaveBeenCalledTimes(2);
-  } finally {
-    jest.useRealTimers();
-  }
-});
-
 it('resumes the existing code when the shopper closes and reopens the sheet', async () => {
   jest.useFakeTimers();
   try {

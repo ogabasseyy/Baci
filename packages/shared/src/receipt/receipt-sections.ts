@@ -1,12 +1,12 @@
-import { escapeHtml, escapeJsString } from './escape-html';
+import { escapeHtml } from './escape-html';
 import { canonicalizeTransactionPaymentMethod } from './manual-order-document-gates';
 import {
   reconcileAssuranceTaxSubtotals,
   sumAssuranceFeeTotals,
 } from './receipt-assurance';
+import { formatReceiptPaymentMethod } from './receipt-document';
 import {
   getReceiptDisplaySubtotal,
-  getReceiptVatRate,
   type MoneyFormatter,
   shouldShowVatLine,
 } from './receipt-money';
@@ -22,19 +22,21 @@ export function renderLogoHtml(
   svgXml: string | undefined
 ): string {
   const safeStoreName = escapeHtml(storeName);
+  const sellerName = `<div class="logo-fallback">${safeStoreName}</div>`;
   if (svgXml) {
-    return `<div class="logo-svg">${sanitizeSvg(svgXml)}</div>`;
+    return `<div class="logo-frame logo-frame-verified"><div class="logo-svg">${sanitizeSvg(svgXml)}</div></div>${sellerName}`;
   }
 
   if (merchant.logo_url) {
-    const fallbackLogoUrl = `https://placehold.co/200x80?text=${encodeURIComponent(
-      storeName
-    )}`;
-    const fallbackLogoUrlForJs = escapeHtml(escapeJsString(fallbackLogoUrl));
-    return `<img src="${escapeHtml(merchant.logo_url)}" alt="${safeStoreName}" class="logo-img" style="display: block !important;" onerror="this.src='${fallbackLogoUrlForJs}'">`;
+    const isVerifiedInlineLogo =
+      /^data:image\/(?:png|jpe?g|webp);base64,/i.test(merchant.logo_url);
+    const frameClass = isVerifiedInlineLogo
+      ? 'logo-frame logo-frame-verified'
+      : 'logo-frame';
+    return `<div class="${frameClass}"><img src="${escapeHtml(merchant.logo_url)}" alt="${safeStoreName}" class="logo-img" style="display: block !important;"></div>${sellerName}`;
   }
 
-  return `<div class="logo-fallback">${safeStoreName}</div>`;
+  return sellerName;
 }
 
 export function renderFinancialSummaryLines(
@@ -42,7 +44,8 @@ export function renderFinancialSummaryLines(
   merchant: ReceiptMerchant,
   formatMoney: MoneyFormatter,
   statusColor: string,
-  isPaid: boolean
+  isPaid: boolean,
+  isReceipt: boolean
 ): string[] {
   const summaryLines: string[] = [
     `<div class="sum-row"><span>Subtotal</span><span>${formatMoney(getReceiptDisplaySubtotal(order, merchant))}</span></div>`,
@@ -52,9 +55,11 @@ export function renderFinancialSummaryLines(
     summaryLines.push(
       `<div class="sum-row"><span>Shipping</span><span>${formatMoney(order.shipping_fee)}</span></div>`
     );
-  } else {
+  }
+
+  if ((order.gift_wrapping_fee ?? 0) > 0) {
     summaryLines.push(
-      '<div class="sum-row"><span>Shipping</span><span style="color:#059669;font-weight:600;">Free</span></div>'
+      `<div class="sum-row"><span>Gift Wrapping</span><span>${formatMoney(order.gift_wrapping_fee ?? 0)}</span></div>`
     );
   }
 
@@ -65,8 +70,19 @@ export function renderFinancialSummaryLines(
   }
 
   if (shouldShowVatLine(order, merchant)) {
-    const vatRate = getReceiptVatRate(merchant, order.currency);
-    const vatLabel = escapeHtml(vatRate !== null ? `VAT (${vatRate}%)` : 'VAT');
+    // Receipts disclose the stored amount only. Invoice tax rows are mutable.
+    const chargedRows = isReceipt
+      ? undefined
+      : order.tax_subtotals?.filter((row) => row && (row.tax_amount ?? 0) > 0);
+    const vatRate = chargedRows?.[0]?.vat_rate;
+    const singleHistoricalRate =
+      typeof vatRate === 'number' &&
+      Number.isFinite(vatRate) &&
+      vatRate > 0 &&
+      chargedRows?.every((row) => row?.vat_rate === vatRate);
+    const vatLabel = escapeHtml(
+      singleHistoricalRate ? `VAT (${vatRate}%)` : 'VAT'
+    );
     summaryLines.push(
       `<div class="sum-row"><span>${vatLabel}</span><span>${formatMoney(order.tax_amount)}</span></div>`
     );
@@ -74,7 +90,7 @@ export function renderFinancialSummaryLines(
 
   summaryLines.push('<div class="sum-divider"></div>');
   summaryLines.push(
-    `<div class="sum-row sum-total"><span>Total</span><span>${formatMoney(order.total)}</span></div>`
+    `<div class="sum-row sum-total${isPaid ? ' sum-highlight' : ''}"><span>Total</span><span>${formatMoney(order.total)}</span></div>`
   );
 
   if (!isPaid) {
@@ -84,7 +100,7 @@ export function renderFinancialSummaryLines(
       );
     }
     summaryLines.push(
-      `<div class="sum-row sum-due"><span>Balance Due</span><span style="color:${statusColor};font-weight:800;">${formatMoney(order.balance)}</span></div>`
+      `<div class="sum-row sum-due sum-highlight"><span>Balance Due</span><span style="color:${statusColor};font-weight:800;">${formatMoney(order.balance)}</span></div>`
     );
   }
 
@@ -114,11 +130,16 @@ export function renderPaymentHistoryHtml(
               year: 'numeric',
               timeZone: 'Africa/Lagos',
             });
+      const recordedMethod = canonicalizeTransactionPaymentMethod(
+        tx.metadata?.payment_method
+      );
       const method =
-        canonicalizeTransactionPaymentMethod(tx.metadata?.payment_method) ||
-        tx.description ||
-        'Payment';
-      return `<tr><td>${txDate}</td><td>${escapeHtml(method)}</td><td style="text-align:right;font-weight:600;color:#059669;">${formatMoney(tx.amount)}</td></tr>`;
+        recordedMethod &&
+        ['bank_transfer', 'cash', 'pos'].includes(recordedMethod)
+          ? formatReceiptPaymentMethod(recordedMethod, true)
+          : recordedMethod || tx.description || 'Payment';
+      const refund = tx.transaction_type === 'refund';
+      return `<tr><td>${txDate}</td><td>${escapeHtml(refund ? `Refund · ${method}` : method)}</td><td style="text-align:right;font-weight:600;color:${refund ? '#b91c1c' : '#059669'};">${formatMoney(refund ? -tx.amount : tx.amount)}</td></tr>`;
     })
     .join('');
 
@@ -140,7 +161,7 @@ export function renderVatBreakdownHtml(
   // Like the emailed PDF (VAT Breakdown table): invoices and proformas
   // with stored subtotal rows show category totals plus exemption text.
   // Receipts never render it; absent rows render nothing.
-  const rows = Array.isArray(order.tax_subtotals) ? order.tax_subtotals : [];
+  const rows = order.tax_subtotals?.filter((row) => row != null) ?? [];
   if (isPaid || rows.length === 0) return '';
   // VAT-free assurance premiums never appear in the stored subtotals:
   // reconcile a copy like the emailed PDF so preview totals match it

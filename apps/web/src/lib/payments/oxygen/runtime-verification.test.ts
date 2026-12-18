@@ -83,7 +83,10 @@ it('retains an eligibility service failure without treating it as pending or a d
   expect(result.state.eligible).toBeUndefined();
   expect(result.state.eligibleAmount).toBeUndefined();
   expect(result.stage).toBe('eligibility_required');
-  expect(JSON.stringify(result.state)).not.toContain('Failed to fetch');
+  expect(result.state).not.toHaveProperty('message');
+  expect(result.state.eligibilityFailureExplanation).toBe(
+    'Failed to fetch loan history. Please try again later.'
+  );
 });
 it('replaces a failed eligibility status when Oxygen confirms eligibility on retry', async () => {
   const call = vi.fn().mockResolvedValue({

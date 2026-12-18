@@ -47,7 +47,8 @@ describe('useCheckoutRedvaultAvailability', () => {
       'merchant',
       '11111111-1111-4111-8111-111111111111',
       'customer:authenticated:4:11111111-1111-4111-8111-111111111111:1:::',
-      'customer:customer:11111111-1111-4111-8111-111111111111:1:::'
+      'customer:customer:11111111-1111-4111-8111-111111111111:1:::',
+      false
     );
     expect(result.current.availability.available).toBe(true);
     expect(result.current.waitForResolvedAuthenticated).toBe(
@@ -223,7 +224,8 @@ describe('useCheckoutRedvaultAvailability', () => {
       'merchant',
       '11111111-1111-4111-8111-111111111111',
       'customer:authenticated:7:11111111-1111-4111-8111-111111111111:1:::',
-      'customer:account-9:11111111-1111-4111-8111-111111111111:1:::'
+      'customer:account-9:11111111-1111-4111-8111-111111111111:1:::',
+      false
     );
     expect(result.current.waitForResolvedAuthenticated).toBe(
       waitForResolvedAuthenticated

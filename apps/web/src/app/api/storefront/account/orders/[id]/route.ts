@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { authenticateApiRequest } from '@/lib/api-auth';
+import { loadOxygenOrderNetPayable } from '@/lib/payments/oxygen/load-oxygen-order-net-payable';
 import {
   getStorefrontAccountDocumentData,
   StorefrontAccountDocumentError,
@@ -49,9 +50,30 @@ export async function GET(
       userId: auth.user.id,
       merchantSlug: parsedQuery.data.merchantSlug,
       orderId: parsedParams.data.id,
+      view: 'order',
     });
 
-    return NextResponse.json({ order: data.order });
+    const netPayable =
+      data.order.payment_method === 'oxygen'
+        ? await loadOxygenOrderNetPayable({
+            supabase: auth.supabase,
+            userId: auth.user.id,
+            merchantSlug: parsedQuery.data.merchantSlug,
+            orderId: parsedParams.data.id,
+            order: {
+              total: data.order.total,
+              amount_paid: data.order.amount_paid,
+              payment_status: data.order.payment_status,
+            },
+          })
+        : null;
+
+    return NextResponse.json({
+      order:
+        netPayable === null
+          ? data.order
+          : { ...data.order, net_payable: netPayable },
+    });
   } catch (error) {
     return toErrorResponse(error);
   }

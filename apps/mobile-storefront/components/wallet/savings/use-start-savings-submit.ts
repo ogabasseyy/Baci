@@ -4,24 +4,22 @@ import { showAppAlert } from '@/components/ui/show-app-alert';
 import { setClipboardString } from '@/lib/clipboard';
 import { WALLET_TOP_UP_MIN_AMOUNT } from '@/lib/wallet-top-up-constants';
 import { useAuthStore } from '@/stores/auth-store';
+import { confirmPrimaryHeadStartBalance } from './confirm-primary-head-start-balance';
 import {
   handOffToWallet,
   PLAN_ALREADY_CREATED_MESSAGE,
+  PLAN_CREATED_OPEN_WALLET_MESSAGE,
   SIGN_IN_TO_START_SAVINGS_MESSAGE,
 } from './hand-off-to-wallet';
+import { walletHeadStarts } from './pending-wallet-head-start';
 import { runBankTransferContribution } from './run-bank-transfer-contribution';
 import { runSavingsCardAuthorization } from './run-savings-card-authorization';
 import {
   runSavingsGoalSubmission,
   type UseStartSavingsSubmitInput,
 } from './run-savings-goal-submission';
-import {
-  PRIMARY_BALANCE_CHECK_FAILED_MESSAGE,
-  PRIMARY_HEAD_START_SHORT_MESSAGE,
-  primaryHeadStartRefusal,
-  readFreshPrimaryBalanceKobo,
-  wholeNairaHeadStart,
-} from './start-savings-wallet-balance';
+import { getSavingsStartReturnTo } from './start-savings-controller.utils';
+import { wholeNairaHeadStart } from './start-savings-wallet-balance';
 import { useWalletPinPrompt } from './use-wallet-pin-prompt';
 import { validateSavingsInput } from './validate-savings-input';
 
@@ -33,23 +31,30 @@ export function useStartSavingsSubmit(input: UseStartSavingsSubmitInput) {
   // The signed-in account: none blocks a submit, a mid-submit switch cancels.
   const authUserId = useAuthStore((state) => state.user?.id);
   const authUserIdRef = useRef(authUserId);
+  // Bumped on every account change, so switching away and back mid-submit
+  // still cancels that submit.
+  const accountGenerationRef = useRef(0);
   useEffect(() => {
     authUserIdRef.current = authUserId;
+    accountGenerationRef.current += 1;
   }, [authUserId]);
-  // A created plan whose wallet hand-off could not finish, for its account.
-  const pendingHandOffRef = useRef<{
-    goalId: string;
-    userId?: string;
-    contextKey: string;
-  } | null>(null);
+  // A created plan, for its account: one whose wallet hand-off could not
+  // finish (handOff), or one whose submit was cut short by an account switch
+  // before it finished, so the unchanged draft never creates it twice.
+  // Kept per account, so another account's plan never replaces or clears it.
+  const pendingPlansRef = useRef(
+    new Map<string, { goalId: string; contextKey: string; handOff: boolean }>()
+  );
   const contextRef = useRef({ active: true, key: '' });
   const mountedRef = useRef(true);
   const { requestProof, sheetProps: pinSheetProps } = useWalletPinPrompt();
   const contextKey = JSON.stringify([
     input.activeMerchantId,
     input.activeMerchantSlug,
+    input.santaTargetPercent,
     input.selectedProduct,
     input.sourceMode,
+    Boolean(input.isLumpSumMode),
     input.selectedPaymentMethodId,
     input.targetValue,
     input.contributionValue,
@@ -58,6 +63,7 @@ export function useStartSavingsSubmit(input: UseStartSavingsSubmitInput) {
     input.startDate,
     input.maturityDate,
     input.preferredDebitTime,
+    input.interestChoice ?? null, // fixed once the plan exists
   ]);
   useEffect(() => {
     const context = { active: true, key: contextKey };
@@ -78,17 +84,17 @@ export function useStartSavingsSubmit(input: UseStartSavingsSubmitInput) {
     continueInWallet?: boolean;
     /** Confirm a fresh PiggyVest balance covers the head start first. */
     confirmPrimaryBalance?: boolean;
+    /** Move the head start from the wallet as soon as the plan is ready. */
+    payHeadStartFromWallet?: boolean;
   }) => {
     if (submitInFlightRef.current) {
       return;
     }
-
     const validation = validateSavingsInput(input);
     if (!validation.ok) {
       input.setFormError(validation.error);
       return;
     }
-
     if (!authUserIdRef.current) {
       input.setFormError(SIGN_IN_TO_START_SAVINGS_MESSAGE);
       return;
@@ -101,54 +107,34 @@ export function useStartSavingsSubmit(input: UseStartSavingsSubmitInput) {
     };
     const context = contextRef.current;
     const submittingUserId = authUserIdRef.current;
+    const generation = accountGenerationRef.current;
     const stillCurrent = () =>
-      context.active && authUserIdRef.current === submittingUserId;
+      context.active && accountGenerationRef.current === generation;
     // A plan already exists for this account but its head start never moved:
     // only the unchanged wallet hand-off may continue it. Any edit, a dropped
     // head start or another funding choice must not create a second plan or
     // fund that plan with different details.
-    const pending =
-      pendingHandOffRef.current?.userId === submittingUserId
-        ? pendingHandOffRef.current
-        : null;
-    if (
-      pending &&
-      !(options?.continueInWallet && pending.contextKey === context.key)
-    ) {
-      input.setFormError(PLAN_ALREADY_CREATED_MESSAGE);
+    const accountKey = submittingUserId ?? '';
+    const pending = pendingPlansRef.current.get(accountKey) ?? null;
+    // A plan created here whose flow was cut short blocks every further
+    // submit from this account, edited or not, until the screen is left.
+    const handOffRetry =
+      pending?.handOff &&
+      options?.continueInWallet &&
+      pending.contextKey === context.key;
+    if (pending && !handOffRetry) {
+      input.setFormError(
+        pending.handOff
+          ? PLAN_ALREADY_CREATED_MESSAGE
+          : PLAN_CREATED_OPEN_WALLET_MESSAGE
+      );
       release();
       return;
     }
     if (options?.confirmPrimaryBalance) {
-      const headStartRefusal = primaryHeadStartRefusal(
-        input.effectiveInitialContribution,
-        input.targetValue
-      );
-      if (headStartRefusal) {
-        input.setFormError(headStartRefusal);
-        release();
-        return;
-      }
       // Inside the guarded lifecycle: no second submit can start, and an
-      // edit to the plan while the balance is read cancels this one.
-      // A thrown read counts as unconfirmed, so the lock is always released.
-      let balanceKobo: number | null = null;
-      try {
-        balanceKobo = await readFreshPrimaryBalanceKobo(input.activeMerchantId);
-      } catch {
-        balanceKobo = null;
-      }
-      // The wallet's Add to savings sheet moves whole naira, rounding the
-      // prefilled amount up: check the amount that will actually move.
-      const headStartKobo =
-        wholeNairaHeadStart(input.effectiveInitialContribution) * 100;
-      const refusal =
-        balanceKobo === null
-          ? PRIMARY_BALANCE_CHECK_FAILED_MESSAGE
-          : balanceKobo < headStartKobo
-            ? PRIMARY_HEAD_START_SHORT_MESSAGE
-            : null;
-      // An edit or a different account during the read drops this one.
+      // edit to the plan or another account during the read drops this one.
+      const refusal = await confirmPrimaryHeadStartBalance(input);
       const current = stillCurrent();
       if (refusal || !current) {
         if (refusal && current) input.setFormError(refusal);
@@ -159,7 +145,9 @@ export function useStartSavingsSubmit(input: UseStartSavingsSubmitInput) {
     // The head start moves through PiggyVest from the wallet's Add to
     // savings sheet, prefilled with the amount the customer chose.
     const continueInWallet = (goalId: string, amount: number) => {
-      pendingHandOffRef.current = null;
+      pendingPlansRef.current.delete(accountKey);
+      if (options?.payHeadStartFromWallet)
+        walletHeadStarts.remember(goalId, wholeNairaHeadStart(amount));
       router.replace({
         pathname: '/wallet',
         params: {
@@ -169,14 +157,16 @@ export function useStartSavingsSubmit(input: UseStartSavingsSubmitInput) {
         },
       });
     };
-    const onHandOffPending = (goalId: string) => {
-      pendingHandOffRef.current = {
+    const record = (goalId: string, handOff: boolean) => {
+      pendingPlansRef.current.set(accountKey, {
         goalId,
-        userId: submittingUserId,
         contextKey: context.key,
-      };
+        handOff,
+      });
     };
-    if (pending) {
+    const onHandOffPending = (goalId: string) => record(goalId, true);
+    const onPlanCreated = (goalId: string) => record(goalId, false);
+    if (pending?.handOff) {
       // The plan already exists: retry its hand-off, never create another.
       await handOffToWallet(
         {
@@ -198,11 +188,20 @@ export function useStartSavingsSubmit(input: UseStartSavingsSubmitInput) {
           ? continueInWallet
           : undefined,
         onHandOffPending,
+        onPlanCreated,
         submittingUserId,
       },
       validation,
       stillCurrent
-    ).finally(release);
+    ).finally(() => {
+      // Finished on screen: the plan is shown, so its record is done with.
+      if (
+        stillCurrent() &&
+        pendingPlansRef.current.get(accountKey)?.handOff === false
+      )
+        pendingPlansRef.current.delete(accountKey);
+      release();
+    });
   };
 
   const submitBankTransferContribution = async () => {
@@ -286,12 +285,13 @@ export function useStartSavingsSubmit(input: UseStartSavingsSubmitInput) {
         Math.ceil(maxNeeded)
       );
 
+      input.setShowTransferModal(false);
       return router.push({
         pathname: '/wallet',
         params: {
           action: 'fund',
           requiredAmount: String(requiredAmount),
-          returnTo: '/wallet/savings/start',
+          returnTo: getSavingsStartReturnTo(input.santaTargetPercent),
         },
       });
     },

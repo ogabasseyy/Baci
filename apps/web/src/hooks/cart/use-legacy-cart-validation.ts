@@ -4,11 +4,6 @@ import type { Dispatch, RefObject, SetStateAction } from 'react';
 import { useEffect, useRef } from 'react';
 import { logger } from '@/lib/logger';
 import type { CartItem } from './cart-types';
-import {
-  applyValidationResults,
-  createCartHash,
-  validateStorefrontCart,
-} from './storefront-cart-validation';
 
 /**
  * Debounced legacy price validation. Skipped while delegated (server
@@ -42,16 +37,20 @@ export function useLegacyCartValidation({
     if (delegated) return;
     if (!isHydrated || !isValidationActivated || cart.length === 0) return;
 
-    const cartHash = createCartHash(cart);
-    if (cartHash === lastValidatedCartHashRef.current) {
-      return;
-    }
-
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
-      lastValidatedCartHashRef.current = cartHash;
-
       try {
+        const {
+          applyValidationResults,
+          createCartHash,
+          validateStorefrontCart,
+        } = await import('./storefront-cart-validation');
+        if (controller.signal.aborted) return;
+
+        const cartHash = createCartHash(cart);
+        if (cartHash === lastValidatedCartHashRef.current) return;
+        lastValidatedCartHashRef.current = cartHash;
+
         const validation = await validateStorefrontCart(
           cart,
           controller.signal

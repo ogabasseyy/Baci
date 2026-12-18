@@ -1,10 +1,11 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { useShallow } from 'zustand/react/shallow';
 import { useWallet } from '@/hooks/use-wallet';
 import { CONFIG } from '@/lib/config';
 import { pickMerchantId } from '@/lib/pick-merchant-id';
+import type { SantaPlanSetup } from '@/lib/santa-savings';
 import { useAuthStore } from '@/stores/auth-store';
+import { useSavingsTermsAcceptance } from './savings-terms-acceptance';
 import {
   deriveStartSavingsAmounts,
   formatDateInput,
@@ -24,48 +25,42 @@ import { useSavingsPlanFunding } from './use-savings-plan-funding';
 import { useStartSavingsAccountReset } from './use-start-savings-account-reset';
 import { useStartSavingsFormFlow } from './use-start-savings-form-flow';
 import { useStartSavingsPaymentMethods } from './use-start-savings-payment-methods';
+import { useStartSavingsPrimarySetup } from './use-start-savings-primary-setup';
 import { useStartSavingsProductSearch } from './use-start-savings-product-search';
 import { useStartSavingsProductSelection } from './use-start-savings-product-selection';
+import { useStartSavingsSheets } from './use-start-savings-sheets';
 import { useStartSavingsSubmit } from './use-start-savings-submit';
 import { useStartSavingsVariantSelection } from './use-start-savings-variant-selection';
 
-const DEFAULT_PREFERRED_DEBIT_TIME = '06:20';
-
-export function useStartSavingsController() {
+export function useStartSavingsController(santa?: SantaPlanSetup) {
   const [goalIdempotencyKey, setGoalIdempotencyKey] = useState<string | null>(
     null
   );
   const params = useLocalSearchParams<SavingsSearchParams>();
-  const { merchantId, userId } = useAuthStore(
-    useShallow((state) => ({
-      merchantId: state.merchantId,
-      userId: state.user?.id,
-    }))
-  );
+  const merchantId = useAuthStore((state) => state.merchantId);
+  const userId = useAuthStore((state) => state.user?.id);
   const { data: walletData, isRefetching, refetch } = useWallet();
   const [searchValue, setSearchValue] = useState('');
   const [contributionAmount, setContributionAmount] = useState('');
   const [frequency, setFrequency] = useState<SavingsFrequency>('daily');
-  const [preferredDebitTime, setPreferredDebitTime] = useState(
-    DEFAULT_PREFERRED_DEBIT_TIME
-  );
-  const [startDate, setStartDate] = useState(getTodayIsoDate());
+  const [preferredDebitTime, setPreferredDebitTime] = useState('08:00');
+  const [regularStartDate, setStartDate] = useState(getTodayIsoDate);
+  const startDate = santa?.today ?? regularStartDate;
   const [initialContributionEnabled, setInitialContributionEnabled] =
     useState(false);
   const [initialContributionAmount, setInitialContributionAmount] =
     useState('');
+  const [isLumpSumMode, setIsLumpSumMode] = useState(false);
   const operation = useInitialContributionOperation();
-  const [acceptsNonWithdrawableTerms, setAcceptsNonWithdrawableTerms] =
-    useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [showPreviewModal, setShowPreviewModal] = useState(false);
-  const [showFundingModal, setShowFundingModal] = useState(false);
-  const [showTransferModal, setShowTransferModal] = useState(false);
-  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [acceptsNonWithdrawableTerms, setAcceptsNonWithdrawableTerms] =
+    useSavingsTermsAcceptance(setFormError);
+  const sheets = useStartSavingsSheets();
   const [createdGoalId, setCreatedGoalId] = useState<string | null>(null);
   const [selectedFundingOption, setSelectedFundingOption] =
     useState<SavingsFundingOption>('wallet');
-  const [sourceMode, setSourceMode] = useState<SavingsSourceMode>('manual');
+  const [chosenSourceMode, setSourceMode] =
+    useState<SavingsSourceMode>('manual');
   const { debouncedSearch, isProductsLoading, products, resolveProduct } =
     useStartSavingsProductSearch({ params, searchValue });
   const {
@@ -84,6 +79,17 @@ export function useStartSavingsController() {
   });
   const activeMerchantId = pickMerchantId(merchantId, CONFIG.MERCHANT_ID);
   const activeMerchantSlug = CONFIG.MERCHANT_SLUG?.trim() || undefined;
+  const { balance: safeWalletBalance, primaryWallet } =
+    resolveStartSavingsWalletBalance(walletData?.wallet);
+  const primarySetup = useStartSavingsPrimarySetup({
+    activeMerchantId: activeMerchantId ?? undefined,
+    primaryWallet,
+    userId,
+    wallet: walletData?.wallet,
+  });
+  const allowAutoDebit =
+    primarySetup.allowAutoDebit && (!santa || santa.autoDebitEnabled);
+  const sourceMode = allowAutoDebit ? chosenSourceMode : 'manual';
   const {
     isLoadingPaymentMethods,
     paymentMethodsError,
@@ -96,8 +102,6 @@ export function useStartSavingsController() {
     activeMerchantSlug,
     sourceMode,
   });
-  const { balance: safeWalletBalance, primaryWallet } =
-    resolveStartSavingsWalletBalance(walletData?.wallet);
   const fundingAccount = walletData?.wallet.funding_account ?? null;
   const { selectVariantOption, variantOptionGroups } =
     useStartSavingsVariantSelection({
@@ -113,11 +117,13 @@ export function useStartSavingsController() {
     targetValue,
     targetAmount,
     initialContributionValue,
-    maturityDate,
+    maturityDate: regularMaturityDate,
     effectiveInitialContribution,
     requiredTopUpAmount,
   } = deriveStartSavingsAmounts({
-    contributionAmount,
+    contributionAmount: isLumpSumMode
+      ? initialContributionAmount
+      : contributionAmount,
     frequency,
     initialContributionAmount,
     initialContributionEnabled,
@@ -126,16 +132,14 @@ export function useStartSavingsController() {
     selectedProduct,
     startDate,
   });
+  const maturityDate = santa?.deadline ?? regularMaturityDate;
   useStartSavingsAccountReset(userId, {
     setCreatedGoalId,
     setGoalIdempotencyKey,
     setInitialContributionIdempotencyKey:
       operation.setInitialContributionIdempotencyKey,
     setFormError,
-    setShowFundingModal,
-    setShowPreviewModal,
-    setShowSuccessModal,
-    setShowTransferModal,
+    ...sheets,
   });
   const {
     fetchExistingPlanFunding,
@@ -168,6 +172,7 @@ export function useStartSavingsController() {
     effectiveInitialContribution,
     frequency,
     fundingAccount,
+    isLumpSumMode,
     setCreatedGoalId,
     ...operation,
     maturityDate,
@@ -175,31 +180,31 @@ export function useStartSavingsController() {
     setGoalIdempotencyKey,
     preferredDebitTime,
     refetch,
+    santaTargetPercent: santa?.targetPercent,
     requiredTopUpAmount,
     selectedPaymentMethodId,
     selectedProduct,
     setFormError,
-    setShowFundingModal,
-    setShowPreviewModal,
-    setShowSuccessModal,
-    setShowTransferModal,
+    ...sheets,
     sourceMode,
     startDate,
+    startGoalWalletSetup: primarySetup.startGoalWalletSetup,
+    acceptsNonWithdrawableTerms,
+    interestChoice: primarySetup.formInterestChoice,
+    primaryRail: primarySetup.askInterest,
     targetValue,
     variantId: selectedProduct?.variantId ?? null,
   });
-
-  const {
-    confirmPlanTransfer,
-    handleContinue,
-    handleFundingContinue,
-    handleSourceModeChange,
-  } = useStartSavingsFormFlow({
+  const formFlow = useStartSavingsFormFlow({
     acceptsNonWithdrawableTerms,
+    interestChoice: primarySetup.formInterestChoice,
+    contributionAmount,
     contributionValue,
+    initialContributionAmount,
     initialContributionEnabled,
     initialContributionValue,
-    primaryWallet,
+    primaryWallet: primarySetup.askInterest,
+    autoDebitAllowed: allowAutoDebit,
     refetch,
     selectedFundingOption,
     selectedPaymentMethodId,
@@ -208,19 +213,20 @@ export function useStartSavingsController() {
     setFormError,
     setInitialContributionAmount,
     setInitialContributionEnabled,
+    setIsLumpSumMode,
     setPaymentMethodsError,
-    setShowPreviewModal,
-    setShowSuccessModal,
-    setShowTransferModal,
+    ...sheets,
     setSourceMode,
     sourceMode,
     submitSavingsGoal,
     targetValue,
   });
-
   return {
+    ...primarySetup,
+    allowAutoDebit,
+    ...sheets,
+    ...formFlow,
     acceptsNonWithdrawableTerms,
-    confirmPlanTransfer,
     contributionAmount,
     contributionValue,
     createdGoalId,
@@ -233,14 +239,12 @@ export function useStartSavingsController() {
     fundingAccount,
     goToWallet,
     handleAuthorizeSavingsCard,
-    handleContinue,
     handleCopyFundingAccount,
-    handleFundingContinue,
-    handleSourceModeChange,
     initialContributionAmount,
     initialContributionEnabled,
     isAuthorizingCard,
     isLoadingPaymentMethods,
+    isLumpSumMode,
     isProductsLoading,
     isRefetching,
     isSubmitting,
@@ -253,10 +257,13 @@ export function useStartSavingsController() {
     planFundingStatusCode,
     planFundingRequiresBvn,
     preferredDebitTime,
+    primaryWallet: primarySetup.askInterest,
     products,
     refetch,
     requiredTopUpAmount,
     safeWalletBalance,
+    santaClosesAt: santa?.closesAt,
+    santaTargetPercent: santa?.targetPercent,
     savedPaymentMethods,
     searchValue,
     selectProduct,
@@ -281,13 +288,7 @@ export function useStartSavingsController() {
     setSearchValue,
     setSelectedFundingOption,
     setSelectedPaymentMethodId,
-    setShowFundingModal,
-    setShowPreviewModal,
     setStartDate: (value: string) => setStartDate(formatDateInput(value)),
-    showFundingModal,
-    showPreviewModal,
-    showSuccessModal,
-    showTransferModal,
     sourceMode,
     startDate,
     submitSavingsGoal,

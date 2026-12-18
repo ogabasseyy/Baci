@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { BUILDER_PILOT_MCP_ORIGIN } from '@/lib/builder-connector/resource';
 import { generateCSP, generateCspNonce } from '@/lib/proxy/csp';
 import { isLocalhost } from '@/lib/proxy/host';
-import { sanitizeProxyRedirectPath } from '@/lib/proxy/request-classification';
+import {
+  hasStorefrontAuthSessionHint,
+  sanitizeProxyRedirectPath,
+} from '@/lib/proxy/request-classification';
 import { buildProxyRequestHeaders } from '@/lib/proxy/request-headers';
 import { applySecurityHeaders } from '@/lib/proxy/response-headers';
 import { getRouteType } from '@/lib/proxy/routing-policy';
@@ -51,12 +55,31 @@ export async function runSessionRoutingStage(
   const initialResponse = NextResponse.next({
     request: { headers: requestHeaders },
   });
+
+  if (isAuthRoute && !hasStorefrontAuthSessionHint(request)) {
+    return applySecurityHeaders(
+      initialResponse,
+      pathname,
+      userAgent,
+      routeType,
+      isLocal,
+      nonce,
+      undefined,
+      hostname
+    );
+  }
+
   const { supabaseResponse, user } = await updateSession(
     modifiedRequest,
     initialResponse
   );
 
-  if (isProtectedRoute && !user) {
+  // Only this empty shell can request an owner-checked launch from Baci.
+  const pilotShell =
+    process.env.BUILDER_PRIVATE_PILOT === '1' &&
+    request.nextUrl.origin === BUILDER_PILOT_MCP_ORIGIN &&
+    pathname === '/builder/experience/preview';
+  if (isProtectedRoute && !user && !pilotShell) {
     const url = request.nextUrl.clone();
     url.pathname = '/login';
     url.search = '';

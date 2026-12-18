@@ -1,3 +1,4 @@
+import { fetchWithCsrf } from '@/lib/api-client';
 import type { buildCheckoutOrderRequest } from '../build-checkout-order-request';
 import type { RedvaultQuoteSummary } from '../components/redvault/RedvaultPaymentOption';
 import type { ResolvePendingCheckoutOrderResult } from '../pending-checkout-order';
@@ -39,17 +40,18 @@ export interface SubmitCheckoutOrderOptions {
   orderRequest: ReturnType<typeof buildCheckoutOrderRequest>;
   paymentMethod: PaymentMethod;
   total: number;
+  recoverSavedOffer?: boolean;
   /** Removes only lines the server rejects as irredeemable. */
   onVoucherRejected: (errorData: CheckoutOrderErrorData) => void;
   /** Clears a persisted snapshot/key that cannot safely be replayed. */
   onPendingOrderInvalidated: () => Promise<void>;
-  onShippingRateRejected: () => void;
+  onShippingRateRejected: (code?: string) => void;
   getOrderErrorMessage: (errorData: CheckoutOrderErrorData) => string;
   onBeforeBoundRedvaultSend?: (attempt: {
     idempotencyKey: string;
     orderRequest: ReturnType<typeof buildCheckoutOrderRequest>;
   }) => void;
-  request?: typeof fetch;
+  request?: (url: string, init?: RequestInit) => Promise<Response>;
 }
 
 export interface SubmittedCheckoutOrder {
@@ -65,7 +67,16 @@ const SHIPPING_RATE_REJECTION_CODES = new Set([
   'SHIPPING_RATE_INVALID',
   'SHIPPING_RATE_ZONE_MISMATCH',
   'SHIPPING_RATE_CONDITION_UNMET',
+  'SHIPPING_QUOTE_REQUIRED',
 ]);
+
+function isShippingRejectionCode(code: string): boolean {
+  if (SHIPPING_RATE_REJECTION_CODES.has(code)) return true;
+  return (
+    code.startsWith('INTERNATIONAL_QUOTE_') &&
+    code !== 'INTERNATIONAL_QUOTE_LOOKUP_FAILED'
+  );
+}
 
 function getErrorCode(errorData: CheckoutOrderErrorData): string {
   if (
@@ -74,6 +85,25 @@ function getErrorCode(errorData: CheckoutOrderErrorData): string {
     typeof (errorData as { code?: unknown }).code === 'string'
   ) {
     return (errorData as { code: string }).code;
+  }
+  return '';
+}
+
+function getShippingRejectionCode(errorData: CheckoutOrderErrorData): string {
+  if (errorData && typeof errorData === 'object') {
+    const record = errorData as { code?: unknown; details?: unknown };
+    const codeCandidate =
+      typeof record.code === 'string' ? record.code.trim().toUpperCase() : '';
+    if (isShippingRejectionCode(codeCandidate)) {
+      return codeCandidate;
+    }
+    const detailsCandidate =
+      typeof record.details === 'string'
+        ? record.details.trim().toUpperCase()
+        : '';
+    if (isShippingRejectionCode(detailsCandidate)) {
+      return detailsCandidate;
+    }
   }
   return '';
 }
@@ -106,8 +136,11 @@ export async function submitCheckoutOrder({
   onShippingRateRejected,
   getOrderErrorMessage,
   onBeforeBoundRedvaultSend,
-  request = fetch,
+  request = orderRequest.payment_method === 'bank_card_offer'
+    ? fetchWithCsrf
+    : fetch,
   resolvedPendingOrder,
+  recoverSavedOffer,
 }: SubmitCheckoutOrderOptions): Promise<SubmittedCheckoutOrder> {
   if (
     resolvedPendingOrder.redvaultUnresolved ||
@@ -128,6 +161,11 @@ export async function submitCheckoutOrder({
     };
   }
 
+  if (recoverSavedOffer) {
+    throw new Error(
+      'No payable bank offer attempt was found. Choose another payment option.'
+    );
+  }
   const idempotencyKey = await getIdempotencyKey();
   const requestOptions: RequestInit = {
     method: 'POST',
@@ -185,8 +223,9 @@ export async function submitCheckoutOrder({
       status: response.status,
       errorData,
     });
-    if (SHIPPING_RATE_REJECTION_CODES.has(errorCode)) {
-      onShippingRateRejected();
+    const shippingRejectionCode = getShippingRejectionCode(errorData);
+    if (shippingRejectionCode) {
+      onShippingRateRejected(shippingRejectionCode);
     }
     throw new Error(getOrderErrorMessage(errorData));
   }

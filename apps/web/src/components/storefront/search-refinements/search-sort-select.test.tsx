@@ -13,7 +13,11 @@ describe('search sort select', () => {
       />
     );
     expect(screen.getByText('Sort: Price: low to high')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Sort by'), {
+    const select = screen.getByLabelText('Sort by');
+    expect(select).toHaveAttribute('id');
+    expect(select.getAttribute('id')).toBeTruthy();
+    expect(select).toHaveAttribute('name', 'sort');
+    fireEvent.change(select, {
       target: { value: 'newest' },
     });
     expect(onSortChange).toHaveBeenCalledWith('newest');
@@ -23,5 +27,15 @@ describe('search sort select', () => {
       <SearchSortSelect sort="relevance" pending onSortChange={() => {}} />
     );
     expect(screen.getByText('Updating results…')).toBeInTheDocument();
+  });
+  it('falls back to Relevance when given an unknown sort value', () => {
+    render(
+      <SearchSortSelect
+        sort={'unknown_sort' as never}
+        pending={false}
+        onSortChange={() => {}}
+      />
+    );
+    expect(screen.getByText('Sort: Relevance')).toBeInTheDocument();
   });
 });

@@ -3,12 +3,14 @@ import { deduplicateFacetChoices, isSameFacetChoice } from '@baci/shared/lib';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { type ReactNode, type RefObject, useEffect, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
+import { ShortcutTileBackdrop } from '@/components/storefront/ShortcutTileBackdrop';
 import type Colors from '@/constants/Colors';
 import { styles } from './search-refinement-styles';
 
 interface Props {
   processors?: string[];
   focusGroup?: string;
+  currencyLabel: string;
   conditions?: NonNullable<SearchRefinements['condition']>[];
   brands: string[];
   categories: { id: string; name: string }[];
@@ -34,6 +36,7 @@ interface Props {
 export function SearchRefinementFields({
   processors = [],
   focusGroup = 'price',
+  currencyLabel,
   conditions = ['new', 'used', 'open_box'],
   brands,
   categories,
@@ -76,16 +79,13 @@ export function SearchRefinementFields({
         accessibilityLabel={`${title} options`}
         accessibilityState={{ expanded: expanded === key }}
         onPress={() => setExpanded(expanded === key ? '' : key)}
-        style={{
-          minHeight: 48,
-          paddingHorizontal: 12,
-          borderRadius: 12,
-          backgroundColor: colors.muted,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-        }}
+        style={styles.puzzleChoice}
       >
+        <ShortcutTileBackdrop
+          color={colors.input}
+          shortEdgesOnly
+          shortEdgeWidth={14}
+        />
         <Text style={{ color: colors.text, fontWeight: '600' }}>{title}</Text>
         <Ionicons
           name={expanded === key ? 'chevron-up' : 'chevron-down'}
@@ -137,9 +137,9 @@ export function SearchRefinementFields({
         'price',
         'Price',
         <View>
-          <Text style={labelStyle}>Minimum price (₦)</Text>
+          <Text style={labelStyle}>{`Minimum price (${currencyLabel})`}</Text>
           <TextInput
-            accessibilityLabel="Minimum price (₦)"
+            accessibilityLabel={`Minimum price (${currencyLabel})`}
             keyboardType="decimal-pad"
             style={[
               styles.input,
@@ -151,9 +151,9 @@ export function SearchRefinementFields({
               setError(null);
             }}
           />
-          <Text style={labelStyle}>Maximum price (₦)</Text>
+          <Text style={labelStyle}>{`Maximum price (${currencyLabel})`}</Text>
           <TextInput
-            accessibilityLabel="Maximum price (₦)"
+            accessibilityLabel={`Maximum price (${currencyLabel})`}
             keyboardType="decimal-pad"
             style={[
               styles.input,

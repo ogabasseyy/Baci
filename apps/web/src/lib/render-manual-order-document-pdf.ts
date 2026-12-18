@@ -11,10 +11,14 @@ import type {
   DispatchTransaction,
 } from '@/lib/mark-manual-document-dispatch-started';
 import {
-  generateReceiptPDF,
+  generateReceiptBlob,
   resolveReceiptLogoDataUri,
 } from '@/lib/receipt-pdf-generator';
 import { selectReceiptCompletionDate } from '@/lib/resolve-manual-document-receipt-date';
+import {
+  loadPublicProformaPolicyLinks,
+  loadPublicReceiptPolicyLinks,
+} from '@/lib/storefront-trust/receipt-policy-links';
 import type { manualDocumentMerchantSchema } from '@/schemas/manual-order-document-merchant';
 import type { manualDocumentOrderSchema } from '@/schemas/manual-order-document-order';
 
@@ -70,7 +74,9 @@ export async function renderManualOrderDocumentPdf({
   isPaid,
   pdfDocumentKind,
   invoiceTypeCode,
+  renderDeadline,
 }: {
+  renderDeadline?: number;
   taxRows: readonly unknown[];
   transactionRows: readonly unknown[];
   order: z.infer<typeof manualDocumentOrderSchema>;
@@ -196,10 +202,27 @@ export async function renderManualOrderDocumentPdf({
         }[]
       )
     : null;
-  const logoDataUri = await resolveReceiptLogoDataUri(receiptMerchant);
-  const pdf = generateReceiptPDF(receiptOrder, receiptMerchant, {
+  const policyTimeout =
+    renderDeadline === undefined
+      ? undefined
+      : Math.min(1500, renderDeadline - Date.now());
+  const [logoDataUri, receiptPolicyLinks, proformaPolicyLinks] =
+    await Promise.all([
+      resolveReceiptLogoDataUri(receiptMerchant),
+      pdfDocumentKind === 'receipt' && merchant.slug
+        ? loadPublicReceiptPolicyLinks(merchant.slug, policyTimeout).catch(
+            () => undefined
+          )
+        : undefined,
+      pdfDocumentKind === 'proforma_invoice' && merchant.slug
+        ? loadPublicProformaPolicyLinks(merchant.slug, policyTimeout)
+        : undefined,
+    ]);
+  const pdf = await generateReceiptBlob(receiptOrder, receiptMerchant, {
     buyerReference: order.buyer_reference,
     documentKind: pdfDocumentKind,
+    ...(receiptPolicyLinks ? { receiptPolicyLinks } : {}),
+    ...(proformaPolicyLinks ? { proformaPolicyLinks } : {}),
     dueDate: order.payment_due_date,
     firsCsid: order.firs_csid,
     firsIrn: order.firs_irn,
@@ -211,6 +234,7 @@ export async function renderManualOrderDocumentPdf({
         : (order.invoice_issue_date ?? order.transaction_date)) ||
       order.created_at,
     logoDataUri,
+    ...(renderDeadline !== undefined ? { renderDeadline } : {}),
     invoiceNotes: order.invoice_note || order.notes || undefined,
     taxSubtotals: renderTaxSubtotals,
   });

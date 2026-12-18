@@ -84,6 +84,23 @@ describe('OgabasseyV2Wallet', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('shows a wallet refund as money returned', async () => {
+    vi.mocked(fetch).mockResolvedValue({
+      json: async () => ({
+        balance: 2500,
+        transactions: [{
+          id: 'refund-1',
+          type: 'refund',
+          amount: 750,
+          description: 'Gift card refund',
+          created_at: '2026-12-11T09:00:00Z',
+        }],
+      }),
+    } as Response);
+    render(<OgabasseyV2Wallet />);
+    expect(await screen.findByText('+ ₦750.00')).toBeInTheDocument();
+  });
+
   it('passes a redirected funding reference to the USDT panel', async () => {
     render(
       <OgabasseyV2Wallet
@@ -99,10 +116,15 @@ describe('OgabasseyV2Wallet', () => {
     });
   });
 
-  it('renders the fetched wallet balance', async () => {
+  it('renders the wallet heading while loading and with the fetched balance', async () => {
     render(<OgabasseyV2Wallet />);
 
+    const heading = () =>
+      screen.getByRole('heading', { name: 'Wallet', level: 1 });
+    expect(heading()).toHaveAttribute('id', 'wallet-page-title');
     expect(await screen.findByText('₦2,500.00')).toBeInTheDocument();
+    expect(heading()).toHaveAttribute('id', 'wallet-page-title');
+    expect(heading()).not.toHaveClass('sr-only');
   });
 
   it('always shows an existing DVA as the wallet account number without any click', async () => {

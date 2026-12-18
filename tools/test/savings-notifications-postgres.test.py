@@ -97,6 +97,7 @@ def main():
             "20261004171000_finish_push_unregistered.sql",
             "tests/finish_push_unregistered.sql",
             "20261006080000_push_delivery_retry_backoff.sql",
+            "20261211174000_skip_recurring_nudges_for_one_time_savings.sql",
             "tests/customer_savings_engagement.sql",
             "tests/customer_savings_engagement_schedule.sql",
             "../../tools/test/savings-notifications-current.sql",

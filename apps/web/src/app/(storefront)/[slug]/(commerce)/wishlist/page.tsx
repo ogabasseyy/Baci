@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { WishListContent } from './wishlist-content';
 
 export const metadata: Metadata = {
@@ -9,8 +10,14 @@ export const metadata: Metadata = {
 
 export default function WishListPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ view?: string | string[] }>;
 }) {
-  return <WishListContent params={params} />;
+  return (
+    <Suspense fallback={null}>
+      <WishListContent params={params} searchParams={searchParams} />
+    </Suspense>
+  );
 }

@@ -102,6 +102,15 @@ async function startPostgrestStub(
       response.end(JSON.stringify(merchantAvailable ? { id: 'merchant-1' } : null));
       return;
     }
+    if (
+      url.pathname.endsWith('/rest/v1/rpc/storefront_search_merchant_is_visible')
+    ) {
+      request.on('data', () => {});
+      request.on('end', () => {
+        response.end(JSON.stringify(Boolean(merchantAvailable)));
+      });
+      return;
+    }
     if (productQueryFails && url.pathname.endsWith('/rest/v1/products')) {
       response.statusCode = 503;
       response.end(JSON.stringify({ code: 'PGRST000', message: 'Fixture database unavailable' }));

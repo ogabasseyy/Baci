@@ -6,12 +6,16 @@ import {
   requireZohoRuntimeFields,
   sendZohoCampaign,
 } from '@/lib/zoho-campaigns-api';
+import {
+  DEFAULT_ZOHO_REQUEST_TIMEOUT_MS,
+  formatZohoErrorMessage,
+  withZohoRequestTimeout,
+} from '@/lib/zoho-campaigns-fetch';
 import type {
   FetchImplementation,
   ZohoBlogCampaignPost,
   ZohoCampaignDispatchResult,
 } from '@/lib/zoho-campaigns-types';
-import { ZohoCampaignsError } from '@/lib/zoho-campaigns-types';
 import {
   getMerchantBlogRevalidationContext,
   type MerchantBlogRevalidationContext,
@@ -19,8 +23,6 @@ import {
 import { resolveMerchantZohoCampaignConfig } from './merchant-zoho-campaign-settings';
 import { buildZohoBlogContentUrl } from './zoho-blog-content-url-server';
 import { buildStorefrontBlogPostUrl } from './zoho-blog-storefront-url-server';
-
-const DEFAULT_ZOHO_REQUEST_TIMEOUT_MS = 15_000;
 
 type ZohoBlogCampaignAudience = 'primary' | 'review';
 
@@ -32,40 +34,6 @@ export type ZohoBlogCampaignDispatchInput = {
   post: ZohoBlogCampaignPost;
   supabase: SupabaseClient;
 };
-
-function withZohoRequestTimeout(
-  fetchImpl: FetchImplementation,
-  timeoutMs: number
-): FetchImplementation {
-  return async (input, init) => {
-    const controller = new AbortController();
-    const upstreamSignal = init?.signal;
-    const abortFromUpstream = () => controller.abort();
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
-
-    if (upstreamSignal?.aborted) {
-      controller.abort();
-    } else {
-      upstreamSignal?.addEventListener('abort', abortFromUpstream, {
-        once: true,
-      });
-    }
-
-    try {
-      return await fetchImpl(input, { ...init, signal: controller.signal });
-    } catch (error) {
-      if (controller.signal.aborted) {
-        throw new ZohoCampaignsError(
-          `Zoho Campaigns request timed out after ${timeoutMs}ms`
-        );
-      }
-      throw error;
-    } finally {
-      clearTimeout(timeout);
-      upstreamSignal?.removeEventListener('abort', abortFromUpstream);
-    }
-  };
-}
 
 export async function dispatchZohoBlogCampaign({
   audience = 'primary',
@@ -174,8 +142,7 @@ export async function dispatchZohoBlogCampaign({
     });
     return { campaignKey, contentUrl, postId: post.id, status: 'sent' };
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : 'Unknown Zoho error';
+    const message = formatZohoErrorMessage(error, 'Unknown Zoho error');
     console.error('Zoho Campaigns blog dispatch failed', {
       campaignKey,
       error: message,

@@ -1,7 +1,7 @@
 import {
-  ACCESSORY_SIGNAL,
-  normalizeAccessoryNouns,
+  hasAccessorySignal,
   normalizeCatalogModelPunctuation,
+  normalizeCatalogSearchNouns,
 } from './fast-catalog-language';
 
 // Unbound word-form models are only returned when extra name words are benign.
@@ -52,7 +52,7 @@ export function catalogMatchesModel(
   brand: string | null
 ): boolean {
   const words = (value: string) =>
-    normalizeAccessoryNouns(normalizeCatalogModelPunctuation(value))
+    normalizeCatalogSearchNouns(normalizeCatalogModelPunctuation(value))
       .toLowerCase()
       .replace(
         /(?<![\p{L}\p{N}])([\p{L}\p{N}]{0,11}\d[\p{L}\p{N}]{0,11})\+/gu,
@@ -103,7 +103,7 @@ export function catalogMatchesModel(
         }
       } else {
         const clause = suffix.split(/\b(?:with|and|including)\b|[,;]/i, 1)[0];
-        if (clause.length > 120 || ACCESSORY_SIGNAL.test(clause)) {
+        if (clause.length > 120 || hasAccessorySignal(clause)) {
           ambiguous = true;
           return [];
         }

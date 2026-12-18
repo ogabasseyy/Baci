@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type NextRequest, NextResponse } from 'next/server';
 import { verifyAgenticRequestAccess } from '@/lib/agentic/agent-request-controls';
+import { withAgenticRestHeaders } from '@/lib/agentic/agentic-response-headers';
 import { verifyAgenticApiKey } from '@/lib/agentic/auth';
 import {
   type AgenticMerchantContext,
@@ -24,6 +25,13 @@ const PRODUCT_SELECT =
   'id, merchant_id, name, description, price, images, slug, canonical_url, stock, stock_quantity, manage_stock, status, category, categories:category_id(slug, is_active), product_categories:product_categories(category_id, categories(slug, is_active))';
 
 export async function POST(request: NextRequest) {
+  return withAgenticRestHeaders(
+    await handleCatalogLookupPost(request),
+    request
+  );
+}
+
+async function handleCatalogLookupPost(request: NextRequest) {
   if (!verifyAgenticApiKey(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }

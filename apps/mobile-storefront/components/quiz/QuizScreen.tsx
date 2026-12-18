@@ -1,10 +1,8 @@
-import { useEffect } from 'react';
 import { View } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
-import { useTheme } from '@/hooks/useTheme';
 import { createLogger } from '@/lib/logger';
 import { prepareQuizMobileAds } from '@/services/prepare-quiz-mobile-ads';
-import { fetchQuizEvents, submitQuizAnswer } from '@/services/quiz';
+import { submitQuizAnswer } from '@/services/quiz';
 import { submitQuizAnswerV2 } from '@/services/quiz-attempts';
 import { useAuthStore } from '@/stores/auth-store';
 import { useQuizStore } from '@/stores/quiz-store';
@@ -26,12 +24,15 @@ import {
 } from './QuizScreen.utils';
 import { QuizScreenFeedback } from './QuizScreenFeedback';
 import { QuizScreenModals } from './QuizScreenModals';
+import { QuizStageMusicBar } from './QuizStageMusicBar';
 import { createQuizAnswerHandlers } from './quiz-answer-handlers';
+import { QUIZ_STAGE_COLORS } from './quiz-stage-colors';
 import { useQuizMusicState } from './use-quiz-music-state';
 import { useQuizQuestionTimer } from './use-quiz-question-timer';
 import { useQuizResultPolling } from './use-quiz-result-polling';
 import { useQuizAccountChangeReset } from './useQuizAccountChangeReset';
 import { useQuizFinalResultRefresh } from './useQuizFinalResultRefresh';
+import { useQuizLobbyEvents } from './useQuizLobbyEvents';
 import { useQuizLobbyNavigation } from './useQuizLobbyNavigation';
 import { useQuizPersistedRecovery } from './useQuizPersistedRecovery';
 import { useQuizStartFlow } from './useQuizStartFlow';
@@ -39,13 +40,12 @@ import { useQuizStartFlow } from './useQuizStartFlow';
 const log = createLogger('Quiz');
 export function QuizScreen({
   backHandlerRef,
+  focusedEventId,
   integrityTier = 'basic',
   locale,
   onSignIn,
 }: QuizScreenProps = {}) {
-  const { colors } = useTheme();
-  const styles = createQuizStyles(colors);
-  const lobbyStyles = createQuizLobbyStyles(colors);
+  const styles = createQuizStyles(QUIZ_STAGE_COLORS);
   const {
     status,
     events,
@@ -60,7 +60,6 @@ export function QuizScreen({
     result,
     error,
     terminalContext,
-    loadEvents,
     recoverEvent,
     startEvent,
     startEventV2,
@@ -88,7 +87,6 @@ export function QuizScreen({
       result: state.result,
       error: state.error,
       terminalContext: state.terminalContext,
-      loadEvents: state.loadEvents,
       recoverEvent: state.recoverEvent,
       startEvent: state.startEvent,
       startEventV2: state.startEventV2,
@@ -105,10 +103,13 @@ export function QuizScreen({
   );
   const authUserId = useAuthStore((state) => state.user?.id ?? null);
   useQuizAccountChangeReset();
+  const { fetchEvents, refreshEvents } = useQuizLobbyEvents(
+    authUserId,
+    focusedEventId
+  );
   const { allowRecovery, dismissRecovery, retryRecovery } =
     useQuizPersistedRecovery({
-      canRecover: (eventId) =>
-        isQuizRecoveryCurrent(useQuizStore.getState(), eventId),
+      canRecover: (id) => isQuizRecoveryCurrent(useQuizStore.getState(), id),
       enabled: status === 'ready',
       recoverEvent,
       userId: authUserId,
@@ -118,35 +119,27 @@ export function QuizScreen({
     dismissRecovery,
     userId: authUserId,
   });
-  useQuizResultPolling({
+  const resultReadContext = {
     attemptId: terminalContext?.attemptId ?? null,
-    enabled: status === 'result' && v2LifecycleStatus === 'pending_results',
     eventId: terminalContext?.eventId ?? v2Attempt?.eventId ?? null,
     expectedUserId: authUserId,
     getCurrentUserId: () => useAuthStore.getState().user?.id ?? null,
     onResult: setV2Result,
+  };
+  useQuizResultPolling({
+    ...resultReadContext,
+    serverNow: terminalContext?.serverNow ?? v2Attempt?.serverNow,
+    eventEndsAt: terminalContext?.eventEndsAt ?? v2Attempt?.eventEndsAt,
+    backendMode:
+      events.find((e) => e.id === resultReadContext.eventId)?.backendMode ??
+      v2Attempt?.backendMode ??
+      'postgres',
+    enabled: status === 'result' && v2LifecycleStatus === 'pending_results',
   });
   useQuizFinalResultRefresh({
-    attemptId: terminalContext?.attemptId ?? null,
+    ...resultReadContext,
     enabled: status === 'result' && v2LifecycleStatus === 'final',
-    expectedUserId: authUserId,
-    onResult: setV2Result,
   });
-  useEffect(() => {
-    let mounted = true;
-    if (status === 'idle') {
-      const loadPublicLobby = authUserId ? fetchQuizEvents : async () => [];
-      loadEvents(loadPublicLobby).catch((error) => {
-        log.warn('Failed to load quiz events', error);
-        if (mounted) {
-          setError(getQuizErrorMessage(error, 'Quiz action failed'));
-        }
-      });
-    }
-    return () => {
-      mounted = false;
-    };
-  }, [authUserId, loadEvents, setError, status]);
   const { adsPrewarmFailed, dobGate, requestStart, usernameGate } =
     useQuizStartFlow({
       events,
@@ -182,8 +175,10 @@ export function QuizScreen({
       submitV2Answer: submitQuizAnswerV2,
       v2Attempt,
     });
-  const lifecycleHandlers = createQuizV2LifecycleHandlers({
+  const activeV2Event = events.find((e) => e.id === v2Attempt?.eventId);
+  const { handleExpire, handleRetry } = createQuizV2LifecycleHandlers({
     attempt: v2Attempt,
+    backendMode: activeV2Event?.backendMode,
     expire: expireActiveEvent,
     lockedOptionId,
     retry: retryLockedAnswer,
@@ -204,76 +199,69 @@ export function QuizScreen({
     serverNow: v2Attempt?.serverNow ?? terminalContext?.serverNow,
     status,
   });
-  const refreshEvents = () =>
-    loadEvents(authUserId ? fetchQuizEvents : async () => []);
   return (
     <View style={styles.screen}>
       <QuizScreenFeedback
         status={status}
         error={error}
         isDobGateVisible={dobGate.isGateVisible}
-        onRetry={() => {
-          void refreshEvents().then(retryRecovery);
-        }}
-        primaryColor={colors.primary}
+        onRetry={() => void refreshEvents().then(retryRecovery)}
+        primaryColor={QUIZ_STAGE_COLORS.primary}
         styles={styles}
       />
       {!error && shouldShowEventList(status) ? (
         <QuizEventsList
           events={events}
-          fetchEvents={authUserId ? fetchQuizEvents : undefined}
+          fetchEvents={fetchEvents}
+          focusedEventId={focusedEventId}
           isStarting={status === 'starting'}
           isSignedIn={authUserId !== null}
           locale={locale}
           onStart={requestStart}
-          onEventsUpdated={(nextEvents) =>
-            useQuizStore.setState({ events: nextEvents })
-          }
+          onEventsUpdated={(events) => useQuizStore.setState({ events })}
           onRefresh={refreshEvents}
           onSignIn={onSignIn}
           {...lobbyNavigation}
           serverNow={v2Attempt?.serverNow}
-          styles={lobbyStyles}
+          styles={createQuizLobbyStyles(QUIZ_STAGE_COLORS)}
         />
       ) : null}
       {(status === 'question' || status === 'submitting') && attempt ? (
-        <QuizGameplayScrollView styles={styles}>
+        <QuizGameplayScrollView topKey={attempt.question.id} styles={styles}>
           <QuizMusicPlayer />
           <QuizQuestionCard
             attempt={attempt}
             isSubmitting={status === 'submitting'}
             onSelectAnswer={selectAnswer}
-            onSubmit={() => {
-              void handleSubmit();
-            }}
+            onSubmit={() => void handleSubmit()}
             remainingSeconds={remainingSeconds}
             selectedOptionId={selectedOptionId}
             styles={styles}
           />
         </QuizGameplayScrollView>
       ) : null}
-      {music.shouldPlay ? (
-        <View style={styles.musicContainer}>
-          <QuizMusicPlayer gameEndsIn={music.gameEndsIn} />
-        </View>
-      ) : null}
+      <QuizStageMusicBar event={activeV2Event} music={music} styles={styles} />
       {(status === 'question' || status === 'submitting') && v2Attempt ? (
-        <QuizGameplayScrollView styles={styles}>
+        <QuizGameplayScrollView topKey={v2Attempt.question?.id} styles={styles}>
           <QuizLiveQuestionCard
             attempt={v2Attempt}
             isSubmitting={status === 'submitting'}
             lockedOptionId={lockedOptionId}
             onAnswer={handleV2Answer}
-            onEventExpire={lifecycleHandlers.handleExpire}
-            onRetryEventExpire={lifecycleHandlers.handleExpire}
-            onRetryLockedAnswer={lifecycleHandlers.handleRetry}
+            onEventExpire={handleExpire}
+            onRetryEventExpire={handleExpire}
+            onRetryLockedAnswer={handleRetry}
             expiryRetryable={expiryRetryable}
+            sponsorLogoUrl={activeV2Event?.sponsorLogoUrl}
+            sponsorName={activeV2Event?.sponsorName}
             styles={styles}
+            timerMode={activeV2Event?.timerMode}
           />
         </QuizGameplayScrollView>
       ) : null}
       {status === 'result' ? (
         <QuizResultRoute
+          adsPrewarmFailed={adsPrewarmFailed}
           backHandlerRef={backHandlerRef}
           dismissRecovery={dismissRecovery}
           events={events}

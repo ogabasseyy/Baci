@@ -7,9 +7,14 @@ it('exposes a busy checkout status while hiding the skeleton from assistive tech
   expect(
     screen.getByRole('status', { name: 'Loading checkout' })
   ).toHaveAttribute('aria-busy', 'true');
-  expect(
-    screen.getByText('Secure Checkout').closest('[aria-hidden]')
-  ).toHaveAttribute('aria-hidden', 'true');
+  const secureCheckoutHeadings = screen.getAllByText('Secure Checkout');
+  expect(secureCheckoutHeadings.length).toBeGreaterThan(0);
+  for (const heading of secureCheckoutHeadings) {
+    expect(heading.closest('[aria-hidden]')).toHaveAttribute(
+      'aria-hidden',
+      'true'
+    );
+  }
   expect(screen.getByRole('status', { name: 'Loading checkout' })).toHaveClass(
     'bg-store-secondary'
   );

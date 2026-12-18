@@ -86,6 +86,24 @@ const PRE_START_ERROR_CODES = new Set([
   'PAYMENT_INIT_TIMEOUT',
 ]);
 
+const REQUOTE_CODES = new Set([
+  'INTERNATIONAL_QUOTE_DESTINATION_MISMATCH',
+  'INTERNATIONAL_QUOTE_EXPIRED',
+  'INTERNATIONAL_QUOTE_ORDER_MISMATCH',
+  'INTERNATIONAL_QUOTE_PROVIDER_MISMATCH',
+  'INTERNATIONAL_QUOTE_REQUEST_MISSING',
+  'SHIPPING_QUOTE_REQUIRED',
+]);
+
+// A merchant mismatch signals that the quote belongs to another storefront,
+// not that this customer's address quote merely expired. Keep it on the hard
+// failure path rather than silently creating a fresh quote under this host.
+
+// A quote lookup failure is returned as a 500 and intentionally stays on the
+// generic pre-order error path. A transient server failure is not evidence that
+// the saved quote is invalid, so do not discard it and trigger another carrier
+// request automatically.
+
 export function handleCheckoutSubmitError(
   error: unknown,
   selectedPayment: PaymentMethodType,
@@ -93,9 +111,38 @@ export function handleCheckoutSubmitError(
   // (e.g. a provider-init throw): threading it lets the funnel failure
   // serialize behind order_created and join to the order instead of
   // arriving first with an undefined id.
-  orderId?: string
+  orderId?: string,
+  onShippingQuoteRejected?: () => boolean | undefined
 ) {
   if (error instanceof OrderError) {
+    const quoteCode =
+      error.code === 'VALIDATION_ERROR' && typeof error.details === 'string'
+        ? error.details.toUpperCase()
+        : '';
+    if (!orderId && REQUOTE_CODES.has(quoteCode)) {
+      const shouldRetryQuote = onShippingQuoteRejected?.() !== false;
+      trackError(
+        'checkout_shipping_quote_rejected',
+        shouldRetryQuote
+          ? 'Delivery quote rejected before order creation'
+          : 'Repeated delivery quote rejection stopped auto-requote loop',
+        {
+          error_code: quoteCode,
+          payment_method: selectedPayment,
+          ...(shouldRetryQuote ? {} : { requote_loop_blocked: true }),
+        }
+      );
+      Alert.alert(
+        shouldRetryQuote
+          ? 'Delivery quote changed'
+          : 'Unable to verify delivery quote',
+        shouldRetryQuote
+          ? 'Review your delivery details and select a fresh shipping quote before placing your order.'
+          : 'Your delivery quote could not be verified after retrying. Please pick another delivery method or contact support.',
+        [{ text: 'OK' }]
+      );
+      return;
+    }
     if (
       !PRE_ORDER_ERROR_CODES.has(error.code) &&
       !PRE_START_ERROR_CODES.has(error.code)
@@ -158,7 +205,10 @@ export function handleCheckoutSubmitError(
         'Please sign in again to complete your order.',
         [
           { text: 'Cancel', style: 'cancel' },
-          { text: 'Sign In', onPress: () => router.push('/auth/login') },
+          {
+            text: 'Sign In',
+            onPress: () => router.push('/auth/login?reauth=1'),
+          },
         ]
       );
       return;

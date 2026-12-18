@@ -6,6 +6,8 @@ import {
   quizEventsResponseSchema,
   quizResultSchema,
 } from '@/schemas/quiz-schemas';
+import { fetchQuizEventsFromEdge } from '@/services/quiz-edge-events';
+import { resolveActiveQuizEdgeTicket } from '@/services/quiz-edge-session';
 import { requestQuiz, requestQuizV2 } from '@/services/quiz-request';
 import { getOptionalString } from '@/services/quiz-service-utils';
 import type {
@@ -17,6 +19,7 @@ import type {
   SubmitQuizAnswerInput,
 } from '@/services/quiz-types';
 import { QuizServiceError } from '@/services/quiz-types';
+import { useAuthStore } from '@/stores/auth-store';
 
 export {
   getQuizApiBaseUrl,
@@ -77,15 +80,48 @@ function getQuizEventsPath(
 }
 
 export async function fetchQuizEvents(
-  options: QuizServiceOptions = {}
+  options: QuizServiceOptions & { focusedEventId?: string } = {}
 ): Promise<QuizEvent[]> {
+  if (!options.baseUrl) {
+    const extra = getExpoExtraConfig(Constants.expoConfig?.extra);
+    const resolvedMerchantId =
+      extra?.merchantId ?? getOptionalString(CONFIG.MERCHANT_ID);
+    const userId = useAuthStore.getState().user?.id;
+    const admissionTicket = userId
+      ? await resolveActiveQuizEdgeTicket(
+          resolvedMerchantId,
+          Date.now(),
+          userId
+        )
+      : null;
+    if (admissionTicket && useAuthStore.getState().user?.id === userId) {
+      const edgeEvents = await fetchQuizEventsFromEdge(
+        (pagination) => getQuizEventsPath(pagination),
+        { admissionTicket }
+      );
+      // A push can reach the device before Edge publishes the active event.
+      const { focusedEventId } = options;
+      if (
+        edgeEvents &&
+        (!focusedEventId ||
+          edgeEvents.some(
+            (event) =>
+              event.id === focusedEventId &&
+              (event.status === 'active' || event.status === 'open')
+          ))
+      ) {
+        return edgeEvents;
+      }
+    }
+  }
+
   const events: QuizEvent[] = [];
   let offset = 0;
 
   for (;;) {
     const payload = await requestQuizV2(
       getQuizEventsPath({ limit: QUIZ_EVENTS_PAGE_LIMIT, offset }),
-      { method: 'GET' },
+      { method: 'GET', headers: { 'X-Baci-Quiz-Pass-Version': 'bqp1' } },
       quizEventsResponseSchema,
       options
     );

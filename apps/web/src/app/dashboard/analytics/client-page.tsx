@@ -90,6 +90,7 @@ export default function AnalyticsClientPage() {
     data: categoryAnalytics,
     error: categoryAnalyticsError,
     loading: loadingCategoryAnalytics,
+    upgradeRequired: categoryAnalyticsUpgradeRequired,
   } = useMerchantBoundCategoryAnalytics({
     allowed: isAnalyticsCategoryAllowed(
       effectiveCategory,
@@ -103,10 +104,14 @@ export default function AnalyticsClientPage() {
   });
   useEffect(() => {
     if (!callbackProvider) return;
+    const description =
+      callbackReason === 'requires_upgrade'
+        ? 'Growth integrations require Baci Pro. Upgrade your plan to connect ad accounts.'
+        : callbackReason
+          ? `Reason: ${callbackReason.replaceAll('_', ' ')}`
+          : 'Please try connecting again.';
     toast({
-      description: callbackReason
-        ? `Reason: ${callbackReason.replaceAll('_', ' ')}`
-        : 'Please try connecting again.',
+      description,
       title: `${callbackProvider[1]} connection failed`,
       variant: 'destructive',
     });
@@ -231,6 +236,9 @@ export default function AnalyticsClientPage() {
         activeCategory={effectiveCategory}
         merchant={selectedContext.merchant}
         categoryError={baseAnalyticsError ?? categoryAnalyticsError}
+        categoryUpgradeRequired={
+          !baseAnalyticsError && categoryAnalyticsUpgradeRequired
+        }
         onAnalyticsRetry={handleAdsReportingSynced}
         onAdsReportingSynced={handleAdsReportingSynced}
         syncWindow={

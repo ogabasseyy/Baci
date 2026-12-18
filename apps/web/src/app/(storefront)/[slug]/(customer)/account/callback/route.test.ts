@@ -16,9 +16,10 @@ vi.mock('@/lib/supabase/server', () => ({
 }));
 
 vi.mock('@/lib/logger', () => ({
-  logger: { error: vi.fn(), info: vi.fn() },
+  logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
 }));
 
+import { logger } from '@/lib/logger';
 import { GET } from './route';
 
 const ORIGIN = 'https://ogabassey.com';
@@ -55,6 +56,30 @@ describe('GET [slug]/(customer)/account/callback', () => {
       `${ORIGIN}/ogabassey/account/login?error=${encodeURIComponent('Denied by user')}`
     );
     expect(mockExchangeCodeForSession).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: 'access_denied',
+        message: 'OAuth callback cancelled by user',
+      })
+    );
+    expect(logger.error).not.toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    const serverErrResponse = await GET(
+      request(
+        '/ogabassey/account/callback?error=server_error&error_description=Provider+down'
+      ),
+      { params: Promise.resolve({ slug: 'ogabassey' }) }
+    );
+    expect(locationOf(serverErrResponse)).toBe(
+      `${ORIGIN}/ogabassey/account/login?error=${encodeURIComponent('Provider down')}`
+    );
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: 'server_error',
+        message: 'OAuth callback error',
+      })
+    );
   });
 
   it('redirects to the slug login page when no code is provided', async () => {
@@ -136,5 +161,48 @@ describe('GET [slug]/(customer)/account/callback', () => {
     expect(locationOf(response)).toBe(
       `${ORIGIN}/ogabassey/account/login?error=An%20unexpected%20error%20occurred`
     );
+  });
+
+  it('omits the domain slug prefix on custom domains and reads the fallback baci_oauth_next cookie', async () => {
+    const mockDeleteCookie = vi.fn();
+    mockCookies.mockResolvedValue({
+      delete: mockDeleteCookie,
+      get: vi.fn((name: string) =>
+        name === 'baci_oauth_next' ? { value: '/checkout' } : undefined
+      ),
+    });
+    mockExchangeCodeForSession.mockResolvedValue({
+      data: { user: { id: 'user-1' } },
+      error: null,
+    });
+
+    const response = await GET(request('/account/callback?code=auth-code'), {
+      params: Promise.resolve({ slug: 'ogabassey.com' }),
+    });
+
+    expect(mockDeleteCookie).toHaveBeenCalledWith('baci_oauth_next');
+    expect(locationOf(response)).toBe(
+      `${ORIGIN}/account/checkout-return?next=%2Fcheckout`
+    );
+  });
+
+  it('preserves baci_oauth_next cookie when code exchange fails', async () => {
+    const mockDeleteCookie = vi.fn();
+    mockCookies.mockResolvedValue({
+      delete: mockDeleteCookie,
+      get: vi.fn((name: string) =>
+        name === 'baci_oauth_next' ? { value: '/checkout' } : undefined
+      ),
+    });
+    mockExchangeCodeForSession.mockResolvedValue({
+      data: {},
+      error: { message: 'code expired' },
+    });
+
+    await GET(request('/account/callback?code=stale-code'), {
+      params: Promise.resolve({ slug: 'ogabassey.com' }),
+    });
+
+    expect(mockDeleteCookie).not.toHaveBeenCalled();
   });
 });

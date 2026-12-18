@@ -1,6 +1,12 @@
 'use client';
 
-import { groupImeiServices, type ImeiServiceTierKey } from '@baci/shared/imei';
+import {
+  formatImeiUsdtPrice,
+  getImeiTierPriceUsdt,
+  groupImeiServices,
+  type ImeiPaymentCurrency,
+  type ImeiServiceTierKey,
+} from '@baci/shared/imei';
 import { Check, ChevronRight, Star } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { getDisplayTier } from './imei-checker-tiers';
@@ -8,6 +14,7 @@ import { getDisplayTier } from './imei-checker-tiers';
 interface ImeiCheckerTierSelectorProps {
   canToggleServices: boolean;
   displayedTierKeys: readonly ImeiServiceTierKey[];
+  paymentCurrency?: ImeiPaymentCurrency;
   selectedTier: ImeiServiceTierKey | null;
   showAllServices: boolean;
   onSelectTier: (tier: ImeiServiceTierKey) => void;
@@ -18,6 +25,7 @@ interface ImeiCheckerTierSelectorProps {
 export function ImeiCheckerTierSelector({
   canToggleServices,
   displayedTierKeys,
+  paymentCurrency = 'NGN',
   selectedTier,
   showAllServices,
   onSelectTier,
@@ -50,13 +58,17 @@ export function ImeiCheckerTierSelector({
 
   function renderCard(tierKey: ImeiServiceTierKey) {
     const tier = getDisplayTier(tierKey);
+    const priceLabel =
+      paymentCurrency === 'USDT'
+        ? formatImeiUsdtPrice(getImeiTierPriceUsdt(tier.price))
+        : tier.priceDisplay;
     const isSelected = tierKey === selectedTier;
     const Icon = tier.icon;
     return (
       // biome-ignore lint/a11y/useSemanticElements: Card radio follows the APG pattern with roving focus and arrow-key selection.
       <button
         aria-checked={isSelected}
-        aria-label={`${tier.name}, ${tier.tagline}, ${tier.priceDisplay}`}
+        aria-label={`${tier.name}, ${tier.tagline}, ${priceLabel}`}
         className={`relative flex h-full min-h-40 w-full flex-col rounded-2xl border-2 p-4 text-left text-store-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current ${isSelected ? 'border-[var(--store-primary)] bg-[var(--store-primary)]/5' : 'border-[var(--store-border,#e5e7eb)] bg-[var(--store-background,#ffffff)] hover:border-[var(--store-primary)]'}`}
         key={tierKey}
         onClick={() => onSelectTier(tierKey)}
@@ -110,7 +122,7 @@ export function ImeiCheckerTierSelector({
         </div>
         <p className="mt-2 text-sm font-bold">{tier.name}</p>
         <p className="mt-1 text-xs text-store-foreground">{tier.tagline}</p>
-        <p className="mt-auto pt-3 text-sm font-bold">{tier.priceDisplay}</p>
+        <p className="mt-auto pt-3 text-sm font-bold">{priceLabel}</p>
       </button>
     );
   }

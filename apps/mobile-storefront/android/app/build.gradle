@@ -2,6 +2,13 @@ apply plugin: "com.android.application"
 // Repeated builds can reuse a Hermes debug ID; let PostHog keep the existing symbol set.
 ext.posthogReactNativeSkipOnConflict = true
 apply plugin: "com.posthog.android"
+// @generated begin posthog-native-symbols - posthog-react-native (DO NOT MODIFY)
+posthog {
+    uploadNativeSymbols = true
+    includeNativeSymbolSources = false
+    skipOnConflict = true
+}
+// @generated end posthog-native-symbols
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
 
@@ -210,6 +217,12 @@ android {
 }
 
 dependencies {
+    // @generated begin baci-admob-mediation-deps
+    implementation("com.google.ads.mediation:facebook:6.21.0.1")
+    implementation("com.google.ads.mediation:pangle:7.9.1.1.0")
+    implementation("com.google.ads.mediation:applovin:13.6.1.0")
+    implementation("com.google.ads.mediation:mintegral:17.1.11.0")
+    // @generated end baci-admob-mediation-deps
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
 

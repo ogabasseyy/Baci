@@ -147,6 +147,139 @@ describe('validateQuoteCheckoutContext', () => {
       })
     );
   });
+
+  it('accepts floating-point rounding drift within 0.001 on shippingFee and item value', () => {
+    expect(() =>
+      validateQuoteCheckoutContext(
+        { price: 12_500, provider: 'GIGL' },
+        makeQuoteRequest(),
+        {
+          merchantId: 'merchant-1',
+          shippingProvider: 'GIGL',
+          shippingFee: 12_500.0005,
+          items: [
+            {
+              name: 'Phone',
+              quantity: 1,
+              price: 99_999.9994,
+              weight: 1,
+              length: 10,
+              width: 8,
+              height: 4,
+              hsCode: '851712',
+            },
+          ],
+        }
+      )
+    ).not.toThrow();
+  });
+
+  it('rejects shippingFee or item value drift exceeding 0.001', () => {
+    expect(() =>
+      validateQuoteCheckoutContext(
+        { price: 12_500, provider: 'GIGL' },
+        makeQuoteRequest(),
+        {
+          merchantId: 'merchant-1',
+          shippingProvider: 'GIGL',
+          shippingFee: 12_500.002,
+        }
+      )
+    ).toThrow(
+      expect.objectContaining({
+        code: 'INTERNATIONAL_QUOTE_ORDER_MISMATCH',
+      })
+    );
+
+    expect(() =>
+      validateQuoteCheckoutContext(
+        { price: 12_500, provider: 'GIGL' },
+        makeQuoteRequest(),
+        {
+          merchantId: 'merchant-1',
+          shippingProvider: 'GIGL',
+          shippingFee: 12_500,
+          items: [
+            {
+              name: 'Phone',
+              quantity: 1,
+              price: 100_000.01,
+              weight: 1,
+              length: 10,
+              width: 8,
+              height: 4,
+              hsCode: '851712',
+            },
+          ],
+        }
+      )
+    ).toThrow(
+      expect.objectContaining({
+        code: 'INTERNATIONAL_QUOTE_ORDER_MISMATCH',
+      })
+    );
+  });
+
+  it('matches overlapping tolerance-equivalent items regardless of quote/order item ordering', () => {
+    const makeItem = (value: number) => ({
+      name: 'Phone',
+      quantity: 1,
+      weight: 1,
+      length: 10,
+      width: 8,
+      height: 4,
+      hsCode: '851712',
+      value,
+    });
+    const quoteRequest = {
+      ...makeQuoteRequest(),
+      items: [makeItem(100.0015), makeItem(100.00075), makeItem(100)],
+    };
+
+    expect(() =>
+      validateQuoteCheckoutContext(
+        { price: 12_500, provider: 'GIGL' },
+        quoteRequest,
+        {
+          merchantId: 'merchant-1',
+          shippingProvider: 'GIGL',
+          shippingFee: 12_500,
+          items: [
+            {
+              name: 'Phone',
+              quantity: 1,
+              price: 100.00075,
+              weight: 1,
+              length: 10,
+              width: 8,
+              height: 4,
+              hsCode: '851712',
+            },
+            {
+              name: 'Phone',
+              quantity: 1,
+              price: 100,
+              weight: 1,
+              length: 10,
+              width: 8,
+              height: 4,
+              hsCode: '851712',
+            },
+            {
+              name: 'Phone',
+              quantity: 1,
+              price: 100.0015,
+              weight: 1,
+              length: 10,
+              width: 8,
+              height: 4,
+              hsCode: '851712',
+            },
+          ],
+        }
+      )
+    ).not.toThrow();
+  });
 });
 
 describe('throwOrderQuoteMismatch', () => {

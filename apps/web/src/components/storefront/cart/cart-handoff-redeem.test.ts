@@ -70,6 +70,9 @@ it('initializes CSRF via /api/csrf before bootstrap and redeem when no CSRF cook
   expect(new Headers(redeemInit.headers).get('x-csrf-token')).toBe(
     'minted-csrf-token'
   );
+  expect(
+    new Headers(redeemInit.headers).get('x-baci-client-credential')
+  ).toMatch(/^[0-9a-f-]{36}$/i);
   expect(redeemInit.referrerPolicy).toBe('no-referrer');
 });
 

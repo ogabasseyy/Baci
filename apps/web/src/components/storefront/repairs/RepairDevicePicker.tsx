@@ -6,7 +6,7 @@ import type {
 } from '@baci/shared/repairs';
 import { Search } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { asRoute, normalizeRouteBasePath } from '@/lib/routes';
 import { RepairDeviceCard } from './RepairDeviceCard';
 
@@ -43,6 +43,7 @@ export function RepairDevicePicker({
   groups,
   notListedHref,
 }: RepairDevicePickerProps) {
+  const searchInputId = useId();
   const [selectedBrand, setSelectedBrand] = useState<string>(ALL_BRANDS);
   const [search, setSearch] = useState('');
 
@@ -66,29 +67,16 @@ export function RepairDevicePicker({
   );
 
   return (
-    <div className="space-y-5">
-      <div className="relative">
-        <Search
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-store-background-text/40"
-        />
-        <input
-          aria-label="Search devices"
-          className="w-full rounded-xl border border-store-border bg-store-background py-2.5 pr-3 pl-9 text-sm text-store-background-text outline-none focus:border-store-primary"
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search your device (e.g. iPhone 13)"
-          type="search"
-          value={search}
-        />
-      </div>
-
+    <div className="flex flex-col gap-5">
       {brands.length > 1 && (
         <fieldset className="flex flex-wrap gap-2 border-0 p-0 m-0">
-          <legend className="sr-only">Filter by brand</legend>
+          <legend className="mb-3 text-sm font-semibold text-store-background-text">
+            Filter by brand
+          </legend>
           {brands.map((brand) => (
             <button
               aria-pressed={selectedBrand === brand}
-              className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+              className={`min-h-11 rounded-full border px-5 py-2.5 text-sm font-semibold transition-colors ${
                 selectedBrand === brand
                   ? 'border-store-primary bg-store-primary text-store-primary-text'
                   : 'border-store-border bg-store-background text-store-background-text/70 hover:border-store-primary/40'
@@ -102,6 +90,26 @@ export function RepairDevicePicker({
           ))}
         </fieldset>
       )}
+
+      <div className="relative">
+        <label className="sr-only" htmlFor={searchInputId}>
+          Search devices
+        </label>
+        <Search
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-store-background-text/40"
+        />
+        <input
+          autoComplete="off"
+          className="w-full rounded-xl border border-store-border bg-store-background py-2.5 pr-3 pl-9 text-sm text-store-background-text outline-none focus:border-store-primary"
+          id={searchInputId}
+          name="deviceSearch"
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search your device (e.g. iPhone 13)"
+          type="search"
+          value={search}
+        />
+      </div>
 
       {filteredDevices.length > 0 ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

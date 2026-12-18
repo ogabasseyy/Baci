@@ -2,6 +2,7 @@ import { jest } from '@jest/globals';
 
 export function createInput(overrides = {}) {
   return {
+    acceptsNonWithdrawableTerms: true,
     activeMerchantId: 'merchant-1',
     activeMerchantSlug: 'ogabassey',
     contributionValue: 20000,
@@ -11,7 +12,7 @@ export function createInput(overrides = {}) {
     initialContributionIdempotencyKey: null,
     goalIdempotencyKey: null,
     setGoalIdempotencyKey: jest.fn(),
-    maturityDate: '2026-06-30',
+    maturityDate: '2099-06-30',
     preferredDebitTime: '06:20',
     refetch: jest.fn(async () => undefined),
     requiredTopUpAmount: 50000,
@@ -33,7 +34,7 @@ export function createInput(overrides = {}) {
     setShowSuccessModal: jest.fn(),
     setShowTransferModal: jest.fn(),
     sourceMode: 'manual' as const,
-    startDate: '2026-05-22',
+    startDate: '2099-05-22',
     targetValue: 800000,
     ...overrides,
   };

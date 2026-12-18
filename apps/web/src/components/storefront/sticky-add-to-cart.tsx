@@ -1,6 +1,5 @@
 'use client';
 
-import { normalizeCanonicalProductCondition } from '@baci/shared/lib';
 import { ChevronUp, ShoppingCart } from 'lucide-react';
 import { useState, useSyncExternalStore } from 'react';
 import { ThemedButton } from '@/components/themed';
@@ -10,6 +9,7 @@ import { useCurrency } from '@/hooks/use-currency';
 import { useToast } from '@/hooks/use-toast';
 import type { Product, ProductVariant } from '@/lib/products';
 import { cn } from '@/lib/utils';
+import { findStickyCartItem } from './sticky-cart-item';
 
 // Module-scope subscribe helpers for useSyncExternalStore — stable identities
 // so React never tears down / re-attaches the listeners between renders.
@@ -73,7 +73,12 @@ export function StickyAddToCart({
   className,
 }: StickyAddToCartProps) {
   const { formatCurrency } = useCurrency();
-  const { cart, addToCart, updateQuantity } = useCart();
+  const {
+    awaitingTenantBinding = false,
+    cart,
+    addToCart,
+    updateQuantity,
+  } = useCart();
   const { toast } = useToast();
 
   const [quantity, setQuantity] = useState(product.minimum_order_quantity || 1);
@@ -96,25 +101,12 @@ export function StickyAddToCart({
   // Don't render on desktop
   if (!isMobile) return null;
 
-  // Find cart item matching product and variant (mirrors the PDP main
-  // matching: two offers can share one displayed condition, so match the
-  // selected offer by id and require no offer id for the base line).
-  const cartItem = cart.find((item) => {
-    if (selectedVariant) {
-      return item.id === product.id && item.variantId === selectedVariant.id;
-    }
-    if (item.id !== product.id || item.variantId) return false;
-    if (selectedOfferId) return item.offerId === selectedOfferId;
-    if (item.offerId) return false;
-    const effectiveSelectedCondition =
-      normalizeCanonicalProductCondition(
-        selectedCondition ?? product.condition
-      ) || 'new';
-    return (
-      (normalizeCanonicalProductCondition(
-        item.condition ?? product.condition
-      ) || 'new') === effectiveSelectedCondition
-    );
+  const cartItem = findStickyCartItem({
+    cart,
+    product,
+    selectedCondition,
+    selectedOfferId,
+    selectedVariant,
   });
 
   // Get current price and stock based on variant selection
@@ -132,6 +124,7 @@ export function StickyAddToCart({
   };
 
   const handleAddToCart = () => {
+    if (awaitingTenantBinding) return;
     // The cart guard reads product stock: carry the resolved selection
     // stock (already serialized/offer-aware) instead of the parent stock.
     const productToAdd =
@@ -234,7 +227,7 @@ export function StickyAddToCart({
                       selectedVariant?.id
                     )
                   }
-                  disabled={cartItem.quantity <= 1}
+                  disabled={awaitingTenantBinding || cartItem.quantity <= 1}
                   className="size-11 min-w-[44px] min-h-[44px] rounded-full"
                 />
                 <span className="w-8 text-center font-medium">
@@ -251,6 +244,7 @@ export function StickyAddToCart({
                       selectedVariant?.id
                     )
                   }
+                  disabled={awaitingTenantBinding}
                   className="size-11 min-w-[44px] min-h-[44px] rounded-full"
                 />
               </div>
@@ -279,11 +273,18 @@ export function StickyAddToCart({
                   colorRole="primary"
                   size="sm"
                   className="gap-1.5 px-4"
+                  aria-busy={awaitingTenantBinding || undefined}
                   onClick={handleAddToCart}
-                  disabled={isOutOfStock || purchaseDisabled}
+                  disabled={
+                    awaitingTenantBinding || isOutOfStock || purchaseDisabled
+                  }
                 >
                   <ShoppingCart className="size-4" />
-                  {isOutOfStock || purchaseDisabled ? 'Unavailable' : 'Add'}
+                  {awaitingTenantBinding
+                    ? 'Preparing...'
+                    : isOutOfStock || purchaseDisabled
+                      ? 'Unavailable'
+                      : 'Add'}
                 </ThemedButton>
               </div>
             )}

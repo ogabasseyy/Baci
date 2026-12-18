@@ -2,11 +2,13 @@ import * as Crypto from 'expo-crypto';
 import type { Dispatch, SetStateAction } from 'react';
 import { showAppAlert } from '@/components/ui/show-app-alert';
 import { createSavingsGoal } from '@/lib/customer-savings';
+import { santaEvents } from '@/services/santa-events';
 import {
   cancelSavingsReminderNotification,
   scheduleSavingsReminderNotification,
 } from '@/services/savings-reminder-notifications';
 import { handOffToWallet } from './hand-off-to-wallet';
+import { rememberPlanInterestAnswer } from './plan-interest-answers';
 import {
   getSavingsReminderScheduledAt,
   type SavingsFrequency,
@@ -19,10 +21,13 @@ import {
   getErrorMessage,
   isGoalIdempotencyMismatchError,
   isInsufficientWalletError,
+  isPastSavingsStartDateError,
 } from './start-savings-controller.utils';
+import { startSetupBriefly } from './start-savings-wallet-setup';
 import type { ContributionRail } from './stored-contribution-operation';
 
 export { PLAN_CREATED_HEAD_START_PENDING } from './hand-off-to-wallet';
+export { GOAL_WALLET_SETUP_WAIT_MS } from './start-savings-wallet-setup';
 
 export type FundingAccount = {
   account_number: string;
@@ -32,6 +37,8 @@ export type UseStartSavingsSubmitInput = {
   activeMerchantId?: string;
   activeMerchantSlug?: string;
   contributionValue: number;
+  isLumpSumMode?: boolean;
+  santaTargetPercent?: number;
   createdGoalId?: string | null;
   deferInitialContribution?: boolean;
   /**
@@ -40,8 +47,22 @@ export type UseStartSavingsSubmitInput = {
    * money through PiggyVest.
    */
   onContinueInWallet?: (goalId: string, amount: number) => void;
+  /**
+   * PiggyVest plans: starts the plan's savings wallet setup right after the
+   * plan is created, with the interest answer from the form. Best effort and
+   * time-boxed: the wallet keeps checking and retrying afterwards.
+   */
+  startGoalWalletSetup?: (goalId: string) => Promise<unknown>;
+  /** Re-checked at submit so no caller can skip the form's gates. */
+  acceptsNonWithdrawableTerms?: boolean;
+  /** PiggyVest only: the interest answer; null until chosen. */
+  interestChoice?: boolean | null;
+  /** The customer's own PiggyVest verdict: picks a new payment's rail. */
+  primaryRail?: boolean;
   /** The plan exists but its hand-off could not finish (wallet not loaded). */
   onHandOffPending?: (goalId: string) => void;
+  /** The plan exists (called before setup, the reminder or any hand-off). */
+  onPlanCreated?: (goalId: string) => void;
   effectiveInitialContribution: number;
   frequency: SavingsFrequency;
   fundingAccount: FundingAccount;
@@ -91,6 +112,11 @@ export async function runSavingsGoalSubmission(
   isCurrent: () => boolean = () => true
 ): Promise<void> {
   try {
+    const enrolled = santaEvents.completion(
+      'santa_savings_enrolled',
+      'savings',
+      input.submittingUserId
+    );
     const requestInitialContribution =
       input.sourceMode === 'auto_debit' || input.deferInitialContribution
         ? 0
@@ -117,6 +143,19 @@ export async function runSavingsGoalSubmission(
       initialContributionAmount: requestInitialContribution,
       initialContributionIdempotencyKey: requestIdempotencyKey,
       maturityDate: input.maturityDate,
+      ...(input.isLumpSumMode || input.santaTargetPercent
+        ? {
+            metadata: {
+              ...(input.isLumpSumMode ? { oneTimeDeposit: true } : {}),
+              ...(input.santaTargetPercent
+                ? { santaSavingsTargetPercent: input.santaTargetPercent }
+                : {}),
+            },
+          }
+        : {}),
+      ...(input.santaTargetPercent
+        ? { preferredDebitTime: input.preferredDebitTime }
+        : {}),
       merchantId: input.activeMerchantId,
       merchantSlug: input.activeMerchantSlug,
       nonWithdrawableAccepted: true,
@@ -135,29 +174,42 @@ export async function runSavingsGoalSubmission(
     if (result.success !== true) {
       throw new Error('Unable to create savings plan.');
     }
+    if (input.santaTargetPercent) enrolled();
     // The plan exists now: record it before anything can cut this short (a
     // form edit or reload in flight), so a later submit never creates another.
+    input.onPlanCreated?.(result.goalId);
     if (input.deferInitialContribution && input.onContinueInWallet) {
       input.onHandOffPending?.(result.goalId);
     }
+    // Kept (also on the device) so the sheet can finish setup if this start
+    // never lands, even after a restart. The in-memory answer is set at once;
+    // the device write is never waited for, so a slow one cannot hold up
+    // setup, the reminder or the hand-off for a plan that already exists.
+    if (input.startGoalWalletSetup && typeof input.interestChoice === 'boolean')
+      void rememberPlanInterestAnswer(result.goalId, input.interestChoice);
+    // Started now but waited for only after the reminder is scheduled, so a
+    // slow start can never leave a created plan without its reminder.
+    const setupStart = input.startGoalWalletSetup
+      ? startSetupBriefly(input.startGoalWalletSetup, result.goalId)
+      : Promise.resolve();
     if (requestIdempotencyKey) {
       input.setInitialContributionIdempotencyKey((currentKey) =>
         currentKey === requestIdempotencyKey ? null : currentKey
       );
     }
-    if (!isCurrent()) return;
+    if (!isCurrent()) {
+      await setupStart;
+      return;
+    }
     if (input.sourceMode === 'manual') {
       try {
-        // A deferred transfer is unconfirmed: the goal is created with an
-        // initial contribution of 0, and the customer may leave the funding
-        // screen without sending anything. Always schedule the reminder for
-        // deferred plans — completion reconciliation cancels it once a
-        // confirmed contribution completes the goal. Only an immediate
-        // (requested-now) contribution that fully funds the goal at creation
-        // may cancel instead of scheduling.
+        // Deferred transfers may be abandoned, so schedule their reminder.
+        // Reconciliation cancels it when a confirmed contribution completes
+        // the goal. A fully funded immediate contribution can skip scheduling.
         if (
-          input.deferInitialContribution ||
-          input.targetValue > requestInitialContribution
+          !input.isLumpSumMode &&
+          (input.deferInitialContribution ||
+            input.targetValue > requestInitialContribution)
         ) {
           await scheduleSavingsReminderNotification({
             contributionAmount: input.contributionValue,
@@ -176,6 +228,7 @@ export async function runSavingsGoalSubmission(
         // Reminder scheduling is best effort and must not block goal creation.
       }
     }
+    await setupStart;
     if (!isCurrent()) return;
     if (input.deferInitialContribution && input.onContinueInWallet) {
       input.setShowFundingModal(false);
@@ -215,12 +268,24 @@ export async function runSavingsGoalSubmission(
     }
   } catch (error) {
     if (!isCurrent()) return;
-    if (isInsufficientWalletError(error) && input.fundingAccount) {
+    const mismatch = isGoalIdempotencyMismatchError(error);
+    if (mismatch) input.setGoalIdempotencyKey(null);
+    if (isPastSavingsStartDateError(error)) {
+      input.setShowFundingModal(false);
+      input.setShowPreviewModal(false);
+      input.setFormError(error.message);
+      return;
+    }
+    if (
+      isInsufficientWalletError(error) &&
+      (input.fundingAccount || input.santaTargetPercent)
+    ) {
+      input.setShowFundingModal(false);
+      input.setShowPreviewModal(false);
+      input.setFormError(null);
       input.setShowTransferModal(true);
       return;
     }
-    const mismatch = isGoalIdempotencyMismatchError(error);
-    if (mismatch) input.setGoalIdempotencyKey(null);
     const message = mismatch
       ? 'Your plan details changed. Please submit again to create your plan.'
       : getErrorMessage(error, 'Unable to create savings plan.');

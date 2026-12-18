@@ -5,6 +5,7 @@ import type React from 'react';
 import { useId } from 'react';
 import type { CartItem } from '@/hooks/cart';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
+import { resolveStorefrontNegotiationBrandCopy } from '@/lib/storefront-brand-settings';
 import { NegotiationModalStatusContent } from './NegotiationModalStatusContent';
 import { NegotiationUploadForm } from './NegotiationUploadForm';
 import { useNegotiationModalController } from './use-negotiation-modal-controller';
@@ -213,6 +214,9 @@ export const NegotiationModal: React.FC<NegotiationModalProps> = ({
               controller.setStatus('input');
             }}
             onShowUpload={() => controller.setStatus('upload')}
+            processingMessage={
+              resolveStorefrontNegotiationBrandCopy(merchant).processingMessage
+            }
             status={controller.status}
           />
         </div>

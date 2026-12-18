@@ -1,15 +1,20 @@
 import { createHmac } from 'node:crypto';
 import { getAgenticSigningKeys } from '@/env';
+import {
+  ACP_STABLE_AGENTIC_API_VERSION,
+  AGENTIC_API_VERSION,
+  type AgenticApiVersion,
+  PREVIOUS_AGENTIC_API_VERSION,
+  SUPPORTED_AGENTIC_API_VERSIONS,
+} from '@/lib/agentic/api-versions';
 import { constantTimeEqual } from '@/lib/constant-time-equal';
 
-export const AGENTIC_API_VERSION = '2026-04-30';
-export const ACP_STABLE_AGENTIC_API_VERSION = '2026-04-17';
-export const PREVIOUS_AGENTIC_API_VERSION = '2026-01-01';
-export const SUPPORTED_AGENTIC_API_VERSIONS = [
-  AGENTIC_API_VERSION,
+export {
   ACP_STABLE_AGENTIC_API_VERSION,
+  AGENTIC_API_VERSION,
   PREVIOUS_AGENTIC_API_VERSION,
-] as const;
+  SUPPORTED_AGENTIC_API_VERSIONS,
+};
 export const AGENTIC_REQUEST_INTEGRITY_ERRORS = {
   AGENT_ID_TOO_LONG: 'Agent id too long',
   INVALID_AGENT_ID_FORMAT: 'Invalid agent id format',
@@ -25,8 +30,6 @@ export const AGENTIC_REQUEST_INTEGRITY_ERRORS = {
   STALE_TIMESTAMP: 'Stale timestamp',
   UNSUPPORTED_API_VERSION: 'Unsupported api version',
 } as const;
-
-type AgenticApiVersion = (typeof SUPPORTED_AGENTIC_API_VERSIONS)[number];
 
 const MAX_TIMESTAMP_SKEW_MS = 2 * 60 * 1000;
 const MAX_AGENT_ID_LENGTH = 128;

@@ -25,6 +25,11 @@ export const PRODUCTION_CONFIG_PATH = path.join(
   'config',
   'development-storefront-expo-config-production.js'
 );
+const MINTEGRAL_SKAD_PATH = path.join(
+  PROJECT_ROOT,
+  'config',
+  'mintegral-skadnetwork-ids.js'
+);
 
 export function copyRequiredProjectFiles(tempRoot: string) {
   mkdirSync(path.join(tempRoot, 'ios', 'Ogabassey.xcodeproj'), {
@@ -42,6 +47,12 @@ export function copyRequiredProjectFiles(tempRoot: string) {
         'config',
         'development-storefront-expo-config-production.js'
       )
+    );
+  }
+  if (existsSync(MINTEGRAL_SKAD_PATH)) {
+    copyFileSync(
+      MINTEGRAL_SKAD_PATH,
+      path.join(tempRoot, 'config', 'mintegral-skadnetwork-ids.js')
     );
   }
   copyFileSync(

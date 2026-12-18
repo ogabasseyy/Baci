@@ -12,7 +12,8 @@ DECLARE
     'allocate_plan_transfer', 'apply_staging_restriction', 'resolve_staging_owner',
     'inbox_insert', 'inbox_read', 'quarantine_insert', 'inflow_credit_insert',
     'inflow_credit_read', 'interest_payout_insert', 'interest_payout_read',
-    'plan_wallet_read', 'plan_wallet_set_status', 'outbox_apply_terminal'];
+    'plan_wallet_read', 'plan_wallet_set_status', 'outbox_apply_terminal',
+    'order_account_attach', 'order_account_claim_inflow'];
   fn record;
   t text;
   seen integer := 0;

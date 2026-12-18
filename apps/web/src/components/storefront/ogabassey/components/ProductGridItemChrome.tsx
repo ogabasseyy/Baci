@@ -212,15 +212,17 @@ export function ProductGridContentChrome({
     <>
       <ProductRatingRow rating={product.rating} />
 
-      <p
-        className={`text-gray-400 text-[11px] mb-2 line-clamp-1 ${
-          viewMode === 'list' ? 'block' : 'hidden md:block'
-        }`}
-      >
-        {teaserDescription.slice(0, 60)}
-        {teaserDescription.length > 60 ? '...' : ''}
-        <span className="text-primary font-medium ml-1">View specs →</span>
-      </p>
+      {teaserDescription && (
+        <p
+          className={`text-gray-400 text-[11px] mb-2 line-clamp-1 ${
+            viewMode === 'list' ? 'block' : 'hidden md:block'
+          }`}
+        >
+          {teaserDescription.slice(0, 60)}
+          {teaserDescription.length > 60 ? '...' : ''}
+          <span className="text-primary font-medium ml-1">View specs →</span>
+        </p>
+      )}
 
       {(cartQuantity > 0 || isAdded) && (
         <Link

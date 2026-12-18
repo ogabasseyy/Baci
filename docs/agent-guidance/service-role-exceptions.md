@@ -119,6 +119,74 @@ change, and renews no other exception. Required review, CI, coordinated deployme
 rollback and recovery-activation checks remain enforced. At expiry, replace this
 boundary or obtain a new explicit owner decision; never silently extend it.
 
+## In-app feedback email only
+
+<!-- exception: in-app-feedback-email status=approved expires=2027-01-30T00:00:00.000Z -->
+
+The owner explicitly approved this exception on 2026-10-30 in the Claude Code
+conversation that produced PR #3852, after being shown that the shared Zeptomail
+sender records delivery attempts with the admin client and offered a
+queue-based alternative. It expires at **2027-01-30T00:00:00.000Z**, or when
+platform email delivery auditing moves to a restricted worker role, whichever
+occurs first.
+
+The permitted chain is `apps/web/src/app/api/feedback/route.ts` →
+`apps/web/src/lib/feedback/send-feedback-report-email.ts#sendFeedbackReportEmail`
+→ `apps/web/src/lib/zeptomail.ts#sendEmail`, whose only privileged operation is
+its existing email delivery-attempt audit. The exact import paths are pinned in
+`apps/web/src/lib/events/event-pipeline-feedback-credential-paths.ts` and
+`eventPipelineAdminImporters`.
+
+Authentication, CSRF validation, Zod validation, merchant resolution through
+`getMerchantForApiRequest`, the per-user rate limit and the RLS-scoped insert of
+the report must all succeed before the sender runs. The report is stored only
+with the caller's own session. The recipient is the fixed `FEEDBACK_INBOX_EMAIL`
+constant; request input never selects a recipient or sender. The request may
+name the store the app is showing (`merchantId`; owner-approved on 2026-11-19 in
+the same PR #3852 conversation, after Codex flagged the original wording). That
+value confers no authority: `getMerchantForApiRequest` must confirm the caller
+owns or is staff of that store, and an inaccessible store is refused before any
+insert or send. Each send
+is a single bounded attempt so a slow provider cannot time out the client after
+the report is saved.
+
+No sibling route, caller, table query, write or RPC inherits this approval.
+Credentials and provider bodies must not enter client bundles, responses, logs
+or event payloads. At expiry, replace this boundary or obtain a new explicit
+owner decision; never silently extend it.
+
+## PiggyVest invoice payment confirmation only
+
+<!-- exception: piggyvest-invoice-order-confirm status=approved expires=2027-05-31T00:00:00.000Z -->
+
+The owner explicitly approved this exception on 2026-11-28 in the Claude Code
+conversation that built PiggyVest one-time accounts for Ogabassey invoices
+(branch `feat/piggyvest-invoice-disposable-accounts`). They were shown that the
+PiggyVest webhook holds only the restricted intake login, that marking an order
+paid needs the service role, and offered a restricted database path costing
+about a day more; they chose "Approve narrow exception". It expires at
+**2027-05-31T00:00:00.000Z**, or when order finalization moves to a restricted
+worker role, whichever occurs first.
+
+The permitted chain is the CRON_SECRET-gated
+`apps/web/src/app/api/cron/piggyvest-invoice-confirm/route.ts` →
+`apps/web/src/lib/piggyvest/order-account-confirm.ts#confirmReceivedPiggyvestOrderPayments`
+→ the existing `create_payment_transaction` RPC and
+`apps/web/src/lib/payments/finalize-order-gateway-payment.ts` (the same
+finalizer Paystack uses). It may only read and update
+`piggyvest_order_account_requests` rows the webhook already claimed as
+`received` for `OGABASSEY_MERCHANT_ID`, create the matching `piggyvest`
+transaction keyed on the PiggyVest reference, finalize that order, and book a
+direct-to-merchant settlement. The exact import paths are pinned in the
+event-pipeline credential path lists.
+
+The webhook itself stays on the restricted intake login: it verifies the
+signature, claims the inflow and checks the exact amount in SQL before any row
+reaches this cron. No sibling route, merchant, table query, write or RPC
+inherits this approval. Credentials and provider bodies must not enter client
+bundles, responses, logs or event payloads. At expiry, replace this boundary or
+obtain a new explicit owner decision; never silently extend it.
+
 ## GIGL tracking notification worker (retired)
 
 The temporary exception for `apps/web/src/app/api/cron/gigl-tracking-notifications/route.ts`

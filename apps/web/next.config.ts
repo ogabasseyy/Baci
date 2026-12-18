@@ -11,6 +11,7 @@ import { OGABASSEY_DOCUMENT_LINK_HEADER_VALUE } from './src/config/early-hints-l
 import { getHostedDraftStandaloneOutput } from './src/config/hosted-draft-standalone-output';
 import { applyNextDeploymentIdEnv } from './src/config/next-deployment-id';
 import { IMMUTABLE_NEXT_STATIC_ASSET_HEADERS } from './src/config/next-static-asset-headers';
+import { categoryPaginationRewrite } from './src/config/ogabassey-category-pagination';
 import { applyPilotPublicGate } from './src/config/pilot-next-gate';
 import { getReleaseAssetRewriteRules } from './src/config/release-asset-rewrites';
 import { STATIC_GENERATION_LIMITS } from './src/config/static-generation';
@@ -21,7 +22,7 @@ import {
 import {
   getPostHogAssetsHost,
   getPostHogIngestHost,
-  getPostHogProxyPath,
+  getPostHogLocalProxyPath,
   getPostHogPublicBuildEnv,
   getPostHogReleaseVersion,
   getPostHogUiHost,
@@ -101,7 +102,7 @@ const NEXT_DEPLOYMENT_ID = applyNextDeploymentIdEnv();
 const POSTHOG_PUBLIC_BUILD_ENV = getPostHogPublicBuildEnv();
 
 function getPostHogRewriteRules() {
-  const proxyPath = getPostHogProxyPath();
+  const proxyPath = getPostHogLocalProxyPath();
   const assetsHost = getPostHogAssetsHost();
   const ingestHost = getPostHogIngestHost();
 
@@ -126,6 +127,7 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ['127.0.0.1'],
   deploymentId: NEXT_DEPLOYMENT_ID,
   env: POSTHOG_PUBLIC_BUILD_ENV,
+  poweredByHeader: false,
   typescript: BUILD_TYPESCRIPT_CONFIG,
 
   // Keep heavy server-only packages external to reduce function bundle size and peak memory.
@@ -133,10 +135,14 @@ const nextConfig: NextConfig = {
   // entrypoint without Turbopack bundling fflate's worker path into app code.
   // These packages are only used in specific API routes and should not be bundled into every function.
   serverExternalPackages: [
+    '@sparticuz/chromium',
+    'puppeteer-core',
     'jspdf',
     'jspdf-autotable',
     'sharp',
     'expo-server-sdk',
+    'miniflare',
+    'workerd',
   ],
 
   // Enable React Compiler for automatic memoization (Next.js 16 stable)
@@ -187,6 +193,7 @@ const nextConfig: NextConfig = {
 
   // Fix Vercel middleware tracing issue with Next.js 16
   // See: https://github.com/vercel/next.js/issues/71818
+  outputFileTracingRoot: path.join(__dirname, '../..'),
   outputFileTracingIncludes: {
     '/middleware': ['./node_modules/@supabase/**/*'],
   },
@@ -614,29 +621,7 @@ const nextConfig: NextConfig = {
     const beforeFiles = [
       ...getPostHogRewriteRules(),
       ...getReleaseAssetRewriteRules(),
-      {
-        source: '/',
-        has: [
-          {
-            type: 'header',
-            key: 'accept',
-            value: '(?<accept>.*text/markdown.*)',
-          },
-        ],
-        destination: '/llms-full.txt',
-      },
-      {
-        source:
-          '/:storefrontIdentifier((?!(?:auth\\.md|openapi\\.json|agent-commerce\\.json|agent-trust\\.json|llms\\.txt|llms-full\\.txt|robots\\.txt|api|_next|\\.well-known)(?:$|/)).+)',
-        has: [
-          {
-            type: 'header',
-            key: 'accept',
-            value: '(?<accept>.*text/markdown.*)',
-          },
-        ],
-        destination: '/llms-full.txt',
-      },
+      categoryPaginationRewrite,
       {
         source: '/robots.txt',
         destination: '/api/robots',

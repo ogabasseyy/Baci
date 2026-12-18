@@ -158,7 +158,7 @@ export function CheckoutCodeForm({
       const sentEmail = sentTo || normalizedEmail;
       let successfulSendCooldown: number | null = null;
       if (sentTo && !resend) {
-        result = await verifyCode(sentTo, code);
+        result = await checkoutOtpState.verifyOnce(sentTo, code, verifyCode);
       } else {
         const outcome = await checkoutOtpState.sendOnce(sentEmail, sendCode);
         result = outcome.result;
@@ -224,11 +224,11 @@ export function CheckoutCodeForm({
           ref={inputRef}
           accessibilityLabel={inputLabel}
           value={sentTo ? code : email}
-          onChangeText={
-            sentTo
-              ? (value) => setCode(value.replace(/\D/g, '').slice(0, 6))
-              : setEmail
-          }
+          onChangeText={(value) => {
+            setError(null);
+            if (sentTo) setCode(value.replace(/\D/g, '').slice(0, 6));
+            else setEmail(value);
+          }}
           placeholder={sentTo ? '000000' : 'you@example.com'}
           placeholderTextColor={theme.placeholder}
           editable={!busy && !socialBusy}

@@ -6,12 +6,18 @@ vi.mock('next/link', () => ({
   default: ({
     children,
     href,
+    prefetch,
     ...rest
   }: {
     children: React.ReactNode;
     href: string;
+    prefetch?: boolean;
   } & Record<string, unknown>) => (
-    <a href={href} {...rest}>
+    <a
+      href={href}
+      data-prefetch={prefetch === undefined ? undefined : String(prefetch)}
+      {...rest}
+    >
       {children}
     </a>
   ),
@@ -57,20 +63,27 @@ describe('BlogListingPagination', () => {
     );
   });
 
-  it('renders direct crawl discovery links for every blog archive page', () => {
+  it('renders bounded crawl discovery links for deep blog archives', () => {
     render(
-      <BlogListingPagination storeBasePath="" currentPage={1} totalPages={36} />
+      <BlogListingPagination storeBasePath="" currentPage={1} totalPages={66} />
     );
 
     expect(screen.getByText('Browse blog archive pages')).toBeInTheDocument();
+    const discoveryLinks = screen.getAllByRole('link', {
+      name: /^Blog page \d+$/,
+    });
+    expect(discoveryLinks.length).toBeLessThanOrEqual(12);
     expect(screen.getByRole('link', { name: 'Blog page 20' })).toHaveAttribute(
       'href',
       '/blog?page=20'
     );
-    expect(screen.getByRole('link', { name: 'Blog page 36' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Blog page 66' })).toHaveAttribute(
       'href',
-      '/blog?page=36'
+      '/blog?page=66'
     );
+    expect(
+      screen.queryByRole('link', { name: 'Blog page 14' })
+    ).not.toBeInTheDocument();
   });
 
   it('omits Previous on the first page and Next on the last page', () => {
@@ -169,5 +182,17 @@ describe('BlogListingPagination', () => {
     expect(
       screen.queryByText('Browse blog archive pages')
     ).not.toBeInTheDocument();
+  });
+
+  it('disables eager prefetch on every pagination link', () => {
+    render(
+      <BlogListingPagination storeBasePath="" currentPage={3} totalPages={36} />
+    );
+
+    const links = screen.getAllByRole('link');
+    expect(links.length).toBeGreaterThanOrEqual(5);
+    for (const link of links) {
+      expect(link).toHaveAttribute('data-prefetch', 'false');
+    }
   });
 });

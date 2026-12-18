@@ -1,10 +1,35 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { provisionInvoiceMethodDva } from '@/lib/provision-invoice-method-dva';
+import { generateReceiptBlob } from '@/lib/receipt-pdf-generator';
 import { buildImmediateInvoiceArtifacts } from './invoice-artifacts';
 import { loadPersistedInvoiceOrderItems } from './persisted-invoice-items';
+import { provisionOgabasseyPiggyvestInvoiceAccount } from './provision-ogabassey-piggyvest-invoice-account';
 
+vi.mock('@/lib/storefront-trust/receipt-policy-links', () => ({
+  loadPublicProformaPolicyLinks: vi.fn(async () => ({
+    terms: 'https://ogabassey.com/terms',
+  })),
+}));
+
+vi.mock('@/lib/receipt-html-to-pdf', () => ({
+  renderHtmlToPdf: vi.fn(async () => new TextEncoder().encode('%PDF-TEST')),
+}));
+vi.mock('@/lib/receipt-pdf-generator', async (importOriginal) => {
+  const actual = (await importOriginal()) as Record<string, unknown> & {
+    generateReceiptBlob: typeof generateReceiptBlob;
+  };
+  return {
+    ...actual,
+    generateReceiptBlob: vi.fn(actual.generateReceiptBlob),
+  };
+});
 vi.mock('./persisted-invoice-items', () => ({
   loadPersistedInvoiceOrderItems: vi.fn(),
+}));
+vi.mock('./provision-ogabassey-piggyvest-invoice-account', () => ({
+  provisionOgabasseyPiggyvestInvoiceAccount: vi.fn(async () => ({
+    outcome: 'fallback',
+  })),
 }));
 
 vi.mock('@/lib/provision-invoice-method-dva', () => ({
@@ -17,6 +42,9 @@ vi.mock('@/lib/logger', () => ({
 
 const mockedLoadItems = vi.mocked(loadPersistedInvoiceOrderItems);
 const mockedProvisionDva = vi.mocked(provisionInvoiceMethodDva);
+const mockedProvisionPiggyvest = vi.mocked(
+  provisionOgabasseyPiggyvestInvoiceAccount
+);
 
 const mockRpc = vi.fn(async () => ({ error: null, data: null }));
 
@@ -125,5 +153,82 @@ describe('buildImmediateInvoiceArtifacts', () => {
       p_tracking_token: 'tok-1',
     });
     expect(result.attachments?.[0]?.mime_type).toBe('application/pdf');
+  });
+
+  it('skips competing Paystack DVA when PiggyVest is pending or payment_received without suppressing the invoice email', async () => {
+    mockedLoadItems.mockResolvedValue([
+      {
+        id: 'item-1',
+        product_id: 'p1',
+        name: 'Phone',
+        productName: undefined,
+        condition: undefined,
+        variantName: undefined,
+        variant_name: undefined,
+        quantity: 1,
+        price: 5000,
+      },
+    ]);
+    mockedProvisionPiggyvest.mockResolvedValueOnce({ outcome: 'pending' });
+    const pendingResult = await buildImmediateInvoiceArtifacts(baseContext());
+    expect(pendingResult.attachments?.[0]?.mime_type).toBe('application/pdf');
+    expect(mockedProvisionDva).not.toHaveBeenCalled();
+
+    mockedProvisionPiggyvest.mockResolvedValueOnce({
+      outcome: 'payment_received',
+    });
+    const receivedResult = await buildImmediateInvoiceArtifacts(baseContext());
+    expect(receivedResult.attachments?.[0]?.mime_type).toBe('application/pdf');
+    expect(mockedProvisionDva).not.toHaveBeenCalled();
+  });
+
+  it('preserves persisted payment_due_date over one-time account expiry and aligns receiptOrder when absent', async () => {
+    mockedLoadItems.mockResolvedValue([
+      {
+        id: 'item-1',
+        product_id: 'p1',
+        name: 'Phone',
+        productName: undefined,
+        condition: undefined,
+        variantName: undefined,
+        variant_name: undefined,
+        quantity: 1,
+        price: 5000,
+      },
+    ]);
+    const oneTimeExpiry = '2026-01-04T00:00:00.000Z';
+    mockedProvisionPiggyvest.mockResolvedValue({
+      outcome: 'active',
+      virtualAccount: {
+        account_number: '1000000201',
+        bank_name: 'Pocket',
+        account_name: 'Ogabassey',
+      },
+      expiresAt: oneTimeExpiry,
+    });
+
+    const ctxWithDueDate = baseContext() as Record<string, unknown>;
+    (ctxWithDueDate.order as Record<string, unknown>).payment_due_date =
+      '2026-01-15';
+    await buildImmediateInvoiceArtifacts(ctxWithDueDate as never);
+
+    expect(generateReceiptBlob).toHaveBeenLastCalledWith(
+      expect.objectContaining({ payment_due_date: '2026-01-15' }),
+      expect.anything(),
+      expect.objectContaining({
+        dueDate: new Date('2026-01-15T00:00:00.000Z'),
+      })
+    );
+
+    const ctxWithoutDueDate = baseContext();
+    await buildImmediateInvoiceArtifacts(ctxWithoutDueDate);
+
+    expect(generateReceiptBlob).toHaveBeenLastCalledWith(
+      expect.objectContaining({ payment_due_date: oneTimeExpiry }),
+      expect.anything(),
+      expect.objectContaining({
+        dueDate: new Date(oneTimeExpiry),
+      })
+    );
   });
 });

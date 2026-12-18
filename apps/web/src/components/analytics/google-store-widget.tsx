@@ -29,6 +29,7 @@ interface GoogleStoreWidgetProps {
   enabled?: boolean;
   hostname?: string;
   skipActivationDelay?: boolean;
+  activatedByInteraction?: boolean;
 }
 
 declare global {
@@ -53,7 +54,13 @@ export const MERCHANT_WIDGET_IFRAME_TITLE =
 // never occupies flow. `!important` beats the script's non-important inline
 // styles; the corner offsets mirror the LEFT_BOTTOM start() margins (mobile
 // 16/104, desktop 24/24) so it also never jumps once the script sets its own.
-const MERCHANT_WIDGET_WRAPPER_STYLE = `#google-merchantwidget-iframe-wrapper{position:fixed!important;bottom:104px;left:16px;contain:layout}@media (min-width:768px){#google-merchantwidget-iframe-wrapper{bottom:24px;left:24px}}`;
+//
+// `color-scheme:light` on the frame: Google's badge document is light-only. On
+// a dark storefront the frame inherits `color-scheme: dark`, and browsers then
+// paint an opaque canvas behind a frame whose scheme differs from its
+// document's — a white box around the round badge. Matching the frame to the
+// document keeps its backdrop transparent.
+const MERCHANT_WIDGET_WRAPPER_STYLE = `#google-merchantwidget-iframe-wrapper{position:fixed!important;bottom:104px;left:16px;contain:layout}#google-merchantwidget-iframe-wrapper iframe{color-scheme:light}@media (min-width:768px){#google-merchantwidget-iframe-wrapper{bottom:24px;left:24px}}`;
 
 function titleMerchantWidgetFrame() {
   const frame = resolveMerchantWidgetFrame();
@@ -103,6 +110,7 @@ export function GoogleStoreWidget({
   enabled = true,
   hostname,
   skipActivationDelay = false,
+  activatedByInteraction = false,
 }: GoogleStoreWidgetProps) {
   const merchantCenterId = resolveGoogleMerchantCenterId(merchant);
 
@@ -120,6 +128,9 @@ export function GoogleStoreWidget({
   const [shouldLoadScript, setShouldLoadScript] = useState(
     skipActivationDelay && isActivatable
   );
+  const [interactionActivated, setInteractionActivated] = useState(
+    activatedByInteraction
+  );
   const [scriptLoaded, setScriptLoaded] = useState(false);
   const widgetStartedRef = useRef(false);
   const widgetStartKey = `${isActivatable}:${merchantCenterId ?? ''}`;
@@ -134,34 +145,39 @@ export function GoogleStoreWidget({
       if (shouldLoadScript) {
         setShouldLoadScript(false);
       }
+      if (interactionActivated && !activatedByInteraction) {
+        setInteractionActivated(false);
+      }
     } else if (skipActivationDelay && !shouldLoadScript) {
       setShouldLoadScript(true);
     }
   }
+  if (activatedByInteraction && !interactionActivated) {
+    setInteractionActivated(true);
+  }
 
   useEffect(() => {
-    if (!enabled || !domainMatches || skipActivationDelay) {
+    if (!enabled || !domainMatches || skipActivationDelay || shouldLoadScript) {
       return;
     }
 
-    if (shouldLoadScript) {
-      return;
-    }
-
-    let cancelled = false;
-
-    const loadScript = () => {
-      if (cancelled) {
-        return;
-      }
-
+    const timeoutId = window.setTimeout(() => {
       setShouldLoadScript(true);
-    };
+    }, WIDGET_DEFER_TIMEOUT_MS);
 
-    const timeoutId = window.setTimeout(loadScript, WIDGET_DEFER_TIMEOUT_MS);
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [domainMatches, enabled, shouldLoadScript, skipActivationDelay]);
+
+  useEffect(() => {
+    if (!enabled || !domainMatches || scriptLoaded || interactionActivated) {
+      return;
+    }
 
     const handleInteraction = () => {
-      loadScript();
+      setInteractionActivated(true);
+      setShouldLoadScript(true);
     };
 
     window.addEventListener('pointerdown', handleInteraction, {
@@ -171,13 +187,10 @@ export function GoogleStoreWidget({
     window.addEventListener('keydown', handleInteraction, { once: true });
 
     return () => {
-      cancelled = true;
-      window.clearTimeout(timeoutId);
-
       window.removeEventListener('pointerdown', handleInteraction);
       window.removeEventListener('keydown', handleInteraction);
     };
-  }, [domainMatches, enabled, shouldLoadScript, skipActivationDelay]);
+  }, [domainMatches, enabled, interactionActivated, scriptLoaded]);
 
   useEffect(() => {
     if (widgetStartKeyRef.current !== widgetStartKey) {
@@ -242,9 +255,10 @@ export function GoogleStoreWidget({
           verbatim (no dangerouslySetInnerHTML needed). */}
       <style>{MERCHANT_WIDGET_WRAPPER_STYLE}</style>
       <Script
+        key={interactionActivated ? 'interactive' : 'lazy'}
         id="google-store-widget-script"
         src={WIDGET_SCRIPT_SRC}
-        strategy="afterInteractive"
+        strategy={interactionActivated ? 'afterInteractive' : 'lazyOnload'}
         onLoad={() => {
           setScriptLoaded(true);
         }}

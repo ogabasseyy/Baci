@@ -1,5 +1,6 @@
 import { cacheLife, cacheTag } from 'next/cache';
 import { createAnonClient } from '@/lib/supabase/anon';
+import { repairsDeviceDetailRouteParamsSchema } from '@/schemas/repair-catalog';
 
 /** Cache tag shared by every repairs-feed cache entry. */
 export const REPAIRS_FEED_CACHE_TAG = 'repairs-catalog-feed';
@@ -13,6 +14,7 @@ export interface RepairFeedItem {
   quoteId: string;
   price: number;
   isFromPrice: boolean;
+  partQuality: string | null;
   description: string | null;
   serviceTypeName: string;
   deviceId: string;
@@ -120,7 +122,15 @@ export async function getRepairsFeedData(
     throw deviceError;
   }
 
-  const devices = ((deviceRows ?? []) as Row[]).map(mapDevice);
+  const deviceSlugSchema =
+    repairsDeviceDetailRouteParamsSchema.shape.deviceSlug;
+  const devices = ((deviceRows ?? []) as Row[])
+    .map(mapDevice)
+    .filter((device) => {
+      const slug = deviceSlugSchema.safeParse(device.slug);
+      // The detail route looks up the normalized slug by exact database match.
+      return slug.success && slug.data === device.slug;
+    });
   if (devices.length === 0) {
     return { items: [] };
   }
@@ -133,7 +143,7 @@ export async function getRepairsFeedData(
     supabase
       .from('repair_quotes')
       .select(
-        'id, device_id, service_type_id, price, is_from_price, description'
+        'id, device_id, service_type_id, price, is_from_price, part_quality, description'
       )
       .eq('merchant_id', merchantId)
       .eq('is_active', true)
@@ -185,6 +195,7 @@ export async function getRepairsFeedData(
       quoteId: asString(quoteRow.id),
       price: asNumber(quoteRow.price),
       isFromPrice: quoteRow.is_from_price !== false,
+      partQuality: asNullableString(quoteRow.part_quality),
       description: asNullableString(quoteRow.description),
       serviceTypeName,
       deviceId: device.id,

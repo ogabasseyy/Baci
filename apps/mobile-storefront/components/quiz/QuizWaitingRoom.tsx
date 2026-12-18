@@ -1,15 +1,20 @@
+import Ionicons from '@react-native-vector-icons/ionicons';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { AdSlot } from '@/components/ads/AdSlot';
 import { MODAL_DISMISS_FALLBACK_MS } from '@/constants/modal-dismiss';
 import { useQuizRewardedBadge } from '@/hooks/use-quiz-rewarded-badge';
-import { useTheme } from '@/hooks/useTheme';
+import { quizPlayerPrewarm } from '@/services/quiz-player-prewarm';
 import type { QuizEvent } from '@/services/quiz-types';
 import { useAuthStore } from '@/stores/auth-store';
+import { QuizAdBreakNotice } from './QuizAdBreakNotice';
 import { QuizRewardedBadgeOffer } from './QuizRewardedBadgeOffer';
 import { QuizRulesModal } from './QuizRulesModal';
 import { formatQuizClock, formatRemainingTime } from './QuizScreen.utils';
+import { QuizSponsorBadge } from './QuizSponsorBadge';
+import { QuizTicketBackdrop } from './QuizTicketBackdrop';
 import { createQuizWaitingRoomStyles } from './QuizWaitingRoom.styles';
+import { QUIZ_STAGE_COLORS, QUIZ_TILE } from './quiz-stage-colors';
 import {
   type QuizWaitingRoomState,
   useQuizWaitingRoom,
@@ -32,9 +37,32 @@ export function QuizWaitingRoom({
   onStart,
   refresh,
 }: QuizWaitingRoomProps) {
-  const { colors } = useTheme();
+  const colors = QUIZ_STAGE_COLORS;
   const styles = createQuizWaitingRoomStyles(colors);
   const userId = useAuthStore((state) => state.user?.id ?? null);
+  useEffect(() => {
+    if (
+      process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED === 'true' &&
+      userId &&
+      event.edgeAdmissionEnabled === true &&
+      event.mode === 'live' &&
+      event.backendMode === 'edge_rooms' &&
+      event.rulesVersion
+    ) {
+      void quizPlayerPrewarm.prewarmQuizPlayerPass(
+        event.id,
+        userId,
+        event.rulesVersion
+      );
+    }
+  }, [
+    event.id,
+    event.mode,
+    event.backendMode,
+    event.edgeAdmissionEnabled,
+    event.rulesVersion,
+    userId,
+  ]);
   const [rulesVisible, setRulesVisible] = useState(false);
   // iOS keeps the native rules modal rendered through its dismissal
   // animation. Track dismissal separately so the base slot stays withheld
@@ -99,29 +127,100 @@ export function QuizWaitingRoom({
         style={styles.scrollView}
       >
         <View style={styles.card}>
+          {currentEvent.sponsorName ? (
+            <QuizSponsorBadge
+              sponsorLogoUrl={currentEvent.sponsorLogoUrl}
+              sponsorName={currentEvent.sponsorName}
+            />
+          ) : null}
           <Text style={styles.eyebrow}>Waiting room</Text>
           <Text style={styles.title}>{currentEvent.title}</Text>
-          <Text style={styles.prize}>Win {currentEvent.prizeName}</Text>
-          <View>
-            <Text style={styles.countdownLabel}>Starts in</Text>
+          {currentEvent.sponsorTagline ? (
+            <Text style={styles.sponsorTagline}>
+              {currentEvent.sponsorTagline}
+            </Text>
+          ) : null}
+          <View style={styles.countdownBlock}>
+            <View style={styles.countdownLabelRow}>
+              <Ionicons
+                color={colors.warning}
+                name="hourglass-outline"
+                size={15}
+              />
+              <Text style={styles.countdownLabel}>Starts in</Text>
+            </View>
             <Text accessibilityRole="timer" style={styles.countdown}>
               {formatRemainingTime(waitingRoom.remainingSeconds)}
             </Text>
           </View>
-          <View style={styles.meta}>
-            <Text style={styles.metaText}>
-              Scheduled for{' '}
-              {formatQuizClock(
-                currentEvent.startsAt,
-                locale,
-                currentEvent.timeZone
-              )}
-            </Text>
-            <Text style={styles.metaText}>
-              {currentEvent.questionCount} questions
-            </Text>
-            <Text style={styles.metaText}>{timePerQuestion}s per question</Text>
+          <View style={styles.prizeTicket}>
+            <QuizTicketBackdrop color={QUIZ_TILE.background} />
+            <Ionicons color="#D97706" name="trophy" size={26} />
+            <View style={styles.prizeTicketCopy}>
+              <Text style={styles.prizeTicketLabel}>The prize</Text>
+              <Text numberOfLines={2} style={styles.prize}>
+                Win {currentEvent.prizeName}
+              </Text>
+            </View>
           </View>
+          <View style={styles.meta}>
+            <View style={styles.metaRow}>
+              <Ionicons color={colors.warning} name="time-outline" size={16} />
+              <Text style={styles.metaText}>
+                Scheduled for{' '}
+                {formatQuizClock(
+                  currentEvent.startsAt,
+                  locale,
+                  currentEvent.timeZone
+                )}
+              </Text>
+            </View>
+            <View style={styles.metaRow}>
+              <Ionicons
+                color={colors.warning}
+                name="help-circle-outline"
+                size={16}
+              />
+              <Text style={styles.metaText}>
+                {currentEvent.questionCount} questions
+              </Text>
+            </View>
+            <View style={styles.metaRow}>
+              <Ionicons color={colors.warning} name="timer-outline" size={16} />
+              <Text style={styles.metaText}>
+                {currentEvent.timerMode === 'total_time_only'
+                  ? 'Total round countdown (no per-question cutoff)'
+                  : `${timePerQuestion}s per question`}
+              </Text>
+            </View>
+          </View>
+          {currentEvent.studyNotes && currentEvent.studyNotes.length > 0 ? (
+            <View accessibilityLabel="Study card" style={styles.studyCard}>
+              <View style={styles.studyCardHeader}>
+                <Ionicons
+                  color={colors.warning}
+                  name="book-outline"
+                  size={16}
+                />
+                <Text style={styles.studyCardTitle}>
+                  Study before the round
+                </Text>
+              </View>
+              {(() => {
+                const seen = new Map<string, number>();
+                return currentEvent.studyNotes.map((note) => {
+                  const count = (seen.get(note) ?? 0) + 1;
+                  seen.set(note, count);
+                  return (
+                    <View key={`${note}-${count}`} style={styles.studyNoteRow}>
+                      <Text style={styles.studyNoteBullet}>•</Text>
+                      <Text style={styles.studyNoteText}>{note}</Text>
+                    </View>
+                  );
+                });
+              })()}
+            </View>
+          ) : null}
           <QuizRewardedBadgeOffer {...rewardedBadge} />
           {waitingRoom.error ? (
             <Text style={styles.error}>{waitingRoom.error}</Text>
@@ -156,11 +255,13 @@ export function QuizWaitingRoom({
             requests or refreshes while completely obscured. */}
         {rulesVisible ||
         !rulesDismissed ||
+        waitingRoom.isAdBreakNoticeVisible ||
         waitingRoom.isFullscreenAdActive ||
         rewardedBadge.isWatching ? null : (
           <AdSlot placement="FOOTER_ANCHOR" />
         )}
       </ScrollView>
+      {waitingRoom.isAdBreakNoticeVisible ? <QuizAdBreakNotice /> : null}
       <QuizRulesModal
         eventTitle={currentEvent.title}
         onClose={closeRules}

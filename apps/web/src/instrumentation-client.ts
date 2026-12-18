@@ -1,3 +1,8 @@
+// Must remain the first import so Zod jitless mode is configured before any
+// sibling or transitive static import can construct a schema and trigger
+// Zod's sticky `allowsEval` probe.
+import './lib/zod-jitless';
+
 import { initializeChunkLoadRecovery } from '@/lib/chunk-load-recovery';
 import { logger } from '@/lib/logger';
 import { getPostHogBrowserEnv } from '@/lib/posthog/config';

@@ -4,13 +4,23 @@ import {
   readPersistedRedvaultOrder,
   resolvePersistedRedvaultOrder,
 } from '@/lib/pending-redvault-order';
+import {
+  recordScopedOrderCartCleanup,
+  resetScopedOrderCartCleanupForTests,
+} from '@/lib/scoped-order-cart-cleanup';
 import { createStorefrontCustomerApiClient } from '@/lib/storefront-customer-api-client';
+import { useCartStore } from '@/stores/cart-store';
 import {
   fetchFencedRedvaultOrderState,
   resolveCheckoutRedvaultFence,
   routeToPaidFenceOrder,
 } from './resolve-checkout-redvault-fence';
 
+jest.mock('@/stores/cart-store', () => ({
+  useCartStore: {
+    getState: jest.fn(() => ({ removeItem: jest.fn() })),
+  },
+}));
 jest.mock('@/lib/pending-redvault-order', () => ({
   readPersistedRedvaultOrder: jest.fn(),
   resolvePersistedRedvaultOrder: jest.fn(),
@@ -20,6 +30,7 @@ jest.mock('@/lib/storefront-customer-api-client', () => ({
 }));
 jest.mock('react-native', () => ({
   Alert: { alert: jest.fn() },
+  Platform: { OS: 'ios' },
 }));
 jest.mock('expo-router', () => ({
   router: { replace: jest.fn() },
@@ -44,6 +55,7 @@ const RECORD = {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  resetScopedOrderCartCleanupForTests();
   mockCreateClient.mockReturnValue({ fetchJson: jest.fn() });
 });
 
@@ -194,5 +206,28 @@ describe('routeToPaidFenceOrder', () => {
         trackingToken: 'track-rv',
       },
     });
+  });
+
+  it('removes only recorded subset lines for a paid partial Redvault order instead of wiping the whole cart', async () => {
+    const clearCart = jest.fn(async () => undefined);
+    const removeItem = jest.fn();
+    const removeSpy = jest
+      .spyOn(useCartStore, 'getState')
+      .mockReturnValue({ removeItem } as never);
+    try {
+      recordScopedOrderCartCleanup('order-rv-subset', ['line-prepaid-1']);
+
+      await routeToPaidFenceOrder({
+        clearCart,
+        orderId: 'order-rv-subset',
+        orderNumber: 'RV-SUB',
+        trackingToken: 'track-sub',
+      });
+
+      expect(removeItem).toHaveBeenCalledWith('line-prepaid-1');
+      expect(clearCart).not.toHaveBeenCalled();
+    } finally {
+      removeSpy.mockRestore();
+    }
   });
 });

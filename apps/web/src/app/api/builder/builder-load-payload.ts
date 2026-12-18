@@ -1,8 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { BUILDER_PRIVATE_STORAGE_ENABLED } from '@/config/builder-private-storage';
 import { generateDefaultConfig } from '@/lib/builder-defaults';
+import { isPrivateDraftStorage } from '@/lib/website-builder/draft-storage';
 import type {
   BuilderConfigInput,
   BuilderDegradedReason,
@@ -110,12 +110,12 @@ function getMerchantTemplateData(supabase: SupabaseClient, merchantId: string) {
     .single<MerchantTemplateData>();
 }
 
-function getPageConfig(
+async function getPageConfig(
   supabase: SupabaseClient,
   merchantId: string,
   pageSlug: string
 ) {
-  if (BUILDER_PRIVATE_STORAGE_ENABLED)
+  if (await isPrivateDraftStorage(supabase))
     return supabase
       .rpc('builder_private_load', {
         p_merchant_id: merchantId,

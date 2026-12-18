@@ -45,6 +45,29 @@ function assertNoSymlinkPath(root, file) {
   }
 }
 
+// Next dev serves apps/web/public. The Vercel prebuilt release uses root public.
+// Missing files fall through to dynamic storefront routes and return HTML.
+function assertMirroredAssets(root) {
+  for (const file of [
+    'partners/v1/openapi.json',
+    'partners/v1/commerce-stack.svg',
+    'social/ogabassey-home-v1.jpg',
+    'social/santa-savings-2026-v1.jpg',
+    'campaigns/santa-savings-illustration.webp',
+    'campaigns/superquiz.png',
+    'social/superquiz-v1.jpg',
+  ]) {
+    const [app, production, output] = ['apps/web/public', 'public', '.vercel/output/static'].map((prefix) => {
+      const path = `${prefix}/${file}`;
+      assertNoSymlinkPath(root, path);
+      return readFileSync(resolve(root, path));
+    });
+    if (!app.length || !production.equals(app) || !output.equals(app)) {
+      throw new Error(`Mirrored asset missing or inconsistent: ${file}`);
+    }
+  }
+}
+
 export function assertGuidePrebuilt(root) {
   const appFiles = guideFiles(root, 'apps/web/public/guides');
   const rootFiles = guideFiles(root, 'public/guides');
@@ -80,9 +103,10 @@ export function assertGuidePrebuilt(root) {
     }
     if (!outputBytes.equals(rootBytes)) throw new Error(`Prebuilt guide file differs: ${file}`);
   }
+  assertMirroredAssets(root);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   assertGuidePrebuilt(process.cwd());
-  console.log('All guide files are present and identical in the Vercel prebuilt output.');
+  console.log('All guide, developer and social files are present and identical in the Vercel prebuilt output.');
 }

@@ -21,7 +21,9 @@ describe('public pricing page claims', () => {
   it('does not present unverified API or wholesale access as included', () => {
     const { container } = render(<PricingPage />);
 
-    expect(screen.getByText('Premium')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Premium' })
+    ).toBeInTheDocument();
     const text = container.textContent?.toLowerCase() ?? '';
     expect(text).not.toContain('api access');
     expect(text).not.toContain('wholesale features');

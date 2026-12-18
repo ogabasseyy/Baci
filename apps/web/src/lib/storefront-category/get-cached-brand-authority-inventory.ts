@@ -1,273 +1,146 @@
 import { cacheLife, cacheTag } from 'next/cache';
-import { createStorefrontReadDeadline } from '@/lib/create-storefront-read-deadline';
-import { hydrateAndSanitizePublicProducts } from '@/lib/hydrate-public-products';
+import { getMerchantPublicationIdCacheTag } from '@/lib/merchant-publication-data-cache-tags';
+import { normalizeMerchantId } from '@/lib/normalize-merchant-id';
 import type { RawDbProduct } from '@/lib/normalize-product';
-import { PRODUCT_KEY_SPECS_RELATION_SELECT } from '@/lib/product-key-specs-select';
-import { generateSlug } from '@/lib/seo-utils';
 import { ExpectedBrandAuthorityInventoryRejectionError } from '@/lib/storefront-category/brand-authority-inventory-rejection';
 import { brandAuthorityPublicData } from '@/lib/storefront-category/brand-authority-public-data';
 import { isBrandAuthorityProductInStock } from '@/lib/storefront-category/brand-authority-stock-filter';
 import { brandAuthorityTaxonomy } from '@/lib/storefront-category/brand-authority-taxonomy';
 import type { BrandAuthorityEntry } from '@/lib/storefront-category/category-hub-types';
-import { getCachedBrandAuthorityCategory } from '@/lib/storefront-category/get-cached-brand-authority-category';
+import { hydrateProjectedBrandAuthorityStock } from './projected-brand-authority-stock';
+import { readBrandAuthorityEligibilityPool } from './read-brand-authority-eligibility-pool';
+import {
+  matchesBrandAuthorityCategory,
+  OPTIONAL_AUTHORITY_INVENTORY_MAX_PRODUCTS,
+  readBrandAuthorityFullInventory,
+} from './read-brand-authority-full-inventory';
+import {
+  BRAND_AUTHORITY_CACHE_TIMEOUT_MS,
+  runBoundedBrandAuthorityCacheRead,
+} from './run-bounded-brand-authority-cache-read';
 
 export { BRAND_AUTHORITY_PRODUCT_LIMIT } from '@/lib/storefront-category/brand-authority-product-limit';
-export const BRAND_AUTHORITY_MAX_QUERY_PAGES = 20;
-/** Complete-pool ceiling shared by optional PDP and article enrichment. */
-export const OPTIONAL_AUTHORITY_INVENTORY_MAX_PRODUCTS = 300;
-export const BRAND_AUTHORITY_QUERY_PAGE_SIZE = 100;
-export const BRAND_AUTHORITY_PRODUCTS_SELECT = `
-  id, name, slug, description, images, category, brand, price,
-  compare_at_price, condition, stock, stock_quantity, manage_stock,
-  is_parent, parent_product_id, ${PRODUCT_KEY_SPECS_RELATION_SELECT},
-  has_condition_offers, updated_at,
-  categories:category_id(id, name, slug),
-  product_categories(categories(id, name, slug))
-`;
-
-// Same scope, hydration and semantic metadata as destination cards, without images/descriptions.
-const BRAND_AUTHORITY_ELIGIBILITY_SELECT = `
-  id, name, slug, brand, price, stock, stock_quantity, manage_stock,
-  is_parent, parent_product_id, category, updated_at,
-  compare_at_price, condition, has_condition_offers,
-  ${PRODUCT_KEY_SPECS_RELATION_SELECT},
-  categories:category_id(id, slug),
-  product_categories(categories(id, slug))
-`;
-
-export function matchesBrandAuthorityCategory(
-  product: RawDbProduct,
-  categorySlug: string
-): boolean {
-  const targetSlug = generateSlug(categorySlug);
-
-  if (
-    Array.isArray(product.product_categories) &&
-    product.product_categories.some((entry) => {
-      const slug = entry?.categories?.slug;
-      return (
-        slug === categorySlug ||
-        (slug ? generateSlug(slug) === targetSlug : false)
-      );
-    })
-  ) {
-    return true;
-  }
-
-  const directCategories = Array.isArray(product.categories)
-    ? product.categories
-    : product.categories
-      ? [product.categories]
-      : [];
-  if (
-    directCategories.some((cat) => {
-      const slug = cat?.slug;
-      return (
-        slug === categorySlug ||
-        (slug ? generateSlug(slug) === targetSlug : false)
-      );
-    })
-  ) {
-    return true;
-  }
-
-  if (
-    typeof product.category === 'string' &&
-    product.category.trim().length > 0 &&
-    generateSlug(product.category) === targetSlug
-  ) {
-    return true;
-  }
-
-  return false;
-}
+export {
+  BRAND_AUTHORITY_MAX_QUERY_PAGES,
+  BRAND_AUTHORITY_PRODUCTS_SELECT,
+  BRAND_AUTHORITY_QUERY_PAGE_SIZE,
+  matchesBrandAuthorityCategory,
+  OPTIONAL_AUTHORITY_INVENTORY_MAX_PRODUCTS,
+} from './read-brand-authority-full-inventory';
+export { BRAND_AUTHORITY_CACHE_TIMEOUT_MS };
 
 /** Optional enrichment must prove a complete pool within a fixed work budget. */
 export interface BrandAuthorityInventoryBudget {
   maxProducts: number;
-  timeoutMs: number;
 }
 
 async function readCachedBrandAuthorityInventory(
   merchantId: string,
+  publicationTag: string,
   categorySlug: string,
   entry: BrandAuthorityEntry,
-  budget?: BrandAuthorityInventoryBudget
+  maxProducts?: number
 ) {
   'use cache';
 
   try {
-    // Category activity must refresh at least as often as storefront pages.
-    if (budget) {
+    // Both bounded and unbounded reads hit get_storefront_brand_authority_pool_v1,
+    // which filters active categories and published merchants. Tag both paths so
+    // category toggles and publish/unpublish expire cached results.
+    if (maxProducts !== undefined) {
       cacheLife('storefront-page');
-      cacheTag(
-        'products',
-        `products-${merchantId}`,
-        'categories',
-        `categories-${merchantId}`
-      );
     } else {
       cacheLife('products');
-      cacheTag('products', `products-${merchantId}`);
     }
+    cacheTag(
+      'products',
+      `products-${merchantId}`,
+      'categories',
+      `categories-${merchantId}`,
+      publicationTag
+    );
   } catch {
     // Unit tests run without Cache Components enabled.
   }
 
-  const deadline = budget
-    ? createStorefrontReadDeadline(budget.timeoutMs)
-    : null;
-  try {
-    return await (deadline
-      ? Promise.race([
-          readInventory(
-            merchantId,
-            categorySlug,
-            entry,
-            budget,
-            deadline.signal
-          ),
-          deadline.promise,
-        ])
-      : readInventory(merchantId, categorySlug, entry));
-  } finally {
-    deadline?.cleanup();
-  }
+  return await runBoundedBrandAuthorityCacheRead(
+    maxProducts !== undefined,
+    (signal) =>
+      readInventory(merchantId, categorySlug, entry, maxProducts, signal)
+  );
 }
 
 async function readInventory(
   merchantId: string,
   categorySlug: string,
   entry: BrandAuthorityEntry,
-  budget?: BrandAuthorityInventoryBudget,
+  maxProducts?: number,
   signal?: AbortSignal
 ) {
   if (
-    budget &&
-    (!Number.isInteger(budget.maxProducts) ||
-      budget.maxProducts < 1 ||
-      budget.maxProducts > OPTIONAL_AUTHORITY_INVENTORY_MAX_PRODUCTS ||
-      !Number.isFinite(budget.timeoutMs) ||
-      budget.timeoutMs <= 0)
+    maxProducts !== undefined &&
+    (!Number.isInteger(maxProducts) ||
+      maxProducts < 1 ||
+      maxProducts > OPTIONAL_AUTHORITY_INVENTORY_MAX_PRODUCTS)
   ) {
     throw new Error('Invalid brand authority inventory budget');
   }
-  if (budget) {
-    const category = await getCachedBrandAuthorityCategory(
+  const supabase = brandAuthorityPublicData.createClient(signal);
+  const brandValues = brandAuthorityTaxonomy.getBrandQueryValues(entry);
+
+  if (maxProducts !== undefined) {
+    const pool = await readBrandAuthorityEligibilityPool(
+      supabase,
       merchantId,
       categorySlug,
-      budget.timeoutMs
+      brandValues,
+      maxProducts
     );
     signal?.throwIfAborted();
-    // Deterministic inactive/missing category resolves inside 'use cache' so
-    // Next.js caches the negative verdict instead of re-querying every request.
-    if (!category) {
+    if (pool === null) {
       return {
         ok: false as const,
         errorMessage: 'Brand authority category unavailable',
       };
     }
-  }
-  const supabase = brandAuthorityPublicData.createClient(signal);
-  // Keep PostgREST's type parser from expanding both long select literals.
-  const productSelect: string = budget
-    ? BRAND_AUTHORITY_ELIGIBILITY_SELECT
-    : BRAND_AUTHORITY_PRODUCTS_SELECT;
-  const inStockProducts: RawDbProduct[] = [];
-  let from = 0;
-
-  for (
-    let page = 0;
-    page < (budget ? 1 : BRAND_AUTHORITY_MAX_QUERY_PAGES);
-    page++
-  ) {
-    signal?.throwIfAborted();
-    const brandQueryValues = brandAuthorityTaxonomy.getBrandQueryValues(entry);
-    const baseQuery = supabase
-      .from('products')
-      .select(productSelect, budget ? { count: 'exact' } : undefined)
-      .eq('merchant_id', merchantId)
-      .eq('status', 'active');
-    const brandQuery =
-      brandQueryValues.length === 1
-        ? baseQuery
-            .or('is_parent.eq.true,parent_product_id.is.null')
-            .ilike('brand', brandQueryValues[0])
-        : baseQuery.or(
-            brandQueryValues
-              .flatMap((value) => [
-                `and(is_parent.eq.true,brand.ilike.${value})`,
-                `and(parent_product_id.is.null,brand.ilike.${value})`,
-              ])
-              .join(',')
-          );
-    const { data, error, count } = await brandQuery
-      .order('updated_at', { ascending: false })
-      .order('id', { ascending: true })
-      .range(
-        from,
-        budget ? budget.maxProducts : from + BRAND_AUTHORITY_QUERY_PAGE_SIZE - 1
-      );
-
-    signal?.throwIfAborted();
-
-    if (error) {
-      throw error;
-    }
-
-    const rawProducts = (data ?? []) as unknown as RawDbProduct[];
-    // Deterministic oversized pools resolve inside 'use cache' so Next.js
-    // caches the negative outcome; anomalous/truncated counts still throw.
-    if (budget && count != null && count > budget.maxProducts) {
+    if (pool.truncated || pool.products.length > maxProducts) {
       return {
         ok: false as const,
         errorMessage: 'Brand authority inventory exceeds complete-pool budget',
       };
     }
-    if (budget && (count == null || count !== rawProducts.length)) {
-      throw new Error('Brand authority inventory exceeds complete-pool budget');
-    }
-
-    if (
-      page + 1 >= BRAND_AUTHORITY_MAX_QUERY_PAGES &&
-      rawProducts.length === BRAND_AUTHORITY_QUERY_PAGE_SIZE
-    ) {
-      throw new Error(
-        'Brand authority inventory scan exceeded maximum page ceiling'
-      );
-    }
-
-    const matchingProducts = rawProducts.filter((product) =>
+    const matchingRows = pool.products.filter((product) =>
       matchesBrandAuthorityCategory(product, categorySlug)
     );
-
-    if (matchingProducts.length > 0) {
-      const hydratedProducts = await hydrateAndSanitizePublicProducts(
-        supabase,
-        merchantId,
-        matchingProducts
-      );
-      signal?.throwIfAborted();
-      inStockProducts.push(
-        ...hydratedProducts.filter(isBrandAuthorityProductInStock)
-      );
-    }
-
-    if (rawProducts.length < BRAND_AUTHORITY_QUERY_PAGE_SIZE) {
-      break;
-    }
-    from += BRAND_AUTHORITY_QUERY_PAGE_SIZE;
+    const products = await hydrateProjectedBrandAuthorityStock(
+      supabase,
+      merchantId,
+      matchingRows
+    );
+    signal?.throwIfAborted();
+    return summarizeInventory(products.filter(isBrandAuthorityProductInStock));
   }
 
-  const latestUpdatedAt = inStockProducts[0]?.updated_at;
+  const products = await readBrandAuthorityFullInventory(
+    supabase,
+    merchantId,
+    categorySlug,
+    brandValues,
+    signal
+  );
+  return summarizeInventory(products);
+}
+
+function summarizeInventory(products: RawDbProduct[]) {
+  const latestUpdatedAt = products[0]?.updated_at;
   return {
     ok: true as const,
     value: {
       latestUpdatedAt:
         typeof latestUpdatedAt === 'string' ? latestUpdatedAt : null,
-      productCount: inStockProducts.length,
+      productCount: products.length,
       productCountIsLowerBound: false,
-      products: inStockProducts,
+      products,
     },
   };
 }
@@ -278,11 +151,20 @@ export async function getCachedBrandAuthorityInventory(
   entry: BrandAuthorityEntry,
   budget?: BrandAuthorityInventoryBudget
 ) {
+  const normalizedMerchantId = normalizeMerchantId(merchantId);
+  if (!normalizedMerchantId) throw new Error('Invalid merchant ID');
+  const publicationTag = getMerchantPublicationIdCacheTag(normalizedMerchantId);
+  if (!publicationTag) {
+    // Do not cache a result that publish and unpublish cannot invalidate.
+    throw new Error('Merchant ID exceeds the publication cache tag limit');
+  }
+
   const result = await readCachedBrandAuthorityInventory(
-    merchantId,
+    normalizedMerchantId,
+    publicationTag,
     categorySlug,
     entry,
-    budget
+    budget?.maxProducts
   );
   if (!result.ok) {
     throw new ExpectedBrandAuthorityInventoryRejectionError(

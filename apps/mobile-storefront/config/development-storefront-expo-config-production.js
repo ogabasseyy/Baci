@@ -11,11 +11,18 @@ const {
   buildStorefrontAndroidIntentFilters,
 } = require('./android-intent-filters.js');
 const { createExpoPlugins } = require('./expo-plugins.js');
+const {
+  EXTRA_MINTEGRAL_SKADNETWORK_ITEMS,
+} = require('./mintegral-skadnetwork-ids.js');
+const {
+  buildStorefrontOtaUpdatesConfiguration,
+} = require('./ota-updates-config.js');
 const { resolveUpdateChannel } = require('./resolve-update-channel.js');
 const { buildSentryExpoConfiguration } = require('./sentry-expo-config.js');
 const {
   isSentryConfigurationRequired,
 } = require('./sentry-required-environment.js');
+const { resolveStorefrontRuntimes } = require('./storefront-runtime.js');
 const tiktokConstants = require('./tiktok-constants.js');
 
 const {
@@ -30,7 +37,6 @@ const parsedAndroidVersionCode =
     : Number(rawAndroidVersionCode);
 let androidVersionCode;
 const appVersion = '2.0.1';
-const androidRuntimeVersion = `${appVersion}-android-sdk58-rn0880`;
 const DEFAULT_ANDROID_VERSION_CODE = 741;
 
 if (parsedAndroidVersionCode !== undefined) {
@@ -79,7 +85,11 @@ if (rawIosAppVersion !== undefined && rawIosAppVersion.trim().length > 0) {
 }
 
 const iosAppVersion = _iosAppVersion ?? appVersion;
-const runtimeVersion = `${iosAppVersion}-ios-sdk58-rn0880`;
+const { runtimeVersion, androidRuntimeVersion } = resolveStorefrontRuntimes(
+  appVersion,
+  iosAppVersion,
+  iosBuildNumber
+);
 const tiktokIosAppStoreId =
   process.env.STOREFRONT_TIKTOK_APP_STORE_ID?.trim() ||
   DEFAULT_STOREFRONT_TIKTOK_IOS_APP_STORE_ID;
@@ -118,6 +128,9 @@ const posthogHost =
 const merchantDomain =
   process.env.EXPO_PUBLIC_MERCHANT_DOMAIN?.trim() || 'ogabassey.com';
 const updateChannel = resolveUpdateChannel(process.env);
+const updatesConfig = buildStorefrontOtaUpdatesConfiguration(process.env, {
+  updateChannel,
+});
 
 const isContinuousIntegration =
   process.env.CI === 'true' || process.env.CI === '1';
@@ -197,6 +210,9 @@ const buildStorefrontConfig = ({ config }) => ({
     supportsTablet: true,
     bundleIdentifier: 'com.ogabassey.app',
     buildNumber: iosBuildNumber ?? '9',
+    entitlements: {
+      'com.apple.developer.devicecheck.appattest-environment': 'production',
+    },
     associatedDomains: [
       'applinks:ogabassey.com',
       'applinks:ogabassey.usebaci.com',
@@ -207,18 +223,15 @@ const buildStorefrontConfig = ({ config }) => ({
       NSUserTrackingUsageDescription:
         'We use your activity to measure advertising performance and show more relevant offers across apps and websites.',
       SKAdNetworkItems: [
-        {
-          SKAdNetworkIdentifier: 'ce2y4j37ch.skadnetwork',
-        },
-        {
-          SKAdNetworkIdentifier: '282ce24gcd.skadnetwork',
-        },
-        {
-          SKAdNetworkIdentifier: 'v9wttpbfk9.skadnetwork',
-        },
-        {
-          SKAdNetworkIdentifier: 'n38lu8286q.skadnetwork',
-        },
+        { SKAdNetworkIdentifier: 'ce2y4j37ch.skadnetwork' },
+        { SKAdNetworkIdentifier: '282ce24gcd.skadnetwork' },
+        { SKAdNetworkIdentifier: 'v9wttpbfk9.skadnetwork' },
+        { SKAdNetworkIdentifier: 'n38lu8286q.skadnetwork' },
+        { SKAdNetworkIdentifier: 'cstr6suwn9.skadnetwork' },
+        { SKAdNetworkIdentifier: '22mmun2rn5.skadnetwork' },
+        { SKAdNetworkIdentifier: '238da6jt44.skadnetwork' },
+        { SKAdNetworkIdentifier: 'ludvb6z3bs.skadnetwork' },
+        ...EXTRA_MINTEGRAL_SKADNETWORK_ITEMS,
       ],
     },
   },
@@ -280,14 +293,7 @@ const buildStorefrontConfig = ({ config }) => ({
       projectId: 'c6c1897b-cac8-49b0-85f9-3d277aecc379',
     },
   },
-  updates: {
-    url: 'https://u.expo.dev/c6c1897b-cac8-49b0-85f9-3d277aecc379',
-    checkAutomatically: 'ON_ERROR_RECOVERY',
-    fallbackToCacheTimeout: 0,
-    requestHeaders: {
-      'expo-channel-name': updateChannel,
-    },
-  },
+  updates: updatesConfig,
   runtimeVersion,
 });
 

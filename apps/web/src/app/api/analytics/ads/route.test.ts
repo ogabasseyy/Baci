@@ -1,4 +1,4 @@
-import type { NextRequest } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockGetUser = vi.fn();
@@ -10,6 +10,7 @@ const mockGetAdsAnalyticsCacheVersion = vi.fn();
 const mockBuildAdsAnalyticsCacheKey = vi.fn();
 const mockCacheGet = vi.fn();
 const mockCacheSet = vi.fn();
+const mockRequireMerchantFeatureAccess = vi.fn();
 
 vi.mock('next/headers', () => ({
   cookies: (...args: unknown[]) => mockCookies(...args),
@@ -35,6 +36,10 @@ vi.mock('@/lib/get-merchant-for-api-request', () => ({
     mockGetMerchantForApiRequest(...args),
   toUserAccess: () => ({ role: 'owner' }),
 }));
+vi.mock('@/lib/merchant-feature-gates', () => ({
+  requireMerchantFeatureAccess: (...args: unknown[]) =>
+    mockRequireMerchantFeatureAccess(...args),
+}));
 vi.mock('@/lib/api-auth', () => ({ hasPermission: () => true }));
 vi.mock('@/lib/cache', () => ({
   cache: {
@@ -55,10 +60,44 @@ describe('GET /api/analytics/ads', () => {
     mockGetUser.mockResolvedValue({ data: { user: null }, error: null });
     mockGetAdsAnalyticsCacheVersion.mockResolvedValue('ads-revision-1');
     mockBuildAdsAnalyticsCacheKey.mockReturnValue('ads-cache-key');
+    mockRequireMerchantFeatureAccess.mockResolvedValue(null);
   });
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('returns 402 when a Free merchant lacks growth_integrations entitlement', async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'user-1' } },
+      error: null,
+    });
+    mockGetMerchantForApiRequest.mockResolvedValue({
+      merchantId: 'merchant-free',
+    });
+    mockRequireMerchantFeatureAccess.mockResolvedValueOnce(
+      NextResponse.json(
+        {
+          code: 'requires_upgrade',
+          error: 'Growth integrations require Baci Pro',
+        },
+        { status: 402 }
+      )
+    );
+
+    const response = await GET(
+      new Request(
+        'https://usebaci.com/api/analytics/ads'
+      ) as unknown as NextRequest
+    );
+
+    expect(mockRequireMerchantFeatureAccess).toHaveBeenCalledWith(
+      expect.anything(),
+      'merchant-free',
+      'growth_integrations'
+    );
+    expect(mockFetchAnalyticsPlatformConfig).not.toHaveBeenCalled();
+    expect(response.status).toBe(402);
   });
 
   it('authenticates before parsing an invalid analytics date query', async () => {

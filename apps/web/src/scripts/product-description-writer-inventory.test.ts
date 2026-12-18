@@ -39,4 +39,17 @@ describe('product description writer inventory definition', () => {
       '333c0f88c0e935d9b9b7596db207732d0e59a1ff953dea92ef6a2e84ab060584'
     );
   });
+
+  it('does not count the retired Jumia import route or former caller as writers', () => {
+    expect(
+      CURRENT_INVENTORY_ROWS_BY_PATH.has(
+        'apps/web/src/app/api/marketplace/jumia/products/import/route.ts'
+      )
+    ).toBe(false);
+    expect(
+      CURRENT_INVENTORY_ROWS_BY_PATH.has(
+        'apps/web/src/app/dashboard/products/use-products-page-actions.ts'
+      )
+    ).toBe(false);
+  });
 });

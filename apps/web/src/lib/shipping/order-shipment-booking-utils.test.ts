@@ -109,10 +109,23 @@ describe('quotedShipmentItemWeight', () => {
     ).toBe(0.5);
   });
 
-  it('ignores unsupported weight units so callers can apply the 1kg quote fallback', () => {
+  it('converts pound and ounce product weights to kilograms', () => {
     expect(
       quotedShipmentItemWeight({
         product: { weight_value: 2, weight_unit: 'lb' },
+      })
+    ).toBeCloseTo(0.90718474, 6);
+    expect(
+      quotedShipmentItemWeight({
+        product: { weight_value: 16, weight_unit: 'oz' },
+      })
+    ).toBeCloseTo(0.45359237, 6);
+  });
+
+  it('ignores unsupported weight units so callers can apply the 1kg quote fallback', () => {
+    expect(
+      quotedShipmentItemWeight({
+        product: { weight_value: 2, weight_unit: 'stone' },
       })
     ).toBeUndefined();
   });

@@ -5,6 +5,7 @@ import {
   isValidPhoneNumber,
   NetworkProvider,
 } from '@/lib/kuda';
+import { assertKudaBillItemPriceCurrent } from '@/lib/kuda-bill-item-price';
 import { resolveKudaDataPlanForPurchase } from '@/lib/kuda-data-plans';
 import { logger } from '@/lib/logger';
 import {
@@ -13,6 +14,7 @@ import {
   verifyBillCustomer as verifyMonnifyBillCustomer,
 } from '@/lib/monnify-bills';
 import { normalizeVtuNetworkProvider } from '@/lib/normalize-vtu-network-provider';
+import { checkoutPaymentMetadata } from '@/lib/vtu-checkout-payment-metadata';
 import {
   type CustomerRecord,
   resolveVtuCustomer,
@@ -37,6 +39,7 @@ import {
   insertPreparedVtuTransactionViaRpc,
   type VtuTransactionInsertPayload,
 } from '@/lib/vtu-prepare-insert';
+import { resolveVtuProviderKey } from '@/lib/vtu-provider-key';
 import { throwIfStrictVtuLookupError } from '@/lib/vtu-strict-lookups';
 import type { Biller, BillerProduct } from '@/schemas/monnify-bills-schema';
 import { COMMISSION_CATEGORY_MAP, type PurchaseInput } from '@/schemas/vtu';
@@ -49,7 +52,6 @@ export const VTU_TYPE_LABELS: Record<PurchaseInput['type'], string> = {
   betting: 'Betting Top-up',
 };
 
-type VtuProviderSource = 'kuda' | 'monnify';
 type NormalizedVtuNetworkProvider = NonNullable<
   ReturnType<typeof normalizeVtuNetworkProvider>
 >;
@@ -100,10 +102,6 @@ function normalizeCommissionPercentage(value: number | null | undefined) {
   }
 
   return value;
-}
-
-function firstTrimmed(...values: Array<string | undefined>) {
-  return values.map((value) => value?.trim()).find(Boolean);
 }
 
 function normalizeMonnifyNetworkCandidate(value: string | undefined) {
@@ -343,72 +341,6 @@ async function resolveMonnifyAirtimeCheckoutFields({
   };
 }
 
-function resolveRoutingProviderKey({
-  billerCode,
-  billerName,
-  billItemIdentifier,
-  isTelco,
-  normalizedNetworkProvider,
-  productCode,
-}: {
-  billerCode?: string;
-  billerName?: string;
-  billItemIdentifier?: string;
-  isTelco: boolean;
-  normalizedNetworkProvider?: string;
-  productCode?: string;
-}) {
-  if (isTelco) {
-    return normalizedNetworkProvider;
-  }
-
-  const key = firstTrimmed(
-    billerName,
-    billerCode,
-    billItemIdentifier,
-    productCode
-  );
-
-  if (!key) {
-    throw new Error('Biller name or provider key is required for bill payment');
-  }
-
-  return key;
-}
-
-function resolveCommissionProviderKey({
-  billerCode,
-  billerName,
-  billItemIdentifier,
-  isTelco,
-  normalizedNetworkProvider,
-  productCode,
-  providerSource,
-}: {
-  billerCode?: string;
-  billerName?: string;
-  billItemIdentifier?: string;
-  isTelco: boolean;
-  normalizedNetworkProvider?: string;
-  productCode?: string;
-  providerSource: VtuProviderSource;
-}) {
-  if (isTelco) {
-    return normalizedNetworkProvider;
-  }
-
-  const key =
-    providerSource === 'monnify'
-      ? firstTrimmed(billerCode, productCode, billerName, billItemIdentifier)
-      : firstTrimmed(billItemIdentifier, productCode, billerName, billerCode);
-
-  if (!key) {
-    throw new Error('Biller name or provider key is required for bill payment');
-  }
-
-  return key;
-}
-
 interface MerchantRecord {
   id: string;
   slug: string;
@@ -474,7 +406,10 @@ export async function preparePendingVtuTransaction({
    * `vtu_transactions.customer_name` so receipts and "Repeat last" can
    * surface the verified name.
    */
-  input: PurchaseInput & { customerName?: string };
+  input: PurchaseInput & {
+    customerName?: string;
+    paymentMethod?: 'store_credit' | 'piggyvest_wallet';
+  };
   source: PurchaseInput['source'];
   requireCustomer?: boolean;
   /** Fail 5xx (not 400/404) on transient lookup errors; see resolver. */
@@ -662,10 +597,10 @@ export async function preparePendingVtuTransaction({
     } else {
       resolvedProvider = 'kuda';
     }
-    commissionProvider = resolveCommissionProviderKey({
+    commissionProvider = resolveVtuProviderKey({
       isTelco,
       normalizedNetworkProvider: normalizedNetworkProvider ?? undefined,
-      providerSource: resolvedProvider,
+      order: resolvedProvider,
     });
   } else {
     const kudaAvailable = !!(
@@ -683,33 +618,34 @@ export async function preparePendingVtuTransaction({
         throw new Error('Required Monnify fields are missing');
       }
       resolvedProvider = 'monnify';
-      commissionProvider = resolveCommissionProviderKey({
+      commissionProvider = resolveVtuProviderKey({
         billerCode: input.billerCode,
         billerName: input.billerName,
         billItemIdentifier: input.billItemIdentifier,
         isTelco,
         productCode: input.productCode,
-        providerSource: resolvedProvider,
+        order: resolvedProvider,
       });
     } else if (input.provider === 'kuda') {
       if (!kudaAvailable) {
         throw new Error('Required Kuda fields are missing');
       }
       resolvedProvider = 'kuda';
-      commissionProvider = resolveCommissionProviderKey({
+      commissionProvider = resolveVtuProviderKey({
         billerCode: input.billerCode,
         billerName: input.billerName,
         billItemIdentifier: input.billItemIdentifier,
         isTelco,
         productCode: input.productCode,
-        providerSource: resolvedProvider,
+        order: resolvedProvider,
       });
     } else {
       // Auto mode
       if (!monnifyAvailable && !kudaAvailable) {
         throw new Error('No provider available based on submitted fields');
       }
-      const routingProvider = resolveRoutingProviderKey({
+      const routingProvider = resolveVtuProviderKey({
+        order: 'routing',
         billerCode: input.billerCode,
         billerName: input.billerName,
         billItemIdentifier: input.billItemIdentifier,
@@ -732,19 +668,28 @@ export async function preparePendingVtuTransaction({
       } else {
         throw new Error('No provider available based on submitted fields');
       }
-      commissionProvider = resolveCommissionProviderKey({
+      commissionProvider = resolveVtuProviderKey({
         billerCode: input.billerCode,
         billerName: input.billerName,
         billItemIdentifier: input.billItemIdentifier,
         isTelco,
         productCode: input.productCode,
-        providerSource: resolvedProvider,
+        order: resolvedProvider,
       });
     }
   }
 
   if (!commissionProvider) {
     throw new Error('Biller name or provider key is required for bill payment');
+  }
+
+  if (!isTelco && resolvedProvider === 'kuda' && input.billItemIdentifier) {
+    await assertKudaBillItemPriceCurrent({
+      amount: purchaseAmount,
+      billItemIdentifier: input.billItemIdentifier,
+      billerName: input.billerName,
+      type: input.type,
+    });
   }
 
   if (!isTelco && resolvedProvider === 'monnify') {
@@ -877,29 +822,13 @@ export async function preparePendingVtuTransaction({
       paystackEnabled: featureSettings.paystack_enabled ?? true,
       korapayEnabled: featureSettings.korapay_enabled ?? true,
       paymentPending: true,
-      // Wallet payment split. Written ONLY for checkout-sourced
-      // rows whenever walletAmount > 0 (including the wallet-only
-      // case where wallet === amount and card === 0). Phase B.5's
-      // debit hook in fulfillPendingVtuTransaction reads
-      // `paymentSplit.wallet > 0` as the signal to call
-      // redeem_vtu_wallet_payment.
-      //
-      // Source gate: non-checkout flows (loyalty_reward / gift /
-      // direct / storefront_modal) settle via different paths and
-      // the refund helper would skip a non-checkout row, leaving
-      // any debit stranded. The schema enforces this at the API
-      // boundary (`walletAmount is only valid for checkout-sourced
-      // purchases`) and the fulfillment debit gate enforces it at
-      // the money-movement layer; this guard keeps the persisted
-      // metadata coherent with both.
-      ...(source === 'checkout' && input.walletAmount && input.walletAmount > 0
-        ? {
-            paymentSplit: {
-              wallet: input.walletAmount,
-              card: purchaseAmount - input.walletAmount,
-            },
-          }
-        : {}),
+      // Payment source and wallet split (vtu-checkout-payment-metadata).
+      ...checkoutPaymentMetadata({
+        source,
+        paymentMethod: input.paymentMethod,
+        walletAmount: input.walletAmount,
+        purchaseAmount,
+      }),
     },
   };
 

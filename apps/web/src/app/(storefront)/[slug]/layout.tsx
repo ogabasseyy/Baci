@@ -1,40 +1,22 @@
-import '@/app/(storefront)/storefront-cart-drawer.css';
 import type { Metadata, Viewport } from 'next';
-import { notFound } from 'next/navigation';
 import type React from 'react';
+import { Suspense } from 'react';
 import { ShellChromeLoading } from '@/app/(storefront)/[slug]/storefront-loading-ui';
-import { resolveOgabasseyHomeHeroShell } from '@/app/(storefront)/ogabassey/ogabassey-home-hero-shell-data';
-import {
-  clearSettledCanonicalOgabasseyHomeState,
-  getSettledCanonicalOgabasseyHomeStateBox,
-  isStorefrontHomeRequest,
-  recordSettledCanonicalOgabasseyHomeState,
-  settleCanonicalOgabasseyHomeMerchant,
-} from '@/app/(storefront)/ogabassey/ogabassey-home-settled-state';
 import { StorefrontLcpCopyStyle } from '@/app/(storefront)/storefront-lcp-copy-style';
 import { AdAttributionCapture } from '@/components/storefront/ad-attribution-capture';
 import {
   DEFAULT_STOREFRONT_APPEARANCE,
-  resolveStorefrontAppearance,
   type StorefrontAppearance,
 } from '@/components/storefront/storefront-appearance';
-import { loadUnpublishedStorefront } from '@/components/storefront/unpublished-storefront';
-import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
-import { getStorefrontNavigationCategories } from '@/lib/cached-categories';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
+import { getExperienceStorefrontRuntime } from '@/lib/experience/storefront-runtime';
 import { isValidMerchantIdentifier } from '@/lib/validation';
-import {
-  isOgabasseyCanonicalDomainSlug,
-  isOgabasseyHomeIdentifier,
-} from './(home)/is-ogabassey-home-identifier';
 import { buildStorefrontMerchantMetadata } from './build-storefront-merchant-metadata';
+import { StorefrontHeaderSlot } from './storefront-header-slot';
+import { createStorefrontLayoutBaseResolver } from './storefront-layout-base-resolver';
+import { StorefrontLayoutDynamicBridge } from './storefront-layout-dynamic-bridge';
 import { StorefrontPprStaticShell } from './storefront-ppr-static-shell';
-import { StorefrontShellFrame } from './storefront-shell-frame';
-import {
-  getStorefrontShellSnapshot,
-  getStorefrontShellSnapshotBase,
-} from './storefront-shell-snapshot';
-import { StorefrontThemeFrame } from './storefront-theme-frame';
+import { StorefrontClientShell } from './storefront-shell-entry';
 
 // Storefront SSR runs next to Supabase primary (eu-west-1 / dub1 via vercel.json).
 
@@ -61,7 +43,7 @@ export async function generateMetadata({
     return STORE_NOT_FOUND_METADATA;
   }
 
-  // Keep metadata cacheable; request-bound validation stays in StorefrontLayoutContent.
+  // Keep metadata cacheable; the streamed shell validates the request separately.
   const merchant = await getRequestScopedMerchant(slug);
 
   if (!merchant) {
@@ -79,109 +61,6 @@ export function generateViewport(): Viewport {
   };
 }
 
-export async function StorefrontLayoutContent(props: {
-  children: React.ReactNode;
-  params: Promise<{ slug: string }>;
-}) {
-  const isHomeRequestBeforeSlug = isStorefrontHomeRequest();
-  const settledStateBox = isHomeRequestBeforeSlug
-    ? getSettledCanonicalOgabasseyHomeStateBox(props.params)
-    : null;
-  const { slug } = await props.params;
-
-  if (!isValidMerchantIdentifier(slug)) {
-    notFound();
-  }
-
-  const appearance = resolveStorefrontAppearance(slug);
-
-  const isCanonicalOgabasseyDomain = isOgabasseyCanonicalDomainSlug(slug);
-  const isHomeRequest =
-    isCanonicalOgabasseyDomain &&
-    (isHomeRequestBeforeSlug || isStorefrontHomeRequest());
-  if (!isHomeRequest) {
-    clearSettledCanonicalOgabasseyHomeState();
-  }
-  const activeSettledStateBox = isHomeRequest
-    ? (settledStateBox ??
-      getSettledCanonicalOgabasseyHomeStateBox(props.params))
-    : null;
-  const canonicalHomeHeroShellPromise = isHomeRequest
-    ? resolveOgabasseyHomeHeroShell()
-    : null;
-  const canonicalHomeMerchantPromise = isHomeRequest
-    ? settleCanonicalOgabasseyHomeMerchant(getRequestScopedMerchant(slug))
-    : null;
-
-  // Start the merchant read and, for the known OgaBassey home tenant, the
-  // navigation read together: the merchant id is a committed constant, so
-  // the categories fetch need not wait for merchant resolution. Same cache
-  // key as the snapshot's own call, so a match dedupes to one fetch; the
-  // snapshot revalidates the id before adopting the early result.
-  const shellSnapshotBasePromise = getStorefrontShellSnapshotBase(slug);
-  const eagerCategories = isOgabasseyHomeIdentifier(slug)
-    ? {
-        merchantId: OGABASSEY_MERCHANT_ID,
-        categories: getStorefrontNavigationCategories(OGABASSEY_MERCHANT_ID),
-      }
-    : null;
-  const shellSnapshotBase = await shellSnapshotBasePromise;
-
-  if (!shellSnapshotBase) {
-    notFound();
-  }
-
-  const isDevelopment = process.env.NODE_ENV === 'development';
-  if (!shellSnapshotBase.merchant.is_published && !isDevelopment) {
-    const StoreNotPublished = await loadUnpublishedStorefront();
-
-    return (
-      <StorefrontThemeFrame appearance={appearance}>
-        <StoreNotPublished
-          businessName={shellSnapshotBase.merchant.business_name}
-        />
-      </StorefrontThemeFrame>
-    );
-  }
-
-  const shellSnapshot = await getStorefrontShellSnapshot(
-    shellSnapshotBase,
-    eagerCategories
-  );
-
-  if (!shellSnapshot) {
-    notFound();
-  }
-
-  if (isHomeRequest && activeSettledStateBox) {
-    const [heroShell, resolvedMerchant] = await Promise.all([
-      canonicalHomeHeroShellPromise,
-      canonicalHomeMerchantPromise,
-    ]);
-    recordSettledCanonicalOgabasseyHomeState({
-      box: activeSettledStateBox,
-      heroShell: heroShell ?? null,
-      merchant: resolvedMerchant ?? null,
-      params: props.params,
-      shareAcrossRequestTree: true,
-      slug,
-    });
-  }
-
-  return (
-    <StorefrontThemeFrame appearance={appearance}>
-      <StorefrontShellFrame
-        // Page-level resource hints own LCP preloads. Keeping the shared
-        // layout disabled prevents home hero hints from leaking onto nested routes.
-        preloadHeroLcpImages={false}
-        shellSnapshot={shellSnapshot}
-      >
-        {props.children}
-      </StorefrontShellFrame>
-    </StorefrontThemeFrame>
-  );
-}
-
 export default function StorefrontLayout(props: {
   children: React.ReactNode;
   fallbackAppearance?: StorefrontAppearance;
@@ -196,6 +75,8 @@ export default function StorefrontLayout(props: {
   // routes that intentionally need no static visual fallback.
   const fallbackContent =
     loadingFallback === undefined ? <ShellChromeLoading /> : loadingFallback;
+  const experienceRuntimeEnabled = Boolean(getExperienceStorefrontRuntime());
+  const resolveLayoutBase = createStorefrontLayoutBaseResolver(props.params);
 
   return (
     <>
@@ -210,19 +91,35 @@ export default function StorefrontLayout(props: {
       */}
       <AdAttributionCapture />
       {/*
-        Keep params and tenant reads inside the null Suspense resume slot so
-        the neutral shell can be prerendered before dynamic params resolve.
-        Next 16.2/PPR can resume Googlebot's blocking metadata boundary into
-        the dynamic slot when that slot owns a visible fallback, so the visual
-        shell remains a static sibling instead.
+        Render route children directly inside the static shell (never trapped
+        behind `B:0` / hidden `S:0`), while header resolution and tenant shell
+        hydration stream in sibling null-fallback Suspense slots so Next 16/PPR
+        keeps metadata boundaries intact (E936-safe) and first-paint LCP heroes
+        commit immediately.
       */}
       <StorefrontPprStaticShell
         appearance={fallbackAppearance}
         loadingFallback={fallbackContent}
       >
-        <StorefrontLayoutContent params={props.params}>
+        <StorefrontClientShell
+          dynamicSlot={
+            <Suspense fallback={null}>
+              <StorefrontLayoutDynamicBridge
+                params={props.params}
+                resolveLayoutBase={resolveLayoutBase}
+              />
+            </Suspense>
+          }
+          experienceRuntimeEnabled={experienceRuntimeEnabled}
+          fallbackAppearance={fallbackAppearance}
+          headerSlot={
+            <Suspense fallback={null}>
+              <StorefrontHeaderSlot resolveLayoutBase={resolveLayoutBase} />
+            </Suspense>
+          }
+        >
           {props.children}
-        </StorefrontLayoutContent>
+        </StorefrontClientShell>
       </StorefrontPprStaticShell>
     </>
   );

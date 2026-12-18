@@ -14,11 +14,11 @@ import {
 // brands stay on-brand on this payment screen. `review` reuses the themed
 // rating hue (the storefront's caution accent); `stopped` is a neutral surface.
 const TONE_STYLES: Record<WalletFundedTransferTone, string> = {
-  progress: 'border-store-primary/20 bg-store-primary/5 text-store-foreground',
-  review: 'border-store-rating/40 bg-store-rating/10 text-store-foreground',
-  stopped: 'border-store-border bg-store-secondary text-store-foreground',
+  progress: 'border-store-primary/20 bg-store-primary/5 text-store-background-text',
+  review: 'border-store-rating/40 bg-store-rating/10 text-store-background-text',
+  stopped: 'border-store-border bg-store-secondary text-store-secondary-text',
   success: 'border-store-primary/30 bg-store-primary/10 text-store-primary',
-  waiting: 'border-store-primary/20 bg-store-primary/5 text-store-foreground',
+  waiting: 'border-store-primary/20 bg-store-primary/5 text-store-background-text',
 };
 
 interface WalletFundedTransferModalProps {
@@ -32,6 +32,7 @@ interface WalletFundedTransferModalProps {
   onCheckNow: () => void;
   onClose: () => void;
   onCopy: (value: string) => void;
+  pollingExhausted?: boolean;
 }
 
 /**
@@ -49,6 +50,7 @@ export function WalletFundedTransferModal({
   onCheckNow,
   onClose,
   onCopy,
+  pollingExhausted = false,
 }: WalletFundedTransferModalProps) {
   const dialogRef = useNativeModalDialog(onClose);
   const remainingAmount =
@@ -101,21 +103,21 @@ export function WalletFundedTransferModal({
           {presentation.showAccount && (
             <>
               <div className="rounded-2xl border border-store-border bg-store-secondary p-4 text-center">
-                <p className="mb-1 font-bold text-store-foreground/60 text-xs uppercase tracking-widest">
+                <p className="mb-1 font-bold text-store-background-text/60 text-xs uppercase tracking-widest">
                   Send Exactly
                 </p>
-                <p className="font-black text-3xl text-store-foreground">
+                <p className="font-black text-3xl text-store-background-text">
                   {formatCurrency(amountToSend)}
                 </p>
               </div>
 
               <div className="space-y-4">
                 <div className="space-y-1.5">
-                  <p className="pl-1 font-bold text-[10px] text-store-foreground/50 uppercase tracking-widest">
+                  <p className="pl-1 font-bold text-[10px] text-store-background-text/50 uppercase tracking-widest">
                     Account Number
                   </p>
                   <div className="group relative">
-                    <div className="w-full rounded-xl border border-store-border bg-store-secondary px-4 py-4 font-bold font-mono text-store-foreground text-xl tracking-wider">
+                    <div className="w-full rounded-xl border border-store-border bg-store-secondary px-4 py-4 font-bold font-mono text-store-secondary-text text-xl tracking-wider">
                       {account.accountNumber}
                     </div>
                     <button
@@ -139,18 +141,18 @@ export function WalletFundedTransferModal({
 
                 <div className="grid grid-cols-2 gap-4 text-sm">
                   <div className="rounded-xl border border-store-border bg-store-secondary p-3">
-                    <p className="mb-1 font-bold text-[10px] text-store-foreground/50 uppercase tracking-widest">
+                    <p className="mb-1 font-bold text-[10px] text-store-background-text/50 uppercase tracking-widest">
                       Bank Name
                     </p>
-                    <p className="font-bold text-store-foreground">
+                    <p className="font-bold text-store-background-text">
                       {account.bankName ?? 'Your wallet bank'}
                     </p>
                   </div>
                   <div className="rounded-xl border border-store-border bg-store-secondary p-3">
-                    <p className="mb-1 font-bold text-[10px] text-store-foreground/50 uppercase tracking-widest">
+                    <p className="mb-1 font-bold text-[10px] text-store-background-text/50 uppercase tracking-widest">
                       Account Name
                     </p>
-                    <p className="truncate font-bold text-store-foreground">
+                    <p className="truncate font-bold text-store-background-text">
                       {account.accountName ?? 'Your wallet account'}
                     </p>
                   </div>
@@ -171,19 +173,25 @@ export function WalletFundedTransferModal({
             )}
           </output>
 
-          {presentation.keepPolling && (
-            <div className="flex items-center justify-center gap-3 py-2 text-store-primary">
-              <Loader2 className="animate-spin" size={16} />
-              <span className="font-bold text-sm">
-                Waiting for your transfer…
-              </span>
-            </div>
-          )}
+          {presentation.keepPolling &&
+            (pollingExhausted ? (
+              <p className="py-2 text-center text-store-foreground/70 text-xs font-medium">
+                Auto-refresh paused — tap below to check transfer status.
+              </p>
+            ) : (
+              <div className="flex items-center justify-center gap-3 py-2 text-store-primary">
+                <Loader2 className="animate-spin" size={16} />
+                <span className="font-bold text-sm">
+                  Waiting for your transfer…
+                </span>
+              </div>
+            ))}
 
           {error && (
             <p className="text-center text-store-foreground/60 text-xs">
-              We could not reach the server to check this transfer. We will keep
-              trying — your money is not affected.
+              {pollingExhausted
+                ? 'We could not reach the server to check this transfer. Your money is not affected.'
+                : 'We could not reach the server to check this transfer. We will keep trying — your money is not affected.'}
             </p>
           )}
 
@@ -199,7 +207,7 @@ export function WalletFundedTransferModal({
               </button>
             )}
             <button
-              className="w-full py-2.5 font-medium text-store-foreground/60 text-sm transition-colors hover:text-store-foreground"
+              className="w-full py-2.5 font-medium text-store-background-text/60 text-sm transition-colors hover:text-store-background-text"
               onClick={onClose}
               type="button"
             >

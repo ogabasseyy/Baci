@@ -86,6 +86,23 @@ it('reads durable payment state only through the signed owned lookup operation',
   });
 });
 
+it('signs the wallet-paid Petrock submission as its own operation', async () => {
+  vi.stubEnv('IMEI_ACCESS_SIGNING_SECRET', randomBytes(32).toString('hex'));
+  const rpc = vi.fn().mockResolvedValue({ data: true, error: null });
+  const access = createImeiAccessClient({
+    ...context,
+    supabase: { rpc } as unknown as SupabaseClient,
+  });
+  await access.rpc('begin_piggyvest_petrock_imei_submission', {
+    p_lookup_id: 'lookup',
+  });
+  expect(JSON.parse(rpc.mock.calls[0][1].p_payload)).toMatchObject({
+    operation: 'begin_piggyvest_petrock_imei_submission',
+    customer: context.customerId,
+    merchant: context.merchantId,
+  });
+});
+
 it('binds known-unsubmitted cancellation to the signed actor and owned lookup', async () => {
   vi.stubEnv('IMEI_ACCESS_SIGNING_SECRET', randomBytes(32).toString('hex'));
   const rpc = vi.fn().mockResolvedValue({ data: true, error: null });

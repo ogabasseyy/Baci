@@ -8,7 +8,6 @@ import {
   AGENTIC_ORDERS_CLEAR_FOCUS_HREF,
   getAgenticOrdersContext,
 } from '@/app/dashboard/orders/agentic-orders-context';
-import { OrderManagerModal } from '@/components/jumia/order-manager-modal';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { BagLoader } from '@/components/ui/bag-loader';
 import { Button } from '@/components/ui/button';
@@ -31,7 +30,7 @@ import { formatOrderCurrency } from './format-order-currency';
 import { parseJumiaOrderSourceFilter } from './jumia-order-source-filter';
 import type { PaymentStatus } from './order-statuses';
 import { OrdersFiltersBar } from './orders-filters-bar';
-import { OrdersListCard } from './orders-list-card';
+import { OrdersListSection } from './orders-list-section';
 import { OrdersStatsCards } from './orders-stats-cards';
 import { OrdersUrgentAlert } from './orders-urgent-alert';
 import { resolveJumiaIntegrationId } from './resolve-jumia-integration-id';
@@ -74,9 +73,6 @@ export default function OrdersClientPage({
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [ordersError, setOrdersError] = useState<string | null>(
     initialOrdersError
-  );
-  const [selectedJumiaOrder, setSelectedJumiaOrder] = useState<Order | null>(
-    null
   );
   const [jumiaIntegrations, setJumiaIntegrations] = useState<
     Array<{
@@ -478,68 +474,28 @@ export default function OrdersClientPage({
         }
       />
 
-      <OrdersListCard
+      <OrdersListSection
+        merchant={merchant}
         filteredOrders={filteredOrders}
+        hasAnyOrders={initialStats.totalOrders > 0 || orders.length > 0}
         selectedOrders={selectedOrders}
         ordersLoading={ordersLoading}
         ordersError={ordersError}
+        jumiaConnectLoading={jumiaConnectLoading}
+        jumiaConnectError={jumiaConnectError}
+        jumiaIntegrationsCount={jumiaIntegrations.length}
+        getIntegrationIdForOrder={getIntegrationIdForOrder}
+        canManageIntegrations={canManageIntegrations}
         onSelectAll={handleSelectAll}
         onSelectOrder={handleSelectOrder}
         onStatusUpdate={handleUpdateStatus}
-        jumiaConnectLoading={jumiaConnectLoading}
-        onManageJumia={(order) => {
-          if (jumiaConnectLoading) {
-            toast({
-              title: 'Loading Jumia integration',
-              description: 'Fetching integration details...',
-            });
-            return;
-          }
-          if (jumiaConnectError) {
-            toast({
-              title: 'Jumia Connection Failed',
-              description: `${jumiaConnectError}. Please refresh to retry.`,
-              variant: 'destructive',
-            });
-            return;
-          }
-          if (jumiaIntegrations.length === 0) {
-            toast({
-              title: 'Jumia Not Connected',
-              description:
-                'No active Jumia integration found. Connect your Jumia account first.',
-              variant: 'destructive',
-            });
-            return;
-          }
-          const resolvedId = getIntegrationIdForOrder(order);
-          if (!resolvedId) {
-            toast({
-              title: 'Multiple Jumia shops',
-              description:
-                'Multiple Jumia integrations found. Please manage this order from the Channels page.',
-              variant: 'destructive',
-            });
-            return;
-          }
-          setSelectedJumiaOrder(order);
-        }}
         onMarkPaid={() => handleMarkSelectedPaymentStatus('Paid')}
         onMarkUnpaid={() => handleMarkSelectedPaymentStatus('Unpaid')}
         onFulfillOrders={handleFulfillSelectedOrders}
         onDeleteSelected={handleDeleteSelectedOrders}
         formatCurrency={formatCurrency}
+        toast={toast}
       />
-
-      {selectedJumiaOrder && getIntegrationIdForOrder(selectedJumiaOrder) && (
-        <OrderManagerModal
-          onClose={() => setSelectedJumiaOrder(null)}
-          orderId={selectedJumiaOrder.jumiaOrderId ?? selectedJumiaOrder.id}
-          orderNumber={selectedJumiaOrder.orderNumber}
-          integrationId={getIntegrationIdForOrder(selectedJumiaOrder) as string}
-          canManage={canManageIntegrations}
-        />
-      )}
     </div>
   );
 }

@@ -63,5 +63,8 @@ export function buildPendingCheckoutFingerprint(
     walletAmountUsed: input.walletAmountUsed,
     discountCode: normalizeText(input.discountCode) || null,
     giftWrappingCost: input.giftWrappingCost || 0,
+    ...(input.invoiceDueDays !== undefined
+      ? { invoiceDueDays: input.invoiceDueDays }
+      : {}),
   });
 }

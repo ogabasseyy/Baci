@@ -46,6 +46,7 @@ type PaymentSession = Pick<
   'method' | 'selectMethod' | 'setTab' | 'tab' | 'total'
 > & {
   payForMe: Pick<FullPaymentSession['payForMe'], 'details' | 'setDetails'>;
+  invoice?: FullPaymentSession['invoice'];
   redvault: Pick<FullPaymentSession['redvault'], 'status' | 'summary'>;
   wallet: Pick<FullPaymentSession['wallet'], 'remainingAmount'>;
 };
@@ -98,6 +99,9 @@ export interface CheckoutStepCompositionSession {
     currency: string;
     redvaultAvailable: boolean;
     redvaultOrderReady: boolean;
+    podEligible?: boolean;
+    podLoading?: boolean;
+    podReasonMessage?: string | null;
   };
 }
 
@@ -138,15 +142,15 @@ export function CheckoutStepComposition({
   return (
     <div className="lg:col-span-8 space-y-6">
       {!flow.signedIn && flow.currentStep === 'contact' && (
-        <div className="bg-store-primary/5 border border-store-primary/20 rounded-2xl p-4 flex items-center justify-between animate-in fade-in slide-in-from-top-2 duration-500">
-          <div className="flex items-center gap-3">
-            <div className="size-10 bg-store-background rounded-xl flex items-center justify-center shadow-sm">
+        <div className="bg-store-primary/5 border border-store-primary/20 rounded-2xl p-4 flex gap-3 items-center justify-between animate-in fade-in slide-in-from-top-2 duration-500">
+          <div className="min-w-0 flex items-center gap-3">
+            <div className="size-10 shrink-0 bg-store-background rounded-xl flex items-center justify-center shadow-sm">
               <User size={20} className="text-store-primary" />
             </div>
             <div>
-              <h4 className="text-sm font-bold text-store-background-text">
+              <h2 className="text-sm font-bold text-store-background-text">
                 Already have an account?
-              </h4>
+              </h2>
               <p className="text-xs text-store-background-text/65">
                 Sign in to use your saved addresses and track orders.
               </p>
@@ -155,7 +159,7 @@ export function CheckoutStepComposition({
           <button
             type="button"
             onClick={session.onSignIn}
-            className="px-4 py-2 bg-store-background text-store-primary font-bold text-xs rounded-lg border border-store-primary/20 hover:bg-store-primary/5 transition-colors shadow-sm active:scale-95"
+            className="shrink-0 whitespace-nowrap min-h-11 px-4 py-2 bg-store-background text-store-primary font-bold text-xs rounded-lg border border-store-primary/20 hover:bg-store-primary/5 transition-colors shadow-sm active:scale-95"
           >
             Sign In
           </button>
@@ -222,6 +226,10 @@ export function CheckoutStepComposition({
         isDeliveryValid={payment.isDeliveryValid}
         payForMeDetails={paymentSession.payForMe.details}
         setPayForMeDetails={paymentSession.payForMe.setDetails}
+        billingCompanyName={paymentSession.invoice?.companyName}
+        setBillingCompanyName={paymentSession.invoice?.setCompanyName}
+        invoiceDueDays={paymentSession.invoice?.dueDays}
+        setInvoiceDueDays={paymentSession.invoice?.setDueDays}
         dva={{ isInitializingDva: payment.isInitializingDva }}
         newsletterOptIn={payment.newsletterOptIn}
         setNewsletterOptIn={payment.setNewsletterOptIn}
@@ -237,6 +245,9 @@ export function CheckoutStepComposition({
         redvaultStatus={paymentSession.redvault.status}
         redvaultSummary={paymentSession.redvault.summary}
         redvaultOrderReady={payment.redvaultOrderReady}
+        podEligible={payment.podEligible}
+        podLoading={payment.podLoading}
+        podReasonMessage={payment.podReasonMessage}
         completedSteps={flow.completedSteps}
         currentStep={flow.currentStep}
         focusOnActivate={flow.focusOnActivate}

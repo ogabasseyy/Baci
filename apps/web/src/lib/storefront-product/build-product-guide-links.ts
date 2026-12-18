@@ -1,5 +1,4 @@
 import { CONTENT_CLUSTER_SUPPORT } from '@/config/storefront-content-clusters';
-import { generateSlug } from '@/lib/seo-utils';
 import { buildCommercialGuideLinks } from '@/lib/storefront-content/build-commercial-guide-links';
 import type {
   ContentClusterKind,
@@ -8,10 +7,10 @@ import type {
   SupportedClusterCategory,
 } from '@/lib/storefront-content/content-cluster-types';
 import { evaluateV2GuideCandidate } from '@/lib/storefront-content/evaluate-v2-guide-candidate';
-import { getContextBrandKeys } from '@/lib/storefront-content/get-context-brand-keys';
-import { getPostTokenGroups } from '@/lib/storefront-content/get-post-token-groups';
-import { inferContentClusterContext } from '@/lib/storefront-content/infer-content-cluster-context';
+import { expandConfiguredV2ApplicableBrands } from './expand-configured-v2-applicable-brands';
+import { hasConfiguredPostBrandMismatch } from './has-configured-post-brand-mismatch';
 import type { BuildProductSemanticModelInput } from './product-semantic-types';
+import { resolveConfiguredProductBrandKeys } from './resolve-configured-product-brand-keys';
 
 function dedupeGuideLinks(links: InformationalGuideLink[]) {
   const seen = new Set<string>();
@@ -22,55 +21,6 @@ function dedupeGuideLinks(links: InformationalGuideLink[]) {
     seen.add(link.href);
     return true;
   });
-}
-
-function hasConfiguredPostBrandMismatch(
-  post: PublishedClusterPost,
-  categorySlug: SupportedClusterCategory,
-  productBrand: string | null | undefined,
-  productName: string
-): boolean {
-  const brandAliases = CONTENT_CLUSTER_SUPPORT[categorySlug]?.brandTokens ?? {};
-  const productBrands = productBrand ? [productBrand] : [];
-  const normalizedBrands = getContextBrandKeys(
-    productBrands,
-    [productName],
-    brandAliases
-  );
-  const configuredProductBrands = normalizedBrands.filter(
-    (brand) => brand in brandAliases
-  );
-
-  if (configuredProductBrands.length === 0) {
-    return false;
-  }
-
-  const inferred = inferContentClusterContext(post);
-  const configuredPostBrands = inferred.brands.filter(
-    (brand) => generateSlug(brand) in brandAliases
-  );
-
-  if (configuredPostBrands.length === 0) {
-    return false;
-  }
-
-  const hasBrandMatch =
-    inferred.brands.some((brand) =>
-      normalizedBrands.includes(generateSlug(brand))
-    ) ||
-    normalizedBrands.some((brand) => {
-      const brandTokens = brand.split('-').filter(Boolean);
-      return (
-        brandTokens.length > 0 &&
-        getPostTokenGroups(post).some((tokens) =>
-          tokens.some((_, idx) =>
-            brandTokens.every((token, offset) => tokens[idx + offset] === token)
-          )
-        )
-      );
-    });
-
-  return !hasBrandMatch;
 }
 
 function hasV2Metadata(post: PublishedClusterPost): boolean {
@@ -150,11 +100,18 @@ export function buildProductGuideLinks(
   const categorySlug = input.categorySlug as SupportedClusterCategory;
   const priorityGuidePostSlugs = new Set(input.priorityGuidePostSlugs ?? []);
 
+  const { brandAliases, v2BrandKeys } = resolveConfiguredProductBrandKeys(
+    input.categorySlug,
+    input.currentProduct.brand,
+    input.currentProduct.name,
+    input.merchantBusinessName
+  );
   const v2Context = {
     productId: input.currentProduct.id,
     categorySlug: input.categorySlug,
     categoryId: input.currentProduct.category_id,
-    brandKey: input.currentProduct.brand,
+    brandKey: v2BrandKeys[0] ?? input.currentProduct.brand,
+    brandKeys: v2BrandKeys,
     validCategorySlugs: input.currentProduct.category_slugs ?? undefined,
   };
 
@@ -163,8 +120,29 @@ export function buildProductGuideLinks(
   for (let i = 0; i < posts.length; i++) {
     const post = posts[i];
     if (hasV2Metadata(post)) {
-      const evalResult = evaluateV2GuideCandidate(post, v2Context);
-      if (evalResult.eligible) {
+      const normalizedV2Post = post.applicable_brands?.length
+        ? {
+            ...post,
+            applicable_brands: expandConfiguredV2ApplicableBrands(
+              post.applicable_brands,
+              brandAliases
+            ),
+          }
+        : post;
+      const evalResult = evaluateV2GuideCandidate(normalizedV2Post, v2Context);
+      const hasBrandlessCategoryGuideBrandMismatch =
+        evalResult.eligible &&
+        evalResult.reason === 'category_guide' &&
+        hasSupportedLegacyCluster &&
+        (!post.applicable_brands || post.applicable_brands.length === 0) &&
+        hasConfiguredPostBrandMismatch(
+          post,
+          categorySlug,
+          input.currentProduct.brand,
+          input.currentProduct.name,
+          input.merchantBusinessName
+        );
+      if (evalResult.eligible && !hasBrandlessCategoryGuideBrandMismatch) {
         const link = convertV2PostToLink(post, input.storeUrl);
         if (link) {
           let matchPriority = 3;
@@ -186,17 +164,20 @@ export function buildProductGuideLinks(
 
   if (hasSupportedLegacyCluster) {
     const legacyPosts = posts.filter((p) => !hasV2Metadata(p));
-    const legacyPriorityPosts = legacyPosts.filter(
+    const eligibleLegacyPosts = legacyPosts.filter(
       (p) =>
-        priorityGuidePostSlugs.has(p.slug) &&
         !hasConfiguredPostBrandMismatch(
           p,
           categorySlug,
           input.currentProduct.brand,
-          input.currentProduct.name
+          input.currentProduct.name,
+          input.merchantBusinessName
         )
     );
-    const legacyFallbackPosts = legacyPosts.filter(
+    const legacyPriorityPosts = eligibleLegacyPosts.filter((p) =>
+      priorityGuidePostSlugs.has(p.slug)
+    );
+    const legacyFallbackPosts = eligibleLegacyPosts.filter(
       (p) => !priorityGuidePostSlugs.has(p.slug)
     );
 

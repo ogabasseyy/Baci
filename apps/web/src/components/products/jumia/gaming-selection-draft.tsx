@@ -29,10 +29,8 @@ export function GamingSelectionDraft({
   return (
     <>
       <p className="text-xs text-muted-foreground">
-        Draft for the forthcoming bulk flow only. These selections are not
-        submitted by the existing Submit products action. Only available,
-        unchanged products can be selected; refresh the preview after source
-        changes.
+        These checkboxes are for the page check only. Only available, unchanged
+        products can be selected; refresh the preview after source changes.
       </p>
       <p className="text-sm" aria-live="polite">
         {Object.keys(selection.draft).length} selected in draft

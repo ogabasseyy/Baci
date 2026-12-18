@@ -2,6 +2,7 @@ import 'dotenv/config';
 
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
+import { getQuizVpsPublicationSecret } from '@/lib/quiz/quiz-vps-publication-config';
 import { finalizeDueQuizEvents } from '@/lib/quiz/finalize-due-quiz-events';
 
 interface CliLogger {
@@ -33,6 +34,7 @@ const ENV_BOOLEAN_VALUES = new Set([
 
 function hasQuizDirectWorkerEnv(env: Partial<NodeJS.ProcessEnv>) {
   if (
+    !getQuizVpsPublicationSecret(env) ||
     !QUIZ_DIRECT_WORKER_REQUIRED_ENV.every((name) =>
       Boolean(env[name]?.trim())
     )
@@ -84,7 +86,7 @@ export async function runQuizFinalizationCli({
   }
 
   try {
-    const result = await runJob();
+    const result = await runJob({ deadlineMode: 'vps-failover' });
     logger.info('[quiz-finalization] completed', sanitizeQuizSummary(result));
     return result.status >= 500 ? 1 : 0;
   } catch {
@@ -110,7 +112,10 @@ export async function runQuizFinalizationLoop({
   }
   for (;;) {
     try {
-      const result = await runJob();
+      // Supabase's clock owns scheduled deadlines. Keep refreshing its gate
+      // and running worker maintenance here. The sweep processes deadlines
+      // itself only while that clock is not healthy.
+      const result = await runJob({ deadlineMode: 'database-clock' });
       logger.info(
         '[quiz-finalization] completed',
         sanitizeQuizSummary(result)

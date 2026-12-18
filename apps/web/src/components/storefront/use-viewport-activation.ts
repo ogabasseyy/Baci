@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { waitForLcpWindowEnd } from '@/lib/posthog/wait-for-lcp';
+import { waitForPostLcpTurn } from '@/lib/posthog/wait-for-post-lcp-turn';
 
 interface UseViewportActivationOptions {
   enabled?: boolean;
@@ -18,6 +19,12 @@ interface UseViewportActivationOptions {
    * Defaults to false: below-fold consumers keep today's behavior.
    */
   deferUntilLcp?: boolean;
+  /**
+   * Optional stagger delay (ms) after the LCP window ends before arming
+   * viewport/backstop activation, preventing multiple post-LCP islands from
+   * hydrating in the same frame. User interaction still activates immediately.
+   */
+  postLcpDelayMs?: number;
 }
 
 export function useViewportActivation<T extends HTMLElement = HTMLElement>({
@@ -26,6 +33,7 @@ export function useViewportActivation<T extends HTMLElement = HTMLElement>({
   threshold = 0,
   timeoutMs = 8000,
   deferUntilLcp = false,
+  postLcpDelayMs = 0,
 }: UseViewportActivationOptions = {}) {
   const ref = useRef<T | null>(null);
   const [isActive, setIsActive] = useState(false);
@@ -42,21 +50,31 @@ export function useViewportActivation<T extends HTMLElement = HTMLElement>({
   }
 
   // Post-LCP signal for deferred gates. Only armed when opted in; the
-  // wait resolves on LCP settle, interaction, or its own backstop.
+  // wait resolves on LCP settle, interaction, or its own backstop, then
+  // optionally yields a stagger turn so sibling islands don't collide.
   useEffect(() => {
     if (!enabled || !deferUntilLcp || lcpSettled) {
       return;
     }
-    let live = true;
-    void waitForLcpWindowEnd().then(() => {
-      if (live) {
+    const controller = new AbortController();
+    void waitForLcpWindowEnd().then(async () => {
+      if (controller.signal.aborted) {
+        return;
+      }
+      if (postLcpDelayMs > 0) {
+        await waitForPostLcpTurn(postLcpDelayMs, {
+          signal: controller.signal,
+          useIdleCallback: true,
+        });
+      }
+      if (!controller.signal.aborted) {
         setLcpSettled(true);
       }
     });
     return () => {
-      live = false;
+      controller.abort();
     };
-  }, [enabled, deferUntilLcp, lcpSettled]);
+  }, [enabled, deferUntilLcp, lcpSettled, postLcpDelayMs]);
 
   useEffect(() => {
     if (!enabled) {

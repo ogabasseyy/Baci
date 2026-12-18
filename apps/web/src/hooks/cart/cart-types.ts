@@ -1,4 +1,5 @@
 import type { CartErrorCode } from '@baci/shared/cart';
+import type { SantaWishOffer } from '@baci/shared/lib/santa-wish-offer';
 import type { ReactNode } from 'react';
 import type { Product } from '@/lib/products';
 import type { ExperienceCartHostPort } from './shared-cart-experience-runtime';
@@ -14,6 +15,8 @@ export interface SharedCartLineMarkers {
   pendingTempId?: string | null;
   /** True when the line is confirmed but its catalog details failed to load. */
   hydrationFailed?: boolean;
+  /** Persisted catalog status for confirmed lines. Older cache entries omit it. */
+  catalogPlaceholder?: boolean;
 }
 
 export type SharedCartDisplayItem = CartItem & SharedCartLineMarkers;
@@ -48,9 +51,19 @@ export interface CartItem extends Product {
   quizVoucherToken?: string;
   hasAssurance?: boolean;
   assuranceRate?: number;
+  isSantaOffer?: boolean;
+  santaOfferId?: string;
 }
 
+type SantaCartOffer = SantaWishOffer & {
+  /** Reports whether the shared cart confirmed the quoted price. */
+  onSettled?: (outcome: AddToCartOutcome) => void;
+};
+
+// Local acknowledgement only. Symbols never enter the cart request or storage.
+export const verifiedCartReceipt = Symbol('verifiedCartReceipt');
 export interface AddToCartOptions {
+  [verifiedCartReceipt]?: () => void;
   variantId?: string;
   variantAttributes?: Record<string, string>;
   color?: string;
@@ -70,7 +83,13 @@ export interface AddToCartOptions {
   quizVoucherToken?: string;
   platform?: string;
   hasAssurance?: boolean;
-  [key: string]: string | boolean | Record<string, string> | undefined;
+  santaOffer?: SantaCartOffer;
+  [key: string]:
+    | string
+    | boolean
+    | Record<string, string>
+    | SantaCartOffer
+    | undefined;
 }
 
 /**
@@ -84,6 +103,8 @@ export type AddToCartOutcome = 'applied' | 'rejected';
 export interface CartContextType {
   experienceCommandPort?: ExperienceCartHostPort;
   cart: CartItem[];
+  /** Lines owned by this tab, excluding sibling previews. */
+  ownCart?: CartItem[];
   merchantSlug: string | null;
   addToCart: (
     product: Product,
@@ -119,6 +140,8 @@ export interface CartContextType {
   dismissUpsell: () => void;
   hasSmartCartPro: boolean;
   isHydrated: boolean;
+  /** True while the storefront shell is still binding tenant mutations. */
+  awaitingTenantBinding?: boolean;
   /** Present only when the provider delegates to the shared server cart. */
   sharedCartEnabled?: boolean;
   /** Account linking additionally requires the accounts enrollment. */
@@ -130,6 +153,10 @@ export interface CartContextType {
   sharedCartRef?: { cartId: string; version: number } | null;
   /** Refetches the authoritative snapshot; absent in legacy mode. */
   refreshSharedCart?: () => Promise<void>;
+  /** Ensures a delegated cart session exists for trusted host integrations. */
+  ensureSharedCartSession?: () => Promise<
+    import('./shared-cart-hook-support').EnsureCartResult
+  >;
   /** Last-confirmed-plus-pending sync state; absent in legacy mode. */
   syncStatus?: SharedCartSyncStatus;
   /** Last sync failure code, cleared on the next success. */
@@ -151,6 +178,11 @@ export interface CartContextType {
 }
 
 export interface StorefrontCartProviderProps {
+  /**
+   * True while the layout shell is still resolving the storefront tenant.
+   * Defers storage hydration and blocks mutations until a tenant slug binds.
+   */
+  awaitingTenantBinding?: boolean;
   children: ReactNode;
   enableSmartCartPro?: boolean;
   merchantSlug?: string | null;

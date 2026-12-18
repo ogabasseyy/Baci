@@ -18,8 +18,8 @@ export function CheckoutStepCard({ number, title, active = false, complete = fal
     </div>
     {complete && !active && onSelect && <span className="shrink-0 text-sm font-semibold text-store-primary underline-offset-4 hover:underline">Edit</span>}
   </>;
-  return <section className={`overflow-hidden rounded-2xl border bg-white shadow-sm transition-all duration-300 ${active ? 'border-store-primary ring-1 ring-store-primary/20' : 'border-gray-100'}`}>
-    {onSelect ? <button type="button" disabled={disabled} onClick={onSelect} className="flex w-full items-center justify-between gap-3 px-6 py-4 text-left disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-store-primary focus-visible:ring-inset">{heading}</button> : <div className="flex items-center justify-between gap-3 px-6 py-4">{heading}</div>}
+  return <section data-active={active} className={`ogabassey-checkout-page__step overflow-hidden rounded-2xl border bg-white shadow-sm transition-all duration-300 ${active ? 'border-store-primary ring-1 ring-store-primary/20' : 'border-gray-100'}`}>
+    {onSelect ? <button type="button" aria-expanded={active} disabled={disabled} onClick={onSelect} className="flex w-full items-center justify-between gap-3 px-6 py-4 text-left disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-store-primary focus-visible:ring-inset">{heading}</button> : <div className="flex items-center justify-between gap-3 px-6 py-4">{heading}</div>}
     {children}
   </section>;
 }

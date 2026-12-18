@@ -24,7 +24,7 @@ wait_for_postgres_final_readiness() {
 main() {
   trap cleanup EXIT
   docker run --name "$container" -e POSTGRES_PASSWORD=test -d \
-    postgres:17-alpine >/dev/null
+    mirror.gcr.io/library/postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24 >/dev/null
   if ! wait_for_postgres_final_readiness "$container"; then
     echo 'PostgreSQL did not reach final readiness' >&2
     exit 1
@@ -55,6 +55,8 @@ main() {
   docker exec -i "$container" psql -v ON_ERROR_STOP=1 -U postgres \
     < "$repo_root/supabase/migrations/20260727195209_allow_platform_admin_read_product_category_archive.sql"
   docker exec -i "$container" psql -v ON_ERROR_STOP=1 -U postgres \
+    < "$repo_root/supabase/migrations/20261215113000_raise_cache_invalidation_claim_batch_cap.sql"
+  docker exec -i "$container" psql -v ON_ERROR_STOP=1 -U postgres \
     < "$repo_root/supabase/tests/cache_invalidation_outbox.sql"
   docker exec -i "$container" psql -v ON_ERROR_STOP=1 -U postgres \
     < "$repo_root/supabase/tests/cache_invalidation_outbox_review_regressions.sql"
@@ -74,6 +76,8 @@ main() {
     < "$repo_root/supabase/tests/cache_invalidation_outbox_round7_case_regressions.sql"
   docker exec -i "$container" psql -v ON_ERROR_STOP=1 -U postgres \
     < "$repo_root/supabase/tests/cache_invalidation_outbox_round8_archive_policy_regressions.sql"
+  docker exec -i "$container" psql -v ON_ERROR_STOP=1 -U postgres \
+    < "$repo_root/supabase/tests/cache_invalidation_outbox_batch_throughput_regressions.sql"
 
   echo 'Cache invalidation outbox SQL tests passed'
 }

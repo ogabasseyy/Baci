@@ -1,30 +1,39 @@
 import { describe, expect, it } from 'vitest';
 import { buildStorefrontBlogPostPurgeUrls } from './storefront-blog-post-purge-urls';
 
+const BOT_QUERY = '?__baci_metadata_cache_bucket=metadata-blocking';
+
+function htmlPair(url: string): [string, string] {
+  return [url, `${url}${BOT_QUERY}`];
+}
+
 describe('buildStorefrontBlogPostPurgeUrls', () => {
-  it('builds only related article and social-image URLs for a public storefront', () => {
+  it('builds related article (canonical + bot-partition) and social-image URLs for a public storefront', () => {
     const urls = buildStorefrontBlogPostPurgeUrls(
       ['ogabassey'],
       ['Guide-A', 'guide-a', ' guide-b ']
     );
 
     expect(urls).toEqual([
-      'https://ogabassey.com/blog',
-      'https://ogabassey.com/blog/Guide-A',
+      ...htmlPair('https://ogabassey.com/blog'),
+      ...htmlPair('https://ogabassey.com/blog/Guide-A'),
       'https://ogabassey.com/blog/Guide-A/opengraph-image',
-      'https://ogabassey.com/blog/guide-a',
+      ...htmlPair('https://ogabassey.com/blog/guide-a'),
       'https://ogabassey.com/blog/guide-a/opengraph-image',
-      'https://ogabassey.com/blog/guide-b',
+      ...htmlPair('https://ogabassey.com/blog/guide-b'),
       'https://ogabassey.com/blog/guide-b/opengraph-image',
-      'https://www.ogabassey.com/blog',
-      'https://www.ogabassey.com/blog/Guide-A',
+      ...htmlPair('https://www.ogabassey.com/blog'),
+      ...htmlPair('https://www.ogabassey.com/blog/Guide-A'),
       'https://www.ogabassey.com/blog/Guide-A/opengraph-image',
-      'https://www.ogabassey.com/blog/guide-a',
+      ...htmlPair('https://www.ogabassey.com/blog/guide-a'),
       'https://www.ogabassey.com/blog/guide-a/opengraph-image',
-      'https://www.ogabassey.com/blog/guide-b',
+      ...htmlPair('https://www.ogabassey.com/blog/guide-b'),
       'https://www.ogabassey.com/blog/guide-b/opengraph-image',
     ]);
     expect(urls).not.toContain('https://ogabassey.com/products');
+    expect(urls).not.toContain(
+      `https://ogabassey.com/blog/Guide-A/opengraph-image${BOT_QUERY}`
+    );
   });
 
   it('returns no targets for empty or unknown storefront inputs', () => {

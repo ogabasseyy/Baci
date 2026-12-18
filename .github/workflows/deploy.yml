@@ -2,8 +2,10 @@ name: Deploy to Vercel
 run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.coordination_id && format('Coordinated release {0}', inputs.coordination_id) || format('Deploy {0}', github.sha) }}
 
 on:
-  push:
-    branches: [main]
+  # Manual-only production deploys so routine PR merges do not repeatedly wipe
+  # Vercel's deployment-scoped ISR cache. Trigger via
+  # `node .github/scripts/release-production.mjs` (or dispatch with both
+  # `coordination_id` and `expected_release_sha` inputs).
   workflow_dispatch:
     inputs:
       coordination_id:
@@ -71,13 +73,48 @@ jobs:
       - name: Run CWV workflow actionlint
         uses: rhysd/actionlint@914e7df21a07ef503a81201c76d2b11c789d3fca # v1.7.12
 
+  # Fail closed before any VPS sync, migration, or Vercel publish: the exact
+  # main commit must already have a completed green `CI Quality Gate` push run.
+  verify-main-ci:
+    name: Verify green CI on main
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts/verify-main-ci-green.mjs
+            .github/scripts/verify-coordinated-release.sh
+          sparse-checkout-cone-mode: false
+      - name: Verify coordinated release identity before CI gate check
+        env:
+          EXPECTED_RELEASE_SHA: ${{ inputs.expected_release_sha }}
+          COORDINATION_ID: ${{ inputs.coordination_id }}
+        run: bash .github/scripts/verify-coordinated-release.sh
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - name: Verify green CI Quality Gate push run on main
+        env:
+          EXPECTED_RELEASE_SHA: ${{ inputs.expected_release_sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ github.sha }}
+        run: node .github/scripts/verify-main-ci-green.mjs
+
   # Every main release installs the exact commit's VPS workers first. The
   # runner (deployment identity) hands the SHA to vps-workers/release, which
   # fetches, builds and runs it as the unprivileged baci-worker user, so
   # dependency lifecycle scripts and worker runtime never see deployment
   # credentials. A host that is not provisioned fails closed here.
   vps-worker-sync:
-    if: github.ref == 'refs/heads/main'
+    needs: [verify-main-ci]
+    if: github.ref == 'refs/heads/main' && needs.verify-main-ci.result == 'success'
     runs-on: baci-deploy
     timeout-minutes: 45
     permissions:
@@ -255,10 +292,10 @@ jobs:
   # while PostgREST still serves the pre-hook config; the probe makes that
   # state unreachable instead of merely unlikely.
   db-migrations:
-    needs: [vps-drain-readiness]
+    needs: [verify-main-ci, vps-drain-readiness]
     # A skipped changes ancestor on manual dispatch must not skip this job.
-    # Readiness must still succeed before migrations can run.
-    if: always() && github.ref == 'refs/heads/main' && needs.vps-drain-readiness.result == 'success'
+    # Readiness and green main CI must succeed before migrations can run.
+    if: always() && github.ref == 'refs/heads/main' && needs.verify-main-ci.result == 'success' && needs.vps-drain-readiness.result == 'success'
     runs-on: ubuntu-24.04
     environment:
       name: production
@@ -378,7 +415,7 @@ jobs:
         run: bash vps-workers/release/run-as-worker.sh .github/scripts/refresh-gigl-cutover-latch.sh
 
   deploy-production:
-    needs: [changes, cwv-runner-contracts, db-migrations, gigl-worker-capability, vps-drain-readiness]
+    needs: [verify-main-ci, changes, cwv-runner-contracts, db-migrations, gigl-worker-capability, vps-drain-readiness]
     # Hard-require db-migrations success — `result == 'success'` excludes both
     # 'skipped' and 'failure', so a skipped migrations job (e.g. if its `if`
     # condition becomes false in a future change) cannot let a web deploy
@@ -412,7 +449,7 @@ jobs:
     # dispatch term still selects this job for manual runs, but publication
     # requires coordinator identifiers: the in-job verifier fails an
     # uncoordinated dispatch closed before any production work.)
-    if: always() && github.ref == 'refs/heads/main' && needs.db-migrations.result == 'success' && (needs.gigl-worker-capability.result == 'success' || (needs.changes.outputs.tracking == 'false' && needs.vps-drain-readiness.outputs.cutover_latched == 'true' && needs.vps-drain-readiness.outputs.tracking_stale == 'false' && needs.vps-drain-readiness.outputs.manifest_drift == 'false')) && (needs.cwv-runner-contracts.result == 'success' || needs.cwv-runner-contracts.result == 'skipped') && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.web == 'true' || needs.changes.outputs.migrations == 'true')
+    if: always() && github.ref == 'refs/heads/main' && needs.verify-main-ci.result == 'success' && needs.db-migrations.result == 'success' && (needs.gigl-worker-capability.result == 'success' || (needs.changes.outputs.tracking == 'false' && needs.vps-drain-readiness.outputs.cutover_latched == 'true' && needs.vps-drain-readiness.outputs.tracking_stale == 'false' && needs.vps-drain-readiness.outputs.manifest_drift == 'false')) && (needs.cwv-runner-contracts.result == 'success' || needs.cwv-runner-contracts.result == 'skipped') && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.web == 'true' || needs.changes.outputs.migrations == 'true')
     # Production builds and prebuilt publication use the approved VPS runner.
     # A GitHub-hosted emergency builder requires explicit owner approval.
     concurrency:
@@ -549,6 +586,8 @@ jobs:
           # Grouped Turbo output hides the active phase until the build exits.
           TURBO_LOG_ORDER: stream
         run: .github/scripts/run-pinned-vercel.sh build --yes --prod
+      - name: Configure signed-in IMEI prerender cache bypass
+        run: pnpm --filter @baci/web exec tsx tools/imei-vercel-prerender-bypass.ts "$GITHUB_WORKSPACE/.vercel/output"
       - name: Verify prebuilt setup guide images
         run: node .github/scripts/assert-guide-prebuilt.mjs
       # Every production deploy replaces content-hashed _next/static chunk
@@ -627,6 +666,15 @@ jobs:
           supabase-project-ref: ${{ secrets.SUPABASE_PROJECT_REF }}
       - name: Purge and verify storefront release HTML
         run: node .github/scripts/storefront-release-coherence.mjs
+      - name: Verify Ogabassey IMEI document cache isolation
+        id: imei-cache-verification
+        continue-on-error: true
+        run: pnpm --filter @baci/web exec tsx tools/imei-vercel-prerender-bypass.ts --verify-production
+      - name: Flag an inconclusive IMEI cache verification
+        if: steps.imei-cache-verification.outcome == 'failure'
+        run: |
+          echo "::warning::The published IMEI cache check failed. Verify live cache headers before retrying the release."
+          echo "IMEI cache verification failed after publication. Inspect the live response headers and the verification log." >> "$GITHUB_STEP_SUMMARY"
       - name: Smoke test storefront blog
         id: storefront-blog-smoke
         continue-on-error: true
@@ -673,7 +721,7 @@ jobs:
 
   production-release-outcome:
     name: Confirm production publication outcome
-    needs: [changes, vps-drain-readiness, db-migrations, gigl-worker-capability, cwv-runner-contracts, deploy-production]
+    needs: [changes, verify-main-ci, vps-drain-readiness, db-migrations, gigl-worker-capability, cwv-runner-contracts, deploy-production]
     # A required deployment skipped by a safety gate must make the run fail.
     # This observes terminal results; it never relaxes or retries those gates.
     if: ${{ always() && github.ref == 'refs/heads/main' }}

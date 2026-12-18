@@ -23,6 +23,9 @@ export const experienceCatalogRowSchema = z.object({
     )
     .default([]),
   manage_stock: z.boolean().nullable().optional(),
+  inventory_tracking_policy: z.string().nullable().optional(),
+  effective_policy: z.string().nullable().optional(),
+  available_units: z.number().nullable().optional(),
   stock: z.coerce.number().nullable().optional(),
   stock_quantity: z.coerce.number().nullable().optional(),
   available: z.boolean().optional(),

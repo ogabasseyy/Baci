@@ -1,7 +1,11 @@
+import type { WalletReturnHref } from '@/lib/sanitize-wallet-return-to';
+import { SANTA_TARGETS } from '@/schemas/santa-savings';
+import { TERMS_REQUIRED_MESSAGE } from './savings-terms-acceptance';
 import type {
   SavingsProductChoice,
   SavingsSourceMode,
 } from './start-savings.types';
+import { PRIMARY_HEAD_START_ABOVE_TARGET_MESSAGE } from './start-savings-wallet-balance';
 
 export {
   applyStartSavingsProductSelection,
@@ -39,6 +43,16 @@ export function readParam(value?: string | string[]) {
   return Array.isArray(value) ? value[0] : value;
 }
 
+export function getSavingsStartReturnTo(
+  santaTargetPercent?: number
+): WalletReturnHref {
+  if (santaTargetPercent === undefined) return '/wallet/savings/start';
+  const target = SANTA_TARGETS.find((value) => value === santaTargetPercent);
+  return target
+    ? `/wallet/savings/start?santaTarget=${target}`
+    : '/wallet/savings/santa';
+}
+
 export function getErrorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
 }
@@ -46,8 +60,21 @@ export function getErrorMessage(error: unknown, fallback: string) {
 const GOAL_IDEMPOTENCY_MISMATCH_PATTERN =
   /\bmismatched_goal_idempotency_payload\b/;
 
+const PAST_START_DATE_KEY_CONFLICT = 'SAVINGS_START_DATE_IN_PAST_KEY_CONFLICT';
+
 export function isGoalIdempotencyMismatchError(error: unknown) {
-  return GOAL_IDEMPOTENCY_MISMATCH_PATTERN.test(getErrorMessage(error, ''));
+  return (
+    (isErrorWithCode(error) && error.code === PAST_START_DATE_KEY_CONFLICT) ||
+    GOAL_IDEMPOTENCY_MISMATCH_PATTERN.test(getErrorMessage(error, ''))
+  );
+}
+
+export function isPastSavingsStartDateError(error: unknown): error is Error {
+  return (
+    isErrorWithCode(error) &&
+    (error.code === 'SAVINGS_START_DATE_IN_PAST' ||
+      error.code === PAST_START_DATE_KEY_CONFLICT)
+  );
 }
 
 // Prefer backend error codes; the message fallback is intentionally narrow for
@@ -65,6 +92,30 @@ function supportsInitialContributionWithAutoDebit(paymentProvider: string) {
       ?.supportsInitialContributionWithAutoDebit ?? false
   );
 }
+
+/**
+ * Refuses a regular contribution bigger than the whole target: a ₦250,000
+ * phone can never need ₦82,000,000 a day. Shown as the customer types and
+ * enforced again on continue.
+ */
+export function contributionAboveTargetMessage(
+  contributionValue: number,
+  targetValue: number
+) {
+  if (
+    !Number.isFinite(contributionValue) ||
+    !Number.isFinite(targetValue) ||
+    targetValue <= 0 ||
+    contributionValue <= targetValue
+  ) {
+    return null;
+  }
+  return 'Each saving can’t be more than the phone’s price. Try a smaller amount.';
+}
+
+/** One wording for every head-start-above-target refusal. */
+export const HEAD_START_ABOVE_TARGET_MESSAGE =
+  PRIMARY_HEAD_START_ABOVE_TARGET_MESSAGE;
 
 export function validateStartSavingsForm({
   acceptsNonWithdrawableTerms,
@@ -96,14 +147,28 @@ export function validateStartSavingsForm({
   ) {
     return 'Select the exact device variant you want to save for.';
   }
-  if (targetValue <= 0) {
+  if (!Number.isFinite(targetValue) || targetValue <= 0) {
     return 'Enter a valid target amount.';
   }
-  if (contributionValue <= 0) {
+  if (!Number.isFinite(contributionValue) || contributionValue <= 0) {
     return 'Enter a valid contribution amount.';
+  }
+  const contributionRefusal = contributionAboveTargetMessage(
+    contributionValue,
+    targetValue
+  );
+  if (contributionRefusal) {
+    return contributionRefusal;
   }
   if (initialContributionEnabled && initialContributionValue <= 0) {
     return 'Enter your initial contribution amount.';
+  }
+  if (
+    initialContributionEnabled &&
+    targetValue > 0 &&
+    initialContributionValue > targetValue
+  ) {
+    return HEAD_START_ABOVE_TARGET_MESSAGE;
   }
   // Provider capability: Paystack auto-debit setup creates the mandate first;
   // providers must opt in before combining mandate setup and upfront funding.
@@ -115,7 +180,7 @@ export function validateStartSavingsForm({
     return 'Initial contributions are only supported with manual debit for now.';
   }
   if (!acceptsNonWithdrawableTerms) {
-    return 'You must accept the non-withdrawable savings terms.';
+    return TERMS_REQUIRED_MESSAGE;
   }
   return null;
 }

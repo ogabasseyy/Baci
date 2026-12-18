@@ -1,0 +1,55 @@
+.panel {
+  background: var(--ogabassey-surface);
+  border: 1px solid var(--ogabassey-border);
+  border-radius: 0.75rem;
+  box-shadow: 0 20px 45px
+    color-mix(in srgb, var(--ogabassey-surface-text) 16%, transparent);
+  left: 0;
+  margin-top: 0.5rem;
+  max-height: min(65dvh, 34rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.5rem 0;
+  position: absolute;
+  top: 100%;
+  width: 14rem;
+  z-index: 50;
+}
+
+.link {
+  align-items: center;
+  color: color-mix(in srgb, var(--ogabassey-surface-text) 78%, transparent);
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  text-decoration: none;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.link:hover,
+.link:focus-visible {
+  background: color-mix(in srgb, var(--ogabassey-brand) 10%, transparent);
+  color: var(--ogabassey-brand);
+}
+
+.icon {
+  color: color-mix(in srgb, var(--ogabassey-surface-text) 38%, transparent);
+  transition: color 0.2s ease;
+}
+
+.link:hover .icon,
+.link:focus-visible .icon {
+  color: var(--ogabassey-brand);
+}
+
+.label {
+  font-weight: 600;
+}
+
+.empty {
+  color: var(--ogabassey-surface-text-muted, var(--ogabassey-surface-text));
+  font-size: 0.875rem;
+  padding: 0.75rem 1rem;
+}

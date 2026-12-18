@@ -1,4 +1,5 @@
 import { headers } from 'next/headers';
+import { createCommercialSitemapResponse } from '../../create-commercial-sitemap-response';
 import {
   createSitemapIndexResponse,
   createSitemapNotFoundResponse,
@@ -37,10 +38,14 @@ export async function GET(
     // sitemap reports separately in Search Console and no URL is listed in
     // two submitted files.
     return createSitemapIndexResponse(
-      await getSitemapIndexLinks(sitemapContext)
+      await getSitemapIndexLinks(sitemapContext),
+      sitemapContext.merchant.id
     );
   }
 
+  if (id === 'commercial-support') {
+    return createCommercialSitemapResponse(sitemapContext);
+  }
   const entries = await getNamedSitemapEntries(sitemapContext, id);
-  return createSitemapResponse(entries);
+  return createSitemapResponse(entries, sitemapContext.merchant.id);
 }

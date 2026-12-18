@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   initializeChatgptPixel,
+  isValidChatgptPixelId,
   measureChatgptPage,
   setChatgptMeasurementConsent,
 } from './pixel-client';
@@ -62,5 +63,15 @@ describe('ChatGPT browser Pixel', () => {
       { type: 'contents' },
     ]);
     expect(queue.some((args) => args[0] === 'measure')).toBe(false);
+  });
+
+  it('rejects empty and malformed pixel ids before creating window.oaiq', () => {
+    expect(isValidChatgptPixelId('')).toBe(false);
+    expect(isValidChatgptPixelId('bad id!')).toBe(false);
+    expect(isValidChatgptPixelId('pixel-a_1')).toBe(true);
+
+    initializeChatgptPixel('', true);
+    measureChatgptPage('bad id!');
+    expect((window as Window & { oaiq?: unknown }).oaiq).toBeUndefined();
   });
 });

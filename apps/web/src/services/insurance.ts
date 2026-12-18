@@ -1,64 +1,38 @@
+import {
+  isLaptopAssuranceItem,
+  resolveAssuranceMyCoverProductId,
+} from '@baci/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
-import { logger } from '@/lib/logger';
-import { createMyCoverClient, MYCOVER_PRODUCTS } from '@/lib/mycover';
+import {
+  getMyCoverGadgetProductId,
+  getMyCoverLaptopProductId,
+} from '@/lib/insurance/config';
+import { resolveMyCoverDeviceImage } from '@/lib/insurance/upload-device-photo';
+import {
+  createMyCoverClient,
+  MYCOVER_PRODUCTS,
+  normalizeMyCoverDeviceColor,
+} from '@/lib/mycover';
 import { formatPhoneForMyCover } from '@/lib/phone';
 import { createClient } from '@/lib/supabase/server';
+import {
+  claimMerchantInsuranceSlot,
+  resumeExistingMerchantPurchase,
+} from './insurance-merchant-claim';
+import {
+  buildBaseMerchantPolicyRow,
+  type DatabaseOrder,
+  type DatabaseOrderItem,
+  type DeviceInsuranceDetails,
+  handleMerchantPurchaseError,
+  type MerchantPurchaseItemResult,
+  persistActiveMerchantPolicy,
+} from './insurance-purchase-persistence';
 
-// Claim-status reconciliation (cron) lives in its own module to keep this file
-// under the 300-line cap; re-exported so the import path stays stable.
 export { syncClaimsStatus } from './insurance-claim-sync';
-
-const DEFAULT_GADGET_PRODUCT_ID =
-  process.env.MYCOVER_GADGET_PRODUCT_ID ||
-  'eec0711c-1e4a-453b-a26c-2726e0a1a7cc';
-
-export interface DeviceInsuranceDetails {
-  imei: string;
-  serialNumber: string;
-  deviceColor: string;
-  deviceModel: string;
-  deviceMake: string;
-  deviceType: 'Phone' | 'Laptop' | 'Others';
-  deviceValue: number;
-  purchaseDate: string; // YYYY-MM-DD
-  devicePhotos: {
-    about: string; // URL
-  };
-  customerPhoto?: string;
-  // The order item the merchant entered these device details for. Binds the
-  // policy to a deterministic SKU instead of whichever order_items row the DB
-  // returns first.
-  itemId?: string;
-  // Real policyholder KYC — collected at confirmation so we stop sending
-  // hardcoded placeholder values to the insurer.
-  gender: 'Male' | 'Female';
-  dateOfBirth: string; // YYYY-MM-DD
-}
-
-interface DatabaseOrderItem {
-  id: string;
-  has_assurance: boolean;
-  assurance_fee?: number;
-  price?: number;
-  quantity?: number;
-  name: string;
-  [key: string]: unknown;
-}
-
-interface DatabaseOrder {
-  id: string;
-  merchant_id: string;
-  customer_name: string;
-  customer_email: string;
-  customer_phone: string;
-  shipping_address?: {
-    address?: string;
-    [key: string]: unknown;
-  };
-  order_items: DatabaseOrderItem[];
-  [key: string]: unknown;
-}
+// Re-export module members so callers' import paths stay unchanged.
+export type { DeviceInsuranceDetails };
 
 /**
  * Purchase gadget insurance for a confirmed order (v2 API)
@@ -77,9 +51,9 @@ export async function purchaseOrderInsurance(
   const { data: order, error: orderError } = await supabase
     .from('orders')
     .select(`
-      id, merchant_id, customer_name, customer_email, customer_phone,
+      id, merchant_id, customer_id, customer_name, customer_email, customer_phone,
       shipping_address,
-      order_items (id, name, has_assurance, assurance_fee, price, quantity)
+      order_items (id, product_id, name, has_assurance, assurance_fee, price, quantity)
     `)
     .eq('id', orderId)
     .single();
@@ -149,9 +123,7 @@ export async function purchaseOrderInsurance(
     );
   }
 
-  const productId = DEFAULT_GADGET_PRODUCT_ID;
-  const productConfig = MYCOVER_PRODUCTS[productId];
-  const results = [];
+  const results: MerchantPurchaseItemResult[] = [];
   const [firstName = typedOrder.customer_name, ...remainingNames] =
     typedOrder.customer_name.trim().split(/\s+/);
   const lastName = remainingNames.join(' ') || firstName;
@@ -182,94 +154,128 @@ export async function purchaseOrderInsurance(
       });
       continue;
     }
+    const isLaptop =
+      deviceDetails.deviceType === 'Laptop' ||
+      isLaptopAssuranceItem({ name: item.name });
+    const productId = resolveAssuranceMyCoverProductId({
+      isLaptop,
+      insuredValue,
+      gadgetProductId: getMyCoverGadgetProductId(),
+      laptopProductId: getMyCoverLaptopProductId(),
+    });
+    const productConfig = MYCOVER_PRODUCTS[productId];
+    const resolvedDeviceType = isLaptop ? 'Laptop' : deviceDetails.deviceType;
+    const normalizedColor = normalizeMyCoverDeviceColor(
+      deviceDetails.deviceColor
+    );
+
+    const referenceId = `baci-merch-${typedOrder.id}-${item.id}`;
+    const basePolicyRow = buildBaseMerchantPolicyRow({
+      orderId: typedOrder.id,
+      customerId: typedOrder.customer_id,
+      merchantId: typedOrder.merchant_id,
+      customerName: typedOrder.customer_name,
+      customerEmail: typedOrder.customer_email,
+      customerPhone: typedOrder.customer_phone,
+      itemId: item.id,
+      itemProductId: item.product_id,
+      itemName: item.name,
+      productId,
+      referenceId,
+      insuredValue,
+      isLaptop,
+      providerName: productConfig?.providerName,
+      serialNumber: deviceDetails.serialNumber,
+      imei: deviceDetails.imei,
+      resolvedDeviceType,
+      deviceMake: deviceDetails.deviceMake,
+      deviceModel: deviceDetails.deviceModel,
+      normalizedColor,
+    });
+    const claim = await claimMerchantInsuranceSlot({
+      supabase,
+      basePolicyRow,
+      orderId: typedOrder.id,
+      itemId: item.id,
+      insuredValue,
+    });
+    if (!claim.claimed) {
+      results.push(
+        'resumeRequestId' in claim
+          ? await resumeExistingMerchantPurchase({
+              supabase,
+              myCover,
+              basePolicyRow,
+              existingReferenceId: claim.existingReferenceId,
+              requestId: claim.resumeRequestId,
+              orderId: typedOrder.id,
+              itemId: item.id,
+            })
+          : claim.result
+      );
+      continue;
+    }
+
+    const effectiveRow =
+      claim.referenceId === referenceId
+        ? basePolicyRow
+        : { ...basePolicyRow, mycover_reference_id: claim.referenceId };
+    let initiationAttempted = false;
+
     try {
-      const policy = await myCover.purchaseGadgetInsurance({
-        product_id: productId,
-        first_name: firstName,
-        last_name: lastName,
-        email: typedOrder.customer_email,
-        phone_number: formatPhoneForMyCover(typedOrder.customer_phone),
-        address: typedOrder.shipping_address?.address || 'Lagos, Nigeria',
-        gender,
-        date_of_birth: dateOfBirth,
-        device_type: deviceDetails.deviceType,
-        device_make: deviceDetails.deviceMake,
-        device_model: deviceDetails.deviceModel,
-        device_color: deviceDetails.deviceColor,
-        serial_number: deviceDetails.serialNumber,
-        device_purchase_date: deviceDetails.purchaseDate,
-        image_url: deviceDetails.devicePhotos.about,
-        value: insuredValue,
+      const resolvedImageId = await resolveMyCoverDeviceImage({
+        myCover,
+        imageUrlOrUploadId: deviceDetails.devicePhotos.about,
       });
-
-      // 5. Save Policy to Database — premium from MyCover response (source of truth)
-      const premiumAmount = Number.parseFloat(policy.amount) || 0;
-
-      const { error: dbError } = await supabase
-        .from('order_insurance_policies')
-        .insert({
-          order_id: typedOrder.id,
-          merchant_id: typedOrder.merchant_id,
-          mycover_policy_id: policy.id,
-          mycover_policy_number: policy.policy_number,
-          mycover_purchase_id: policy.purchase_id,
-          mycover_product_id: productId,
-          mycover_customer_id: policy.customer_id,
-          coverage_amount: insuredValue,
-          premium_amount: premiumAmount,
-          status: 'active',
-          policy_type: 'gadget',
-          provider_name:
-            productConfig?.providerName || 'Sovereign Trust Insurance Plc',
-          certificate_url: policy.certificate_url,
-          customer_name: typedOrder.customer_name,
-          customer_email: typedOrder.customer_email,
-          customer_phone: typedOrder.customer_phone,
-          items_insured: {
-            item_id: item.id,
-            product_name: item.name,
-            serial_number: deviceDetails.serialNumber,
-          },
-          policy_start_date: policy.start_date,
-          policy_expiry_date: policy.expiration_date,
-        });
-
-      if (dbError) {
-        // The policy exists at MyCover but we failed to persist it locally, so
-        // the app can no longer reference it for claim/activation flows. Report
-        // FAILURE (not success) — otherwise the dashboard tells the merchant
-        // coverage is active while the record is lost. Log identifiers so the
-        // orphaned policy can be reconciled manually.
-        logger.error({
-          message: 'Failed to save policy to DB',
-          error: dbError,
+      initiationAttempted = true;
+      const policy = await myCover.purchaseGadgetInsurance(
+        {
+          product_id: productId,
+          first_name: firstName,
+          last_name: lastName,
+          email: typedOrder.customer_email,
+          phone_number: formatPhoneForMyCover(typedOrder.customer_phone),
+          address: typedOrder.shipping_address?.address || 'Lagos, Nigeria',
+          gender,
+          date_of_birth: dateOfBirth,
+          device_type: resolvedDeviceType,
+          device_make: deviceDetails.deviceMake,
+          device_model: deviceDetails.deviceModel,
+          device_color: normalizedColor,
+          serial_number: deviceDetails.serialNumber,
+          ...(resolvedDeviceType !== 'Laptop' && deviceDetails.imei?.trim()
+            ? { imei: deviceDetails.imei.trim() }
+            : {}),
+          bought_for_self: true,
+          reference_id: claim.referenceId,
+          device_purchase_date: deviceDetails.purchaseDate,
+          image_url: resolvedImageId,
+          value: insuredValue,
+        },
+        { idempotencyKey: claim.referenceId }
+      );
+      const persisted = await persistActiveMerchantPolicy({
+        supabase,
+        basePolicyRow: effectiveRow,
+        policy,
+        orderId: typedOrder.id,
+        itemId: item.id,
+      });
+      results.push(persisted);
+      if (!persisted.success) continue;
+    } catch (error: unknown) {
+      results.push(
+        await handleMerchantPurchaseError({
+          supabase,
+          error,
+          basePolicyRow: effectiveRow,
+          referenceId: claim.referenceId,
+          insuredValue,
           orderId: typedOrder.id,
           itemId: item.id,
-          policyNumber: policy.policy_number,
-        });
-        results.push({
-          success: false,
-          error:
-            'Policy was purchased but could not be saved locally. Manual reconciliation is required.',
-          itemId: item.id,
-        });
-        continue;
-      }
-
-      results.push({
-        success: true,
-        policyNumber: policy.policy_number,
-        itemId: item.id,
-      });
-    } catch (error: unknown) {
-      const errorMessage =
-        error instanceof Error ? error.message : 'Unknown error';
-      logger.error({
-        message: 'MyCover Purchase Failed',
-        error,
-        itemId: item.id,
-      });
-      results.push({ success: false, error: errorMessage, itemId: item.id });
+          initiationAttempted,
+        })
+      );
     }
 
     // A single assured line can carry quantity > 1 (assurance_fee is charged per

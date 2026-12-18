@@ -1,6 +1,6 @@
 import 'server-only';
-import { preconnect, prefetchDNS, preload } from 'react-dom';
-import { OGABASSEY_CDN_ORIGIN } from '@/components/storefront/ogabassey/config/storefront-origins';
+import { preload } from 'react-dom';
+import { prefetchOgabasseyCdnDns } from '@/components/storefront/ogabassey/config/storefront-resource-hints';
 import { isOgabasseyCdnImageUrl } from '@/lib/ogabassey-cdn-image-url';
 import { ogabasseyHomeHeroResourceHintProjection } from '@/lib/ogabassey-home-hero-resource-hint-projection';
 
@@ -28,7 +28,9 @@ import { ogabasseyHomeHeroResourceHintProjection } from '@/lib/ogabassey-home-he
  * in `ogabassey-pdp-product-resource-hints.ts`).
  */
 export function preloadOgabasseyHomeHeroResources(
-  src: string | null | undefined
+  src: string | null | undefined,
+  fetchPriority: 'high' | 'low' = 'high',
+  minimumViewportHeight?: number
 ): void {
   try {
     const candidate = src?.trim();
@@ -38,8 +40,7 @@ export function preloadOgabasseyHomeHeroResources(
     // Preserve the origin hints even if a later image transform fails. The
     // hints are safe for a canonical CDN candidate; only the image preload
     // depends on the projection completing successfully.
-    prefetchDNS(OGABASSEY_CDN_ORIGIN);
-    preconnect(OGABASSEY_CDN_ORIGIN);
+    prefetchOgabasseyCdnDns();
 
     const projection = ogabasseyHomeHeroResourceHintProjection.build(src);
     if (!projection) {
@@ -51,10 +52,12 @@ export function preloadOgabasseyHomeHeroResources(
 
     preload(projection.href, {
       as: projection.as,
-      fetchPriority: projection.fetchPriority,
+      fetchPriority,
       imageSizes: projection.imageSizes,
       imageSrcSet: projection.imageSrcSet,
-      media: projection.media,
+      media: minimumViewportHeight
+        ? `${projection.media} and (min-height: ${minimumViewportHeight}px)`
+        : projection.media,
       type: projection.type,
     });
   } catch (error) {

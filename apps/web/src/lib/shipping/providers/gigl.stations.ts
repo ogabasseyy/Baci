@@ -37,8 +37,12 @@ export class GiglStationsService {
     private readonly nearestDirectoryLookup?: NearestGiglDirectoryLookup
   ) {}
 
-  async getLocations(_countryCode = 'NG'): Promise<UnifiedLocation[]> {
-    const stations = await this.getStations();
+  async getLocations(
+    _countryCode = 'NG',
+    signal?: AbortSignal,
+    timeout?: number
+  ): Promise<UnifiedLocation[]> {
+    const stations = await this.getStations(timeout, signal);
     return stations.map((station) => ({
       state: station.StateName || station.State || station.StationName,
       city: station.City || station.StationName,

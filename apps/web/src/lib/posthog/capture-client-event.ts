@@ -1,17 +1,102 @@
+import {
+  armPendingInstantClientEventsFlush,
+  disarmPendingInstantClientEventsFlush,
+  flushPendingInstantClientEventsBeacon,
+  type PendingClientEventEntry,
+} from '@/lib/posthog/flush-pending-client-events';
+
 const MAX_PENDING_CLIENT_EVENTS = 20;
+
+export interface ClientEventSinkOptions {
+  sendInstantly?: boolean;
+}
 
 type ClientEventSink = (
   event: string,
-  properties: Record<string, unknown>
-) => void;
+  properties: Record<string, unknown>,
+  options?: ClientEventSinkOptions
+) => unknown;
 
-interface PendingClientEvent {
-  event: string;
-  properties: Record<string, unknown>;
+export interface CaptureClientEventOptions extends ClientEventSinkOptions {
+  onDelivered?: () => void;
+  onDropped?: () => void;
 }
 
+type UrgentBootListener = () => void;
+
 let sink: ClientEventSink | null = null;
-let pendingClientEvents: PendingClientEvent[] = [];
+let pendingClientEvents: PendingClientEventEntry[] = [];
+const urgentBootListeners = new Set<UrgentBootListener>();
+
+function removePendingClientEvent(entry: PendingClientEventEntry): void {
+  const index = pendingClientEvents.indexOf(entry);
+  if (index !== -1) {
+    pendingClientEvents.splice(index, 1);
+  }
+}
+
+function flushPendingInstantClientEvents(): number {
+  if (sink !== null) {
+    return 0;
+  }
+  return flushPendingInstantClientEventsBeacon({
+    pendingEvents: pendingClientEvents,
+    removeEvent: removePendingClientEvent,
+  });
+}
+
+function invokeSafely(callback?: () => void): void {
+  if (!callback) {
+    return;
+  }
+  try {
+    callback();
+  } catch {
+    // Lifecycle hooks are best-effort and must never break capture callers.
+  }
+}
+
+function enqueuePendingClientEvent(entry: PendingClientEventEntry): void {
+  pendingClientEvents.push(entry);
+  while (pendingClientEvents.length > MAX_PENDING_CLIENT_EVENTS) {
+    // Prefer evicting non-instant background events ahead of critical funnel
+    // conversion events so noisy surface traffic cannot drop payment_completed.
+    const evictIndex = pendingClientEvents.findIndex(
+      (item) => !item.sendInstantly && !item.onDelivered
+    );
+    const [evicted] = pendingClientEvents.splice(
+      evictIndex === -1 ? 0 : evictIndex,
+      1
+    );
+    invokeSafely(evicted?.onDropped);
+  }
+}
+
+export function hasPendingClientEvents(): boolean {
+  return pendingClientEvents.length > 0;
+}
+
+export function hasPendingInstantClientEvents(): boolean {
+  return pendingClientEvents.some((entry) => Boolean(entry.sendInstantly));
+}
+
+export function subscribeToUrgentClientEvent(
+  listener: UrgentBootListener
+): () => void {
+  urgentBootListeners.add(listener);
+  return () => {
+    urgentBootListeners.delete(listener);
+  };
+}
+
+export function clearPendingClientEvents(): void {
+  disarmPendingInstantClientEventsFlush();
+  const dropped = pendingClientEvents;
+  pendingClientEvents = [];
+  for (const entry of dropped) {
+    invokeSafely(entry.onDropped);
+  }
+}
 
 /**
  * Fire-and-forget product-event capture for the browser. The app has no generic
@@ -33,7 +118,8 @@ let pendingClientEvents: PendingClientEvent[] = [];
  */
 export function captureClientEvent(
   event: string,
-  properties?: Record<string, unknown>
+  properties?: Record<string, unknown>,
+  options?: CaptureClientEventOptions
 ): void {
   try {
     const stamped: Record<string, unknown> = {};
@@ -47,15 +133,35 @@ export function captureClientEvent(
     stamped.app_surface = 'web';
 
     if (sink) {
-      sink(event, stamped);
+      const delivered = options?.sendInstantly
+        ? sink(event, stamped, { sendInstantly: true })
+        : sink(event, stamped);
+      if (delivered === false) {
+        invokeSafely(options?.onDropped);
+        return;
+      }
+      invokeSafely(options?.onDelivered);
       return;
     }
 
-    pendingClientEvents = [
-      ...pendingClientEvents,
-      { event, properties: stamped },
-    ].slice(-MAX_PENDING_CLIENT_EVENTS);
+    enqueuePendingClientEvent({
+      event,
+      properties: stamped,
+      ...(options?.sendInstantly ? { sendInstantly: true } : {}),
+      ...(options?.onDelivered ? { onDelivered: options.onDelivered } : {}),
+      ...(options?.onDropped ? { onDropped: options.onDropped } : {}),
+    });
+
+    if (options?.sendInstantly) {
+      armPendingInstantClientEventsFlush(() => {
+        flushPendingInstantClientEvents();
+      });
+      for (const listener of urgentBootListeners) {
+        invokeSafely(listener);
+      }
+    }
   } catch {
+    invokeSafely(options?.onDropped);
     // Telemetry is best-effort — never surface capture failures to the user.
   }
 }
@@ -67,15 +173,30 @@ export function captureClientEvent(
  */
 export function connectClientEventSink(nextSink: ClientEventSink): void {
   sink = nextSink;
+  disarmPendingInstantClientEventsFlush();
 
   const queued = pendingClientEvents;
   pendingClientEvents = [];
 
-  for (const { event, properties } of queued) {
+  for (const {
+    event,
+    properties,
+    sendInstantly,
+    onDelivered,
+    onDropped,
+  } of queued) {
     try {
-      nextSink(event, properties);
+      const delivered = sendInstantly
+        ? nextSink(event, properties, { sendInstantly: true })
+        : nextSink(event, properties);
+      if (delivered === false) {
+        invokeSafely(onDropped);
+      } else {
+        invokeSafely(onDelivered);
+      }
     } catch {
-      // Best-effort — a failed pre-init event is dropped, not retried.
+      invokeSafely(onDropped);
+      // Best-effort — a failed pre-init event is dropped, not retried here.
     }
   }
 }

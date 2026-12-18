@@ -15,6 +15,7 @@ export const publicationMigrations = [
   '20261023004212_builder_revision_trigger_writer_compatibility.sql',
   '20261023032000_builder_publication_erasure.sql',
   '20261023034501_builder_canonical_publication_slug.sql',
+  '20261129120000_relax_builder_publication_missing_items.sql',
 ];
 export async function publicationFixture(options: { local?: boolean } = {}) {
   const db = await draftFixture({

@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_PIXEL_IDLE_DELAY_MS } from '@/lib/analytics/schedule-marketing-pixel-load';
 import { TwitterPixel } from './twitter-pixel';
 
 const mocks = vi.hoisted(() => ({
@@ -40,20 +41,40 @@ vi.mock('next/script', () => ({
 }));
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.clearAllMocks();
+  vi.restoreAllMocks();
+  mocks.onReady = undefined;
   delete window.twq;
   mocks.pathname = '/product';
   mocks.getStoredConsent.mockReturnValue({ marketing: true });
 });
 
+function triggerInteraction() {
+  act(() => {
+    window.dispatchEvent(new Event('pointerdown'));
+  });
+}
+
 describe('TwitterPixel', () => {
-  it('loads the pixel with the afterInteractive strategy when marketing consent is granted', () => {
+  it('defers uwt.js script injection on browsing routes until interaction or post-load idle', () => {
+    vi.useFakeTimers();
+    vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
+
     render(<TwitterPixel pixelId="abc" />);
 
-    // afterInteractive (not lazyOnload): the inline bootstrap defines the
-    // window.twq event-queue stub, so it must run right after hydration —
-    // lazyOnload defers queue creation to window load and drops early
-    // conversion events fired before then.
+    expect(screen.queryByTestId('twitter-pixel')).not.toBeInTheDocument();
+
+    act(() => {
+      window.dispatchEvent(new Event('load'));
+      vi.advanceTimersByTime(DEFAULT_PIXEL_IDLE_DELAY_MS - 1);
+    });
+    expect(screen.queryByTestId('twitter-pixel')).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+
     const script = screen.getByTestId('twitter-pixel');
     expect(script).toHaveAttribute('data-strategy', 'afterInteractive');
     expect(script).toHaveAttribute(
@@ -63,7 +84,20 @@ describe('TwitterPixel', () => {
     expect(script.textContent).not.toContain("twq('track'");
   });
 
+  it('loads uwt.js immediately on conversion routes without waiting', () => {
+    mocks.pathname = '/checkout';
+    render(<TwitterPixel pixelId="abc" />);
+
+    const script = screen.getByTestId('twitter-pixel');
+    expect(script).toHaveAttribute('data-strategy', 'afterInteractive');
+    expect(script).toHaveAttribute(
+      'src',
+      'https://static.ads-twitter.com/uwt.js'
+    );
+  });
+
   it('renders nothing when marketing consent is not granted', () => {
+    mocks.pathname = '/checkout';
     mocks.getStoredConsent.mockReturnValue({ marketing: false });
 
     render(<TwitterPixel pixelId="abc" />);
@@ -72,6 +106,7 @@ describe('TwitterPixel', () => {
   });
 
   it('renders nothing when the pixel id is empty', () => {
+    mocks.pathname = '/checkout';
     render(<TwitterPixel pixelId="" />);
 
     expect(screen.queryByTestId('twitter-pixel')).not.toBeInTheDocument();
@@ -85,6 +120,7 @@ it('does not duplicate page views for equal maps, and supports cached-ready navi
     <TwitterPixel pixelId="abc" eventIds={{ pageView: 'tw-abc-page' }} />
   );
   expect(sdk).not.toHaveBeenCalled();
+  triggerInteraction();
   act(() => mocks.onReady?.());
   expect(sdk.mock.calls.filter(([action]) => action === 'event')).toHaveLength(
     1
@@ -116,6 +152,7 @@ it('drops A page observations on tenant switch before readiness', () => {
   rerender(
     <TwitterPixel pixelId="new" eventIds={{ pageView: 'tw-new-page' }} />
   );
+  triggerInteraction();
   act(() => mocks.onReady?.());
   expect(sdk).not.toHaveBeenCalledWith(
     'event',
@@ -132,6 +169,7 @@ it('drops pending observations after revocation before readiness', () => {
   const sdk = vi.fn();
   window.twq = sdk;
   render(<TwitterPixel pixelId="abc" eventIds={{ pageView: 'tw-abc-page' }} />);
+  triggerInteraction();
   const oldReady = mocks.onReady;
   act(() => {
     mocks.getStoredConsent.mockReturnValue({ marketing: false });
@@ -147,11 +185,13 @@ it('dispatches one page view on a fresh mount with an already cached SDK', () =>
   const first = render(
     <TwitterPixel pixelId="abc" eventIds={{ pageView: 'tw-abc-page' }} />
   );
+  triggerInteraction();
   act(() => mocks.onReady?.());
   first.unmount();
   sdk.mockClear();
   render(<TwitterPixel pixelId="abc" eventIds={{ pageView: 'tw-abc-page' }} />);
   expect(sdk).not.toHaveBeenCalled();
+  triggerInteraction();
   act(() => mocks.onReady?.());
   act(() => mocks.onReady?.());
   expect(sdk.mock.calls.filter(([action]) => action === 'event')).toHaveLength(

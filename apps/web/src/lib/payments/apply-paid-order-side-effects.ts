@@ -118,6 +118,8 @@ export type ApplyPaidOrderSideEffectsArgs = {
 export type ApplyPaidOrderSideEffectsResult = {
   ranSteps: SideEffectStep[];
   skippedSteps: SideEffectStep[];
+  // Skipped steps whose row is not `completed` (backoff, in flight, capped).
+  incompleteSkippedSteps?: SideEffectStep[];
   failedSteps: Array<{ step: SideEffectStep; error: string }>;
   concurrentTakeoverSteps: SideEffectStep[];
 };
@@ -152,6 +154,7 @@ export async function applyPaidOrderSideEffects(
   const result: ApplyPaidOrderSideEffectsResult = {
     ranSteps: [],
     skippedSteps: [],
+    incompleteSkippedSteps: [],
     failedSteps: [],
     concurrentTakeoverSteps: [],
   };
@@ -172,9 +175,10 @@ export async function applyPaidOrderSideEffects(
     });
 
     if (!claimResult.we_won) {
-      // Either already completed (skip) or another worker is mid-flight
-      // with a fresh claim (defer — let the other worker finish).
+      // Already completed, mid-flight elsewhere, or a failed step in backoff.
       result.skippedSteps.push(step);
+      if (claimResult.current_status !== 'completed')
+        result.incompleteSkippedSteps?.push(step);
       logger.info({
         message: 'payment_side_effects: step claim deferred',
         orderId: order.id,
@@ -207,15 +211,11 @@ export async function applyPaidOrderSideEffects(
       continue;
     }
 
-    // Review feedback (PR1563 Jules): split the executor call from the
-    // mark-completed UPDATE so a markCompleted throw doesn't get logged
-    // as "step executor threw". Different operational implications:
-    //   - executor throw → boundary integration failed; nothing happened
-    //     externally; replay re-runs the side effect.
-    //   - markCompleted throw → external side effect already succeeded
-    //     (email sent, settlement RPC committed); we just couldn't
-    //     record it. Replay still safe via per-integration boundary
-    //     idempotency, but the operator should know the difference.
+    // Executor call and mark-completed UPDATE are split (PR1563): an
+    // executor throw means nothing happened externally and replay re-runs
+    // it; a markCompleted throw means the effect already happened (email,
+    // settlement) but was not recorded. Replay stays safe via boundary
+    // idempotency, but the operator should know the difference.
     let stepResult: Awaited<ReturnType<StepExecutor>>;
     try {
       stepResult = await executor({

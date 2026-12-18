@@ -4,12 +4,14 @@ import { useState } from 'react';
 import { Alert, Pressable } from 'react-native';
 import { BankTransferView } from '@/components/bank-transfer/BankTransferView';
 import { validateBankTransferParams } from '@/components/bank-transfer/validate-bank-transfer-params';
+import { parseWalletTransferFallback } from '@/components/checkout/wallet-transfer-fallback';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { WALLET_FUNDING_POLLING } from '@/constants/wallet-funding';
 import { useWalletFundingPolling } from '@/hooks/use-wallet-funding-polling';
 import { setClipboardString } from '@/lib/clipboard';
 import type { WalletOrderFundingIntent } from '@/lib/order-wallet-funding-intent';
+import { clearCartForCompletedOrder } from '@/lib/scoped-order-cart-cleanup';
 import { resolveWalletFundedTotal } from '@/lib/wallet-funded-total';
 import { trackCheckoutPaymentCompletedOnce } from '@/services/analytics';
 import { useCartStore } from '@/stores/cart-store';
@@ -31,7 +33,7 @@ const WALLET_ORDER_SETTLEMENT_REFERENCE_PREFIX = 'WALLET-DVA-ORDER-';
 const handleClose = (): void => {
   Alert.alert(
     'Leave Payment?',
-    'Your order has been created. You can complete payment later using the account details sent to your email.',
+    'Your order has been saved. You can resume payment anytime from your Orders screen.',
     [
       { text: 'Stay', style: 'cancel' },
       {
@@ -98,11 +100,13 @@ export default function BankTransferScreen() {
   const isWalletFunded = validatedParams.mode === 'wallet_funded';
 
   const routeToOrderSuccess = async ({
+    paymentConfirmed = false,
     successReference,
   }: {
+    paymentConfirmed?: boolean;
     successReference?: string;
   }) => {
-    await clearCart();
+    await clearCartForCompletedOrder({ orderId, clearCart });
     try {
       const persistOpts = useCartStore.persist.getOptions();
       const partialize = persistOpts.partialize ?? ((state: unknown) => state);
@@ -132,6 +136,7 @@ export default function BankTransferScreen() {
         orderId,
         orderNumber: orderNumber || '',
         paymentMethod: 'bank_transfer',
+        ...(paymentConfirmed ? { paymentConfirmed: 'true' } : {}),
         ...(successReference ? { reference: successReference } : {}),
         ...(trackingToken && { trackingToken }),
       },
@@ -178,7 +183,10 @@ export default function BankTransferScreen() {
           value: fundedTotal,
         });
       }
-      void routeToOrderSuccess({ successReference: settlementReference });
+      void routeToOrderSuccess({
+        paymentConfirmed: true,
+        successReference: settlementReference,
+      });
     },
     onError: () => {
       Alert.alert(
@@ -269,6 +277,9 @@ export default function BankTransferScreen() {
           walletFundingPolling.intent
         )}
         walletFundingStatus={walletFundingPolling.intent?.status}
+        walletTransferFallback={parseWalletTransferFallback(
+          params.walletTransferFallback
+        )}
       />
     </>
   );

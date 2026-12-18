@@ -6,6 +6,7 @@ export type MobileFeatureGate =
   | 'custom_email_domain'
   | 'growth_integrations'
   | 'marketplace_sync'
+  | 'multi_branch'
   | 'product_limit';
 
 type FeatureGateMerchant = {
@@ -24,7 +25,7 @@ type ProductCreationGateInput = {
   now?: Date;
 };
 
-const FREE_PRODUCT_LIMIT = 1000;
+const FREE_PRODUCT_LIMIT = 10;
 const PAID_PLAN_TIERS = new Set<PlanTier>(['pro', 'business', 'enterprise']);
 const FEATURE_PLAN_TIERS: Record<MobileFeatureGate, Set<PlanTier>> = {
   advanced_analytics: PAID_PLAN_TIERS,
@@ -32,6 +33,7 @@ const FEATURE_PLAN_TIERS: Record<MobileFeatureGate, Set<PlanTier>> = {
   custom_email_domain: PAID_PLAN_TIERS,
   growth_integrations: PAID_PLAN_TIERS,
   marketplace_sync: PAID_PLAN_TIERS,
+  multi_branch: PAID_PLAN_TIERS,
   product_limit: PAID_PLAN_TIERS,
 };
 const ALL_FEATURES = 'all_features';

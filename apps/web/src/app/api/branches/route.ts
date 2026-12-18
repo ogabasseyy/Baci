@@ -12,6 +12,7 @@ import {
   getMerchantForApiRequest,
   toUserAccess,
 } from '@/lib/get-merchant-for-api-request';
+import { requireMerchantFeatureAccess } from '@/lib/merchant-feature-gates';
 import { sanitizePhone, sanitizeText } from '@/lib/sanitize-core';
 import { branchCreateSchema, branchNameSchema } from '@/schemas/branches';
 
@@ -151,6 +152,17 @@ export async function POST(request: NextRequest) {
 
     const { address, city, state, phone, managerId, isDefault } = parsed.data;
     const isFirstActiveBranch = (activeBranchCount ?? 0) === 0;
+    if (!isFirstActiveBranch) {
+      const featureGateResponse = await requireMerchantFeatureAccess(
+        auth.supabase,
+        merchantContext.merchantId,
+        'multi_branch'
+      );
+      if (featureGateResponse) {
+        return featureGateResponse;
+      }
+    }
+
     const effectiveIsDefault = isFirstActiveBranch ? true : isDefault;
     const branchInsert = {
       merchant_id: merchantContext.merchantId,
@@ -173,6 +185,15 @@ export async function POST(request: NextRequest) {
       isFirstActiveBranch &&
       isDefaultBranchConflictError(error ?? undefined)
     ) {
+      const featureGateResponse = await requireMerchantFeatureAccess(
+        auth.supabase,
+        merchantContext.merchantId,
+        'multi_branch'
+      );
+      if (featureGateResponse) {
+        return featureGateResponse;
+      }
+
       const retryResult = await auth.supabase
         .from('branches')
         .insert({ ...branchInsert, is_default: false })

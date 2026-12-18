@@ -1,14 +1,15 @@
+import { compactStorefrontLcpCss } from './compact-storefront-lcp-css';
+
 /**
- * Committed blog listing LCP frame geometry, scrim, and typography rules,
- * interpolated into STOREFRONT_LCP_COPY_CSS.
+ * Committed blog listing LCP frame geometry, scrim, and typography rules.
  *
  * Keeps image sizing, overlay contrast, and typography stable in the initial
  * HTML shell without waiting on deferred Tailwind chunks.
  */
-export const BLOG_LISTING_LCP_CSS = `
+export const BLOG_LISTING_LCP_CSS = compactStorefrontLcpCss(`
 /*
   Blog listing LCP frame. storefront-blog.css is deferred so this geometry must
-  live on the shared render-blocking sheet or the 400px/500px frame collapses
+  live on the first-paint sheet or the 400px/500px frame collapses
   until the Tailwind chunk arrives and restyles LCP.
 */
 .ogabassey-blog-lcp-hero {
@@ -121,4 +122,4 @@ export const BLOG_LISTING_LCP_CSS = `
     width: 66.666667%;
   }
 }
-`;
+`);

@@ -37,15 +37,21 @@ export function sendOptions(response) {
   response.end();
 }
 
+export const IMAGE_CACHE_CONTROL =
+  'public, max-age=31536000, immutable, stale-while-revalidate=86400, stale-if-error=604800';
+export const FALLBACK_IMAGE_CACHE_CONTROL =
+  'public, max-age=3600, stale-while-revalidate=86400, stale-if-error=604800';
+
 function buildImageHeaders(
   fileStat,
   outputFormat,
-  { varyAccept = false } = {}
+  { cacheControl = IMAGE_CACHE_CONTROL, varyAccept = false } = {}
 ) {
   const headers = {
     ...buildCorsHeaders(),
     'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-    'Cache-Control': 'public, max-age=31536000, immutable',
+    'Cache-Control': cacheControl,
+    'CDN-Cache-Control': cacheControl,
     'Content-Length': String(fileStat.size),
     'Content-Type': CONTENT_TYPES[outputFormat],
     ETag: `"${fileStat.size.toString(16)}-${Math.floor(fileStat.mtimeMs).toString(16)}"`,

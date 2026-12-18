@@ -3,7 +3,7 @@ import type {
   BridgeResult,
   CartBridgeResult,
 } from '@baci/shared/experience';
-import { prepareSharedCartCheckout } from '@/hooks/cart/shared-cart-client';
+import { prepareSharedCartCheckout } from '@/hooks/cart/shared-cart-checkout-client';
 import {
   createExperienceCheckout,
   waitForExperienceCart,
@@ -109,7 +109,7 @@ export function dispatchExperienceCommerceRequest(
               expectedVersion: ref.version,
               operationId: crypto.randomUUID(),
             },
-            merchantSlug
+            live.current.merchantSlug || merchantSlug
           )
         : { ok: false };
     },

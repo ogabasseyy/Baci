@@ -1,44 +1,8 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import Colors from '@/constants/Colors';
-import { SavingsScheduleFields } from './SavingsScheduleFields';
 import { StartSavingsProductFields } from './StartSavingsProductFields';
 import type { StartSavingsController } from './start-savings-controller.types';
-
-type MockDateTimePickerProps = {
-  mode: 'date' | 'time';
-  onChange: (event: { type: 'set' }, date: Date) => void;
-};
-
-// Keep picker output deterministic: the time fixture proves HH:mm formatting,
-// while the next-day date fixture proves date selection updates independently.
-jest.mock('@react-native-community/datetimepicker', () => {
-  return {
-    __esModule: true,
-    default: ({ mode, onChange }: MockDateTimePickerProps) => {
-      const { Pressable, Text } = jest.requireActual(
-        'react-native'
-      ) as typeof import('react-native');
-
-      return (
-        <Pressable
-          accessibilityLabel={`Mock ${mode} picker`}
-          accessibilityRole="button"
-          onPress={() =>
-            onChange(
-              { type: 'set' },
-              mode === 'time'
-                ? new Date(2026, 4, 22, 7, 0)
-                : new Date(2026, 4, 23)
-            )
-          }
-        >
-          <Text>{`${mode} picker`}</Text>
-        </Pressable>
-      );
-    },
-  };
-});
 
 function createController(
   overrides: Partial<StartSavingsController> = {}
@@ -93,6 +57,37 @@ function createController(
 }
 
 describe('StartSavingsProductFields', () => {
+  it('does not auto-capitalise or auto-correct product searches', () => {
+    render(
+      <StartSavingsProductFields
+        colors={Colors.light}
+        controller={createController()}
+      />
+    );
+
+    const search = screen.getByRole('search', {
+      name: 'Savings product search',
+    });
+
+    expect(search.props.autoCapitalize).toBe('none');
+    expect(search.props.autoCorrect).toBe(false);
+  });
+
+  describe('bugfix: search placeholder came back letter-spaced on iOS', () => {
+    it('sets letterSpacing 0 explicitly so a reused native input cannot keep another field’s spacing', () => {
+      render(
+        <StartSavingsProductFields
+          colors={Colors.light}
+          controller={createController()}
+        />
+      );
+
+      expect(
+        screen.getByPlaceholderText('Search for a phone, laptop or gadget')
+      ).toHaveStyle({ letterSpacing: 0 });
+    });
+  });
+
   it('searches and selects product suggestions', () => {
     const controller = createController();
     render(
@@ -142,27 +137,15 @@ describe('StartSavingsProductFields', () => {
       />
     );
 
-    expect(screen.getByText('THE ONE YOU’RE SAVING FOR')).toBeOnTheScreen();
-    expect(screen.getByText('Used · Storage: 256GB')).toBeOnTheScreen();
+    expect(screen.queryByText('THE ONE YOU’RE SAVING FOR')).toBeNull();
+    expect(screen.getByText('iPhone 13 Pro Max')).toBeOnTheScreen();
+    expect(screen.getByText('Used')).toBeOnTheScreen();
+    expect(screen.getByText('₦800,000')).toBeOnTheScreen();
+    expect(screen.getByText('Storage: 256GB')).toBeOnTheScreen();
     expect(screen.queryByLabelText('Savings product search')).toBeNull();
-    expect(screen.queryByLabelText('Savings debit time')).toBeNull();
+    expect(screen.queryByLabelText('Savings reminder time')).toBeNull();
     fireEvent.press(screen.getByLabelText('Change savings device'));
     expect(controller.setSearchValue).toHaveBeenCalledWith('');
-    render(
-      <SavingsScheduleFields colors={Colors.light} controller={controller} />
-    );
-    expect(screen.queryByLabelText('Savings target amount')).toBeNull();
-    fireEvent.press(
-      screen.getByRole('button', { name: 'Choose weekly savings frequency' })
-    );
-    fireEvent.press(screen.getByRole('button', { name: 'Savings debit time' }));
-    fireEvent.press(screen.getByRole('button', { name: 'Mock time picker' }));
-    fireEvent.press(screen.getByRole('button', { name: 'Savings start date' }));
-    fireEvent.press(screen.getByRole('button', { name: 'Mock date picker' }));
-
-    expect(controller.setFrequency).toHaveBeenCalledWith('weekly');
-    expect(controller.setPreferredDebitTime).toHaveBeenCalledWith('07:00');
-    expect(controller.setStartDate).toHaveBeenCalledWith('2026-05-23');
   });
 
   it('shows a loading state while product suggestions are loading', () => {

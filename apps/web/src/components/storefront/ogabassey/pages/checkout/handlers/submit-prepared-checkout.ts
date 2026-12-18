@@ -7,6 +7,7 @@ import {
 import { getCheckoutOrderErrorMessage } from '../checkout-order-error-message';
 import { rotateCheckoutAttemptGeneration } from '../checkout-attempt-generation';
 import { signUpCheckoutCustomer } from './sign-up-checkout-customer';
+import { CheckoutShippingRejectionError } from './checkout-shipping-rejection-error';
 import { submitFreshCheckout } from './submit-fresh-checkout';
 import type { CheckoutOrderSubmissionContext } from '../hooks/checkout-order-submission-types';
 import type { PrepareCheckoutOrderSubmissionResult } from '../prepare-checkout-order-submission';
@@ -28,6 +29,17 @@ export async function submitPreparedCheckout(
   if (localAttempt) {
     prepared = { ...prepared, identity: { ...prepared.identity,
       checkoutFingerprint: `${prepared.identity.checkoutFingerprint}:oxygen-test:${localAttempt.attempt}` } };
+  }
+  const bankCardOffer = payment.bankCardOffer;
+  const savedOfferPrefix = payment.recoverSavedOffer
+    ? /^bank-card-offer:[^:]+:[0-9]+:/.exec(order.pending?.checkoutFingerprint ?? '')?.[0]
+    : undefined;
+  if (savedOfferPrefix) {
+    prepared = { ...prepared, identity: { ...prepared.identity,
+      checkoutFingerprint: `${savedOfferPrefix}${prepared.identity.checkoutFingerprint}` } };
+  } else if (bankCardOffer) {
+    prepared = { ...prepared, identity: { ...prepared.identity,
+      checkoutFingerprint: `bank-card-offer:${bankCardOffer.id}:${bankCardOffer.payableKobo}:${prepared.identity.checkoutFingerprint}` } };
   }
   const { items: orderItems, checkoutFingerprint } = prepared.identity;
   const { firstName, lastName, customerEmail, customerPhone, newsletterOptIn } = contact;
@@ -55,6 +67,7 @@ export async function submitPreparedCheckout(
       merchantId: merchant?.id ?? '',
     },
     onRedvaultPaymentStarted: ({ orderId, currency, reference, total: paymentTotal, orderNumber }) => {
+      cart.recordOrderCleanup?.([orderId, reference]);
       captureCheckoutPaymentStarted({
         currency,
         orderId,
@@ -79,7 +92,11 @@ export async function submitPreparedCheckout(
         },
         newsletterOptIn,
         paymentMethod,
-        total,
+        billingCompanyName: paymentSession.invoice?.companyName,
+        invoiceDueDays: paymentSession.invoice?.dueDays,
+        bankCardOffer,
+        recoverSavedOffer: payment.recoverSavedOffer,
+        total: bankCardOffer ? bankCardOffer.payableKobo / 100 : total,
         orderRequestSubtotal: cart.checkoutCartTotal,
         subtotal: delivery.effectiveItemSubtotal,
         shipping: delivery.session.cost,
@@ -102,7 +119,26 @@ export async function submitPreparedCheckout(
         removeFromCart: cart.removeFromCart,
         clearPendingCheckoutOrder: order.clearPending,
         clearCheckoutIdempotencyKey: () => clearCheckoutIdempotencyKey(checkoutFingerprint),
-        onShippingRateRejected: raiseCheckoutError,
+        onShippingRateRejected: (code?: string) => {
+          if (
+            code &&
+            (code.startsWith('INTERNATIONAL_QUOTE_') ||
+              code === 'SHIPPING_QUOTE_REQUIRED')
+          ) {
+            delivery.session.quotes.resetForAddressChange?.({
+              preserveDeliveryMethod: true,
+              preserveDeliveryCoordinates: true,
+              clearProviderRate: true,
+            });
+            navigation.setCurrentStep('delivery');
+            navigation.setCompletedSteps({ contact: true, delivery: false });
+            throw new CheckoutShippingRejectionError(
+              'Your delivery quote changed or expired — please select a shipping option and try again.',
+              code
+            );
+          }
+          raiseCheckoutError();
+        },
         getOrderErrorMessage: getCheckoutOrderErrorMessage,
         waitForResolvedCustomerAuth: account.waitForResolvedCustomerAuth,
         isOrderInFlightRef: processing.isOrderInFlightRef,
@@ -110,9 +146,11 @@ export async function submitPreparedCheckout(
         setRedvaultStatus: redvault.setStatus,
         clearCheckoutSession: order.clearCheckoutSession,
         clearCart: cart.clearCart,
+        clearCartForOrder: cart.clearCartForOrder,
         pushSuccessRoute: (path) => navigation.pushSuccessRoute(navigation.getHref(path)),
         onRedvaultSummary: redvault.setSummary,
-        onOrderCreated: () => {
+        onOrderCreated: (created) => {
+          cart.recordOrderCleanup?.([created.orderId]);
           rotateCheckoutAttemptGeneration();
           order.setOrderCreated(true);
         },
@@ -134,6 +172,7 @@ export async function submitPreparedCheckout(
         orderChargeCurrency,
         billingAddress,
       } = lifecycle;
+      cart.recordOrderCleanup?.([createdOrder.id]);
       const signupAttempt = { current: false };
       const signUpCustomer = (logSuccess = false) =>
         signUpCheckoutCustomer({
@@ -188,6 +227,7 @@ export async function submitPreparedCheckout(
         paymentMethod,
         setWalletBalance: wallet.setBalance,
         capturePaymentStarted: (reference?: string) => {
+          cart.recordOrderCleanup?.([createdOrder.id, reference]);
           captureCheckoutPaymentStarted({
             currency: orderChargeCurrency,
             orderId: createdOrder.id,

@@ -3,6 +3,7 @@
  * Shown after successful order placement
  */
 
+import { hasBankCardOfferReferencePrefix } from '@baci/shared/constants';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Linking } from 'react-native';
@@ -45,16 +46,17 @@ export default function OrderSuccessScreen() {
     orderNumber,
     reference,
     trackingToken,
+    paymentConfirmed,
     paymentMethod,
     deliveryEstimate,
     reconciliation,
   } = useLocalSearchParams<Record<string, string>>();
-  // Captured-but-cancelled/refunded arrivals (see the gateway completion
-  // handlers): the money moved but no active paid order exists, so this
-  // screen renders the reconciliation state with no settlement polling,
-  // success notification, interstitial, or permission soft-ask.
+  const requireVerifiedPayment = hasBankCardOfferReferencePrefix(reference);
   const isParamReconciliation =
-    reconciliation === 'order_cancelled' || reconciliation === 'order_skipped';
+    requireVerifiedPayment ||
+    reconciliation === 'order_cancelled' ||
+    reconciliation === 'order_skipped' ||
+    reconciliation === 'payment_reversed';
   const customer = useAuthStore((s) => s.customer);
   // An invoice or Pay for Me order paid externally after checkout must not
   // keep showing proforma/request copy when the shopper returns: resolve
@@ -103,15 +105,11 @@ export default function OrderSuccessScreen() {
   // same commercial presentation on both authenticated and guest paths.
   const isCreditedOrder =
     receiptAmountPaid > 0 || guestInvoice.status === 'credited';
-  // The reconciliation route parameter is caller-controlled (public
-  // scheme/universal links): a crafted deep link must not render
-  // "Payment Received" on its word alone. Verified proof-bound (with
-  // bounded retries for transient failures) before rendering the
-  // reconciliation state; a verified-absent param falls through to the
-  // ordinary success flow, while an inconclusive lookup stays pending
-  // instead of coercing to either view.
   const {
     verified: paramReconciliationVerified,
+    bankOfferPaid,
+    invalidPaymentLink,
+    reconciliation: verifiedReconciliation,
     exhausted: isParamVerificationExhausted,
     retry: retryParamVerification,
   } = useParamReconciliationVerification({
@@ -119,21 +117,16 @@ export default function OrderSuccessScreen() {
     orderId,
     trackingToken,
     reference,
+    requireVerifiedPayment,
   });
   const isParamVerificationUnresolved =
-    isParamReconciliation && paramReconciliationVerified === undefined;
+    invalidPaymentLink ||
+    (isParamReconciliation && paramReconciliationVerified === undefined);
   const isReconciliation =
     (isParamReconciliation && paramReconciliationVerified === true) ||
     wasPaidOrder ||
     isCancelledOrder;
-  // The proforma action opens this same preview: stamp the explicit kind so
-  // the generated artifact and modal chrome read as a proforma, matching
-  // the web success page (unpaid invoice orders only — paid orders keep the
-  // commercial receipt even if this screen was reached via invoice). The
-  // route method is caller-controlled, so once the authenticated receipt
-  // lookup resolves, the stored method must agree: a stale or crafted
-  // invoice link for a card/Pay-for-Me/bank-transfer order must not
-  // relabel its preview as a proforma.
+  // An unpaid invoice produces a proforma only when the saved method agrees.
   const storedMethodAgrees =
     receiptPaymentMethod === undefined || receiptPaymentMethod === 'invoice';
   const isProformaDocument =
@@ -147,12 +140,9 @@ export default function OrderSuccessScreen() {
   const receiptPreview = useReceiptPreview({
     documentKind: isProformaDocument ? 'proforma' : undefined,
   });
-  // Server-confirmation polling (async settlement paid-completion and
-  // delivery-gated invoice_generated capture) lives in a dedicated hook
-  // so this screen stays under the 300-line route limit.
-  useOrderSuccessCompletionPolling({
+  const settlementConfirmed = useOrderSuccessCompletionPolling({
     customerEmail: customer?.email,
-    disabled: isReconciliation,
+    disabled: isReconciliation || isParamVerificationUnresolved,
     orderId,
     orderNumber,
     paymentMethod,
@@ -188,16 +178,18 @@ export default function OrderSuccessScreen() {
     receiptPreview.isLoading || receiptPreview.isOpen || !receiptDismissed;
   receiptPreviewActiveRef.current = isReceiptPreviewActive;
 
-  // Purchase-success side effects (order notification, post-purchase
-  // interstitial, permission soft-ask) live in a dedicated hook so this
-  // screen stays under the 300-line limit; all three wait for an
-  // authoritative deferred status.
+  const isPaymentConfirmed =
+    paymentConfirmed === 'true' ||
+    isPaidOrder ||
+    bankOfferPaid ||
+    settlementConfirmed;
   const {
     handlePermissionDeny,
     handlePermissionGrant,
     isPermissionFlowActive,
     showPermissionModal,
   } = useOrderSuccessSideEffects({
+    isPaymentConfirmed,
     isReconciliation,
     statusAuthoritative:
       deferredStatusAuthoritative && !isParamVerificationUnresolved,
@@ -235,6 +227,7 @@ export default function OrderSuccessScreen() {
       : undefined;
 
   const paramVerificationGate = renderParamVerificationGate({
+    invalidPaymentLink,
     isParamReconciliation,
     paramReconciliationVerified,
     isParamVerificationExhausted,
@@ -243,6 +236,7 @@ export default function OrderSuccessScreen() {
     isDark: colorScheme === 'dark',
     orderNumber,
     onContinueShopping: handleContinueShopping,
+    onViewOrders: () => router.replace('/orders'),
   });
   if (paramVerificationGate !== undefined) {
     return paramVerificationGate;
@@ -253,6 +247,12 @@ export default function OrderSuccessScreen() {
       <OrderReconciliationView
         colors={colors}
         isDark={colorScheme === 'dark'}
+        bankOfferOutcome={
+          verifiedReconciliation === 'payment_failed' ||
+          verifiedReconciliation === 'payment_reversed'
+            ? verifiedReconciliation
+            : undefined
+        }
         orderNumber={orderNumber}
         onContinueShopping={handleContinueShopping}
         onViewOrders={handleViewOrders}
@@ -268,7 +268,7 @@ export default function OrderSuccessScreen() {
         isDark={colorScheme === 'dark'}
         isCommercialDocument={isPartiallyPaidOrder || isCreditedOrder}
         isDocumentLoading={receiptPreview.isLoading}
-        isPaid={isPaidOrder}
+        isPaid={isPaidOrder || bankOfferPaid}
         onContinueShopping={handleContinueShopping}
         onLeaveGoogleReview={handleLeaveGoogleReview}
         onPermissionDeny={handlePermissionDeny}

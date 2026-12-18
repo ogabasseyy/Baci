@@ -36,6 +36,20 @@ const baseResult: ImeiResult = {
 };
 
 describe('OgabasseyImeiResults', () => {
+  it('labels the identifier neutrally for serial-based reports', () => {
+    render(
+      <OgabasseyImeiResults
+        currentTier={fullTier}
+        onReset={vi.fn()}
+        result={{ ...baseResult, imei: 'SERIAL12345' }}
+      />
+    );
+    expect(
+      screen.getByText('Device identifier: SERIAL12345')
+    ).toBeInTheDocument();
+    expect(screen.queryByText('IMEI: SERIAL12345')).not.toBeInTheDocument();
+  });
+
   it.each([
     'Blacklisted',
     'Unknown',
@@ -87,9 +101,27 @@ describe('OgabasseyImeiResults', () => {
   });
 
   it('does not render null colour in cached illustration captions', () => {
-    render(<OgabasseyImeiResults currentTier={fullTier} onReset={vi.fn()} result={{...baseResult, deviceProfile: {version: 1, brand: 'Apple', model: 'iPhone 15', color: null, storage: null, imageMatch: 'color'}}} />);
+    render(
+      <OgabasseyImeiResults
+        currentTier={fullTier}
+        onReset={vi.fn()}
+        result={{
+          ...baseResult,
+          deviceProfile: {
+            version: 1,
+            brand: 'Apple',
+            model: 'iPhone 15',
+            color: null,
+            storage: null,
+            imageMatch: 'color',
+          },
+        }}
+      />
+    );
     expect(screen.queryByText(/illustration · null/i)).not.toBeInTheDocument();
-    expect(screen.getByText('Model illustration · colour may differ')).toBeInTheDocument();
+    expect(
+      screen.getByText('Model illustration · colour may differ')
+    ).toBeInTheDocument();
   });
 
   it('renders the core status cards gated on checksIncluded', () => {
@@ -164,20 +196,55 @@ describe('OgabasseyImeiResults', () => {
   });
 
   it('does not show a safe cached verdict when the blacklist field reports risk', () => {
-    render(<OgabasseyImeiResults currentTier={fullTier} onReset={vi.fn()} result={{...baseResult, status: 'Clean', verdictType: 'safe', verdict: 'Safe to buy', blacklistStatus: 'Blacklisted'}} />);
+    render(
+      <OgabasseyImeiResults
+        currentTier={fullTier}
+        onReset={vi.fn()}
+        result={{
+          ...baseResult,
+          status: 'Clean',
+          verdictType: 'safe',
+          verdict: 'Safe to buy',
+          blacklistStatus: 'Blacklisted',
+        }}
+      />
+    );
     expect(screen.queryByText('Safe to buy')).not.toBeInTheDocument();
-    expect(screen.getAllByText(/Blacklist risk detected/i).length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText(/Blacklist risk detected/i).length
+    ).toBeGreaterThan(0);
   });
 
   it('replaces a cached safe verdict when finance is past due', () => {
-    render(<OgabasseyImeiResults currentTier={fullTier} onReset={vi.fn()} result={{...baseResult, financeStatus: 'Past Due'}} />);
+    render(
+      <OgabasseyImeiResults
+        currentTier={fullTier}
+        onReset={vi.fn()}
+        result={{ ...baseResult, financeStatus: 'Past Due' }}
+      />
+    );
     expect(screen.queryByText('Safe to buy')).not.toBeInTheDocument();
-    expect(screen.getAllByText(/finance balance or overdue payment/i)).toHaveLength(2);
+    expect(
+      screen.getAllByText(/finance balance or overdue payment/i)
+    ).toHaveLength(2);
   });
 
   it('shows caution for a cached clean status with a lock warning', () => {
-    render(<OgabasseyImeiResults currentTier={fullTier} onReset={vi.fn()} result={{...baseResult, status: 'Clean', verdictType: 'caution', verdict: 'Device locked'}} />);
-    expect(screen.getByText('98%')).toHaveClass('text-[var(--store-warning-text,#854d0e)]');
+    render(
+      <OgabasseyImeiResults
+        currentTier={fullTier}
+        onReset={vi.fn()}
+        result={{
+          ...baseResult,
+          status: 'Clean',
+          verdictType: 'caution',
+          verdict: 'Device locked',
+        }}
+      />
+    );
+    expect(screen.getByText('98%')).toHaveClass(
+      'text-[var(--store-warning-text,#854d0e)]'
+    );
   });
 
   it('renders clean and non-clean trust-score tones', () => {

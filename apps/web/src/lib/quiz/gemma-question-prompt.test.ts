@@ -23,6 +23,14 @@ describe('Gemma quiz question prompt', () => {
     });
     expect(prompt).not.toHaveProperty('productContext');
     expect(prompt).toHaveProperty('requiredJsonShape.questions');
+    expect(prompt.instructions).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('exactly one unambiguously correct option'),
+        expect.stringContaining('most common'),
+        expect.stringContaining('only if productContext explicitly supplies'),
+        expect.stringContaining('When context is absent or uncertain'),
+      ])
+    );
   });
 
   it('includes explicit product context', () => {

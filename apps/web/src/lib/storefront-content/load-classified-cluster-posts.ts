@@ -2,7 +2,14 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { cacheLife, cacheTag } from 'next/cache';
 import { getBlogContentLinksCacheTag } from '@/lib/blog-content-link-cache-tags';
 import { resolveBlogPostKeywords } from '@/lib/resolve-blog-post-keywords';
+import { classifyRpcErrorReason } from '@/lib/storefront-preflight-rpc-error';
 import { createPublicClient } from '@/lib/supabase/public';
+import {
+  BlogClassificationReadError,
+  classifyThrownTransportError,
+  getMerchantClassificationBreaker,
+  resetBlogClassificationsCircuitBreaker,
+} from './blog-classification-breaker';
 import type {
   MerchantBlogIntent,
   MerchantBlogIntentSource,
@@ -11,6 +18,10 @@ import type {
 
 const CLASSIFICATION_BATCH_LIMIT = 200;
 const CLASSIFICATION_TIMEOUT_MS = 3_000;
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export { resetBlogClassificationsCircuitBreaker };
 
 interface ClusterPostInput
   extends Omit<PublishedClusterPost, 'tags' | 'keywords'> {
@@ -51,9 +62,7 @@ function isCurrentClassification(
   return (
     typeof row.post_id === 'string' &&
     typeof row.post_revision === 'string' &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-      row.post_revision
-    ) &&
+    UUID_REGEX.test(row.post_revision) &&
     (row.intent === 'news' ||
       row.intent === 'comparison' ||
       row.intent === 'repair-guide' ||
@@ -62,6 +71,72 @@ function isCurrentClassification(
       row.source === 'verified_receipt' ||
       row.source === 'reviewed')
   );
+}
+
+async function fetchCurrentClassificationsFromRpc(
+  merchantId: string,
+  postIds: string[]
+) {
+  const breakerAttempt =
+    getMerchantClassificationBreaker(merchantId).tryAcquire();
+  if (!breakerAttempt) {
+    throw new BlogClassificationReadError(
+      'Blog classification circuit open',
+      'circuit-open'
+    );
+  }
+
+  try {
+    let result: {
+      data: unknown;
+      error: { code?: string; message?: string; name?: string } | null;
+    };
+    try {
+      const supabase = createPublicClient({
+        clientInfo: 'baci-web-blog-classifications',
+        timeoutMs: CLASSIFICATION_TIMEOUT_MS,
+      }) as SupabaseClient<ClassificationDatabase>;
+      const query = supabase
+        .rpc('get_storefront_blog_classifications_v1', {
+          p_merchant_id: merchantId,
+          p_post_ids: postIds,
+        })
+        .abortSignal(AbortSignal.timeout(CLASSIFICATION_TIMEOUT_MS));
+      // A timeout must remain a single optional read, not four retry attempts.
+      result = await query.retry(false);
+    } catch (error) {
+      const transportReason = classifyThrownTransportError(error);
+      if (transportReason) {
+        breakerAttempt.recordFailure();
+        throw new BlogClassificationReadError(
+          'Blog classification read failed',
+          transportReason
+        );
+      }
+      throw error;
+    }
+
+    if (result.error) {
+      const reason = classifyRpcErrorReason(result.error);
+      // Only transport/timeout outcomes trip the breaker; deterministic DB
+      // errors (missing RPC, permissions, invalid args) must stay visible.
+      if (reason === 'timeout' || reason === 'fetch-error') {
+        breakerAttempt.recordFailure();
+      }
+      throw new BlogClassificationReadError(
+        'Blog classification read failed',
+        reason,
+        result.error.code?.trim() || undefined
+      );
+    }
+
+    breakerAttempt.recordSuccess();
+    return (Array.isArray(result.data) ? result.data : []).filter(
+      isCurrentClassification
+    );
+  } finally {
+    breakerAttempt.release();
+  }
 }
 
 async function getCurrentClassifications(
@@ -79,20 +154,11 @@ async function getCurrentClassifications(
   } catch {
     // Unit tests run outside the Next cacheComponents runtime.
   }
-  const supabase = createPublicClient({
-    clientInfo: 'baci-web-blog-classifications',
-    timeoutMs: CLASSIFICATION_TIMEOUT_MS,
-  }) as SupabaseClient<ClassificationDatabase>;
-  const query = supabase
-    .rpc('get_storefront_blog_classifications_v1', {
-      p_merchant_id: merchantId,
-      p_post_ids: postIds,
-    })
-    .abortSignal(AbortSignal.timeout(CLASSIFICATION_TIMEOUT_MS));
-  // A timeout must remain a single optional read, not four retry attempts.
-  const { data, error } = await query.retry(false);
-  if (error) throw new Error('Blog classification read failed');
-  return (data ?? []).filter(isCurrentClassification);
+  const classifications = await fetchCurrentClassificationsFromRpc(
+    merchantId,
+    postIds
+  );
+  return classifications;
 }
 
 /**
@@ -125,9 +191,7 @@ export async function loadClassifiedClusterPosts(
         .filter(
           (post) =>
             post.classification_revision &&
-            /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-              post.classification_revision
-            )
+            UUID_REGEX.test(post.classification_revision)
         )
         .map((post) => post.id)
     ),
@@ -158,9 +222,23 @@ export async function loadClassifiedClusterPosts(
         merchant_intent_source: classification.source,
       };
     });
-  } catch {
+  } catch (error) {
+    const reason =
+      error instanceof BlogClassificationReadError ? error.reason : 'thrown';
+    const code =
+      error instanceof BlogClassificationReadError
+        ? error.code
+        : error &&
+            typeof error === 'object' &&
+            'code' in error &&
+            typeof error.code === 'string' &&
+            error.code.trim()
+          ? error.code.trim()
+          : undefined;
     console.warn('Optional merchant blog classification unavailable', {
       merchantId,
+      reason,
+      ...(code ? { code } : {}),
     });
     return projected;
   }

@@ -1,4 +1,5 @@
 import {
+  findVariantSelectionMatches,
   type ProductWithSelectionAxesLike,
   type ResolvedProductVariantSelection,
   resolveDefaultVariantSelection,
@@ -7,6 +8,7 @@ import {
   resolveVariantSelectionParamResolution,
 } from '@baci/shared/lib';
 import { canonicalizeVariantAxis } from '@/components/storefront/ogabassey/variant-attributes';
+import { STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM } from '@/config/storefront-metadata-cache-bots';
 import { filterDefaultAdvertisedVariants } from '@/lib/default-advertised-variants';
 import type { Product, ProductVariant } from '@/lib/products';
 import {
@@ -33,6 +35,20 @@ export interface RouteSelectionProductInput {
   variants?: Product['variants'];
 }
 
+function canonicalizeRouteSelectionSearchParams(
+  searchParams: CategoryProductRouteSearchParams
+): CategoryProductRouteSearchParams {
+  const normalized: CategoryProductRouteSearchParams = {};
+  for (const [key, value] of Object.entries(searchParams)) {
+    const axis = normalizeRouteVariantAxis(key);
+    const canonicalKey = axis || key;
+    if (!(canonicalKey in normalized)) {
+      normalized[canonicalKey] = value;
+    }
+  }
+  return normalized;
+}
+
 export function resolveServerPdpRouteSelectionStatus({
   product,
   offers,
@@ -42,11 +58,27 @@ export function resolveServerPdpRouteSelectionStatus({
   offers?: readonly CriticalRouteOfferInput[] | null;
   searchParams: CategoryProductRouteSearchParams;
 }): ServerPdpRouteSelectionStatus {
+  const normalizedProduct = {
+    ...product,
+    ...(product.variants
+      ? { variants: normalizeRouteProductVariants(product.variants) }
+      : {}),
+  };
+  const typedProduct =
+    normalizedProduct as unknown as ProductWithSelectionAxesLike<ProductVariant>;
   const selectionResolution = resolveVariantSelectionParamResolution(
-    product as unknown as ProductWithSelectionAxesLike<ProductVariant>,
-    searchParams
+    typedProduct,
+    canonicalizeRouteSelectionSearchParams(searchParams)
   );
   const missingVariantId = selectionResolution.type === 'invalid_variant_id';
+  const unmatchedDeclaredAttribute =
+    selectionResolution.type === 'zero_match' ||
+    (selectionResolution.extracted.hasAttributeParams &&
+      findVariantSelectionMatches(
+        typedProduct,
+        { attributes: selectionResolution.extracted.attributes },
+        { includeOutOfStock: true }
+      ).length === 0);
   const missingOfferId = resolveCriticalRouteOffer({
     offers: offers ?? product.offers,
     searchParams,
@@ -55,7 +87,8 @@ export function resolveServerPdpRouteSelectionStatus({
   return {
     missingVariantId,
     missingOfferId,
-    hasMissingRouteSelection: missingVariantId || missingOfferId,
+    hasMissingRouteSelection:
+      missingVariantId || missingOfferId || unmatchedDeclaredAttribute,
   };
 }
 
@@ -103,6 +136,20 @@ export function getVariantPrimaryImage(
   return variant.primary_image || variant.images?.[0] || null;
 }
 
+export function exactRouteVariantId(params: CategoryProductRouteSearchParams) {
+  const id = params.variantId;
+  return typeof id === 'string' &&
+    id.trim() &&
+    id === id.trim() &&
+    Object.keys(params).every(
+      (key) =>
+        key === 'variantId' ||
+        key === STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM
+    )
+    ? id
+    : undefined;
+}
+
 export function shouldRedirectVariantSelectionParams(
   product: RouteSelectionProductInput,
   searchParams: CategoryProductRouteSearchParams
@@ -111,13 +158,21 @@ export function shouldRedirectVariantSelectionParams(
     return false;
   }
 
+  // The resolver always returns variant_id or invalid_variant_id for this
+  // shape. Neither redirects. Selection and missing-link checks still run.
+  if (exactRouteVariantId(searchParams)) return false;
+
   // An unknown exact variant id is NOT redirected (mirrors the products
   // PDP resolver): stripping the param would silently render the default
   // variant at a different price. The shared client surfaces the dead
   // link as missing instead (routeVariantMissing).
+  const normalizedProduct = {
+    ...product,
+    variants: normalizeRouteProductVariants(product.variants),
+  };
   const selectionResolution = resolveVariantSelectionParamResolution(
-    product as unknown as ProductWithSelectionAxesLike<ProductVariant>,
-    searchParams
+    normalizedProduct as unknown as ProductWithSelectionAxesLike<ProductVariant>,
+    canonicalizeRouteSelectionSearchParams(searchParams)
   );
 
   return (
@@ -184,9 +239,13 @@ export function getInitialCriticalVariantSelection(
     return undefined;
   }
 
+  const normalizedProduct = {
+    ...product,
+    variants: normalizeRouteProductVariants(product.variants),
+  };
   const selectionResolution = resolveVariantSelectionParamResolution(
-    product as unknown as ProductWithSelectionAxesLike<ProductVariant>,
-    searchParams
+    normalizedProduct as unknown as ProductWithSelectionAxesLike<ProductVariant>,
+    canonicalizeRouteSelectionSearchParams(searchParams)
   );
 
   if (selectionResolution.type === 'none') {

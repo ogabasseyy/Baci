@@ -56,6 +56,51 @@ export async function readPetrockProductSnapshot({
   return data as PetrockProductSnapshot | null;
 }
 
+/**
+ * Records the submission metadata of a Petrock check paid from the PiggyVest
+ * wallet, with no store-credit debit: the database accepts it only while the
+ * lookup's payment is confirmed and its delivery claimed by this caller (its
+ * current claim token: a stale caller after a reclaim is refused).
+ */
+export async function beginPiggyvestPetrockSubmission({
+  claimToken,
+  costUsd,
+  deviceCategory,
+  feedbackTokenHash,
+  identifierCiphertext,
+  lookupId,
+  providerAttemptStartedAt,
+  referenceId,
+  supabaseAdmin,
+}: {
+  claimToken: string;
+  costUsd: number;
+  deviceCategory?: string;
+  feedbackTokenHash: string;
+  identifierCiphertext: string;
+  lookupId: string;
+  providerAttemptStartedAt: string;
+  referenceId: string;
+  supabaseAdmin: AdminClient;
+}) {
+  const begun = await callBooleanRpc(
+    supabaseAdmin,
+    'begin_piggyvest_petrock_imei_submission',
+    {
+      p_claim_token: claimToken,
+      p_cost_usd: costUsd,
+      p_device_category: deviceCategory ?? null,
+      p_feedback_token_hash: feedbackTokenHash,
+      p_identifier_ciphertext: identifierCiphertext,
+      p_lookup_id: lookupId,
+      p_provider: 'petrock',
+      p_provider_attempt_started_at: providerAttemptStartedAt,
+      p_reference_id: referenceId,
+    }
+  );
+  if (!begun) throw new Error('Petrock wallet submission was not recorded');
+}
+
 export function recordPetrockSubmission({
   leaseToken,
   lookupId,
@@ -101,10 +146,36 @@ export function markPetrockSubmissionUnknown({
   });
 }
 
-export function finalizePetrockLookup({
+/** The database's answer to a failed check paid from the PiggyVest wallet
+ * whose refund is not owed yet (finalize refuses to save the failure). */
+export function isPetrockWalletRefundNotOwed(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    typeof (error as { message?: unknown }).message === 'string' &&
+    (error as { message: string }).message.includes(
+      'petrock_imei_wallet_refund_not_owed'
+    )
+  );
+}
+
+export type OpenPetrockWalletRefund = (input: {
+  lookupId: string;
+  leaseToken?: string | null;
+}) => Promise<string>;
+
+// Loaded only when a wallet-paid check fails: store-credit checks never
+// touch the wallet pay runtime.
+const openPetrockImeiWalletRefund: OpenPetrockWalletRefund = async (input) =>
+  (
+    await import('@/lib/piggyvest/wallet-pay-petrock')
+  ).openPetrockImeiWalletRefund(input);
+
+export async function finalizePetrockLookup({
   body,
   leaseToken,
   lookupId,
+  openWalletRefund = openPetrockImeiWalletRefund,
   providerStatus,
   responseHash,
   status,
@@ -114,21 +185,43 @@ export function finalizePetrockLookup({
   body: ImeiLookupResponseBody;
   leaseToken?: string;
   lookupId: string;
+  /** Opens a wallet-paid check's PiggyVest refund (tests inject their own). */
+  openWalletRefund?: OpenPetrockWalletRefund;
   providerStatus: string;
   responseHash?: string;
   status: number;
   supabaseAdmin: AdminClient;
   terminalStatus: 'completed' | 'refunded_error' | 'refunded_not_found';
 }) {
-  return callBooleanRpc(supabaseAdmin, 'finalize_petrock_imei_lookup', {
-    p_cached_response: body,
-    p_cached_status: status,
-    p_lease_token: leaseToken ?? null,
-    p_lookup_id: lookupId,
-    p_provider_status: providerStatus,
-    p_response_hash: responseHash ?? null,
-    p_terminal_status: terminalStatus,
-  });
+  const finalize = (saved: ImeiLookupResponseBody = body) =>
+    callBooleanRpc(supabaseAdmin, 'finalize_petrock_imei_lookup', {
+      p_cached_response: saved,
+      p_cached_status: status,
+      p_lease_token: leaseToken ?? null,
+      p_lookup_id: lookupId,
+      p_provider_status: providerStatus,
+      p_response_hash: responseHash ?? null,
+      p_terminal_status: terminalStatus,
+    });
+  try {
+    return await finalize();
+  } catch (error) {
+    // Paid from the PiggyVest wallet (no store-credit debit): the failure is
+    // saved only once its PiggyVest refund is owed. Open it (exactly once in
+    // the database, under this caller's lease), then save. Anything else, or
+    // a refund this caller may not open, is raised unchanged.
+    if (terminalStatus === 'completed' || !isPetrockWalletRefundNotOwed(error))
+      throw error;
+    const opened = await openWalletRefund({ lookupId, leaseToken });
+    if (opened !== 'refund_owed' && opened !== 'duplicate') throw error;
+    // Saved as refunded to the PiggyVest wallet: the app reads this marker
+    // to end its re-checks (Codex P2).
+    const refunded: Record<string, unknown> = {
+      ...body,
+      refund: 'piggyvest_wallet',
+    };
+    return await finalize(refunded as unknown as ImeiLookupResponseBody);
+  }
 }
 
 export async function claimPetrockImeiLookups({

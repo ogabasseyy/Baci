@@ -1,0 +1,182 @@
+.ogabassey-account,
+.account-sign-in,
+body:has(.ogabassey-account) .account-address-dialog {
+  --account-paper: var(--store-background, hsl(var(--background)));
+  --account-ink: var(--store-background-text, hsl(var(--foreground)));
+  --account-card: color-mix(
+    in srgb,
+    var(--account-paper) 96%,
+    var(--account-ink)
+  );
+  --account-muted: color-mix(
+    in srgb,
+    var(--account-ink) 75%,
+    var(--account-paper)
+  );
+  --account-line: var(--store-border, hsl(var(--border)));
+  --account-soft: var(--store-secondary, hsl(var(--secondary)));
+  --account-primary: var(--store-primary, hsl(var(--primary)));
+  --account-accent: var(--store-accent, var(--account-primary));
+  --account-on-accent: var(
+    --store-primary-text,
+    hsl(var(--primary-foreground))
+  );
+  color: var(--account-ink);
+  background: var(--account-paper);
+}
+
+.ogabassey-account > :is(.min-h-screen, main),
+.ogabassey-account main .min-h-screen.bg-gray-50 {
+  background: var(--account-paper);
+}
+
+.ogabassey-account :is(header, footer).border-b,
+.ogabassey-account .bg-white,
+.account-sign-in :is(header, footer, .bg-white),
+.account-sign-in-card {
+  background: var(--account-card);
+  border-color: var(--account-line);
+}
+
+.ogabassey-account
+  :is(.text-gray-900, .text-gray-800, .text-gray-700, .text-foreground) {
+  color: var(--account-ink);
+}
+
+.ogabassey-account
+  :is(.text-gray-400, .text-gray-500, .text-gray-600, .text-muted-foreground),
+body:has(.ogabassey-account) .account-address-dialog .text-muted-foreground {
+  color: var(--account-muted);
+}
+
+.ogabassey-account :is(.text-primary, .text-red-600),
+.account-address-dialog [role="alert"] {
+  color: var(--account-accent, currentColor);
+}
+
+.ogabassey-account :is(.border-gray-100, .border-gray-200, .border-border) {
+  border-color: var(--account-line);
+}
+
+.ogabassey-account :is([data-slot="card"], .bg-card),
+body:has(.ogabassey-account) .account-address-dialog {
+  background: var(--account-card);
+  color: var(--account-ink);
+  border-color: var(--account-line);
+  box-shadow: none;
+  border-radius: 20px;
+}
+
+.ogabassey-account .account-overview {
+  max-width: none;
+  padding-inline: 16px;
+}
+
+.ogabassey-account .account-welcome {
+  background: var(--account-soft);
+  border: 1px solid var(--account-line);
+  border-radius: 24px;
+  padding: clamp(16px, 3vw, 36px);
+  overflow-wrap: anywhere;
+}
+
+.ogabassey-account .account-welcome h1 {
+  font-size: clamp(1.5rem, 4vw, 2.75rem);
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+
+.ogabassey-account
+  .account-shortcuts
+  a:hover
+  :is([data-slot="card"], .bg-card) {
+  border-color: var(--account-accent);
+}
+
+.account-sign-in .account-sign-in-card h1 {
+  color: var(--account-ink);
+  font-size: clamp(1.6rem, 4vw, 2rem);
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+
+.account-sign-in :is(.text-gray-400, .text-gray-500, .text-gray-600) {
+  color: var(--account-muted);
+}
+
+.account-sign-in :is(.text-gray-700, .text-gray-900) {
+  color: var(--account-ink);
+}
+
+.account-sign-in :is(input:not([type="checkbox"]), .bg-gray-50),
+.ogabassey-account :is(input:not([type="checkbox"]), textarea, select),
+body:has(.ogabassey-account)
+  .account-address-dialog
+  input:not([type="checkbox"]) {
+  background: var(--account-soft);
+  color: var(--account-ink);
+  border-color: var(--account-line);
+}
+
+.account-sign-in input[inputmode="numeric"] {
+  min-width: 0;
+  width: min(3rem, 100%);
+}
+
+.ogabassey-account :is(button, a, input):focus-visible,
+body:has(.ogabassey-account)
+  .account-address-dialog
+  :is(button, a, input):focus-visible {
+  outline: 2px solid var(--account-accent);
+  outline-offset: 3px;
+}
+
+body:has(.ogabassey-account) .account-address-dialog {
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+
+@media (min-width: 768px) {
+  .ogabassey-account .account-overview {
+    padding-inline: 24px;
+  }
+}
+
+.ogabassey-account main .min-h-screen.bg-gray-50 {
+  min-height: 0;
+  padding-bottom: 32px;
+}
+
+.ogabassey-account main .min-h-screen.bg-gray-50 .bg-gray-50 {
+  background: var(--account-soft);
+}
+
+.ogabassey-account :is(button, a).bg-primary,
+.ogabassey-account :is(button, a).bg-gray-900,
+body:has(.ogabassey-account) .account-address-dialog button.bg-primary {
+  background: var(--account-primary);
+  color: var(--account-on-accent);
+}
+
+.ogabassey-account :is(button, a).bg-primary:hover,
+.ogabassey-account :is(button, a).bg-gray-900:hover,
+body:has(.ogabassey-account) .account-address-dialog button.bg-primary:hover {
+  background: color-mix(
+    in srgb,
+    var(--account-primary) 85%,
+    var(--account-paper)
+  );
+}
+
+.ogabassey-account .account-shortcuts .bg-primary\/10,
+.ogabassey-account .account-welcome .bg-primary\/10 {
+  background: color-mix(
+    in srgb,
+    var(--account-accent) 12%,
+    var(--account-card)
+  );
+}
+
+.ogabassey-account .account-address-actions {
+  opacity: 1;
+}

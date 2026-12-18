@@ -22,6 +22,21 @@ export const loadPushNotificationNativeModules = () => {
       const dev = await import('expo-device');
       Device = dev;
 
+      // Expo can auto-register a persisted token at module evaluation time.
+      // Check the signed APNs environment before the first runtime import.
+      if (isRuntimePlatform('ios')) {
+        const app = await import('expo-application');
+        const environment =
+          await app.getIosPushNotificationServiceEnvironmentAsync();
+        // Store installs may have no embedded profile. Expo distinguishes
+        // these from a simulator and from an unreadable development profile.
+        const storeInstall =
+          environment === null &&
+          dev.isDevice &&
+          (await app.getIosApplicationReleaseTypeAsync()) ===
+            app.ApplicationReleaseType.APP_STORE;
+        if (environment !== 'production' && !storeInstall) return;
+      }
       const notif = await import('expo-notifications');
       Notifications = notif;
 

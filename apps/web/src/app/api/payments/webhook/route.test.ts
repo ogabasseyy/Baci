@@ -3081,6 +3081,41 @@ describe('POST /api/payments/webhook', () => {
       return { logger, reference, request, reviewInsert };
     }
 
+    it('acknowledges a verified stale capture without allocating it to the order', async () => {
+      const { reference, request, reviewInsert } =
+        await preparePaystackZeroCandidateRequest();
+      const ordinaryRpc = vi
+        .mocked(mockServiceClient.rpc)
+        .getMockImplementation();
+      if (!ordinaryRpc) throw new Error('Missing RPC fixture');
+      vi.mocked(mockServiceClient.rpc).mockImplementation(
+        (name: string, args: unknown) => {
+          if (name !== 'resolve_paid_order_checkout_capture') {
+            return ordinaryRpc(name, args);
+          }
+          const result = { data: { outcome: 'unapplied' }, error: null };
+          return Object.assign(Promise.resolve(result), {
+            single: () => Promise.resolve(result),
+          });
+        }
+      );
+
+      const response = await POST(request);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        code: 'PAID_ORDER_CAPTURE_REQUIRES_REVIEW',
+      });
+      expect(mockServiceClient.rpc).toHaveBeenCalledWith(
+        'resolve_paid_order_checkout_capture',
+        expect.objectContaining({ p_reference: reference })
+      );
+      expect(mockServiceClient.rpc).not.toHaveBeenCalledWith(
+        'complete_order_gateway_payment',
+        expect.anything()
+      );
+      expect(reviewInsert).not.toHaveBeenCalled();
+    });
+
     it('does not acknowledge Paystack payments when local transaction lookup fails', async () => {
       const body = {
         event: 'charge.success',
@@ -5045,6 +5080,119 @@ describe('POST /api/payments/webhook', () => {
       );
     });
 
+    it('bugfix: credits a card wallet top-up whose customer paid the Paystack fee on top', async () => {
+      const body = {
+        event: 'charge.success',
+        data: { reference: 'WAL-FEE-1' },
+      };
+      const signature = createSignature(
+        JSON.stringify(body),
+        'test-paystack-secret'
+      );
+      const request = createMockRequest(body, {
+        'x-paystack-signature': signature,
+      });
+
+      const { verifyTransaction } = await import('@/lib/paystack');
+      vi.mocked(verifyTransaction).mockResolvedValue({
+        success: true,
+        data: {
+          id: 1,
+          status: 'success',
+          amount: 101_500,
+          requested_amount: 100_000,
+          reference: 'WAL-FEE-1',
+          currency: 'NGN',
+          channel: 'card',
+          paid_at: '2026-11-26T09:54:00Z',
+          created_at: '2026-11-26T09:53:46Z',
+          customer: {
+            customer_code: 'CUS_test',
+            email: 'wallet@example.com',
+            first_name: 'Wallet',
+            id: 1,
+            last_name: null,
+            phone: '+2348012345678',
+          },
+          metadata: { transaction_type: 'wallet_topup' },
+          fees: 1_500,
+          fees_split: null,
+        },
+      });
+      setupSuccessfulTransactionMocks({
+        amount: '1000',
+        gateway_reference: 'WAL-FEE-1',
+        metadata: {
+          customer_id: 'customer-1',
+          transaction_type: 'wallet_topup',
+        },
+      });
+
+      const response = await POST(request);
+
+      expect(response.status).toBe(200);
+      expect(mockCreditWalletTopUp).toHaveBeenCalledWith(
+        expect.objectContaining({ amount: 1000, reference: 'WAL-FEE-1' })
+      );
+    });
+
+    it('rejects a card wallet top-up whose gross amount is not proven to be principal plus fee', async () => {
+      const body = {
+        event: 'charge.success',
+        data: { reference: 'WAL-FEE-1' },
+      };
+      const signature = createSignature(
+        JSON.stringify(body),
+        'test-paystack-secret'
+      );
+      const request = createMockRequest(body, {
+        'x-paystack-signature': signature,
+      });
+
+      const { verifyTransaction } = await import('@/lib/paystack');
+      vi.mocked(verifyTransaction).mockResolvedValue({
+        success: true,
+        data: {
+          id: 1,
+          status: 'success',
+          amount: 101_500,
+          requested_amount: 100_000,
+          reference: 'WAL-FEE-1',
+          currency: 'NGN',
+          channel: 'card',
+          paid_at: '2026-11-26T09:54:00Z',
+          created_at: '2026-11-26T09:53:46Z',
+          customer: {
+            customer_code: 'CUS_test',
+            email: 'wallet@example.com',
+            first_name: 'Wallet',
+            id: 1,
+            last_name: null,
+            phone: '+2348012345678',
+          },
+          metadata: { transaction_type: 'wallet_topup' },
+          fees: 1_000,
+          fees_split: null,
+        },
+      });
+      setupSuccessfulTransactionMocks({
+        amount: '1000',
+        gateway_reference: 'WAL-FEE-1',
+        metadata: {
+          customer_id: 'customer-1',
+          transaction_type: 'wallet_topup',
+        },
+      });
+
+      const response = await POST(request);
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        error: 'Payment amount mismatch',
+      });
+      expect(mockCreditWalletTopUp).not.toHaveBeenCalled();
+    });
+
     it('routes duplicate Paystack savings webhooks through the savings handler when the transaction is already completed', async () => {
       const body = {
         event: 'charge.success',
@@ -5859,7 +6007,7 @@ describe('POST /api/payments/webhook', () => {
       });
       const selectArg = orderSelect.mock.calls[0]?.[0];
       expect(selectArg).toContain(
-        'order_items(id, product_id, condition, name, price, quantity, variant_name)'
+        'order_items(id, product_id, condition, name, price, quantity, variant_name, has_assurance, assurance_fee)'
       );
       const orderItemsProjection =
         selectArg?.match(/order_items\(([^)]*)\)/)?.[1] ?? '';
@@ -7185,6 +7333,189 @@ describe('POST /api/payments/webhook', () => {
         error: 'Primary card reconciliation pending',
         code: 'PRIMARY_CARD_WEBHOOK_PENDING',
       });
+    });
+  });
+
+  describe('Unbound Paystack checkout customer surcharge', () => {
+    it('certifies valid unbound Paystack surcharge on regular checkout orders before completing payment', async () => {
+      const reference = 'BAC-DSZWX09QSUY3';
+      const { verifyTransaction } = await import('@/lib/paystack');
+      vi.mocked(verifyTransaction).mockResolvedValue({
+        success: true,
+        data: {
+          id: 987654,
+          status: 'success',
+          amount: 28_880_478,
+          requested_amount: 28_680_478,
+          reference,
+          currency: 'NGN',
+          channel: 'bank_transfer',
+          paid_at: '2026-12-07T19:19:14Z',
+          created_at: '2026-12-07T19:15:00Z',
+          customer: {
+            id: 1,
+            email: 'buyer@example.com',
+            customer_code: 'CUS_buyer',
+            first_name: null,
+            last_name: null,
+            phone: null,
+          },
+          metadata: null,
+          fees: 200_000,
+          subaccount: { subaccount_code: 'ACCT_store' },
+          fees_split: {
+            paystack: 200_000,
+            integration: 0,
+            subaccount: 28_680_478,
+          },
+        },
+      });
+
+      setupSuccessfulTransactionMocks({
+        amount: '286804.78',
+        currency: 'NGN',
+        gateway_reference: reference,
+        order_id: 'order-unbound-surcharge-1',
+        transaction_type: 'payment',
+        metadata: {},
+      });
+      const baseFrom = vi
+        .mocked(mockServiceClient.from)
+        .getMockImplementation();
+      vi.mocked(mockServiceClient.from).mockImplementation((table: string) => {
+        if (table === 'orders') {
+          return {
+            select: vi.fn().mockReturnThis(),
+            eq: vi.fn().mockReturnThis(),
+            single: vi.fn().mockResolvedValue({
+              data: {
+                id: 'order-unbound-surcharge-1',
+                order_number: 'ORD-UNBOUND-1',
+                customer_name: 'Jane Doe',
+                customer_email: 'buyer@example.com',
+                customer_phone: '+2348000000000',
+                total: '286804.78',
+                subtotal: '286804.78',
+                shipping_fee: '0',
+                currency: 'NGN',
+                shipping_address: {},
+                order_items: [],
+              },
+              error: null,
+            }),
+          } as never;
+        }
+        if (table === 'merchants') {
+          return {
+            select: vi.fn().mockReturnThis(),
+            eq: vi.fn().mockReturnThis(),
+            single: vi.fn().mockResolvedValue({
+              data: {
+                id: 'merchant-123',
+                business_name: 'Test Store',
+                slug: 'test-store',
+                email: 'merchant@example.com',
+              },
+              error: null,
+            }),
+          } as never;
+        }
+        return baseFrom
+          ? baseFrom(table)
+          : createMockSupabaseClient().from(table);
+      });
+
+      const body = {
+        event: 'charge.success',
+        data: { reference },
+      };
+      const bodyString = JSON.stringify(body);
+      const signature = createSignature(bodyString, 'test-paystack-secret');
+      const request = createMockRequest(body, {
+        'x-paystack-signature': signature,
+      });
+
+      const response = await POST(request);
+
+      expect(response.status).toBe(200);
+      expect(mockServiceClient.rpc).toHaveBeenCalledWith(
+        'resolve_paid_order_checkout_capture',
+        expect.objectContaining({ p_reference: reference })
+      );
+      expect(mockServiceClient.rpc).toHaveBeenCalledWith(
+        'complete_order_gateway_payment',
+        expect.objectContaining({
+          p_order_id: 'order-unbound-surcharge-1',
+          p_gateway_response: expect.objectContaining({
+            baci_paystack_checkout_customer_fee_minor: 200_000,
+          }),
+        })
+      );
+    });
+
+    it('rejects unbound Paystack surcharge orders when split evidence is inconsistent', async () => {
+      const reference = 'BAC-DSZWX09QSUY3-BAD';
+      const { verifyTransaction } = await import('@/lib/paystack');
+      vi.mocked(verifyTransaction).mockResolvedValue({
+        success: true,
+        data: {
+          id: 987655,
+          status: 'success',
+          amount: 28_880_478,
+          requested_amount: 28_680_478,
+          reference,
+          currency: 'NGN',
+          channel: 'bank_transfer',
+          paid_at: '2026-12-07T19:19:14Z',
+          created_at: '2026-12-07T19:15:00Z',
+          customer: {
+            id: 1,
+            email: 'buyer@example.com',
+            customer_code: 'CUS_buyer',
+            first_name: null,
+            last_name: null,
+            phone: null,
+          },
+          metadata: null,
+          fees: 200_000,
+          subaccount: { subaccount_code: 'ACCT_store' },
+          fees_split: {
+            paystack: 100_000,
+            integration: 0,
+            subaccount: 28_780_478,
+          },
+        },
+      });
+
+      setupSuccessfulTransactionMocks({
+        amount: '286804.78',
+        currency: 'NGN',
+        gateway_reference: reference,
+        order_id: 'order-unbound-surcharge-bad',
+        transaction_type: 'payment',
+        metadata: {},
+      });
+
+      const body = {
+        event: 'charge.success',
+        data: { reference },
+      };
+      const bodyString = JSON.stringify(body);
+      const signature = createSignature(bodyString, 'test-paystack-secret');
+      const request = createMockRequest(body, {
+        'x-paystack-signature': signature,
+      });
+
+      const response = await POST(request);
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        error: 'Payment amount mismatch',
+      });
+      expect(mockServiceClient.rpc).not.toHaveBeenCalledWith(
+        'complete_order_gateway_payment',
+        expect.anything()
+      );
     });
   });
 });

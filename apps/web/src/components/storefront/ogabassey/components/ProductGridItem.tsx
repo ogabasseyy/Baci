@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import type React from 'react';
 import { useState } from 'react';
+import type { ProductConditionLabelPreset } from '@baci/shared/lib/product-condition';
 import { getProductImageAlt } from '@baci/shared/lib/product-image-alt';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import type { Product } from '../types';
@@ -12,6 +13,14 @@ import { useViewportActivation } from '@/components/storefront/use-viewport-acti
 import { getProductUrl } from '@/lib/product-url';
 import { asRoute } from '@/lib/routes';
 import { useDeferredActivation } from './deferred-shell-feature';
+import {
+  HOME_PRODUCT_GRID_CARD_IMAGE_HEIGHT,
+  HOME_PRODUCT_GRID_CARD_IMAGE_SIZES,
+  HOME_PRODUCT_GRID_CARD_IMAGE_WIDTH,
+  HOME_PRODUCT_GRID_CARD_MAX_SRCSET_WIDTH,
+  HOME_PRODUCT_GRID_CARD_MIN_SRCSET_WIDTH,
+} from './product-grid-image-sizes';
+import { resolveProductConditionPresentation } from './product-condition-presentation';
 import { resolveProductImageSource } from './product-image-source';
 
 const DeferredProductGridImageChrome = dynamic(
@@ -54,6 +63,8 @@ export interface ProductGridItemProps {
   isWishlisted: boolean;
   onToggleWishlist: (e: React.MouseEvent) => void;
   basePath?: string;
+  conditionPreset?: ProductConditionLabelPreset;
+  ctaLabel?: string;
   deferInteractiveChrome?: boolean;
   interactiveChromeTimeoutMs?: number;
   interactiveChromeActivateOnIdle?: boolean;
@@ -74,6 +85,8 @@ export const ProductGridItem: React.FC<ProductGridItemProps> = ({
   isWishlisted,
   onToggleWishlist,
   basePath = '',
+  conditionPreset = 'nigerian_electronics',
+  ctaLabel = 'Check Price',
   deferInteractiveChrome = false,
   interactiveChromeTimeoutMs = 1400,
   interactiveChromeActivateOnIdle = true,
@@ -117,6 +130,8 @@ export const ProductGridItem: React.FC<ProductGridItemProps> = ({
   const teaserDescription = stripHtml(product.description || '')
     .replace(/What is the .*? Price in Nigeria\??/i, '')
     .trim();
+  const { badgeClass: conditionBadgeClass, label: conditionLabel } =
+    resolveProductConditionPresentation(product.condition, conditionPreset);
 
   // Reset loading state when image source changes — adjusted inline during
   // render with a prev-compare so the skeleton shows on the very next commit.
@@ -183,8 +198,11 @@ export const ProductGridItem: React.FC<ProductGridItemProps> = ({
           <CdnFormatImage
             src={currentImage.src}
             alt={currentImageAlt}
-            fill
-            sizes="(max-width: 480px) 40vw, (max-width: 768px) 33vw, (max-width: 1200px) 25vw, 20vw"
+            width={HOME_PRODUCT_GRID_CARD_IMAGE_WIDTH}
+            height={HOME_PRODUCT_GRID_CARD_IMAGE_HEIGHT}
+            minSrcSetWidth={HOME_PRODUCT_GRID_CARD_MIN_SRCSET_WIDTH}
+            maxSrcSetWidth={HOME_PRODUCT_GRID_CARD_MAX_SRCSET_WIDTH}
+            sizes={HOME_PRODUCT_GRID_CARD_IMAGE_SIZES}
             loading="lazy"
             fetchPriority="low"
             disableAvifTier={disableAvifTier}
@@ -203,25 +221,16 @@ export const ProductGridItem: React.FC<ProductGridItemProps> = ({
               // If strictly needed, we'd switch src state. However, next/image validates src.
               setIsImageLoaded(true);
             }}
-            className={`object-contain p-4 transition-all duration-500 z-10 ${isImageLoaded ? 'opacity-100 scale-100' : 'opacity-0 scale-95'}`}
+            className={`h-full w-full object-contain p-4 transition-all duration-500 z-10 ${isImageLoaded ? 'opacity-100 scale-100' : 'opacity-0 scale-95'}`}
           />
         )}
 
         {/* Condition Badge - Top Left */}
-        {product.condition && (
+        {product.condition && conditionLabel && (
           <div
-            className={`absolute top-3 left-3 text-white text-[9px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wide shadow-sm z-10 whitespace-nowrap ${product.condition === 'New'
-              ? 'bg-gray-900'
-              : product.condition === 'Open Box'
-                ? 'bg-indigo-600'
-                : product.condition === 'New & Used'
-                  ? 'bg-purple-600'
-                  : product.condition === 'Multiple Conditions'
-                    ? 'bg-store-primary'
-                  : 'bg-stone-500'
-              }`}
+            className={`absolute top-3 left-3 text-white text-[9px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wide shadow-sm z-10 whitespace-nowrap ${conditionBadgeClass}`}
           >
-            {product.condition}
+            {conditionLabel}
           </div>
         )}
 
@@ -272,7 +281,7 @@ export const ProductGridItem: React.FC<ProductGridItemProps> = ({
             {product.price}
           </span>
           <span className="text-xs font-semibold text-gray-900 mb-0.5 md:hover:text-primary pointer-events-auto cursor-pointer active:text-primary">
-            Details
+            {ctaLabel}
           </span>
         </div>
       </div>

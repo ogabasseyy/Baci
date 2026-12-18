@@ -89,6 +89,9 @@ export async function drainFailedPaidOrderSideEffects({
     )
     .in('step', [...REPLAYABLE_PAID_ORDER_SIDE_EFFECT_STEPS])
     .eq('transactions.status', 'completed')
+    // PiggyVest rows are healed by their own confirm cron; leaving them in
+    // this bounded, unordered batch would let them starve other gateways.
+    .neq('transactions.gateway', 'piggyvest')
     .eq('orders.payment_status', 'paid')
     .is('orders.cancelled_at', null)
     .limit(limit * 3);
@@ -113,6 +116,9 @@ export async function drainFailedPaidOrderSideEffects({
     .lt('claimed_at', staleClaimCutoff)
     .in('step', [...REPLAYABLE_PAID_ORDER_SIDE_EFFECT_STEPS])
     .eq('transactions.status', 'completed')
+    // PiggyVest rows are healed by their own confirm cron; leaving them in
+    // this bounded, unordered batch would let them starve other gateways.
+    .neq('transactions.gateway', 'piggyvest')
     .eq('orders.payment_status', 'paid')
     .is('orders.cancelled_at', null)
     .limit(limit * 3);

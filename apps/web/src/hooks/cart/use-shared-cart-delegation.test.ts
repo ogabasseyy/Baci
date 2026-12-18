@@ -43,11 +43,26 @@ describe('useSharedCartDelegation', () => {
     expect(result.current.delegated).toBe(true);
     expect(mockUseSharedCart).toHaveBeenCalledWith(
       expect.objectContaining({
+        bindingPending: false,
         enabled: true,
         merchantId: 'merchant-1',
         merchantSlug: 'ogabassey',
         realtimeEnabled: true,
         sessionGeneration: 1,
+      })
+    );
+  });
+
+  it('passes bindingPending when awaitingTenantBinding is true without disabling delegation', () => {
+    const { result } = renderHook(() =>
+      useSharedCartDelegation({ ...baseInput, awaitingTenantBinding: true })
+    );
+
+    expect(result.current.delegated).toBe(true);
+    expect(mockUseSharedCart).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bindingPending: true,
+        enabled: true,
       })
     );
   });

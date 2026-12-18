@@ -7,7 +7,7 @@ describe('PAID_ORDER_RICH_SELECT', () => {
       PAID_ORDER_RICH_SELECT.match(/order_items\(([^)]*)\)/)?.[1] ?? '';
 
     expect(orderItemsProjection).toBe(
-      'id, product_id, condition, name, price, quantity, variant_name'
+      'id, product_id, condition, name, price, quantity, variant_name, has_assurance, assurance_fee'
     );
     expect(orderItemsProjection).not.toContain('subtotal');
   });

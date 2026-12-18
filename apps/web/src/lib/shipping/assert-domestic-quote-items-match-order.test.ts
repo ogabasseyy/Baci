@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { describe, expect, it, vi } from 'vitest';
 import { assertDomesticQuoteItemsMatchOrder } from './assert-domestic-quote-items-match-order';
+import { resolveQuoteCatalogItems } from './resolve-quote-catalog-items';
 import type { QuoteRequest, ShipmentItem } from './types';
 
 const order = [
@@ -68,5 +70,110 @@ describe('assertDomesticQuoteItemsMatchOrder', () => {
     expect(() =>
       assertDomesticQuoteItemsMatchOrder(request(items), order, 1)
     ).toThrow('no longer matches');
+  });
+
+  it.each([
+    { weightValue: 2, weightUnit: 'lb' },
+    { weightValue: 16, weightUnit: 'oz' },
+  ])('accepts domestic quotes hydrated for $weightValue $weightUnit products', async ({
+    weightValue,
+    weightUnit,
+  }) => {
+    const productId = '550e8400-e29b-41d4-a716-446655440000';
+    const catalogRow = {
+      id: productId,
+      name: 'Scale Item',
+      weight_value: weightValue,
+      weight_unit: weightUnit,
+      dimensions: { length: 12, width: 8, height: 4, unit: 'cm' },
+      commodity_code: null,
+    };
+    const supabase = {
+      from: vi.fn(() => ({
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        in: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockResolvedValue({ data: [catalogRow], error: null }),
+      })),
+    } as unknown as SupabaseClient;
+
+    const hydratedItems = await resolveQuoteCatalogItems(
+      supabase,
+      'merchant-1',
+      [
+        {
+          product_id: productId,
+          name: 'Scale Item',
+          quantity: 1,
+          weight: 1,
+          value: 15_000,
+        },
+      ]
+    );
+
+    expect(() =>
+      assertDomesticQuoteItemsMatchOrder(
+        request(hydratedItems),
+        [
+          {
+            name: 'Scale Item',
+            quantity: 1,
+            price: 15_000,
+            product: catalogRow,
+          },
+        ],
+        1
+      )
+    ).not.toThrow();
+  });
+
+  it('matches merchant manual order custom item names via catalog product name across original-quantity retries', async () => {
+    const productId = '550e8400-e29b-41d4-a716-446655440000';
+    const catalogRow = {
+      id: productId,
+      name: 'iPhone 15 Pro',
+      weight_value: 2,
+      weight_unit: 'lb',
+      dimensions: { length: 16, width: 8, height: 4, unit: 'cm' },
+      commodity_code: null,
+    };
+    const supabase = {
+      from: vi.fn(() => ({
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        in: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockResolvedValue({ data: [catalogRow], error: null }),
+      })),
+    } as unknown as SupabaseClient;
+
+    const hydratedItems = await resolveQuoteCatalogItems(
+      supabase,
+      'merchant-1',
+      [
+        {
+          product_id: productId,
+          name: 'Custom Holiday Bundle',
+          quantity: 2,
+          weight: 1,
+          value: 450_000,
+        },
+      ]
+    );
+
+    expect(() =>
+      assertDomesticQuoteItemsMatchOrder(
+        request(hydratedItems),
+        [
+          {
+            name: 'Custom Holiday Bundle',
+            quantity: 2,
+            price: 450_000,
+            fulfillment_data: { fulfillmentQuantity: 1 },
+            product: catalogRow,
+          },
+        ],
+        1
+      )
+    ).not.toThrow();
   });
 });

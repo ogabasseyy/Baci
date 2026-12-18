@@ -10,14 +10,20 @@ import { StorefrontPagination } from '@/components/storefront/ogabassey/componen
 import { V2ComparisonScope } from '@/components/storefront/ogabassey/providers/v2-comparison-scope';
 import { SearchQueryDraftSession } from '@/components/storefront/search-refinements/search-query-draft';
 import { SearchRefinementControls } from '@/components/storefront/search-refinements/search-refinement-controls';
-import { SearchSubmissionLink } from '@/components/storefront/search-submission-link';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import { getConfiguredAgenticMerchantSlug } from '@/lib/agentic/agentic-merchant-slug';
+import {
+  findGiftCardPreviewMatches,
+  isGiftCardPreviewEnabled,
+} from '@/lib/gift-cards/preview-catalog';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { asRoute } from '@/lib/routes';
+import {
+  resolveStorefrontConditionLabelPreset,
+  resolveStorefrontZeroResultCopy,
+} from '@/lib/storefront-brand-settings';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import type { StorefrontSearchProductsPage } from '@/lib/storefront-search';
-import { ProductIndexCard } from '../products/product-index-card';
-import { SearchCompareButton } from './search-compare-button';
 import { SearchComparisonTray } from './search-comparison';
 import { SearchComparisonSession } from './search-comparison-session';
 import { SearchPageBreadcrumb } from './search-page-breadcrumb';
@@ -28,8 +34,11 @@ import { SearchPageNoResultsPanel } from './search-page-no-results-panel';
 import { getPriceFormatter } from './search-page-price';
 import { buildSearchPageSchemas } from './search-page-schema';
 import { SearchPageStartPanel } from './search-page-start-panel';
+import { SearchPageSuggestions } from './search-page-suggestions';
 import { formatSearchSummary } from './search-page-summary';
 import { searchPageTotalPages } from './search-page-total-pages';
+import { SearchResultsGrid } from './search-results-grid';
+import '../ogabassey-index.css';
 
 export interface SearchPageProps {
   params: Promise<{ slug: string }>;
@@ -75,6 +84,10 @@ export async function SearchPageContent({
     storeUrl,
   } = await loadSearchPageData({ params, searchParams });
 
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
+
   if (redirectHref) {
     redirect(asRoute(redirectHref));
   }
@@ -93,6 +106,14 @@ export async function SearchPageContent({
   const merchantCurrency = resolveMerchantCurrencyConfig(merchant).code;
   const priceFormatter = getPriceFormatter(merchantCurrency);
   const visibleCount = searchFailed ? 0 : effectiveResult.products.length;
+  const giftCards =
+    page === 1 &&
+    !searchFailed &&
+    !invalidFilters &&
+    !hasActiveSearchRefinements(refinements) &&
+    isGiftCardPreviewEnabled(merchant.slug)
+      ? findGiftCardPreviewMatches(query)
+      : [];
   const totalPages = searchPageTotalPages(effectiveResult, searchFailed);
   const { breadcrumbSchema, searchResultsSchema } = buildSearchPageSchemas({
     businessName: merchant.business_name,
@@ -106,14 +127,22 @@ export async function SearchPageContent({
     visibleCount,
   });
 
-  const summaryText = searchFailed
-    ? `We couldn't load results for “${query}”.`
-    : formatSearchSummary({
-        query: searchQuery,
-        totalCount: effectiveResult.count,
-        visibleCount,
-        page,
-      });
+  const giftCardResultsOnly = giftCards.length > 0 && visibleCount === 0;
+  const productSummaryText = giftCardResultsOnly
+    ? 'Gift cards matching your search'
+    : searchFailed
+      ? `We couldn't load results for “${query}”.`
+      : formatSearchSummary({
+          query: searchQuery,
+          totalCount: effectiveResult.count,
+          visibleCount,
+          page,
+        });
+
+  const summaryText =
+    giftCards.length > 0 && !giftCardResultsOnly
+      ? `${productSummaryText} Gift cards also match your search.`
+      : productSummaryText;
 
   return (
     <V2ComparisonScope storageNamespace={merchant.id}>
@@ -122,14 +151,23 @@ export async function SearchPageContent({
           <JsonLd
             data={breadcrumbSchema as unknown as WithContext<BreadcrumbList>}
           />
-          <JsonLd
-            data={searchResultsSchema as unknown as WithContext<CollectionPage>}
-          />
-          <div className="min-h-screen bg-[color-mix(in_srgb,var(--store-background,#ffffff)_94%,var(--store-background-text,#111827)_6%)] pb-8 pt-6">
-            <div className="mx-auto max-w-[1400px] px-4 md:px-6">
+          {!giftCardResultsOnly && (
+            <JsonLd
+              data={
+                searchResultsSchema as unknown as WithContext<CollectionPage>
+              }
+            />
+          )}
+          <div
+            data-ogabassey-index={
+              merchant.slug === 'ogabassey' ? 'search' : undefined
+            }
+            className="min-h-screen bg-[color-mix(in_srgb,var(--store-background,#ffffff)_94%,var(--store-background-text,#111827)_6%)] pb-8 pt-6"
+          >
+            <div className="oga-index-wrap mx-auto max-w-[1400px] px-4 md:px-6">
               <SearchPageBreadcrumb pathPrefix={pathPrefix} />
 
-              <div className="mt-6 space-y-2">
+              <div className="oga-index-heading mt-6 space-y-2">
                 <h1 className="text-3xl font-bold text-store-background-text md:text-4xl">
                   Search Results
                 </h1>
@@ -138,13 +176,12 @@ export async function SearchPageContent({
                 </p>
               </div>
 
-              {/* Keyed by route query so client-side navigation remounts the
-          form and draft session, resetting the controlled input and any
-          validation error for the new results. */}
-              {/* Ogabassey's template supplies the search input in its navbar. */}
               <SearchPageForm
-                key={query}
+                key={`form:${query}`}
                 action={searchBasePath}
+                conditionPreset={resolveStorefrontConditionLabelPreset(
+                  merchant
+                )}
                 defaultQuery={query}
                 pathPrefix={pathPrefix}
                 currency={merchantCurrency}
@@ -166,21 +203,11 @@ export async function SearchPageContent({
                 }
               />
 
-              {!searchFailed && effectiveResult.didYouMean && (
-                <p className="mt-4 text-sm text-store-background-text/55">
-                  Did you mean{' '}
-                  <SearchSubmissionLink
-                    pathPrefix={pathPrefix}
-                    query={effectiveResult.didYouMean}
-                    source="did-you-mean"
-                    className="font-medium text-store-primary underline-offset-4 hover:underline"
-                  >
-                    {effectiveResult.didYouMean}
-                  </SearchSubmissionLink>
-                  ?
-                </p>
-              )}
-
+              <SearchPageSuggestions
+                giftCards={giftCards}
+                didYouMean={searchFailed ? null : effectiveResult.didYouMean}
+                pathPrefix={pathPrefix}
+              />
               {query && !searchFailed && (
                 <SearchComparisonTray
                   currency={merchantCurrency}
@@ -192,7 +219,7 @@ export async function SearchPageContent({
               {query && (
                 <SearchRefinementControls
                   currency={merchantCurrency}
-                  key={query}
+                  key={`refinements:${query}`}
                   query={query}
                   basePath={searchBasePath}
                   criteria={refinements}
@@ -214,46 +241,21 @@ export async function SearchPageContent({
                     />
                   ) : searchQuery ? (
                     effectiveResult.products.length > 0 ? (
-                      <div className="mt-4 grid grid-cols-2 gap-4 xl:grid-cols-3">
-                        {effectiveResult.products.map((product, index) => (
-                          <div key={product.id}>
-                            <ProductIndexCard
-                              formattedPrice={
-                                product.searchMatch &&
-                                product.searchMatch.price === undefined
-                                  ? 'Price unavailable'
-                                  : priceFormatter.format(product.price)
-                              }
-                              pathPrefix={pathPrefix}
-                              product={product}
-                              imagePriority={
-                                merchant.slug === 'ogabassey' && index < 2
-                              }
-                              modern
-                              footer={
-                                <SearchCompareButton
-                                  compact
-                                  product={product}
-                                  price={
-                                    product.searchMatch &&
-                                    product.searchMatch.price === undefined
-                                      ? 'Price unavailable'
-                                      : priceFormatter.format(product.price)
-                                  }
-                                />
-                              }
-                            />
-                          </div>
-                        ))}
-                      </div>
+                      <SearchResultsGrid
+                        merchantSlug={merchant.slug}
+                        pathPrefix={pathPrefix}
+                        priceFormatter={priceFormatter}
+                        products={effectiveResult.products}
+                      />
                     ) : totalPages > 0 ? (
                       <p className="p-6">
                         Products on this page are no longer available. Try
                         another page.
                       </p>
-                    ) : (
+                    ) : giftCards.length === 0 ? (
                       <SearchPageNoResultsPanel
                         merchantSlug={merchant.slug}
+                        {...resolveStorefrontZeroResultCopy(merchant)}
                         allProductsHref={allProductsHref}
                         contactHref={contactHref}
                         searchQuery={searchQuery}
@@ -261,7 +263,7 @@ export async function SearchPageContent({
                           refinements
                         )}
                       />
-                    )
+                    ) : null
                   ) : (
                     <SearchPageStartPanel />
                   )}

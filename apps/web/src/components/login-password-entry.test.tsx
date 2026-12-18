@@ -42,7 +42,9 @@ describe('LoginPasswordEntry', () => {
     fireEvent.click(toggleButton);
 
     expect(onForgotPassword).toHaveBeenCalledTimes(1);
-    expect(onPasswordlessRequest).toHaveBeenCalledTimes(1);
+    expect(onPasswordlessRequest).toHaveBeenCalledExactlyOnceWith(
+      'admin@example.com'
+    );
     expect(onTogglePassword).toHaveBeenCalledTimes(1);
   });
 

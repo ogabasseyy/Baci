@@ -50,8 +50,9 @@ export function SantaChatHeader({
             textShadow: '0 1px 3px rgba(0,0,0,0.4)',
           }}
         >
-          Santa&apos;s Workshop
+          Santa
         </h1>
+        <p className="text-xs">Powered by Ekaette</p>
       </div>
 
       {/* Right: Cart icon with count */}

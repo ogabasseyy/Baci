@@ -279,4 +279,18 @@ describe('compare index page runtime', () => {
     expect(screen.getByText('Compare index content')).toBeInTheDocument();
     expect(document.querySelector('[data-compare-category-page]')).toBeNull();
   });
+
+  it('short-circuits unpublished stores server-side', async () => {
+    vi.mocked(getRequestScopedMerchant).mockResolvedValueOnce({
+      ...merchant,
+      is_published: false,
+    });
+
+    const result = await CompareIndexRuntime({
+      params: Promise.resolve({ slug: 'ogabassey' }),
+    });
+
+    expect(result).toBeNull();
+    expect(getCachedCategories).not.toHaveBeenCalled();
+  });
 });

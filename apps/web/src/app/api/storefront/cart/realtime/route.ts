@@ -21,6 +21,7 @@ export async function GET(request: NextRequest): Promise<Response> {
         loadMerchantFeatures: createAnonMerchantFeatureLookup(
           createAnonClient()
         ),
+        requiredFeature: 'shared_cart',
       },
       requireScope: 'session',
       wrongScopeError: 'not_found',

@@ -7,10 +7,6 @@ import {
 } from './notifications.ts';
 import { fetchAllJumiaOrders, type JumiaOrdersConfig } from './orders.ts';
 import {
-  type JumiaStockConfig,
-  syncJumiaStockForIntegration,
-} from './stock.ts';
-import {
   getValidJumiaToken,
   type JumiaTokenConfig,
   refreshJumiaToken,
@@ -34,10 +30,8 @@ export async function processJumiaIntegration(args: {
   integration: MarketplaceIntegration;
   tokenConfig: JumiaTokenConfig;
   ordersConfig: JumiaOrdersConfig;
-  stockConfig: JumiaStockConfig;
 }): Promise<JumiaIntegrationProcessResult> {
-  const { supabase, integration, tokenConfig, ordersConfig, stockConfig } =
-    args;
+  const { supabase, integration, tokenConfig, ordersConfig } = args;
   try {
     const accessToken = await getValidJumiaToken(
       supabase,
@@ -222,38 +216,6 @@ export async function processJumiaIntegration(args: {
         console.error(
           `[Jumia Sync] Failed to update last_sync_at for merchant ${integration.merchant_id}:`,
           syncUpdateError.message
-        );
-      }
-    }
-
-    if (integration.sync_config?.stock === true) {
-      try {
-        const stockToken = await getValidJumiaToken(
-          supabase,
-          integration,
-          tokenConfig
-        );
-        const stockResult = await syncJumiaStockForIntegration({
-          supabase,
-          integration,
-          accessToken: stockToken,
-          config: stockConfig,
-          refreshToken: () =>
-            refreshJumiaToken(supabase, integration, tokenConfig),
-        });
-        if (stockResult.updated > 0) {
-          console.log(
-            `[Jumia Sync] Stock: pushed ${stockResult.updated} updates for merchant ${integration.merchant_id}`
-          );
-        }
-      } catch (stockError) {
-        const stockMessage =
-          stockError instanceof Error
-            ? stockError.message
-            : 'Unknown stock sync error';
-        console.error(
-          `[Jumia Sync] Stock sync error for merchant ${integration.merchant_id}:`,
-          stockMessage
         );
       }
     }

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fetchWithCsrf } from '@/lib/api-client';
-import { prepareSharedCartCheckout } from './shared-cart-client';
+import { prepareSharedCartCheckout } from './shared-cart-checkout-client';
 
 vi.mock('@/lib/api-client', () => ({
   fetchWithCsrf: vi.fn(),

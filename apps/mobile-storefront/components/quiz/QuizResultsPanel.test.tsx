@@ -17,6 +17,7 @@ jest.mock('./QuizPrizeClaimPanel', () => ({
 }));
 
 jest.mock('expo-router', () => ({
+  useNavigation: () => ({ isFocused: () => true, addListener: () => () => {} }),
   useRouter: () => ({ push: jest.fn() }),
 }));
 jest.mock('@/services/quiz-leaderboard', () => ({
@@ -93,6 +94,7 @@ describe('QuizResultsPanel', () => {
         legacyResult={null}
         lifecycle="pending_results"
         serverNow={new Date(0).toISOString()}
+        submittedAt={new Date(0).toISOString()}
         styles={createQuizStyles(colors)}
         v2Result={{
           attemptId: 'a1',
@@ -102,27 +104,15 @@ describe('QuizResultsPanel', () => {
       />
     );
     expect(screen.getByText("You're all done!")).toBeTruthy();
-    expect(screen.getByText('You finished at')).toBeTruthy();
-    expect(screen.getByText(/:\d{2}:\d{2}/)).toBeTruthy();
-    expect(
-      screen.getByText('Ties consider the finish time of your best attempt')
-    ).toBeTruthy();
-    expect(
-      screen.getByText('The leaderboard will appear when the quiz ends in')
-    ).toBeTruthy();
+    expect(screen.getByText('Results in')).toBeTruthy();
     expect(screen.getByRole('timer').props.children).toBe('0:30');
+    expect(screen.queryByText(/Winners are announced/)).toBeNull();
+    expect(screen.queryByText(/Ties go to the faster finish/)).toBeNull();
+    expect(screen.queryByText('Provisional best score')).toBeNull();
     jest.useRealTimers();
   });
 
-  it('keeps the current attempt finish time when the provisional best is older', async () => {
-    const currentSubmission = '2026-10-01T12:30:00.000Z';
-    const bestSubmission = '2026-10-01T12:00:00.000Z';
-    const format = (date: string) =>
-      new Intl.DateTimeFormat(undefined, {
-        hour: 'numeric',
-        minute: '2-digit',
-        second: '2-digit',
-      }).format(Date.parse(date));
+  it('shows the player score in live standings without duplicating provisional score text', async () => {
     jest.mocked(fetchQuizLiveLeaderboard).mockResolvedValue({
       currentPlayer: {
         displayName: 'Player',
@@ -130,10 +120,20 @@ describe('QuizResultsPanel', () => {
         rank: 1,
         score: 10,
         status: 'submitted',
-        submittedAt: bestSubmission,
+        submittedAt: '2026-10-01T12:00:00.000Z',
         totalTimeSeconds: 10,
       },
-      entries: [],
+      entries: [
+        {
+          displayName: 'Player',
+          isCurrentCustomer: true,
+          rank: 1,
+          score: 10,
+          status: 'submitted',
+          submittedAt: '2026-10-01T12:00:00.000Z',
+          totalTimeSeconds: 10,
+        },
+      ],
       participantCount: 1,
       status: 'live',
     });
@@ -144,7 +144,7 @@ describe('QuizResultsPanel', () => {
         expectedUserId="user-1"
         legacyResult={null}
         lifecycle="pending_results"
-        submittedAt={currentSubmission}
+        submittedAt="2026-10-01T12:30:00.000Z"
         styles={createQuizStyles(colors)}
         v2Result={{
           attemptId: 'a2',
@@ -153,9 +153,9 @@ describe('QuizResultsPanel', () => {
         }}
       />
     );
-    expect(await screen.findByText('Provisional best score')).toBeTruthy();
-    expect(screen.getByText(format(currentSubmission))).toBeTruthy();
-    expect(screen.queryByText(format(bestSubmission))).toBeNull();
+    expect(await screen.findByText('10 pts')).toBeTruthy();
+    expect(screen.queryByText('Provisional best score')).toBeNull();
+    expect(screen.queryByText(/You finished at/)).toBeNull();
   });
 
   it('offers a simulated checkout for a final test prize', () => {

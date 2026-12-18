@@ -2,16 +2,21 @@
 
 import type { Route } from 'next';
 import { useEffect, useRef, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { ShieldCheck, AlertCircle } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { usePrivateSearchParamsState } from '@/hooks/use-private-search-params';
+import { stashPrivateParamsForNavigation } from '@/lib/privacy/private-url-param-handoff';
+import { ShieldCheck } from 'lucide-react';
 import { apiPost } from '@/lib/api-client';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { useCartSafe } from '@/hooks/cart';
+import { useScopedCompletedCartClear } from '@/app/(storefront)/[slug]/(commerce)/checkout/success/use-scoped-completed-cart-clear';
 import {
     getUnmaskedValue,
     type BnplOrder,
 } from '@/lib/klump-utils';
-import { CHECKOUT_PENDING_ORDER_STORAGE_KEY } from './checkout/pending-checkout-order';
+import { buildLauncherScopedPath } from './checkout/build-launcher-scoped-path';
+import { getKlumpTransactionId } from './checkout/klump-transaction-id';
+import { readPendingOrderSnapshot } from './checkout/read-pending-order-snapshot';
 import {
     clearCreditDirectPopupMarker,
     type CreditDirectPopupMarker,
@@ -19,7 +24,10 @@ import {
 } from './checkout/credit-direct-popup-return';
 import { useCreditDirectVerification } from './checkout/hooks/use-credit-direct-verification';
 import { useCreditDirectConfirmationRedirect } from './checkout/hooks/use-credit-direct-confirmation-redirect';
+import { useCreditDirectScriptPreload } from './checkout/hooks/use-credit-direct-script-preload';
+import { isNativeOwnedBnplAttribution } from './checkout/is-native-owned-bnpl-attribution';
 import { CreditDirectVerificationView } from './checkout/components/CreditDirectVerificationView';
+import { BnplErrorView } from './checkout/components/BnplErrorView';
 import { captureKlumpCallbackSettlementIfPaid } from './checkout/klump-callback-settlement';
 import { launchCreditDirectCheckout } from './checkout/bnpl-launch-credit-direct';
 import { launchCredPalCheckout } from './checkout/bnpl-launch-credpal';
@@ -29,96 +37,13 @@ import {
     tryStartPaymentLaunch,
 } from './checkout/bnpl-launch-keys';
 import type { BnplLaunchOrderContext } from './checkout/bnpl-launch-context';
+import styles from './checkout/components/payment-handoff.module.css';
 
 export { KLUMP_REDIRECT_URL_KEY } from './checkout/bnpl-launch-klump';
-
-const KLUMP_TRANSACTION_ID_KEYS = [
-    'klump_transaction_id',
-    'klumpTransactionId',
-    'checkout_transaction_id',
-    'checkoutTransactionId',
-    'transaction_id',
-    'transactionId',
-    'tx_ref',
-    'txRef',
-    'id',
-] as const;
-
-interface SearchParamReader {
-    get: (name: string) => string | null;
-}
 
 interface KlumpRecordResponse {
     success?: boolean;
     error?: string;
-}
-
-function readSearchParam(
-    searchParams: SearchParamReader,
-    keys: readonly string[]
-) {
-    for (const key of keys) {
-        const value = searchParams.get(key);
-        if (typeof value === 'string' && value.trim()) {
-            return value.trim();
-        }
-    }
-
-    return null;
-}
-
-function getKlumpTransactionId(searchParams: SearchParamReader) {
-    return readSearchParam(searchParams, KLUMP_TRANSACTION_ID_KEYS);
-}
-
-// Slug-prefixed storefront contexts (localhost, previews, the root domain)
-// serve the launcher at /{slug}/checkout/bnpl; an absolute /order-success
-// would escape the storefront there. Preserve whatever prefix the launcher
-// itself was served under.
-function buildLauncherScopedPath(target: string) {
-    if (typeof window === 'undefined') {
-        return target;
-    }
-    const { pathname } = window.location;
-    const anchorIndex = pathname.lastIndexOf('/checkout/bnpl');
-    if (anchorIndex <= 0) {
-        return target;
-    }
-    return `${pathname.slice(0, anchorIndex)}${target}`;
-}
-
-function readPendingOrderSnapshot(orderId: string | null) {
-    if (!orderId || typeof window === 'undefined') {
-        return null;
-    }
-
-    try {
-        const stored = window.sessionStorage.getItem(
-            CHECKOUT_PENDING_ORDER_STORAGE_KEY
-        );
-        if (!stored) {
-            return null;
-        }
-
-        const pendingOrder = JSON.parse(stored) as {
-            orderId?: string;
-            trackingToken?: string;
-            customerEmail?: string;
-            customerPhone?: string;
-        };
-
-        if (pendingOrder.orderId !== orderId) {
-            return null;
-        }
-
-        return {
-            trackingToken: pendingOrder.trackingToken || null,
-            customerEmail: pendingOrder.customerEmail?.trim() || null,
-            customerPhone: pendingOrder.customerPhone?.trim() || null,
-        };
-    } catch {
-        return null;
-    }
 }
 
 type BnplGateway = 'credit_direct' | 'credpal' | 'klump';
@@ -239,7 +164,15 @@ async function launchBnplPayment({
                 type: 'klump',
             });
             successQuery.set('trackingToken', trackingToken);
-            router.push(`/order-success?${successQuery.toString()}` as Route);
+            // The token goes to the next page off the URL (see the hand-off helper).
+            router.push(
+                stashPrivateParamsForNavigation(
+                    `/order-success?${successQuery.toString()}`,
+                    merchantSlugParam ||
+                        contextMerchantSlug ||
+                        fallbackMerchantSlug
+                ) as Route
+            );
             return;
         }
 
@@ -372,15 +305,25 @@ interface BnplLauncherProps {
 
 export function BnplLauncher({ merchantSlug = 'ogabassey' }: BnplLauncherProps) {
     const router = useRouter();
-    const searchParams = useSearchParams();
+    // `isReady` is false while hydrating a reloaded page, before the stashed
+    // order token / email / phone are readable. Launching then would start the
+    // payment once with those values missing and again once they are present.
+    const { searchParams, isReady } = usePrivateSearchParamsState();
     const merchantContext = useMerchantSafe();
-    const clearCart = useCartSafe()?.clearCart;
+    const cartContext = useCartSafe();
 
     const orderId = searchParams.get('orderId');
     const gateway = searchParams.get('gateway') as BnplGateway | null;
     const creditDirectCompletionReference =
         searchParams.get('creditDirectCompletion')?.trim() || null;
     const klumpReference = searchParams.get('reference')?.trim() || null;
+    const clearCart = useScopedCompletedCartClear({
+        orderKeys: [orderId, creditDirectCompletionReference, klumpReference],
+        clearCart: () => cartContext?.clearCart(),
+        removeFromCart: cartContext?.removeFromCart,
+        sharedCartEnabled: cartContext?.sharedCartEnabled,
+        refreshSharedCart: cartContext?.refreshSharedCart,
+    });
     const klumpCallback = searchParams.get('klump_callback') === '1';
     const klumpTransactionId = getKlumpTransactionId(searchParams);
     const trackingTokenParam =
@@ -470,6 +413,10 @@ export function BnplLauncher({ merchantSlug = 'ogabassey' }: BnplLauncherProps) 
     }, [creditDirectCompletionReference, gateway, klumpCallback, orderId]);
 
     useEffect(() => {
+        if (!isReady) {
+            return;
+        }
+        isNativeOwnedBnplAttribution(orderId);
         // An error is terminal only for the launch request that produced it.
         // This prevents a same-request re-run from adopting a marker written
         // immediately before onError, while a new URL or explicit retry gets
@@ -537,6 +484,7 @@ export function BnplLauncher({ merchantSlug = 'ogabassey' }: BnplLauncherProps) 
         creditDirectPopupMarker,
         creditDirectCompletionReference,
         launchRequestKey,
+        isReady,
     ]);
 
     const creditDirectVerification = useCreditDirectVerification({
@@ -564,6 +512,10 @@ export function BnplLauncher({ merchantSlug = 'ogabassey' }: BnplLauncherProps) 
         confirmedTotal: creditDirectVerification.confirmedOrder?.total,
         confirmedCurrency: creditDirectVerification.confirmedOrder?.currency,
         orderSuccessBasePath: buildLauncherScopedPath('/order-success'),
+        merchantSlug:
+            merchantSlugParam ||
+            merchantContext?.merchant?.slug ||
+            merchantSlug,
         clearCart,
         router,
     });
@@ -577,6 +529,15 @@ export function BnplLauncher({ merchantSlug = 'ogabassey' }: BnplLauncherProps) 
     };
 
     const shouldLoadKlumpScript = gateway === 'klump' && !klumpCallback;
+    useCreditDirectScriptPreload({
+        enabled:
+            isReady &&
+            gateway === 'credit_direct' &&
+            !klumpCallback &&
+            !creditDirectPopupMarker &&
+            !creditDirectCompletionReference,
+        orderId,
+    });
 
     const verificationPhase = creditDirectVerification.phase;
     if (
@@ -603,58 +564,40 @@ export function BnplLauncher({ merchantSlug = 'ogabassey' }: BnplLauncherProps) 
 
     if (status === 'error') {
         return (
-            <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-                {shouldLoadKlumpScript && (
-                    <div id="klump__checkout" className="hidden" aria-hidden="true" />
-                )}
-                <div className="bg-white rounded-xl shadow-lg max-w-md w-full p-8 text-center">
-                    <div className="size-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                        <AlertCircle className="size-8 text-red-600" />
-                    </div>
-                    <h2 className="text-xl font-bold text-gray-900 mb-2">
-                        Something went wrong
-                    </h2>
-                    <p className="text-gray-600 mb-6">{errorMessage}</p>
-                    <button type="button"
-                        onClick={() => {
-                            // A cancelled/errored SDK attempt may have left a
-                            // popup marker behind; clear it so the reload
-                            // relaunches checkout instead of entering the
-                            // verification flow.
-                            clearCreditDirectPopupMarker(orderId);
-                            window.location.reload();
-                        }}
-                        className="w-full py-3 bg-gray-900 text-white rounded-lg font-medium hover:bg-gray-800 transition-colors"
-                    >
-                        Try Again
-                    </button>
-                    <button type="button"
-                        onClick={() => router.push('/')}
-                        className="w-full mt-3 py-3 text-gray-600 font-medium hover:text-gray-900 transition-colors"
-                    >
-                        Return to Home
-                    </button>
-                </div>
-            </div>
+            <BnplErrorView
+                errorMessage={errorMessage}
+                gateway={gateway}
+                orderId={orderId}
+                shouldLoadKlumpScript={shouldLoadKlumpScript}
+                onTryAgain={() => {
+                    // A cancelled/errored SDK attempt may have left a
+                    // popup marker behind; clear it so the reload
+                    // relaunches checkout instead of entering the
+                    // verification flow.
+                    clearCreditDirectPopupMarker(orderId);
+                    window.location.reload();
+                }}
+                onReturnHome={() => router.push('/')}
+            />
         );
     }
 
     return (
-        <div className="min-h-screen bg-white flex flex-col items-center justify-center p-4">
+        <div className={styles.screen}>
             {shouldLoadKlumpScript && (
-                <div id="klump__checkout" className="hidden" aria-hidden="true" />
+                <div id="klump__checkout" className="hidden" aria-hidden="true" data-ph-block />
             )}
-            <div className="text-center">
-                <div className="relative size-20 mx-auto mb-6">
+            <div className={styles.panel} role="status">
+                <div aria-hidden="true" className={styles.progressIcon}>
                     <div className="absolute inset-0 border-4 border-gray-100 rounded-full"></div>
-                    <div className="absolute inset-0 border-4 border-store-primary rounded-full border-t-transparent animate-spin"></div>
+                    <div className="absolute inset-0 border-4 border-store-primary rounded-full border-t-transparent motion-safe:animate-spin"></div>
                     <ShieldCheck className="absolute inset-0 m-auto text-store-primary size-8" />
                 </div>
-                <h1 className="text-2xl font-bold text-gray-900 mb-2">
+                <h1 className={styles.title}>
                     Secure Checkout
                 </h1>
-                <p className="text-gray-500">Launching payment gateway…</p>
-                <p className="text-xs text-gray-400 mt-8">
+                <p className={styles.muted}>Launching payment gateway…</p>
+                <p className={styles.note}>
                     Please do not close this window.
                 </p>
             </div>

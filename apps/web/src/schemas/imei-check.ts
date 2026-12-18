@@ -20,6 +20,13 @@ export const imeiCheckSchema = z
       .string()
       .regex(/^[A-Za-z0-9]{8,15}$/, 'Enter a valid IMEI or serial number'),
     merchantSlug: RouteIdentifierSchema.optional(),
+    // 'piggyvest_wallet' starts a PIN-protected PiggyVest wallet payment
+    // instead of debiting store credit (dark; see wallet pay).
+    paymentMethod: z
+      .enum(['store_credit', 'piggyvest_wallet'])
+      .optional()
+      .default('store_credit'),
+    paymentCurrency: z.enum(['NGN', 'USDT']).optional().default('NGN'),
     tier: z
       .string()
       .default('full')
@@ -31,6 +38,16 @@ export const imeiCheckSchema = z
       ),
   })
   .superRefine((value, context) => {
+    if (
+      value.paymentCurrency === 'USDT' &&
+      value.paymentMethod !== 'store_credit'
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message: 'USDT is only supported with store wallet payments',
+        path: ['paymentCurrency'],
+      });
+    }
     if (
       value.device &&
       isImeiServiceTierKey(value.tier) &&

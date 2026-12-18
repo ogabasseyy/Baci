@@ -65,14 +65,16 @@ const defaultLedgers: CredentialReaderLedgers = {
       'd86b574dac4cf45c72cc54eb7ad1178af4bbb6064a5a3e73e9309ea73d20a221',
     'apps/web/src/app/api/shipping/webhooks/[provider]/route.ts':
       '2a2713042ae099e9deb7ac4be9e05631fbf72d18789689a26fa0e4896f2189d5',
-    // Refreshed after adding server-only Places/Redis/KV config and the
-    // optional WALLET_PIN_PEPPER declaration; credential readers are unchanged.
+    // Reviewed #4640 at ebeb0d44: the private Builder pilot prohibits the
+    // service-role key; normal web runtime still requires it after the
+    // environment policy extraction. The guarded credential getter and its
+    // import authority are unchanged.
     'apps/web/src/env.ts':
-      '6f5c231c1281bfaa7408fec5d9b1e53ccfe4224bba932d6f26f2a697411158c1',
-    // Reviewed private-draft input parsing only (8a1c4cd48a); credential reads
+      '0fe6ab654afb2edbc5cf347a9e0e61a8b8d132dcc0fbef4412bda63f3b0adebd',
+    // Reviewed #4792 (e5ed59e495): queued job parsing only. Credential reads
     // unchanged. This fingerprint is not a service-role authorization renewal.
     'apps/web/src/scripts/process-ai-storefront-jobs.ts':
-      'a730ed7b56887a231aa4a483526354162ec1dcb514a47fd899e0c347e2268d03',
+      '7059c558bd9c81ff9754a96f19fb50672a80c5f3f55d037dd1765ae9e0fc6586',
     // Reviewed #3847 (1a17a9b900): the five isolated-release jobs below only
     // swapped inline entrypoint detection for vps-workers/lib/is-entrypoint.mjs
     // (symlinked releases); credential reads unchanged. This fingerprint is not
@@ -88,9 +90,12 @@ const defaultLedgers: CredentialReaderLedgers = {
     'vps-workers/jobs/cleanup-push-tokens.mjs':
       'db221f22d082dc352b274edd04445f5f7c1cf03f21c207483dc8d1dfb90b677c',
     'vps-workers/jobs/push-receipts.mjs':
-      '53fdf8d8b8b3b897c533d150ddbdbfa8c250df465cca6f8eea7fbe8806a4b96c',
+      '94f41430877e7ee0936c33ed4f2609fbb42088cb1dc6bff36036dc2b9874d003',
+    // Reviewed #4339: batched cleanup_database_retention passes only;
+    // credential reads unchanged. This fingerprint is not a service-role
+    // authorization renewal.
     'vps-workers/jobs/supabase-retention-cleanup.mjs':
-      'a4f4c7f0338ca6395a67a3cae75c3a86ccb7f3f97f19d8f6a8e295eb3fa0a152',
+      '4158d2e422bfa4cc4aa65727ffd5d0d1999ecb3a7b41c1991e410df72172dd72',
     'vps-workers/jobs/sync-gigl-service-centres.mjs':
       'fa6c2dc262e46ee1ead9f4330fe921fe23782fa79e4fe7864377dafe7b4a609b',
     'scripts-tmp/check-cdn-access.ts':

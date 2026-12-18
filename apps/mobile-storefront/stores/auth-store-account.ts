@@ -45,7 +45,10 @@ export function createAccountActions(set: AuthStoreSet, get: AuthStoreGet) {
   return {
     signOut: async () => {
       try {
-        set({ isLoading: true });
+        set({
+          isLoading: true,
+          _initGen: Math.max(Date.now(), get()._initGen + 1),
+        });
         // Fence old cart callbacks before any Auth/network await.
         const retireCart = retireSharedCartWriter();
         void retireCart.catch(() => undefined);

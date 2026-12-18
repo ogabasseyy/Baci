@@ -70,6 +70,10 @@ vi.mock('@/components/ui/ErrorBoundary', () => ({
   ErrorBoundary: ({ children }: { children?: React.ReactNode }) => children,
 }));
 
+vi.mock('@/components/agent/MerchantAgentHost', () => ({
+  MerchantAgentHost: () => null,
+}));
+
 vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => mocks.auth,
 }));

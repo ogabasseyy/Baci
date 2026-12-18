@@ -1,0 +1,80 @@
+.oga-about-location {
+  position: relative;
+  display: flex;
+  align-items: end;
+  min-height: clamp(10rem, 24vw, 20rem);
+  overflow: hidden;
+  border: 1px solid var(--about-line);
+  border-radius: 1.5rem;
+  background: var(--about-red-soft);
+}
+
+.oga-about-location[data-photo="false"] {
+  align-items: center;
+  min-height: clamp(9rem, 18vw, 15rem);
+}
+
+.oga-about-location[data-photo="false"] svg {
+  box-sizing: content-box;
+  padding: 0.75rem;
+  border-radius: 1rem;
+  background: var(--about-card);
+}
+
+.oga-about-location img {
+  object-fit: cover;
+}
+
+.oga-about-location-label {
+  z-index: 1;
+  display: flex;
+  gap: 0.875rem;
+  align-items: flex-start;
+  margin: clamp(1rem, 3vw, 2rem);
+}
+
+.oga-about-location-label svg {
+  flex: none;
+  color: var(--about-red);
+}
+
+.oga-about-location-label p:first-child {
+  font-weight: 750;
+}
+
+.oga-about-location-label p + p {
+  margin-top: 0.25rem;
+  color: var(--about-muted);
+}
+
+.oga-about-location[data-photo="true"] .oga-about-location-label {
+  padding: 0.75rem 1rem;
+  border-radius: 1rem;
+  background: var(--about-card);
+}
+
+.oga-about-location[data-office-photos="true"] {
+  display: grid;
+  min-height: 0;
+  background: var(--about-card);
+}
+
+.oga-about-office-team {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.oga-about-location[data-office-photos="true"] .oga-about-location-label {
+  align-items: center;
+  margin: 0;
+  padding: clamp(0.75rem, 2vw, 1.25rem);
+  border-top: 1px solid var(--about-line);
+}
+
+.oga-about-office-detail {
+  flex: none;
+  width: clamp(5rem, 15vw, 9rem);
+  height: auto;
+  border-radius: 0.75rem;
+}

@@ -1,13 +1,11 @@
 'use client';
 
-import { useEffect } from 'react';
-import {
-  getCartFromStorage,
-  getSharedCartImportReceipt,
-  saveCartToStorage,
-  saveSharedCartImportReceipt,
-} from './cart-storage';
+import { useEffect, useRef } from 'react';
+import { shouldSkipEmptyGuestCartFetch } from './cart-hydration-gate';
+import { getCartFromStorage, getSharedCartImportReceipt } from './cart-storage';
 import { createCartVisibilityWaiter } from './cart-visibility-waiter';
+import { reconcilePersistedWebSantaRecoveries } from './reconcile-persisted-santa-recovery';
+import { hasPersistedWebSantaRecovery } from './santa-recovery-storage';
 import { fetchSharedCartSnapshot } from './shared-cart-client';
 import {
   ADOPT_RETRY_BASE_MS,
@@ -23,11 +21,12 @@ import { planLegacyImport } from './shared-cart-reducer';
 import {
   ensureCartDeviceRevocationCleared,
   isCartDeviceRevocationPending,
-  markCartDeviceSessionActive,
   retireDeEnrolledCartDeviceSession,
 } from './shared-cart-session-revoke-client';
 import type { createCartSnapshotActions } from './shared-cart-snapshots';
 import { adoptTerminalSnapshotCache } from './shared-cart-terminal-adoption';
+import { stampSkippedEmptyGuestCartHint } from './stamp-skipped-empty-guest-cart-hint';
+import { syncCartSessionMarkers } from './sync-cart-session-markers';
 import { useCartLinkPolling } from './use-cart-link-polling';
 import type { SharedCartRuntime } from './use-shared-cart-runtime';
 
@@ -44,6 +43,7 @@ export function useCartLinkLifecycle(
     merchantSlug,
     sessionGeneration,
     enabled,
+    bindingPending,
     dispatch,
     setHydrated,
     setLinkPhase,
@@ -65,11 +65,19 @@ export function useCartLinkLifecycle(
     hydrateMissing,
     refreshNow,
   } = context;
-
+  // The first tenant binding fences the shell before it has a linked cart.
+  const previousSessionGenerationRef = useRef<number | null>(null);
   // Seed the cache, then adopt under a fenced session generation.
   // biome-ignore lint/correctness/useExhaustiveDependencies: hydrateMissing closes over refs and stable dispatch only; listing it would relink every render.
   useEffect(() => {
     linkRunRef.current += 1;
+    if (bindingPending) {
+      // Tenant binding is still resolving; stay suspended without retiring
+      // any stored device session until final enrollment is known.
+      setHydrated(false);
+      setLinkPhase('adopting');
+      return;
+    }
     if (!enabled) {
       retireDeEnrolledCartDeviceSession?.(merchantSlug, {
         hasCartId: stateRef.current.cartId !== null,
@@ -79,7 +87,10 @@ export function useCartLinkLifecycle(
       setLinkPhase('ready');
       return;
     }
-    if (merchantSlug) markCartDeviceSessionActive?.(merchantSlug);
+    const sessionTransitioned =
+      previousSessionGenerationRef.current !== null &&
+      previousSessionGenerationRef.current !== sessionGeneration;
+    previousSessionGenerationRef.current = sessionGeneration;
     const generation = sessionGeneration;
     let cancelled = false;
     let adoptRun = 0;
@@ -138,8 +149,9 @@ export function useCartLinkLifecycle(
     }
 
     async function adopt(attempt: number, run: number): Promise<void> {
-      if (cancelled || generationRef.current !== generation || run !== adoptRun)
-        return;
+      const isLive = () =>
+        !cancelled && generationRef.current === generation && run === adoptRun;
+      if (!isLive()) return;
       if (document.hidden) {
         visibility.wait(() => void adopt(attempt, run));
         return;
@@ -149,51 +161,70 @@ export function useCartLinkLifecycle(
           optionsRef.current.merchantSlug
         )) === false
       ) {
-        if (
-          cancelled ||
-          generationRef.current !== generation ||
-          run !== adoptRun
-        )
-          return;
+        if (!isLive()) return;
         retryAdopt(attempt, run);
         return;
       }
+      if (!isLive()) return;
+      if (
+        !sessionTransitioned &&
+        !hasPersistedWebSantaRecovery(merchantSlug) &&
+        shouldSkipEmptyGuestCartFetch({
+          merchantId,
+          merchantSlug,
+          cachedCount: cached.length,
+        })
+      ) {
+        stampSkippedEmptyGuestCartHint(merchantId);
+        adoptOutcomeRef.current = 'none';
+        dispatch({ generation, status: 'skipped', type: 'import/resolved' });
+        setLinkPhase('ready');
+        return;
+      }
+
       const result = await fetchSharedCartSnapshot(
         undefined,
         optionsRef.current.merchantSlug
       );
-      if (cancelled || generationRef.current !== generation || run !== adoptRun)
-        return;
-      if (result.ok && isTerminalCart(result.snapshot)) {
-        const adoption = adoptTerminalSnapshotCache(
-          merchantSlug,
-          result.snapshot
-        );
-        cached = adoption.cached;
-        if (adoption.kind === 'retry') {
-          retryAdopt(attempt, run);
-          return;
-        }
-        if (adoption.kind === 'provision') {
-          adoptOutcomeRef.current = 'expired';
-          await provision(attempt, run);
-          return;
-        }
-      }
+      if (!isLive()) return;
       if (result.ok) {
+        const snapshot = await reconcilePersistedWebSantaRecoveries(
+          optionsRef.current.merchantSlug,
+          result.snapshot,
+          isLive,
+          context.cookieEpochRef.current?.value
+        );
+        if (!isLive()) return;
+        if (isTerminalCart(snapshot)) {
+          const adoption = adoptTerminalSnapshotCache(merchantSlug, snapshot);
+          cached = adoption.cached;
+          if (adoption.kind === 'retry') {
+            retryAdopt(attempt, run);
+            return;
+          }
+          if (adoption.kind === 'provision') {
+            adoptOutcomeRef.current = 'expired';
+            await provision(attempt, run);
+            return;
+          }
+          syncCartSessionMarkers({ merchantId, merchantSlug, active: false });
+        }
         adoptOutcomeRef.current = 'session';
         lastFetchRef.current = Date.now();
-        dispatch({
-          generation,
-          snapshot: result.snapshot,
-          type: 'link/snapshot',
-        });
+        if (!isTerminalCart(snapshot)) {
+          syncCartSessionMarkers({
+            merchantId,
+            merchantSlug,
+            active: snapshot.lines.length > 0,
+          });
+        }
+        dispatch({ generation, snapshot, type: 'link/snapshot' });
         setLinkPhase('ready');
-        void hydrateMissing(result.snapshot);
-        if (!isTerminalCart(result.snapshot))
+        void hydrateMissing(snapshot);
+        if (!isTerminalCart(snapshot))
           importInitialDeviceCart(
             context,
-            result.snapshot,
+            snapshot,
             cached,
             generation,
             () => !cancelled && run === adoptRun
@@ -204,6 +235,12 @@ export function useCartLinkLifecycle(
         retryAdopt(attempt, run);
         return;
       }
+      syncCartSessionMarkers({
+        merchantId,
+        merchantSlug,
+        active: false,
+        preserveDeviceMarker: cached.length > 0,
+      });
       adoptOutcomeRef.current =
         result.code === 'not_found' ? 'bootstrap' : 'none';
       if (cached.length === 0) {
@@ -237,14 +274,14 @@ export function useCartLinkLifecycle(
       visibility.cancel();
       linkRunRef.current += 1;
     };
-  }, [enabled, merchantId, merchantSlug, sessionGeneration]);
+  }, [bindingPending, enabled, merchantId, merchantSlug, sessionGeneration]);
 
   useCartLinkPolling(context);
 
   // Foreground and focus refetch, coalesced with recent reads.
   // biome-ignore lint/correctness/useExhaustiveDependencies: refreshNow is ref-stable and reads the live generation; re-subscribing per generation is unnecessary.
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || bindingPending) return;
     const onVisibility = () => {
       if (!document.hidden) void refreshNow();
     };
@@ -255,6 +292,6 @@ export function useCartLinkLifecycle(
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('focus', onFocus);
     };
-  }, [enabled]);
+  }, [bindingPending, enabled]);
   return {};
 }

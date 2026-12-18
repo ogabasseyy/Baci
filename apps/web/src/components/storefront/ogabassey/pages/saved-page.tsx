@@ -1,107 +1,139 @@
 'use client';
-// Migrated from temp-source/components/SavedPage.tsx
-import { Heart, ShoppingCart } from 'lucide-react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import type React from 'react';
-import { useCart } from '@/hooks/cart';
-import { useMerchantSafe } from '@/hooks/use-merchant-client';
-import { asRoute } from '@/lib/routes';
-import { getStorefrontProductHref } from '@/lib/storefront-product-href';
-import { EmptyState } from '../components/empty-state';
-import { useV2Saved } from '../providers/v2-saved-context';
 
-export const SavedPage: React.FC = () => {
-  const { addToCart } = useCart();
-  const { savedItems, toggleSaved } = useV2Saved();
-  const router = useRouter();
-  const merchantContext = useMerchantSafe();
-  const basePath = merchantContext?.basePath || '';
-  const getHref = (path: string) => path.startsWith('http') ? path : `${basePath}${path}`;
+import { ArrowRight, Heart, Trash2 } from 'lucide-react';
+import Link from 'next/link';
+import { type ReactNode, useState } from 'react';
+import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
+import { useCustomerAuth } from '@/contexts/customer-auth-context';
+import { useMerchantSafe } from '@/hooks/use-merchant-client';
+import { asRoute, joinRouteBasePath } from '@/lib/routes';
+import { getStorefrontProductHref } from '@/lib/storefront-product-href';
+import { useV2Saved } from '../providers/v2-saved-context';
+import './saved-page.css';
+
+export function SavedPage({
+  accountWishlist,
+  initialView = 'device',
+}: {
+  accountWishlist: ReactNode;
+  initialView?: 'device' | 'account';
+}) {
+  const { isAuthenticated, isLoading } = useCustomerAuth();
+  const basePath = useMerchantSafe()?.basePath ?? '';
+  const { savedItems, toggleSaved, isHydrated } = useV2Saved();
+  const [view, setView] = useState(initialView);
+  const browseHref = asRoute(joinRouteBasePath(basePath, '/products'));
+  const wishlistHref = joinRouteBasePath(basePath, '/wishlist?view=account');
+  const loginHref = asRoute(
+    `${joinRouteBasePath(basePath, '/account/login')}?${new URLSearchParams({ redirect: wishlistHref })}`
+  );
 
   return (
-    <div className="min-h-screen bg-white pb-24 pt-4 flex flex-col">
-      <div className="max-w-[1400px] mx-auto px-4 md:px-6 w-full flex-1 flex flex-col">
-        <h1 className="text-2xl font-bold text-gray-900 mb-6 flex items-center gap-2 shrink-0">
-          <Heart className="text-red-600 fill-red-600" />
-          Saved Items
-        </h1>
+    <div className="oga-wishlist">
+      <header className="oga-wishlist-heading">
+        <div>
+          <h1>Your Wish List</h1>
+          <p>
+            Keep the products you like together for when you’re ready to shop.
+          </p>
+        </div>
+        {view === 'device' && isHydrated && (
+          <span className="oga-wishlist-count" aria-live="polite">
+            {savedItems.length} saved{' '}
+            {savedItems.length === 1 ? 'item' : 'items'}
+          </span>
+        )}
+      </header>
 
-        {savedItems.length === 0 ? (
-          <div className="flex-1 flex items-center justify-center">
-            <EmptyState
-              variant="saved"
-              title="No saved items yet"
-              description="Tap the heart icon on products you like to add them to your wishlist for later."
-              actionLabel="Start Shopping"
-              actionLink={getHref('/')}
-            />
-          </div>
+      <div
+        className="oga-wishlist-switch"
+        role="group"
+        aria-label="Choose wish list"
+      >
+        <button
+          type="button"
+          aria-pressed={view === 'device'}
+          onClick={() => setView('device')}
+        >
+          Saved on this device
+        </button>
+        <button
+          type="button"
+          aria-pressed={view === 'account'}
+          onClick={() => setView('account')}
+        >
+          Account wishlist
+        </button>
+      </div>
+
+      {view === 'account' ? (
+        isAuthenticated ? (
+          <div className="oga-wishlist-account">{accountWishlist}</div>
         ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
-            {savedItems.map((product) => (
-              <div
-                key={product.id}
-                className="bg-white border border-gray-100 rounded-2xl p-3 md:p-4 shadow-sm hover:shadow-xl transition-all duration-300 group flex flex-col relative"
+          <section className="oga-wishlist-state" aria-label="Account wishlist">
+            {isLoading ? (
+              <p role="status">Loading your account…</p>
+            ) : (
+              <>
+                <h2>Sign in to view account saves</h2>
+                <Link href={loginHref} className="oga-wishlist-cta">
+                  Sign in
+                </Link>
+              </>
+            )}
+          </section>
+        )
+      ) : !isHydrated ? (
+        <p className="oga-wishlist-state" role="status">
+          Loading saved items…
+        </p>
+      ) : savedItems.length === 0 ? (
+        <section
+          className="oga-wishlist-state"
+          aria-labelledby="oga-wishlist-empty"
+        >
+          <Heart size={28} aria-hidden="true" />
+          <h2 id="oga-wishlist-empty">No saved items yet</h2>
+          <p>Tap the heart on a product to save it here.</p>
+          <Link href={browseHref} className="oga-wishlist-cta">
+            Browse products <ArrowRight size={17} aria-hidden="true" />
+          </Link>
+        </section>
+      ) : (
+        <ul className="oga-wishlist-grid" aria-label="Saved products">
+          {savedItems.map((product) => (
+            <li className="oga-wishlist-card" key={product.id}>
+              <Link
+                href={getStorefrontProductHref(product, basePath)}
+                prefetch={false}
+                className="oga-wishlist-product"
               >
-                <Link
-                  href={asRoute(
-                    getStorefrontProductHref(product, basePath)
-                  )}
-                  className="absolute inset-0 z-0"
-                />
-
-                <div className="ogabassey-product-card-image-surface relative aspect-square mb-3 bg-gray-50 rounded-xl flex items-center justify-center overflow-hidden z-10 pointer-events-none">
-                  <img
+                <div className="oga-wishlist-image ogabassey-product-card-image-surface">
+                  <CdnFormatImage
                     src={product.image}
-                    alt={product.name}
-                    className="w-3/4 h-3/4 object-contain mix-blend-multiply"
+                    alt=""
+                    fill
+                    sizes="(max-width: 767px) 50vw, (max-width: 1023px) 33vw, 25vw"
                   />
                 </div>
-
-                <div className="flex flex-col flex-1 pointer-events-none">
-                  <h3 className="font-bold text-gray-900 mb-1 truncate text-sm md:text-base">
-                    {product.name}
-                  </h3>
-                  <p className="text-gray-500 text-xs mb-3 line-clamp-2 hidden md:block">
-                    {product.description}
-                  </p>
-
-                  <div className="mt-auto flex items-center justify-between">
-                    <span className="text-red-600 font-bold text-sm md:text-lg">
-                      {product.price}
-                    </span>
-                  </div>
+                <div className="oga-wishlist-product-info">
+                  {product.category && <p>{product.category}</p>}
+                  <h2>{product.name}</h2>
+                  <strong>{product.price}</strong>
                 </div>
-
-                <div className="mt-3 z-20 flex gap-2">
-                  <button type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      if (addToCart(product as any, 1) === 'rejected') {
-                        return;
-                      }
-                      router.push(asRoute(getHref('/cart')));
-                    }}
-                    className="flex-1 bg-gray-900 text-white text-[10px] md:text-xs font-bold py-2 md:py-2.5 rounded-lg hover:bg-red-600 transition-colors flex items-center justify-center gap-1.5"
-                  >
-                    <ShoppingCart size={14} /> Add
-                  </button>
-                  <button type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      toggleSaved(product);
-                    }}
-                    className="p-2 border border-gray-200 rounded-lg hover:border-red-200 hover:bg-red-50 text-red-600 transition-colors flex items-center justify-center"
-                  >
-                    <Heart size={16} className="fill-current" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+              </Link>
+              <button
+                type="button"
+                aria-label={`Remove ${product.name} from wishlist`}
+                className="oga-wishlist-remove"
+                onClick={() => toggleSaved(product)}
+              >
+                <Trash2 size={17} aria-hidden="true" /> Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
-};
+}

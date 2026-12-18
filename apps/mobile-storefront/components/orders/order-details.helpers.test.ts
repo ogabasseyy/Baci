@@ -1,6 +1,9 @@
 import { describe, expect, it } from '@jest/globals';
 import type { RawOrderDetails } from './OrderDetailsScreen.types';
-import { mapOrderDetails } from './order-details.helpers';
+import {
+  mapOrderDetails,
+  mergeOrderRealtimeUpdate,
+} from './order-details.helpers';
 
 describe('mapOrderDetails', () => {
   it('preserves order item condition and variant labels from the order row', () => {
@@ -90,5 +93,47 @@ describe('mapOrderDetails', () => {
         variant_name: undefined,
       })
     );
+  });
+});
+
+describe('mergeOrderRealtimeUpdate', () => {
+  it('merges updated payment balances and status from realtime payloads', () => {
+    const existing = mapOrderDetails({
+      id: 'order-1',
+      order_number: 'ORD-1',
+      shipping_status: 'pending',
+      subtotal: 100000,
+      shipping_fee: 0,
+      tax_amount: 0,
+      discount_amount: 0,
+      total: 100000,
+      amount_paid: 0,
+      wallet_amount_used: 0,
+      payment_method: 'bank_transfer',
+      payment_status: 'unpaid',
+      created_at: '2026-12-10T19:23:46.333Z',
+      updated_at: '2026-12-10T19:23:46.333Z',
+      shipping_address: {
+        name: 'Customer',
+        phone: '08000000000',
+        address: '1 Test Street',
+        city: 'Ikeja',
+        state: 'Lagos',
+      },
+      order_items: [],
+    } as unknown as RawOrderDetails);
+
+    const merged = mergeOrderRealtimeUpdate(existing, {
+      id: 'order-1',
+      payment_status: 'partially_paid',
+      amount_paid: '40000.00' as unknown as number,
+      wallet_amount_used: 10000,
+      updated_at: '2026-12-10T20:00:00.000Z',
+    });
+
+    expect(merged.payment_status).toBe('partially_paid');
+    expect(merged.amount_paid).toBe(40000);
+    expect(merged.wallet_amount_used).toBe(10000);
+    expect(merged.total).toBe(100000);
   });
 });

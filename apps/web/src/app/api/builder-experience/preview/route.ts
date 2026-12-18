@@ -1,9 +1,11 @@
 import type { NextRequest } from 'next/server';
+import { BUILDER_PILOT_MCP_ORIGIN } from '@/lib/builder-connector/resource';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
 import { requireExperienceOwner } from '@/lib/experience/authorization';
 import { getExperienceOwnerRuntime } from '@/lib/experience/owner-runtime';
 import { getMerchantForApiRequest } from '@/lib/get-merchant-for-api-request';
+import { createScopedClient } from '@/lib/supabase/scoped';
 import { createClient } from '@/lib/supabase/server';
 import {
   experiencePreviewInput,
@@ -17,6 +19,9 @@ const headers = {
 };
 export async function GET(request?: NextRequest) {
   try {
+    // Status is cookie-only. Never let mixed credentials silently select a
+    // different account. A preview ticket is valid only for the launch POST.
+    if (request?.headers.has('authorization')) throw Error('UNAUTHORIZED');
     const supabase = await createClient();
     const { data, error } = await supabase.auth.getUser();
     if (error || !data.user) throw Error('UNAUTHORIZED');
@@ -29,6 +34,14 @@ export async function GET(request?: NextRequest) {
         { status: 405, headers }
       );
 
+    const runtime = getExperienceOwnerRuntime();
+    if (
+      process.env.BUILDER_PRIVATE_PILOT === '1' &&
+      !runtime?.assertPreviewScope
+    ) {
+      return Response.json({ active: false }, { status: 503, headers });
+    }
+    await runtime?.assertPreviewScope?.(parsed.data.merchantId, data.user.id);
     const merchant = await getMerchantForApiRequest(supabase, data.user.id, {
       requestedMerchantId: parsed.data.merchantId,
     });
@@ -45,6 +58,7 @@ export async function GET(request?: NextRequest) {
       .from('experience_preview_bindings')
       .select('id')
       .eq('merchant_id', ctx.merchantId)
+      .eq('actor_user_id', ctx.actorUserId)
       .eq('id', parsed.data.bindingId)
       .maybeSingle();
     if (owned.error || !owned.data) throw Error('NOT_FOUND');
@@ -60,15 +74,25 @@ export async function GET(request?: NextRequest) {
   }
 }
 export async function POST(request: NextRequest) {
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.getUser();
-  if (error || !data.user)
-    return Response.json(
-      { error: 'Sign in to preview.' },
-      { status: 401, headers }
-    );
+  const ticketed = request.headers.has('authorization');
+  const unauthorized = () =>
+    Response.json({ error: 'Sign in to preview.' }, { status: 401, headers });
+  if (
+    ticketed &&
+    (process.env.BUILDER_PRIVATE_PILOT !== '1' ||
+      request.nextUrl.origin !== BUILDER_PILOT_MCP_ORIGIN ||
+      request.headers.has('origin') ||
+      request.headers.has('cookie'))
+  )
+    return unauthorized();
+  const session = ticketed ? null : await createClient();
+  const user = session ? await session.auth.getUser() : null;
+  if (!ticketed && (user?.error || !user?.data.user)) return unauthorized();
   const runtime = getExperienceOwnerRuntime();
-  if (!runtime)
+  if (
+    !runtime ||
+    (process.env.BUILDER_PRIVATE_PILOT === '1' && !runtime.assertPreviewScope)
+  )
     return Response.json(
       { error: 'Private preview is not installed.' },
       { status: 503, headers }
@@ -84,6 +108,26 @@ export async function POST(request: NextRequest) {
       { status: 400, headers }
     );
   try {
+    const ticket = /^Bearer ([^\s,]+)$/.exec(
+      request.headers.get('authorization') ?? ''
+    )?.[1];
+    const grant =
+      ticketed && ticket
+        ? await runtime.redeemPreviewTicket?.(ticket, parsed.data)
+        : undefined;
+    if (ticketed && !grant) return unauthorized();
+    const supabase = grant ? createScopedClient(grant.token) : session;
+    if (!supabase) return unauthorized();
+    const auth = grant ? await supabase.auth.getUser(grant.token) : user;
+    if (!auth) return unauthorized();
+    const { data, error } = auth;
+    if (
+      error ||
+      !data.user ||
+      (grant && grant.identity.actorUserId !== data.user.id)
+    )
+      return unauthorized();
+    await runtime.assertPreviewScope?.(parsed.data.merchantId, data.user.id);
     const merchant = await getMerchantForApiRequest(supabase, data.user.id, {
       requestedMerchantId: parsed.data.merchantId,
     });
@@ -98,12 +142,22 @@ export async function POST(request: NextRequest) {
           supabase,
           merchantId: merchant.merchantId,
           requestOrigin: request.nextUrl.origin,
+          ...(grant ? { identity: grant.identity } : {}),
         },
         parsed.data
       ),
       { headers }
     );
-  } catch {
+  } catch (error) {
+    if (
+      ticketed &&
+      error instanceof Error &&
+      (error.message === 'PREVIEW_WARMING' || error.message === 'PREVIEW_BUSY')
+    )
+      return Response.json(
+        { error: 'Retry preview shortly.' },
+        { status: 503, headers }
+      );
     return Response.json(
       { error: 'Preview unavailable.' },
       { status: 403, headers }

@@ -133,7 +133,9 @@ describe('generateQuizDraft', () => {
   it('throws before calling the API when no topics are provided', async () => {
     await expect(
       generateQuizDraft({ ...validGenerationInput(), topics: [] })
-    ).rejects.toThrow('Add at least one quiz topic before generating.');
+    ).rejects.toThrow(
+      'Add at least one quiz topic or custom question before generating.'
+    );
     expect(mockApiPost).not.toHaveBeenCalled();
   });
 

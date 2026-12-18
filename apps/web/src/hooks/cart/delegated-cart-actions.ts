@@ -5,17 +5,23 @@ import type { RefObject } from 'react';
 import type { Product } from '@/lib/products';
 import type { AddToCartOptions, SharedCartDisplayItem } from './cart-types';
 import { planDelegatedAddQuantity } from './delegated-add-preflight';
+import { type PendingCartAdds, planVariantAdd } from './plan-variant-add';
 import {
   delegatedLineTarget,
   planGroupDealVoid,
 } from './storefront-cart-delegation';
 import type { useSharedCart } from './use-shared-cart';
+import { isCartItemAssuranceEligible } from './use-storefront-cart-negotiation-handlers';
+
+export type { PendingCartAdds } from './plan-variant-add';
 
 /** Routes canonical edits and invalidates proportional group deals in queue order. */
 export function createDelegatedCartActions(
   shared: Pick<
     ReturnType<typeof useSharedCart>,
     | 'cart'
+    | 'cartCurrency'
+    | 'ownCart'
     | 'repriceLine'
     | 'removeFromCart'
     | 'updateQuantity'
@@ -24,8 +30,12 @@ export function createDelegatedCartActions(
     | 'toggleAssurance'
   >,
   cartWideNegotiationActiveRef: RefObject<boolean>,
-  setCartWideNegotiationActive: (active: boolean) => void
+  setCartWideNegotiationActive: (active: boolean) => void,
+  pending: PendingCartAdds = new WeakMap()
 ) {
+  // Every decision here issues commands, so it reads this tab's own lines
+  // and never a sibling tab's display-only preview.
+  const commandCart = shared.ownCart ?? shared.cart;
   // Group-deal voiding for delegated edits (see planGroupDealVoid):
   // reprices every negotiated server line except the edit's own target.
   const voidDelegatedGroupDeal = (
@@ -34,7 +44,7 @@ export function createDelegatedCartActions(
   ) => {
     if (!cartWideNegotiationActiveRef.current) return;
     for (const line of planGroupDealVoid(
-      shared.cart,
+      commandCart,
       exceptCartItemId,
       quantityOverrides
     )) {
@@ -47,7 +57,7 @@ export function createDelegatedCartActions(
     cartItemIdOrProductId: string,
     variantId?: string
   ): SharedCartDisplayItem | null =>
-    delegatedLineTarget(shared.cart, cartItemIdOrProductId, variantId);
+    delegatedLineTarget(commandCart, cartItemIdOrProductId, variantId);
 
   const removeFromCart = (
     cartItemIdOrProductId: string,
@@ -92,7 +102,7 @@ export function createDelegatedCartActions(
     return;
   };
   const applyNegotiatedPrice = (cartItemId: string, newPrice: number) => {
-    const target = shared.cart.find((line) => line.cartItemId === cartItemId);
+    const target = commandCart.find((line) => line.cartItemId === cartItemId);
     const wasGroupActive = cartWideNegotiationActiveRef.current;
     // Individual-line negotiation — not a group deal.
     setCartWideNegotiationActive(false);
@@ -100,7 +110,7 @@ export function createDelegatedCartActions(
     // A previously active group deal clears from the other lines first so
     // only this line keeps a negotiation, mirroring the legacy reset.
     if (wasGroupActive) {
-      for (const line of shared.cart) {
+      for (const line of commandCart) {
         if (line.cartItemId === cartItemId) continue;
         if (
           line.negotiatedPrice === undefined &&
@@ -112,10 +122,13 @@ export function createDelegatedCartActions(
       }
     }
     shared.repriceLine(target, newPrice);
+    if (target.hasAssurance && !isCartItemAssuranceEligible(target, newPrice)) {
+      shared.toggleAssurance(target.cartItemId);
+    }
     return;
   };
   const clearNegotiatedPrice = (cartItemId: string) => {
-    const target = shared.cart.find((line) => line.cartItemId === cartItemId);
+    const target = commandCart.find((line) => line.cartItemId === cartItemId);
     setCartWideNegotiationActive(false);
     if (target) shared.repriceLine(target);
     return;
@@ -124,14 +137,18 @@ export function createDelegatedCartActions(
     // The server has no group-deal operation, so the provider distributes
     // the agreed total proportionally as per-line server reprices — the
     // same ratio math as the legacy path, confirmed line by line.
-    const currentTotal = shared.cart.reduce((sum, item) => {
+    const currentTotal = commandCart.reduce((sum, item) => {
       const price = item.negotiatedPrice ?? item.price;
       return sum + price * item.quantity;
     }, 0);
     if (currentTotal <= 0) return;
     const ratio = newTotal / currentTotal;
-    for (const line of shared.cart) {
-      shared.repriceLine(line, (line.negotiatedPrice ?? line.price) * ratio);
+    for (const line of commandCart) {
+      const nextPrice = (line.negotiatedPrice ?? line.price) * ratio;
+      shared.repriceLine(line, nextPrice);
+      if (line.hasAssurance && !isCartItemAssuranceEligible(line, nextPrice)) {
+        shared.toggleAssurance(line.cartItemId);
+      }
     }
     setCartWideNegotiationActive(true);
     return;
@@ -155,16 +172,29 @@ export function createDelegatedCartActions(
       // the shared hook; it must not void the group deal on its way
       // out, and the provider must not announce it as added.
       const sendQuantity = planDelegatedAddQuantity(
-        shared.cart,
+        commandCart,
         product,
         quantity,
         options,
-        cartWideNegotiationActiveRef.current
+        cartWideNegotiationActiveRef.current,
+        shared.cartCurrency
       );
       if (sendQuantity <= 0) return 0;
+      const record = planVariantAdd(
+        pending,
+        commandCart,
+        product,
+        sendQuantity,
+        options
+      );
+      if (!record) return 0;
       voidDelegatedGroupDeal();
-      shared.addToCart(product, sendQuantity, options);
-      return sendQuantity;
+      // Reserve only after dispatch returns. Disabled, capped or throwing
+      // commands must never consume headroom.
+      const sent = shared.addToCart(product, sendQuantity, options);
+      if (!Number.isSafeInteger(sent) || sent <= 0) return 0;
+      record(sent);
+      return sent;
     },
     clearCart() {
       setCartWideNegotiationActive(false);

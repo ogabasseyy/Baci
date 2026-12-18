@@ -129,6 +129,7 @@ export default function ReceiptsScreen() {
             onRetry={() => {
               void refetch();
             }}
+            previewDocumentKind={preview.documentKind}
             previewHtml={preview.html}
             searchQuery={searchQuery}
           />

@@ -4,9 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { ProductIndexCard } from './product-index-card';
 import { makeProduct } from './product-index-card.test-fixtures';
 
-vi.mock('next/image', () => ({
-  default: ({ alt, src }: { alt: string; src: string }) => (
-    // biome-ignore lint/performance/noImgElement: test stub for next/image
+vi.mock('@/components/storefront/cdn-format-image', () => ({
+  CdnFormatImage: ({ alt, src }: { alt: string; src: string }) => (
+    // biome-ignore lint/performance/noImgElement: test stub for CdnFormatImage
     <img alt={alt} src={src} />
   ),
 }));
@@ -167,7 +167,7 @@ describe('ProductIndexCard', () => {
     );
 
     const href = screen
-      .getByRole('link', { name: 'Choose iPhone 13 Pro to buy' })
+      .getByRole('link', { name: 'Buy iPhone 13 Pro' })
       .getAttribute('href');
     expect(href).toContain('offer_id=o1');
     expect(href).not.toContain('condition=');
@@ -192,10 +192,10 @@ describe('ProductIndexCard', () => {
     );
 
     expect(
-      screen.getByRole('link', { name: 'Choose iPhone 13 Pro to buy' })
+      screen.getByRole('link', { name: 'Buy iPhone 13 Pro' })
     ).toHaveAttribute('href', expect.stringContaining('condition=used'));
     expect(
-      screen.getByRole('link', { name: 'Choose iPhone 13 Pro to buy' })
+      screen.getByRole('link', { name: 'Buy iPhone 13 Pro' })
     ).toHaveAttribute('href', expect.stringContaining('match_base=1'));
   });
 
@@ -239,7 +239,7 @@ it('shows modern search text and separate compare and purchase actions', () => {
     screen.getByRole('button', { name: 'Compare' }).closest('a')
   ).toBeNull();
   expect(
-    screen.getByRole('link', { name: 'Choose iPhone 13 Pro to buy' })
+    screen.getByRole('link', { name: 'Options for iPhone 13 Pro' })
   ).toHaveAttribute('href', expect.stringContaining('v1'));
 });
 
@@ -249,17 +249,20 @@ it.each([
     product: { variant_model: 'legacy' as const, has_condition_offers: false },
     match: { variantId: 'v1' },
     expected: 'Options',
+    expectedName: 'Options for iPhone 13 Pro',
   },
   {
     label: 'plain product without a match',
     product: { variant_model: 'legacy' as const, has_condition_offers: false },
     match: undefined,
     expected: 'Buy',
+    expectedName: 'Buy iPhone 13 Pro',
   },
 ])('labels the card action $expected for a $label', ({
   product,
   match,
   expected,
+  expectedName,
 }) => {
   render(
     <ProductIndexCard
@@ -281,7 +284,7 @@ it.each([
       })}
     />
   );
-  expect(
-    screen.getByRole('link', { name: 'Choose iPhone 13 Pro to buy' })
-  ).toHaveTextContent(expected);
+  expect(screen.getByRole('link', { name: expectedName })).toHaveTextContent(
+    expected
+  );
 });

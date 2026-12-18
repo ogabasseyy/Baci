@@ -1,4 +1,7 @@
-import type { OrderPaymentAccountLike } from '@baci/shared';
+import {
+  type OrderPaymentAccountLike,
+  toCustomerFacingOrderAccountProvider,
+} from '@baci/shared';
 
 interface TrackingPaymentAccountRow {
   account_number: unknown;
@@ -43,7 +46,9 @@ export function mapTrackingPaymentAccounts(
       account_number: candidate.account_number,
       bank_name: asNullableString(candidate.bank_name),
       account_name: asNullableString(candidate.account_name),
-      provider: asNullableString(candidate.provider),
+      provider: toCustomerFacingOrderAccountProvider(
+        asNullableString(candidate.provider)
+      ),
       assignment_customer_email_source: asNullableString(
         candidate.assignment_customer_email_source
       ),

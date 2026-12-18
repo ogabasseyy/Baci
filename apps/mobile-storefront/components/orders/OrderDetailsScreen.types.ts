@@ -14,6 +14,13 @@ export interface OrderItem {
 
 export interface OrderDetails {
   id: string;
+  customer_id?: string | null;
+  merchant_id?: string | null;
+  customer_email?: string | null;
+  customer_name?: string | null;
+  customer_phone?: string | null;
+  currency?: string | null;
+  delivery_method?: string | null;
   order_number: string;
   shipping_status: string;
   subtotal: number;
@@ -21,10 +28,13 @@ export interface OrderDetails {
   tax_amount: number;
   discount_amount: number;
   total: number;
+  amount_paid?: number | null;
+  wallet_amount_used?: number | null;
   payment_method: string;
   payment_status: string;
   created_at: string;
   updated_at: string;
+  cancelled_at?: string | null;
   shipping_address: {
     name: string;
     phone: string;
@@ -33,6 +43,7 @@ export interface OrderDetails {
     state: string;
   };
   tracking_number?: string;
+  tracking_token?: string | null;
   shipping_provider?: string;
   notes?: string;
   items: OrderItem[];

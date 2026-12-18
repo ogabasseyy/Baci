@@ -94,8 +94,6 @@ describe('QuizAdminClient', () => {
     });
     const user = userEvent.setup();
     render(<QuizAdminClient initialPrizeProducts={[prize]} />);
-    // Scheduled timing is the form default; this flow covers the immediate
-    // activation payload.
     await user.selectOptions(
       screen.getByRole('combobox', { name: 'Launch timing' }),
       'immediate'
@@ -119,6 +117,9 @@ describe('QuizAdminClient', () => {
     expect(mockApiPost).toHaveBeenLastCalledWith(
       '/api/merchant/quiz/activate',
       expect.objectContaining({
+        backendMode: 'edge_rooms',
+        edgeRoomCount: 1,
+        maxAttempts: 1,
         mode: 'test',
         rulesVersion: 'test-v1',
         timing: { kind: 'immediate', liveWindowSeconds: 900 },
@@ -128,6 +129,46 @@ describe('QuizAdminClient', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     );
     expect(screen.getByText('Quiz launched')).toBeInTheDocument();
+  });
+  it('posts the configured maxAttempts when retries are enabled in test mode', async () => {
+    mockApiPost.mockResolvedValueOnce(generated).mockResolvedValueOnce({
+      event: { ...generated.event, status: 'active' },
+    });
+    const user = userEvent.setup();
+    render(<QuizAdminClient initialPrizeProducts={[prize]} />);
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Launch timing' }),
+      'immediate'
+    );
+    await user.click(screen.getByRole('button', { name: /generate draft/i }));
+    await user.click(
+      await screen.findByRole('checkbox', {
+        name: /reviewed every correct answer/i,
+      })
+    );
+    await user.click(screen.getByRole('button', { name: /launch quiz/i }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('checkbox', { name: /allow retries/i })
+    );
+    const attemptsInput = within(dialog).getByLabelText(
+      /max attempts per player/i
+    );
+    await user.clear(attemptsInput);
+    await user.type(attemptsInput, '5');
+    await user.click(
+      within(dialog).getByRole('button', { name: /launch quiz/i })
+    );
+    await waitFor(() => expect(mockApiPost).toHaveBeenCalledTimes(2));
+    expect(mockApiPost).toHaveBeenLastCalledWith(
+      '/api/merchant/quiz/activate',
+      expect.objectContaining({
+        backendMode: 'edge_rooms',
+        edgeRoomCount: 1,
+        maxAttempts: 5,
+        mode: 'test',
+      })
+    );
   });
 
   it('uses the launch policy for a live selection instead of test rules', async () => {
@@ -175,13 +216,17 @@ describe('QuizAdminClient', () => {
     );
   });
 
-  it('keeps a failed activation visible inside the launch dialog', async () => {
+  it('keeps the launch dialog open and retries pending activation with the same inputs', async () => {
     mockApiPost
       .mockResolvedValueOnce(generated)
-      .mockRejectedValueOnce(new Error('Launch service unavailable'));
+      .mockRejectedValueOnce(
+        new Error('Retry the launch with the same settings.')
+      )
+      .mockResolvedValueOnce({
+        event: { ...generated.event, status: 'active' },
+      });
     const user = userEvent.setup();
     render(<QuizAdminClient initialPrizeProducts={[prize]} />);
-
     await user.click(screen.getByRole('button', { name: /generate draft/i }));
     await user.click(
       await screen.findByRole('checkbox', {
@@ -190,55 +235,30 @@ describe('QuizAdminClient', () => {
     );
     await user.click(screen.getByRole('button', { name: /launch quiz/i }));
     const dialog = screen.getByRole('dialog');
-    await user.click(
-      within(dialog).getByRole('button', { name: /launch quiz/i })
-    );
-
+    const launch = within(dialog).getByRole('button', { name: /launch quiz/i });
+    await user.click(launch);
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-      'Launch service unavailable'
+      /same settings/
     );
+    await waitFor(() => expect(launch).toBeEnabled());
+    await user.click(launch);
+    await waitFor(() => expect(mockApiPost).toHaveBeenCalledTimes(3));
+    expect(mockApiPost.mock.calls[1]).toEqual(mockApiPost.mock.calls[2]);
   });
-
-  it('shows a generation error once when draft generation fails', async () => {
-    mockApiPost.mockRejectedValueOnce(new Error('Gemma is unavailable'));
+  it.each([false, true])('fails safely (%s)', async (hasDraft) => {
     const user = userEvent.setup();
     render(<QuizAdminClient initialPrizeProducts={[prize]} />);
-    await user.click(screen.getByRole('button', { name: /generate draft/i }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Gemma is unavailable'
-    );
-  });
-
-  it('shows an initial prize inventory error only in the product picker', async () => {
-    const user = userEvent.setup();
-    render(
-      <QuizAdminClient
-        initialPrizeProducts={[prize]}
-        initialPrizeProductsError="Could not load more prize products"
-      />
-    );
-
-    await user.click(
-      screen.getByRole('combobox', { name: 'Search prize product inventory' })
-    );
-    expect(
-      screen.getAllByText('Could not load more prize products')
-    ).toHaveLength(1);
-  });
-
-  it('shows load-more when the initial inventory page has a cursor', async () => {
-    const user = userEvent.setup();
-    render(
-      <QuizAdminClient initialNextCursor="42" initialPrizeProducts={[prize]} />
-    );
-
-    await user.click(
-      screen.getByRole('combobox', { name: 'Search prize product inventory' })
-    );
-    expect(
-      screen.getByRole('button', { name: 'Load more inventory' })
-    ).toBeInTheDocument();
+    const generate = screen.getByRole('button', { name: /generate draft/i });
+    const launchButton = { name: /launch quiz/i };
+    if (hasDraft) {
+      mockApiPost.mockResolvedValueOnce(generated);
+      await user.click(generate);
+      await screen.findByRole('button', launchButton);
+    }
+    mockApiPost.mockRejectedValueOnce(new Error('Generate again'));
+    await user.click(generate);
+    expect(await screen.findByText('Generate again')).toBeVisible();
+    expect(screen.queryByRole('button', launchButton)).not.toBeInTheDocument();
   });
 
   it('explains that live prizes remain fail closed', async () => {

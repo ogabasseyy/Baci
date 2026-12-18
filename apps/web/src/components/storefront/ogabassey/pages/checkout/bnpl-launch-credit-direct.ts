@@ -1,10 +1,15 @@
-import { openCreditDirectCheckout } from '@/lib/credit-direct-client';
+import {
+  type CreditDirectFailureDiagnostics,
+  openCreditDirectCheckout,
+} from '@/lib/credit-direct-client';
+import { getBnplRemainingAmount } from '@/lib/klump-utils';
 import { apiPost } from '@/lib/api-client';
 import {
     clearCreditDirectPopupMarker,
     writeCreditDirectPopupMarker,
 } from './credit-direct-popup-return';
 import { captureCreditDirectClientCompletion } from './credit-direct-client-completion';
+import { captureCreditDirectInitFailed } from './capture-credit-direct-init-failed';
 import {
     bridgeOpenedAttemptError,
     notifyNativeBnplClose,
@@ -35,7 +40,7 @@ export async function launchCreditDirectCheckout({
     setErrorMessage,
     setCreditDirectPopupMarker,
 }: BnplLaunchOrderContext): Promise<void> {
-    const normalizedAmount = Number(order.total);
+    const normalizedAmount = getBnplRemainingAmount(order);
     if (!Number.isFinite(normalizedAmount) || normalizedAmount <= 0) {
         throw new Error('Invalid order total for Credit Direct checkout.');
     }
@@ -47,6 +52,8 @@ export async function launchCreditDirectCheckout({
     // New attempt: a later SDK error bridges to native only once
     // onPopup proves this attempt's provider flow opened.
     providerOpenedLaunchKeyRef.current = null;
+    let popupOpened = false;
+    let failureDetails: CreditDirectFailureDiagnostics | undefined;
 
     await openCreditDirectCheckout({
         merchantSlug: slug,
@@ -82,6 +89,7 @@ export async function launchCreditDirectCheckout({
             setCreditDirectPopupMarker(marker);
         },
         onPopup: async ({ checkoutTransactionId, sessionId }) => {
+            popupOpened = true;
             // The popup opened: confirm the provider flow to native
             // before persisting anything else.
             providerOpenedLaunchKeyRef.current = launchKey;
@@ -125,6 +133,9 @@ export async function launchCreditDirectCheckout({
                 setErrorMessage('Payment cancelled. Please try again.');
             }, 0);
         },
+        onFailureDetails: (details) => {
+            failureDetails = details;
+        },
         onError: (error) => {
             clearCreditDirectPopupMarker(order.id);
             setCreditDirectPopupMarker(null);
@@ -139,6 +150,18 @@ export async function launchCreditDirectCheckout({
             ) {
                 clearPaymentLaunch(paymentLaunchKeyRef);
                 return;
+            }
+            if (!popupOpened) {
+                captureCreditDirectInitFailed({
+                    amount: normalizedAmount,
+                    currency: order.currency ?? undefined,
+                    merchantSlug: slug,
+                    orderId: order.id,
+                    orderNumber: order.order_number ?? undefined,
+                    reason: error,
+                    source: 'bnpl_launcher',
+                    ...(failureDetails ?? {}),
+                });
             }
             clearPaymentLaunch(paymentLaunchKeyRef);
             console.error('Credit Direct Error:', error);

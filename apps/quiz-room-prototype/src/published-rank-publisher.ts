@@ -1,0 +1,300 @@
+import { createHash } from 'node:crypto';
+import type { LiveRankIndexEngine } from './live-rank';
+import {
+  buildPublishedRankDirectory,
+  RANK_DIRECTORY_FANOUT,
+} from './published-rank-directory';
+import {
+  type PublishedRankLedger,
+  type PublishedRankProjection,
+  RANK_MANIFEST_LANES,
+  type RankProjectionNamespace,
+  rankComponentLane,
+  toPublishedRankEntry,
+  toPublishedRankLedger,
+} from './published-rank-projection';
+import {
+  ensureRankProjectionOutbox,
+  type ReadRankPart,
+  readRankSourcePart,
+  resolveRankProjectionPayload,
+} from './rank-projection-outbox';
+import {
+  advanceRankRenewal,
+  inRankWriteBatches,
+  MAX_PARTS_PER_ALARM,
+  RANK_LANE_EXPIRY_MS,
+  RANK_RENEW_MS,
+  stageRankReplica,
+} from './rank-projection-transfer';
+import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
+
+interface JournalRow extends SqlRow {
+  current_json: string | null;
+  pending_json: string | null;
+  renewed_at_ms: number;
+  renew_cursor: number | null;
+}
+
+interface VersionRow extends SqlRow {
+  part_key: string;
+  version: number;
+  fingerprint: string | null;
+}
+
+type ProjectionSource = ReturnType<LiveRankIndexEngine['getProjectionSource']>;
+export class PublishedRankPublisher {
+  private initialized = false;
+  constructor(
+    private readonly db: RoomStorageBackend,
+    private readonly replicas: RankProjectionNamespace,
+    private readonly readPart: ReadRankPart = readRankSourcePart(db)
+  ) {}
+
+  private initialize() {
+    if (this.initialized) return;
+    ensureRankProjectionOutbox(this.db);
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS live_rank_projection_journal(
+        event_id TEXT PRIMARY KEY, current_json TEXT, pending_json TEXT,
+        renewed_at_ms INTEGER NOT NULL DEFAULT 0, renew_cursor INTEGER
+      ) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS live_rank_projection_versions(
+        event_id TEXT NOT NULL, part_key TEXT NOT NULL, version INTEGER NOT NULL,
+        fingerprint TEXT, PRIMARY KEY(event_id,part_key)
+      ) WITHOUT ROWID;
+    `);
+    this.initialized = true;
+  }
+
+  private getJournal(eventId: string) {
+    this.initialize();
+    return this.db.exec<JournalRow>(
+      'SELECT current_json,pending_json,renewed_at_ms,renew_cursor FROM live_rank_projection_journal WHERE event_id=?',
+      eventId
+    ).rows[0];
+  }
+
+  hasPending(eventId: string) {
+    const journal = this.getJournal(eventId);
+    return Boolean(journal?.pending_json || journal?.renew_cursor != null);
+  }
+
+  /**
+   * Freeze references and the small directory pages. Large row payloads are
+   * only read when drained, or when a source write would replace a pinned row.
+   */
+  prepare(
+    eventId: string,
+    source: ProjectionSource,
+    moderationKey: string,
+    nowMs: number
+  ) {
+    const journal = this.getJournal(eventId);
+    if (journal?.pending_json || journal?.renew_cursor != null) return;
+    const previous = journal?.current_json
+      ? (JSON.parse(journal.current_json) as PublishedRankLedger)
+      : undefined;
+    const age = nowMs - (journal?.renewed_at_ms ?? 0);
+    const rebuild = !previous?.componentLanes || age >= RANK_LANE_EXPIRY_MS;
+    if (!rebuild && age >= RANK_RENEW_MS) {
+      this.db.exec(
+        'UPDATE live_rank_projection_journal SET renew_cursor=0 WHERE event_id=?',
+        eventId
+      );
+      return;
+    }
+    const rankVersion = source.manifest?.version ?? 0;
+    if (
+      !rebuild &&
+      previous.rankVersion === rankVersion &&
+      previous.moderationKey === moderationKey
+    )
+      return;
+
+    const ranges = (source.manifest?.ranges ?? []).map(
+      ({ minKey: _minKey, ...range }) => range
+    );
+    const generation = (previous?.generation ?? 0) + 1;
+    const prior = new Map(
+      this.db
+        .exec<VersionRow>(
+          'SELECT part_key,version,fingerprint FROM live_rank_projection_versions WHERE event_id=?',
+          eventId
+        )
+        .rows.map((part) => [part.part_key, part])
+    );
+    const componentLanes = new Set<number>();
+    this.db.transactionSync(() => {
+      for (const { rangeId, version } of ranges) {
+        const key = `range:${rangeId}`;
+        componentLanes.add(rankComponentLane(key));
+        if (rebuild || prior.get(key)?.version !== version)
+          this.enqueue(eventId, key, version);
+      }
+      for (const [group, version] of Object.entries(source.locatorVersions)) {
+        const key = `locator:${group}`;
+        componentLanes.add(rankComponentLane(key));
+        if (rebuild || prior.get(key)?.version !== version)
+          this.enqueue(eventId, key, version);
+      }
+
+      const rangeDirectory =
+        ranges.length > RANK_DIRECTORY_FANOUT
+          ? buildPublishedRankDirectory(ranges, (key, payload) => {
+              componentLanes.add(rankComponentLane(key));
+              const fingerprint = createHash('sha256')
+                .update(payload)
+                .digest('hex');
+              const before = prior.get(key);
+              const matching = before?.fingerprint === fingerprint;
+              if (!rebuild && matching) return before.version;
+              const version = matching ? before.version : generation;
+              this.enqueue(eventId, key, version, payload, fingerprint);
+              return version;
+            })
+          : undefined;
+      const snapshot: PublishedRankProjection = {
+        generation,
+        rankVersion,
+        merchantId: source.manifest?.merchantId ?? 'unknown',
+        participantCount: source.manifest?.totalCount ?? 0,
+        moderationKey,
+        top100: source.top100().map(({ rank, entry }) => ({
+          rank,
+          entry: toPublishedRankEntry(entry),
+        })),
+        ranges: rangeDirectory ? [] : ranges,
+        rangeDirectory,
+        locatorVersions: source.locatorVersions,
+        componentLanes: [...componentLanes].sort((a, b) => a - b),
+      };
+      this.db.exec(
+        `INSERT INTO live_rank_projection_journal(event_id,pending_json,renewed_at_ms) VALUES(?,?,?)
+         ON CONFLICT(event_id) DO UPDATE SET pending_json=excluded.pending_json,renewed_at_ms=excluded.renewed_at_ms`,
+        eventId,
+        JSON.stringify(snapshot),
+        rebuild ? nowMs : (journal?.renewed_at_ms ?? nowMs)
+      );
+    });
+  }
+
+  private enqueue(
+    eventId: string,
+    key: string,
+    version: number,
+    payload: string | null = null,
+    fingerprint: string | null = null
+  ) {
+    this.db.exec(
+      'INSERT INTO live_rank_projection_outbox VALUES(?,?,?,?,?)',
+      eventId,
+      key,
+      version,
+      payload,
+      fingerprint
+    );
+  }
+
+  private async advanceRenewal(
+    eventId: string,
+    journal: JournalRow,
+    nowMs: number
+  ) {
+    const cursor = journal.renew_cursor;
+    if (cursor === null) return;
+    const previous =
+      journal.current_json &&
+      (JSON.parse(journal.current_json) as PublishedRankLedger);
+    const progress = await advanceRankRenewal(
+      this.replicas,
+      eventId,
+      cursor,
+      journal.renewed_at_ms,
+      nowMs,
+      previous ? previous.componentLanes : undefined
+    );
+    this.db.exec(
+      'UPDATE live_rank_projection_journal SET renew_cursor=?,renewed_at_ms=COALESCE(?,renewed_at_ms) WHERE event_id=?',
+      progress.cursor,
+      progress.renewedAt,
+      eventId
+    );
+  }
+
+  async advance(eventId: string, nowMs = Date.now()): Promise<void> {
+    const journal = this.getJournal(eventId);
+    const pending = journal?.pending_json;
+    if (!pending) {
+      if (journal?.renew_cursor != null)
+        await this.advanceRenewal(eventId, journal, nowMs);
+      return;
+    }
+    const rows = this.db.exec<VersionRow>(
+      'SELECT part_key,version,fingerprint FROM live_rank_projection_outbox WHERE event_id=? ORDER BY part_key LIMIT ?',
+      eventId,
+      MAX_PARTS_PER_ALARM
+    ).rows;
+    if (rows.length) {
+      await inRankWriteBatches(rows, async (batch) => {
+        await Promise.all(
+          batch.map((row) =>
+            stageRankReplica(
+              this.replicas,
+              eventId,
+              row.part_key,
+              row.version,
+              resolveRankProjectionPayload(
+                this.db,
+                this.readPart,
+                eventId,
+                row.part_key,
+                row.version
+              )
+            )
+          )
+        );
+        this.db.transactionSync(() => {
+          for (const row of batch) {
+            this.db.exec(
+              'INSERT OR REPLACE INTO live_rank_projection_versions VALUES(?,?,?,?)',
+              eventId,
+              row.part_key,
+              row.version,
+              row.fingerprint
+            );
+            this.db.exec(
+              'DELETE FROM live_rank_projection_outbox WHERE event_id=? AND part_key=?',
+              eventId,
+              row.part_key
+            );
+          }
+        });
+      });
+      return;
+    }
+    const snapshot = JSON.parse(pending) as PublishedRankProjection;
+    await inRankWriteBatches(
+      Array.from({ length: RANK_MANIFEST_LANES }, (_, lane) => lane),
+      async (lanes) => {
+        await Promise.all(
+          lanes.map((lane) =>
+            stageRankReplica(
+              this.replicas,
+              eventId,
+              'manifest',
+              snapshot.generation,
+              pending,
+              lane
+            )
+          )
+        );
+      }
+    );
+    this.db.exec(
+      'UPDATE live_rank_projection_journal SET current_json=?,pending_json=NULL WHERE event_id=?',
+      JSON.stringify(toPublishedRankLedger(snapshot)),
+      eventId
+    );
+  }
+}

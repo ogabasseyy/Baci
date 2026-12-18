@@ -75,4 +75,25 @@ describe('bugfix: normalize missing gift-wrap fields in legacy fingerprints', ()
       ),
     ).toBe(false);
   });
+
+  it('preserves distinct invoiceDueDays presets as distinct checkouts', () => {
+    expect(
+      checkoutFingerprintsMatch(
+        JSON.stringify({ shippingFee: 100, invoiceDueDays: 14 }),
+        JSON.stringify({ shippingFee: 100, invoiceDueDays: 3 })
+      )
+    ).toBe(false);
+    expect(
+      checkoutFingerprintsMatch(
+        JSON.stringify({ shippingFee: 100 }),
+        JSON.stringify({ shippingFee: 100, invoiceDueDays: 14 })
+      )
+    ).toBe(false);
+    expect(
+      checkoutFingerprintsMatch(
+        JSON.stringify({ shippingFee: 100, invoiceDueDays: 3 }),
+        JSON.stringify({ shippingFee: 100, invoiceDueDays: 3 })
+      )
+    ).toBe(true);
+  });
 });

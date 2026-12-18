@@ -1,5 +1,6 @@
 import type { CartItem } from '@/hooks/cart';
 import type { MerchantData } from '@/hooks/merchant/types';
+import { hasNegotiatedCheckoutItem } from '@/lib/checkout/cart-entitlement-sanitizer';
 import type { CheckoutScreenProps } from './components/CheckoutScreen';
 import type { deriveCheckoutDisplayModel } from './derive-checkout-display-model';
 import { deriveCheckoutOrderSummaryPresentation } from './derive-checkout-order-summary-presentation';
@@ -44,6 +45,7 @@ export interface CheckoutScreenModelInput {
     sharedCartEnabled?: boolean;
     sharedCartRef?: { cartId: string; version: number } | null;
     isHydrated: boolean;
+    checkoutGroupBanner?: CheckoutScreenProps['page']['checkoutGroupBanner'];
   };
   identity: {
     merchant: MerchantData | null | undefined;
@@ -59,6 +61,9 @@ export interface CheckoutScreenModelInput {
   availability: {
     oxygenAllowed?: boolean;
     redvaultAvailable: boolean;
+    podEligible?: boolean;
+    podLoading?: boolean;
+    podReasonMessage?: string | null;
   };
 }
 
@@ -90,6 +95,9 @@ export function deriveCheckoutScreenModel({
       preferredGateway: attempt.preferredGateway,
       checkoutItemCount: display.checkoutCart.length,
     }) ||
+    Boolean(
+      attempt.resumedOrder?.tracking_token && display.checkoutCart.length === 0
+    ) ||
     terminalRedvaultReview;
   const productIds = display.checkoutCart.map((item) => item.id);
 
@@ -126,6 +134,7 @@ export function deriveCheckoutScreenModel({
     productIds,
     resumeOrderId: attempt.resumeOrderId,
     hasResumedOrder: Boolean(attempt.resumedOrder),
+    hasNegotiatedItems: hasNegotiatedCheckoutItem(display.checkoutCart),
   });
 
   const steps: CheckoutScreenProps['steps'] = {
@@ -164,6 +173,9 @@ export function deriveCheckoutScreenModel({
       oxygenAllowed: availability.oxygenAllowed,
       redvaultAvailable: availability.redvaultAvailable,
       redvaultOrderReady: Boolean(paymentSession.redvault.orderReady),
+      podEligible: availability.podEligible,
+      podLoading: availability.podLoading,
+      podReasonMessage: availability.podReasonMessage,
     },
   };
 
@@ -172,6 +184,7 @@ export function deriveCheckoutScreenModel({
       onReturnToCart: actions.onReturnToCart,
       merchantName: merchant?.business_name,
       formatCurrency: identity.formatCurrencyAuto,
+      checkoutGroupBanner: display.checkoutGroupBanner,
     },
     auth: {
       isOpen: form.auth.isOpen,

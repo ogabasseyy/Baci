@@ -33,7 +33,7 @@ export function BlogAuthorPagination({
           <Link
             href={asRoute(buildHref(safeCurrentPage - 1))}
             rel="prev"
-            className="rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-muted"
+            className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-store-primary"
           >
             Previous
           </Link>
@@ -47,7 +47,7 @@ export function BlogAuthorPagination({
           <Link
             href={asRoute(buildHref(safeCurrentPage + 1))}
             rel="next"
-            className="rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-muted"
+            className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-store-primary"
           >
             Next
           </Link>

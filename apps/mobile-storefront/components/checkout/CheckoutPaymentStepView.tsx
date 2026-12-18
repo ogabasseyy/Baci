@@ -15,6 +15,7 @@ import {
 import { RedvaultPaymentChoice } from '@/components/checkout/redvault/RedvaultPaymentChoice';
 import type Colors from '@/constants/Colors';
 import { checkoutScreenViewStyles as styles } from './CheckoutScreenView.styles';
+import { walletTransferDescriptionOverride } from './wallet-transfer-description-override';
 
 type ColorsScheme = (typeof Colors)['light'];
 
@@ -29,18 +30,28 @@ interface CheckoutPaymentStepViewProps {
   isDark: boolean;
   isLoadingCheckoutSavings: boolean;
   klumpDisabledReason: string | undefined;
+  klumpLimits?: PaymentMethodSelectorProps['klumpLimits'];
+  oxygenDisabledReason?: string;
   onRetrySavings: () => void;
   onSavingsToggle: NonNullable<PaymentMethodSelectorProps['onSavingsToggle']>;
   onSelectPayment: PaymentMethodSelectorProps['onSelectMethod'];
   onSelectPaymentTab: PaymentMethodSelectorProps['onSelectTab'];
+  billingCompanyName?: string;
+  onBillingCompanyNameChange?: (value: string) => void;
+  invoiceDueDays?: PaymentMethodSelectorProps['invoiceDueDays'];
+  onInvoiceDueDaysChange?: PaymentMethodSelectorProps['onInvoiceDueDaysChange'];
   onWalletToggle: NonNullable<PaymentMethodSelectorProps['onWalletToggle']>;
   redvaultAvailable: boolean;
   paymentTab: PaymentMethodSelectorProps['selectedTab'];
+  podReasonMessage?: string | null;
   savingsSelection: PaymentMethodSelectorProps['savingsSelection'];
   selectedPayment: PaymentMethodSelectorProps['selectedMethod'];
   total: number;
   walletBalance: number;
   walletFundedBankTransferOptionEnabled: boolean;
+  /** Ogabassey pilot, verdict unknown: say it's being checked. */
+  walletFundedBankTransferChecking?: boolean;
+  walletIsStoreCredit?: boolean;
   walletSelection: PaymentMethodSelectorProps['walletSelection'];
 }
 
@@ -55,18 +66,27 @@ export function CheckoutPaymentStepView({
   isDark,
   isLoadingCheckoutSavings,
   klumpDisabledReason,
+  klumpLimits,
+  oxygenDisabledReason,
   onRetrySavings,
   onSavingsToggle,
   onSelectPayment,
   onSelectPaymentTab,
+  billingCompanyName,
+  onBillingCompanyNameChange,
+  invoiceDueDays,
+  onInvoiceDueDaysChange,
   onWalletToggle,
   redvaultAvailable,
   paymentTab,
+  podReasonMessage = null,
   savingsSelection,
   selectedPayment,
   total,
   walletBalance,
   walletFundedBankTransferOptionEnabled,
+  walletFundedBankTransferChecking = false,
+  walletIsStoreCredit,
   walletSelection,
 }: CheckoutPaymentStepViewProps) {
   // Owns the payment-step ScrollView + a live scroll offset so the intent
@@ -115,12 +135,22 @@ export function CheckoutPaymentStepView({
         onSelectMethod={onSelectPayment}
         selectedTab={paymentTab}
         onSelectTab={onSelectPaymentTab}
+        billingCompanyName={billingCompanyName}
+        onBillingCompanyNameChange={onBillingCompanyNameChange}
+        invoiceDueDays={invoiceDueDays}
+        onInvoiceDueDaysChange={onInvoiceDueDaysChange}
         orderTotal={total}
         enabledMethods={availablePaymentMethods}
         hiddenMethods={hiddenPaymentMethods}
-        initiallyCollapsed
+        klumpLimits={klumpLimits}
+        // Coming back from Review remounts the step: keep any chosen method
+        // visible, including a wallet-only or savings-only payment.
+        initiallyCollapsed={
+          !selectedPayment && !walletSelection?.use && !savingsSelection?.use
+        }
         walletMode="orders"
         walletBalance={walletBalance}
+        walletIsStoreCredit={walletIsStoreCredit}
         walletOrderTotal={total}
         walletSelection={walletSelection}
         onWalletToggle={onWalletToggle}
@@ -129,9 +159,10 @@ export function CheckoutPaymentStepView({
         savingsGoalTitle={checkoutSavingsGoal?.title}
         savingsSelection={savingsSelection}
         onSavingsToggle={onSavingsToggle}
-        methodDisabledReasons={
-          klumpDisabledReason ? { klump: klumpDisabledReason } : undefined
-        }
+        methodDisabledReasons={{
+          ...(klumpDisabledReason ? { klump: klumpDisabledReason } : {}),
+          ...(oxygenDisabledReason ? { oxygen: oxygenDisabledReason } : {}),
+        }}
         walletFundedBankTransferMode={
           walletFundedBankTransferOptionEnabled &&
           selectedPayment === 'bank_transfer'
@@ -141,14 +172,10 @@ export function CheckoutPaymentStepView({
             ? { bank_transfer: 'Bank transfer to wallet' }
             : undefined
         }
-        methodDescriptionOverrides={
-          walletFundedBankTransferOptionEnabled
-            ? {
-                bank_transfer:
-                  'A permanent account number will be created for you which you can use for future purchases. We apply it to this order automatically.',
-              }
-            : undefined
-        }
+        methodDescriptionOverrides={walletTransferDescriptionOverride(
+          walletFundedBankTransferOptionEnabled,
+          walletFundedBankTransferChecking
+        )}
         paymentScrollRef={scrollRef}
         paymentScrollOffsetRef={scrollOffsetRef}
       />
@@ -158,6 +185,29 @@ export function CheckoutPaymentStepView({
         status="idle"
         onSelect={() => onSelectPayment('uba_redvault')}
       />
+      {podReasonMessage ? (
+        <View
+          style={{
+            marginTop: 12,
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.card,
+            paddingHorizontal: 14,
+            paddingVertical: 10,
+          }}
+        >
+          <Text
+            style={{
+              fontSize: 12,
+              lineHeight: 17,
+              color: colors.textSecondary,
+            }}
+          >
+            Pay on Delivery unavailable: {podReasonMessage}
+          </Text>
+        </View>
+      ) : null}
     </ScrollView>
   );
 }

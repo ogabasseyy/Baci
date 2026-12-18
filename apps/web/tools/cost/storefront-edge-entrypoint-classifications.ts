@@ -36,11 +36,20 @@ const RELEASE_ENTRYPOINTS = [
 ] as const;
 
 const DYNAMIC_ENTRYPOINTS = [
+  // The app download destination depends on the merchant and User-Agent.
+  'app/page.tsx',
+  '(catalog)/(listing)/[category]/catalog/pages/page.tsx',
+  // Ogabassey Black Friday (#4252): awaits connection()/headers() and reads
+  // filter searchParams, falling back to the category listing elsewhere.
+  'black-friday/page.tsx',
+  'santa-savings/page.tsx',
   // Full-code profiles require the current trusted origin/runtime composition.
   '(catalog)/(listing)/collections/[handle]/page.tsx',
   '(content)/pages/[...experiencePath]/page.tsx',
   '(blog)/blog/[...catchAll]/route.ts',
+  '(blog)/blog/feed.xml/route.ts',
   '(blog)/blog/news-sitemap.xml/route.ts',
+  '(blog)/blog/rss.xml/route.ts',
   'sitemap/[id]/route.ts',
   '(catalog)/(listing)/[category]/graphics/[graphicsSlug]/page.tsx',
   '(catalog)/(listing)/search/page.tsx',
@@ -50,15 +59,24 @@ const DYNAMIC_ENTRYPOINTS = [
   '(commerce)/checkout/crypto/page.tsx',
   '(commerce)/checkout/page.tsx',
   '(commerce)/checkout/success/page.tsx',
+  '(commerce)/gift-cards/page.tsx',
+  // Country redirects and amount selection depend on the request query.
+  '(commerce)/gift-cards/brands/[familySlug]/page.tsx',
+  '(commerce)/gift-cards/brands/[familySlug]/[countrySlug]/page.tsx',
+  // Card pages show request-scoped quotes and can include wallet checkout.
+  '(commerce)/gift-cards/buy/[giftCardSlug]/page.tsx',
+  '(commerce)/gift-cards/orders/[orderId]/page.tsx',
   '(commerce)/order-success/page.tsx',
   '(commerce)/track-order/page.tsx',
   '(commerce)/wallet/page.tsx',
   '(commerce)/wishlist/page.tsx',
   '(content)/pages/rewards/page.tsx',
   '(customer)/account/addresses/page.tsx',
+  '(customer)/account/assurance/page.tsx',
   '(customer)/account/callback/route.ts',
   '(customer)/account/checkout-return/page.tsx',
   '(customer)/account/login/page.tsx',
+  '(customer)/account/notifications/page.tsx',
   '(customer)/account/orders/[orderId]/insurance/page.tsx',
   '(customer)/account/orders/[orderId]/page.tsx',
   '(customer)/account/orders/page.tsx',
@@ -70,6 +88,8 @@ const DYNAMIC_ENTRYPOINTS = [
   '(customer)/receipts/claim/[token]/page.tsx',
   '(customer)/receipts/page.tsx',
   'storefront/[legacySlug]/swap/route.ts',
+  '(utility)/business/page.tsx',
+  '(utility)/imei-check/[serviceSlug]/page.tsx',
   '(utility)/imei-check/page.tsx',
   '(utility)/member-status/page.tsx',
   '(utility)/quiz/page.tsx',

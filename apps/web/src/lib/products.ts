@@ -33,7 +33,9 @@ export interface OfferSchema {
   priceCurrency: string;
   availability: string;
   itemCondition?: string;
-  seller?: { '@type': 'Organization'; name: string };
+  seller?:
+    | { '@type': 'Organization'; name: string; '@id'?: string }
+    | { '@id': string };
   priceValidUntil?: string;
   url?: string;
   priceSpecification?: {
@@ -173,6 +175,8 @@ export interface Product {
   name: string;
   description: string;
   status: 'draft' | 'active' | 'archived'; // Updated from published/draft/archived
+  parent_product_id?: string | null;
+  has_publication_history?: boolean | null;
   price: number;
   manage_stock: boolean;
   stock: number;
@@ -180,6 +184,7 @@ export interface Product {
   // Anchor-derived effective policy (PDP snapshot emission; absent on
   // stale caches): strict anchors cap offer math by the unit pool.
   effective_policy?: string | null;
+  available_units?: number | null;
   // Base-unit pool for strict serialized products: hydration folds exact
   // units here while offer adds overwrite stock with the selected
   // allocation, so the cart aggregate cap reads this field.
@@ -187,6 +192,8 @@ export interface Product {
   minimum_order_quantity?: number;
   image: string;
   imageLarge: string;
+  // Only a verified selection can survive a failed cart photo refresh.
+  cartImageSelection?: { variantId?: string; color?: string };
   imageHint: string;
   brand: string;
   gtin: string;

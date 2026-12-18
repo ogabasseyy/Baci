@@ -25,3 +25,9 @@ it('selects the persisted amounts needed to reconcile a resumed order', () => {
     Number(selected.discount_amount);
   expect(displayedTotal).toBe(selected.total);
 });
+
+it('selects the authoritative source needed to exclude non-storefront orders', () => {
+  expect(orderDetailSelect.split(',').map((field) => field.trim())).toContain(
+    'source'
+  );
+});

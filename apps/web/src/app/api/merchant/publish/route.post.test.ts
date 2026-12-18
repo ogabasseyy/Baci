@@ -101,6 +101,7 @@ describe('POST /api/merchant/publish', () => {
     expect(mockLoadStoreLaunchReadiness).toHaveBeenCalledWith({
       supabase,
       merchantId: MERCHANT_ID,
+      includeRecommended: false,
     });
   });
 
@@ -133,6 +134,7 @@ describe('POST /api/merchant/publish', () => {
     expect(mockLoadStoreLaunchReadiness).toHaveBeenCalledWith({
       supabase,
       merchantId: requestedMerchantId,
+      includeRecommended: false,
     });
     expect(mockMerchantUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ is_published: true }),

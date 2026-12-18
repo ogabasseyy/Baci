@@ -1,6 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  BLOG_POST_HERO_IMAGE_HEIGHT,
+  BLOG_POST_HERO_IMAGE_WIDTH,
+} from '@/components/storefront/ogabassey/config/blog-media';
 
 const {
   mockBlogClassificationRead,
@@ -273,5 +277,10 @@ describe('BlogPostPageContent hero LCP image', () => {
     expect(image).not.toHaveAttribute('priority');
     expect(image).toHaveAttribute('fetchpriority', 'high');
     expect(image).not.toHaveAttribute('loading');
+    expect(image).toHaveAttribute('width', String(BLOG_POST_HERO_IMAGE_WIDTH));
+    expect(image).toHaveAttribute(
+      'height',
+      String(BLOG_POST_HERO_IMAGE_HEIGHT)
+    );
   });
 });

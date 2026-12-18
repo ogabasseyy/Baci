@@ -50,4 +50,19 @@ describe('getProductPriceRange legacy null stock policy', () => {
       })
     ).toEqual({ min: 100000, max: 100000, hasRange: false });
   });
+
+  it('returns null when has_variants is true on managed stock but no variant rows were verified', () => {
+    expect(
+      getProductPriceRange({
+        name: 'Galaxy S25',
+        has_variants: true,
+        manage_stock: true,
+        stock: 5,
+        price: 250000,
+        variants: [],
+        min_variant_price: 100000,
+        max_variant_price: 200000,
+      })
+    ).toBeNull();
+  });
 });

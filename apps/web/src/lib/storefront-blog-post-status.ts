@@ -11,6 +11,12 @@ import {
 } from './storefront-preflight-rpc';
 import { gateStorefrontPreflightStatus } from './storefront-preflight-status-gate';
 
+// Production query stats show rare `get_storefront_blog_post_status` tails
+// just below the anon role's 3s statement-timeout ceiling. PostgreSQL starts
+// that clock when the command reaches the server, so reserve 1s for the
+// request and PostgREST response while keeping the broader preflight budget at 2s.
+const BLOG_POST_STATUS_DEFAULT_TIMEOUT_MS = 4_000;
+
 interface BlogPostStatusOptions {
   /**
    * Public request origin. Retained so the proxy call sites stay untouched;
@@ -90,7 +96,7 @@ export async function resolveStorefrontBlogPostStatus(
     {
       failOpenContext,
       rpcImpl: opts.rpcImpl,
-      timeoutMs: opts.timeoutMs,
+      timeoutMs: opts.timeoutMs ?? BLOG_POST_STATUS_DEFAULT_TIMEOUT_MS,
     }
   );
   if (result === null) {

@@ -1,0 +1,1 @@
+supabase/tests/santa_savings_challenge.sql

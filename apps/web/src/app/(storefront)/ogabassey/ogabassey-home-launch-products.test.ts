@@ -123,6 +123,38 @@ describe('ogabassey home launch products', () => {
     ]);
   });
 
+  it('prioritizes in-stock launch products ahead of out-of-stock pinned leads for slide 0', () => {
+    const products = selectOgabasseyLaunchProducts({
+      launchCandidateRows: [
+        createRow({
+          id: 'in-stock-phone',
+          name: 'In Stock Flagship',
+          slug: 'in-stock-flagship',
+          manage_stock: true,
+          stock: 6,
+          created_at: '2026-10-20T00:00:00.000Z',
+        }),
+      ],
+      pinnedProductRows: [
+        createRow({
+          id: 'sold-out-pin',
+          name: 'Sold Out iPhone Duo',
+          slug: 'iphone-duo',
+          manage_stock: true,
+          stock: 0,
+          created_at: '2026-10-25T00:00:00.000Z',
+        }),
+      ],
+    });
+
+    expect(products.map((product) => product.name)).toEqual([
+      'In Stock Flagship',
+      'Sold Out iPhone Duo',
+    ]);
+    expect(products[0]?.stock).toBe(6);
+    expect(products[1]?.stock).toBe(0);
+  });
+
   it('keeps full untruncated descriptions so home JSON-LD markup is unchanged', () => {
     const longDescription = `<h2>What is the Galaxy A27 Price in Nigeria?</h2><p>${'C'.repeat(400)}</p>`;
 

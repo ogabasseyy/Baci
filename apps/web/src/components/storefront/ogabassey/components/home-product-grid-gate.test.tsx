@@ -47,10 +47,13 @@ describe('HomeProductGridGate', () => {
   });
 
   async function settleLcpSignal() {
-    // Flush the mocked post-LCP signal through effects so the gate arms
-    // its observer and backstop — the test-side equivalent of LCP
-    // settling in production.
+    // Flush the mocked post-LCP signal + 300ms stagger through effects so the
+    // gate arms its observer and backstop.
     await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(300);
       await Promise.resolve();
     });
     await act(async () => {
@@ -192,6 +195,21 @@ describe('HomeProductGridGate', () => {
 
     await act(async () => {
       resolveLcpWindow();
+      await Promise.resolve();
+    });
+    // Still staggered for 300ms past LCP so it does not collide with HeroUtilityPanelGate.
+    await act(async () => {
+      vi.advanceTimersByTime(299);
+      observerCallback?.(
+        [{ isIntersecting: true } as IntersectionObserverEntry],
+        {} as IntersectionObserver
+      );
+      await Promise.resolve();
+    });
+    expect(loadGridModule).not.toHaveBeenCalled();
+
+    await act(async () => {
+      vi.advanceTimersByTime(1);
       await Promise.resolve();
     });
     await act(async () => {

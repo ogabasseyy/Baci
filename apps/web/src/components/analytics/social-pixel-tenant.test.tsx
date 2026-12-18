@@ -6,6 +6,8 @@ import type { Product } from '@/lib/products';
 import { SnapchatPixel } from './snapchat-pixel';
 import { TikTokPixel } from './tiktok-pixel';
 
+vi.mock('next/navigation', () => ({ usePathname: () => '/products/phone' }));
+
 vi.mock('next/script', () => ({
   default: ({
     onReady,
@@ -28,7 +30,7 @@ afterEach(() => {
   delete window.ttq;
   delete window.snaptr;
 });
-it('sends only to the active merchant pixels instead of broadcasting to SDK globals left from another merchant', () => {
+it('sends only to the active merchant pixels instead of broadcasting to SDK globals left from another merchant', async () => {
   localStorage.setItem(
     'baci-cookie-consent',
     JSON.stringify({
@@ -62,6 +64,12 @@ it('sends only to the active merchant pixels instead of broadcasting to SDK glob
     </>
   );
   analytics.viewItem(product, 'NGN', 'event-one');
+  expect(instance).not.toHaveBeenCalled();
+  expect(window.snaptr).not.toHaveBeenCalled();
+  act(() => {
+    window.dispatchEvent(new Event('pointerdown'));
+  });
+  await act(vi.dynamicImportSettled);
   expect(instance).toHaveBeenCalledWith('TTFIRST123');
   expect(globalTrack).not.toHaveBeenCalled();
   expect(window.snaptr).toHaveBeenCalledWith(
@@ -91,7 +99,7 @@ it('sends only to the active merchant pixels instead of broadcasting to SDK glob
   );
 });
 
-it('regrants SDK consent when a cached script remounts after the visitor opts in again', () => {
+it('regrants SDK consent when a cached script remounts after the visitor opts in again', async () => {
   const consent = (marketing: boolean) =>
     localStorage.setItem(
       'baci-cookie-consent',
@@ -119,6 +127,10 @@ it('regrants SDK consent when a cached script remounts after the visitor opts in
     }),
   };
   render(<TikTokPixel pixelId="TTCACHED123" />);
+  act(() => {
+    window.dispatchEvent(new Event('pointerdown'));
+  });
+  await act(vi.dynamicImportSettled);
   act(() => {
     consent(false);
     window.dispatchEvent(new Event('cookie-consent-updated'));

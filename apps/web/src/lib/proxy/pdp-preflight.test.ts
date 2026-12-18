@@ -38,13 +38,15 @@ describe('PDP preflight', () => {
     ).resolves.toBeNull();
   });
 
-  it('redirects a confirmed canonical alias and suppresses the later hard-404', async () => {
+  it('308-redirects a confirmed alias with selection parameters and skips the hard-404', async () => {
     vi.mocked(getStorefrontProductCanonicalRedirectResult).mockResolvedValue({
       kind: 'redirect',
       redirectPath: '/phones/iphone-15',
     });
     const result = await resolveStorefrontPdpCanonicalRedirect(
-      new NextRequest('https://shop.example/phones/old-iphone'),
+      new NextRequest(
+        'https://shop.example/phones/old-iphone?variant_id=v1&offer_id=o1'
+      ),
       '/phones/old-iphone',
       'shop.example',
       'shop'
@@ -52,7 +54,7 @@ describe('PDP preflight', () => {
     expect(result.skipHardNotFound).toBe(true);
     expect(result.response?.status).toBe(308);
     expect(result.response?.headers.get('location')).toBe(
-      'https://shop.example/phones/iphone-15'
+      'https://shop.example/phones/iphone-15?variant_id=v1&offer_id=o1'
     );
   });
 
@@ -166,4 +168,97 @@ it.each([
   );
   expect(result.response).toBeNull();
   expect(getStorefrontProductCanonicalRedirectResult).not.toHaveBeenCalled();
+});
+
+it.each<Record<string, string>>([
+  { rsc: '1' },
+  { 'next-router-prefetch': '1' },
+  { 'next-router-state-tree': '[]' },
+  { 'sec-fetch-dest': 'empty' },
+])('skips PDP preflight RPCs for router/prefetch requests: %o', async (extraHeaders) => {
+  vi.clearAllMocks();
+  const request = new NextRequest('https://shop.example/phones/iphone-15', {
+    headers: { accept: 'text/html', ...extraHeaders },
+  });
+
+  await expect(
+    resolveStorefrontPdpCanonicalRedirect(
+      request,
+      '/phones/iphone-15',
+      'shop.example',
+      'shop'
+    )
+  ).resolves.toEqual({ response: null, skipHardNotFound: false });
+  await expect(
+    resolveStorefrontPdpHardNotFound(
+      request,
+      '/phones/iphone-15',
+      'shop.example',
+      'Mozilla',
+      'shop'
+    )
+  ).resolves.toBeNull();
+  expect(getStorefrontProductCanonicalRedirectResult).not.toHaveBeenCalled();
+  expect(resolveStorefrontProductSlugResolution).not.toHaveBeenCalled();
+});
+
+it.each([
+  [
+    'https://ogabassey.com/feeds/google-merchant.xml',
+    '/feeds/google-merchant.xml',
+    'ogabassey.com',
+  ],
+  [
+    'https://ogabassey.com/feeds/agent-products.jsonl',
+    '/feeds/agent-products.jsonl',
+    'ogabassey.com',
+  ],
+  [
+    'https://ogabassey.com/.well-known/ucp',
+    '/.well-known/ucp',
+    'ogabassey.com',
+  ],
+  [
+    'https://ogabassey.com/.well-known/mcp',
+    '/.well-known/mcp',
+    'ogabassey.com',
+  ],
+  [
+    'https://shop.example/.well-known/security.txt',
+    '/.well-known/security.txt',
+    'shop.example',
+  ],
+  [
+    'https://shop.example/feeds/custom-partner',
+    '/feeds/custom-partner',
+    'shop.example',
+  ],
+  [
+    'https://shop.example/phones/opengraph-image',
+    '/phones/opengraph-image',
+    'shop.example',
+  ],
+  [
+    'https://usebaci.com/ogabassey/.well-known/ucp',
+    '/ogabassey/.well-known/ucp',
+    'usebaci.com',
+  ],
+])('never runs PDP preflight RPCs for machine-readable, well-known, feed, or metadata asset paths: %s', async (url, path, host) => {
+  vi.clearAllMocks();
+  const request = new NextRequest(url, { headers: { accept: '*/*' } });
+
+  await expect(
+    resolveStorefrontPdpCanonicalRedirect(request, path, host, 'ogabassey')
+  ).resolves.toEqual({ response: null, skipHardNotFound: false });
+  await expect(
+    resolveStorefrontPdpHardNotFound(
+      request,
+      path,
+      host,
+      'Googlebot',
+      'ogabassey'
+    )
+  ).resolves.toBeNull();
+  expect(getStorefrontProductCanonicalRedirectResult).not.toHaveBeenCalled();
+  expect(resolveStorefrontProductSlugResolution).not.toHaveBeenCalled();
 });

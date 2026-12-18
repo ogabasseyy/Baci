@@ -93,3 +93,34 @@ it('blocks a legacy review with no cart identity even when the replacement cart 
   ).toBe(true);
   expect(submitPreparedCheckout).not.toHaveBeenCalled();
 });
+
+it('does not load submit-prepared-checkout on non-UBA or unready shared-cart review paths', async () => {
+  vi.resetModules();
+  const submitLoaderSpy = vi.fn();
+  vi.doMock('./submit-prepared-checkout', () => {
+    submitLoaderSpy();
+    return { submitPreparedCheckout: vi.fn() };
+  });
+  vi.doMock('./recover-terminal-redvault-review', () => ({
+    recoverTerminalRedvaultReviewForContext: vi.fn().mockResolvedValue(false),
+  }));
+
+  const { handleSharedRedvaultReview: freshHandler } = await import(
+    './handle-shared-redvault-review'
+  );
+  const context = createContext();
+  context.cart.sharedCartEnabled = true;
+  context.cart.sharedCartRef = { cartId: 'cart-1', version: 1 };
+  context.payment.session.method = 'paystack';
+  if (!context.merchant) throw new Error('Missing fixture merchant');
+
+  const handled = await freshHandler(context, context.merchant, {
+    kind: 'ready',
+    identity: { checkoutFingerprint: 'fp-1' },
+  } as never);
+
+  expect(handled).toBe(false);
+  expect(submitLoaderSpy).not.toHaveBeenCalled();
+  vi.doUnmock('./submit-prepared-checkout');
+  vi.doUnmock('./recover-terminal-redvault-review');
+});

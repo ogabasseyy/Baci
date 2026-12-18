@@ -123,3 +123,38 @@ describe('variant changes invalidate a pending checkout', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 });
+
+describe('proforma invoice due-date preset invalidates a pending checkout', () => {
+  it('creates a distinct fingerprint and clears pending order reuse when invoiceDueDays changes', async () => {
+    const fourteenDays = buildPendingCheckoutFingerprint({
+      ...checkout,
+      invoiceDueDays: 14,
+    });
+    const threeDays = buildPendingCheckoutFingerprint({
+      ...checkout,
+      invoiceDueDays: 3,
+    });
+    const fetchImpl = vi.fn<typeof fetch>();
+    const result = await resolvePendingCheckoutOrder({
+      pendingOrder: {
+        orderId: 'old-invoice-order',
+        trackingToken: 'token',
+        merchantId: checkout.merchantId,
+        customerEmail: checkout.customerEmail,
+        customerPhone: checkout.customerPhone,
+        checkoutFingerprint: fourteenDays,
+        amountDueToGateway: 185600,
+        createdAt: '2026-12-06T12:00:00Z',
+      },
+      merchantId: checkout.merchantId,
+      customerEmail: checkout.customerEmail,
+      checkoutFingerprint: threeDays,
+      paymentMethod: 'invoice',
+      shippingProvider: 'GIGL',
+      fetchImpl,
+    });
+    expect(threeDays).not.toBe(fourteenDays);
+    expect(result).toEqual({ reusableOrder: null, clearStoredOrder: true });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});

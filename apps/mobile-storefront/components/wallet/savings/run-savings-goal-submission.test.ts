@@ -6,6 +6,19 @@ import {
   validation,
 } from './run-savings-goal-submission.test-support';
 
+const mockEnrolled = jest.fn();
+let mockAccount = { id: 'user-1' };
+jest.mock('@/services/analytics-core', () => ({
+  trackEvent: (...args: unknown[]) => mockEnrolled(...args),
+}));
+jest.mock('@/services/storefront-measurement', () => ({
+  storefrontMeasurement: {
+    get account() {
+      return mockAccount;
+    },
+  },
+}));
+
 const mockCreateSavingsGoal =
   jest.fn<
     (...args: unknown[]) => Promise<{ goalId: string; success: boolean }>
@@ -33,6 +46,7 @@ jest.mock('@/services/savings-reminder-notifications', () => ({
 
 describe('runSavingsGoalSubmission', () => {
   beforeEach(() => {
+    mockAccount = { id: 'user-1' };
     jest.clearAllMocks();
     jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     mockRandomUUID.mockReturnValue('initial-key-1');
@@ -52,6 +66,30 @@ describe('runSavingsGoalSubmission', () => {
     );
   });
 
+  it('sends the Santa target and agreed daily card schedule with the regular goal request', async () => {
+    const input = createInput({
+      santaTargetPercent: 80,
+      sourceMode: 'auto_debit',
+      selectedPaymentMethodId: 'synthetic-card',
+      contributionValue: 25000,
+      maturityDate: '2026-12-25',
+    });
+    await runSavingsGoalSubmission(input, validation);
+    expect(mockCreateSavingsGoal).toHaveBeenCalledWith(
+      expect.objectContaining({
+        autoDebitAuthorized: true,
+        contributionAmount: 25000,
+        contributionFrequency: 'daily',
+        initialContributionAmount: 0,
+        maturityDate: '2026-12-25',
+        metadata: { santaSavingsTargetPercent: 80 },
+        preferredDebitTime: '06:20',
+        savedPaymentMethodId: 'synthetic-card',
+        targetAmount: 800000,
+      })
+    );
+  });
+
   it('requires manual resubmission after an idempotency payload mismatch', async () => {
     mockCreateSavingsGoal.mockRejectedValueOnce(
       new Error('mismatched_goal_idempotency_payload')
@@ -68,6 +106,7 @@ describe('runSavingsGoalSubmission', () => {
   it.each([
     'success',
     'failure',
+    'account switch',
   ])('does not overlay a changed context after late %s', async (outcome) => {
     let finish: (value: { goalId: string; success: boolean }) => void = () =>
       undefined;
@@ -79,7 +118,10 @@ describe('runSavingsGoalSubmission', () => {
       }
     );
     mockCreateSavingsGoal.mockReturnValueOnce(pending);
-    const input = createInput();
+    const input = createInput({
+      santaTargetPercent: 80,
+      submittingUserId: 'user-1',
+    });
     let current = true;
     const submission = runSavingsGoalSubmission(
       input,
@@ -87,9 +129,17 @@ describe('runSavingsGoalSubmission', () => {
       () => current
     );
     current = false;
-    if (outcome === 'success') finish({ goalId: 'goal-1', success: true });
+    if (outcome === 'account switch') mockAccount = { id: 'user-2' };
+    if (outcome !== 'failure') finish({ goalId: 'goal-1', success: true });
     else fail(new Error('Late failure'));
     await submission;
+    if (outcome === 'success')
+      expect(mockEnrolled).toHaveBeenCalledWith(
+        'santa_savings_enrolled',
+        { surface: 'savings' },
+        { flush: true }
+      );
+    else expect(mockEnrolled).not.toHaveBeenCalled();
     expect(input.setShowSuccessModal).not.toHaveBeenCalled();
     expect(input.setShowTransferModal).not.toHaveBeenCalled();
     expect(input.setFormError).not.toHaveBeenCalled();
@@ -101,6 +151,7 @@ describe('runSavingsGoalSubmission', () => {
 
     await runSavingsGoalSubmission(input, validation);
 
+    expect(mockEnrolled).not.toHaveBeenCalled();
     expect(input.setInitialContributionIdempotencyKey).toHaveBeenCalledWith(
       'initial-key-1'
     );
@@ -161,7 +212,7 @@ describe('runSavingsGoalSubmission', () => {
     expect(input.setShowSuccessModal).not.toHaveBeenCalled();
   });
 
-  it('opens the transfer modal for insufficient wallet balance errors', async () => {
+  it('switches from review to wallet funding for insufficient balance', async () => {
     const error = Object.assign(new Error('Insufficient wallet balance'), {
       code: 'INSUFFICIENT_WALLET_BALANCE',
     });
@@ -170,11 +221,28 @@ describe('runSavingsGoalSubmission', () => {
 
     await runSavingsGoalSubmission(input, validation);
 
+    expect(input.setShowFundingModal).toHaveBeenCalledWith(false);
+    expect(input.setShowPreviewModal).toHaveBeenCalledWith(false);
     expect(input.setShowTransferModal).toHaveBeenCalledWith(true);
     expect(Alert.alert).not.toHaveBeenCalledWith(
       'Unable to create plan',
       expect.any(String)
     );
+  });
+
+  it('opens wallet funding for a Santa shopper without a funding account', async () => {
+    mockCreateSavingsGoal.mockRejectedValue(
+      Object.assign(new Error('Insufficient wallet balance'), {
+        code: 'INSUFFICIENT_WALLET_BALANCE',
+      })
+    );
+    const input = createInput({ santaTargetPercent: 80, fundingAccount: null });
+
+    await runSavingsGoalSubmission(input, validation);
+
+    expect(input.setShowPreviewModal).toHaveBeenCalledWith(false);
+    expect(input.setShowTransferModal).toHaveBeenCalledWith(true);
+    expect(input.setShowSuccessModal).not.toHaveBeenCalled();
   });
 
   it('falls through to the generic error for insufficient balance without a funding account', async () => {

@@ -3,7 +3,8 @@ import {
   getCachedMerchant,
   getCachedMerchantByDomain,
 } from '@/lib/cached-data';
-import { ensureActionRateLimit } from '@/lib/ensure-action-rate-limit';
+import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
+import { checkTrustedDistributedRateLimit } from '@/lib/rate-limit';
 import { lookupRepairStatus } from '@/lib/repairs/status-lookup';
 import { createAnonClient } from '@/lib/supabase/anon';
 import {
@@ -17,6 +18,8 @@ import { repairStatusLookupSchema } from '@/schemas/repair-status-lookup';
 // (the match happens inside the SECURITY DEFINER RPC). Rate limited to blunt
 // brute-force of the ticket + email space.
 
+const MAX_REPAIR_STATUS_BODY_BYTES = 4096;
+
 async function resolveMerchantId(slug: string): Promise<string | null> {
   if (!isValidMerchantIdentifier(slug)) {
     return null;
@@ -28,18 +31,38 @@ async function resolveMerchantId(slug: string): Promise<string | null> {
   return merchant?.id ?? null;
 }
 
+function unavailable() {
+  return NextResponse.json(
+    {
+      error: 'Repair status temporarily unavailable. Please try again.',
+      code: 'REPAIR_STATUS_UNAVAILABLE',
+    },
+    { status: 503, headers: { 'Cache-Control': 'no-store' } }
+  );
+}
+
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ slug: string }> }
 ) {
-  const allowed = await ensureActionRateLimit('repair-status-lookup', {
-    requests: 10,
-    windowMs: 60_000,
-  });
-  if (!allowed) {
+  const quota = await checkTrustedDistributedRateLimit(
+    request,
+    'repair-status-lookup',
+    { maxRequests: 10, windowMs: 60_000 }
+  );
+  if (quota.failureReason) return unavailable();
+  if (!quota.allowed) {
     return NextResponse.json(
       { error: 'Too many lookups. Please try again shortly.' },
-      { status: 429 }
+      {
+        status: 429,
+        headers: {
+          'Cache-Control': 'no-store',
+          'Retry-After': String(
+            Math.max(1, Math.ceil((quota.resetTime - Date.now()) / 1000))
+          ),
+        },
+      }
     );
   }
 
@@ -49,14 +72,18 @@ export async function POST(
     return NextResponse.json({ error: 'Store not found' }, { status: 404 });
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
+  const body = await readBoundedJsonBody(request, MAX_REPAIR_STATUS_BODY_BYTES);
+  if (!body.ok) {
+    if (body.reason === 'too_large') {
+      return NextResponse.json(
+        { error: 'Request body too large' },
+        { status: 413 }
+      );
+    }
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
   }
 
-  const parsed = repairStatusLookupSchema.safeParse(body);
+  const parsed = repairStatusLookupSchema.safeParse(body.body);
   if (!parsed.success) {
     return NextResponse.json(
       { error: 'Invalid input', details: parsed.error.flatten().fieldErrors },
@@ -64,18 +91,22 @@ export async function POST(
     );
   }
 
-  const supabase = createAnonClient();
-  const outcome = await lookupRepairStatus(
-    supabase,
-    merchantId,
-    parsed.data.ticketNumber,
-    parsed.data.email
-  );
-
-  // Same generic shape whether not-found or email-mismatch — no enumeration.
-  if (!outcome.found) {
-    return NextResponse.json({ found: false });
+  try {
+    const supabase = createAnonClient();
+    const outcome = await lookupRepairStatus(
+      supabase,
+      merchantId,
+      parsed.data.ticketNumber,
+      parsed.data.email
+    );
+    // Missing tickets and email mismatches remain indistinguishable.
+    return NextResponse.json(
+      outcome.found
+        ? { found: true, repair: outcome.result }
+        : { found: false },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
+  } catch {
+    return unavailable();
   }
-
-  return NextResponse.json({ found: true, repair: outcome.result });
 }

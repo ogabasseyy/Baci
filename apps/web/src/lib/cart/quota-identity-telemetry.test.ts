@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { afterEach, expect, it, vi } from 'vitest';
 import { __resetQuotaDenialTelemetryForTesting } from './quota-denial-telemetry';
 import { checkAnonymousCartQuota } from './quota-identity';
+import { CART_CREATE_NETWORK_BACKSTOP_LIMIT } from './request-quota';
 
 const getRedis = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/redis', () => ({ getRedis }));
@@ -65,7 +66,7 @@ it('records a network-backstop denial separately from the credential', async () 
   vi.stubEnv('VERCEL', '1');
   healthyRedis();
   const log = vi.spyOn(console, 'info').mockImplementation(() => {});
-  for (let i = 0; i < 251; i++) {
+  for (let i = 0; i < CART_CREATE_NETWORK_BACKSTOP_LIMIT + 1; i++) {
     const credential = `00000000-0000-4000-8000-${i.toString(16).padStart(12, '0')}`;
     await checkAnonymousCartQuota(request(credential), {
       merchantId: 'merchant-private-id',

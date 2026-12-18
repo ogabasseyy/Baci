@@ -127,7 +127,11 @@ describe('GamingGraphicsHubPage', () => {
   });
 
   it('renders the filtered category inventory below a single hub H1', async () => {
-    render(await GamingGraphicsHubRuntime(props));
+    const { container } = render(await GamingGraphicsHubRuntime(props));
+
+    expect(
+      container.querySelector('[data-ogabassey-index="graphics"]')
+    ).toBeInTheDocument();
 
     expect(
       await screen.findByRole('heading', {
@@ -158,5 +162,29 @@ describe('GamingGraphicsHubPage', () => {
     mockLoadHub.mockResolvedValueOnce(null);
 
     await expect(generateMetadata(props)).rejects.toThrow('NEXT_NOT_FOUND');
+  });
+
+  it('short-circuits unpublished stores in GamingGraphicsHubRuntime', async () => {
+    mockLoadHub.mockResolvedValueOnce({
+      availableHubs: [{ slug: 'rtx-4070', model: '4070', label: 'RTX 4070' }],
+      canonicalBaseUrl:
+        'https://ogabassey.com/gaming-laptops/graphics/rtx-4070',
+      countryName: 'Nigeria',
+      currentPage: 1,
+      hub: { slug: 'rtx-4070', model: '4070', label: 'RTX 4070' },
+      matchingGraphics: ['NVIDIA RTX 4070'],
+      merchant: {
+        business_name: 'Ogabassey',
+        is_published: false,
+        slug: 'ogabassey',
+      },
+      productCount: 12,
+      totalPages: 1,
+    });
+
+    const result = await GamingGraphicsHubRuntime(props);
+
+    expect(result).toBeNull();
+    expect(mockCategoryPageContent).not.toHaveBeenCalled();
   });
 });

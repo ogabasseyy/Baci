@@ -60,7 +60,11 @@ describe('actual finalizer REDVAULT routing', () => {
       reason: 'provider_eligibility_evidence_unavailable',
     });
     mocks.inventory.mockResolvedValue({ kind: 'confirmed' });
-    mocks.effects.mockResolvedValue({ completedSteps: [], skippedSteps: [] });
+    mocks.effects.mockResolvedValue({
+      completedSteps: [],
+      failedSteps: [],
+      skippedSteps: [],
+    });
   });
   it('runs paid effects only after the verified atomic approval', async () => {
     mocks.verify.mockResolvedValue({

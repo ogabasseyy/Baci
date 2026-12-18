@@ -10,6 +10,8 @@ export type AdminNotificationNavigationTarget =
   | { screen: 'negotiations' }
   | { screen: 'repair'; params: { id: string } }
   | { screen: 'repairs' }
+  | { screen: 'message'; params: { id: string } }
+  | { screen: 'messages' }
   | { screen: 'index' };
 
 export type StorefrontNotificationNavigationTarget =
@@ -41,6 +43,7 @@ export type StorefrontNotificationNavigationTarget =
         savingsGoalId?: string;
       };
     }
+  | { screen: 'assurance' }
   | { screen: 'unlock-orders' }
   | { screen: 'home' };
 
@@ -127,6 +130,7 @@ export function getAdminNotificationNavigationTarget(
     case 'payment_received':
     case 'paystack_refund_processed':
     case 'paystack_refund_needs_attention':
+    case 'stuck_bnpl_alert':
     case 'shipment_tracking': {
       const orderId = readString(payload, 'order_id', 'orderId');
       return orderId
@@ -159,6 +163,18 @@ export function getAdminNotificationNavigationTarget(
         ? { screen: 'repair', params: { id: repairId } }
         : { screen: 'repairs' };
     }
+    case 'customer_message': {
+      // The chat push sends the conversation id as a number; accept a
+      // numeric string too. Anything else lands on the conversation list.
+      const raw = payload.conversation_id ?? payload.conversationId;
+      const conversationId =
+        typeof raw === 'number' && Number.isSafeInteger(raw) && raw > 0
+          ? String(raw)
+          : readString(payload, 'conversation_id', 'conversationId');
+      return conversationId && /^[1-9]\d{0,15}$/.test(conversationId)
+        ? { screen: 'message', params: { id: conversationId } }
+        : { screen: 'messages' };
+    }
     default:
       return { screen: 'index' };
   }
@@ -185,6 +201,9 @@ export function getStorefrontNotificationNavigationTarget(
         ? { screen: 'order-details', params: { id: orderId } }
         : { screen: 'orders' };
     }
+    case 'assurance_expiring':
+    case 'assurance_active':
+      return { screen: 'assurance' };
     case 'promotion': {
       const productSlug = readString(payload, 'productSlug', 'product_slug');
       if (productSlug) {

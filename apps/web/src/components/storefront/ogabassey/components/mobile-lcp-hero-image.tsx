@@ -7,6 +7,7 @@ import {
 
 interface MobileLcpHeroImageProps {
   alt: string;
+  belowIntro?: boolean;
   imageFit?: 'contain' | 'cover';
   inlineSrc?: string;
   shouldPrioritizeImage: boolean;
@@ -15,16 +16,20 @@ interface MobileLcpHeroImageProps {
 
 export function MobileLcpHeroImage({
   alt,
+  belowIntro = false,
   imageFit,
   inlineSrc,
   shouldPrioritizeImage,
   src,
 }: MobileLcpHeroImageProps) {
-  const descriptor = getOgabasseyHeroLcpImage({
-    alt,
-    imageUrl: src,
-    inlineSrc,
-  });
+  const descriptor = getOgabasseyHeroLcpImage(
+    {
+      alt,
+      imageUrl: src,
+      inlineSrc,
+    },
+    belowIntro ? 'cdn' : 'same-origin'
+  );
   if (!descriptor) {
     return null;
   }
@@ -51,11 +56,7 @@ export function MobileLcpHeroImage({
         </Suspense>
       ) : null}
       <Suspense fallback={null}>
-        <source
-          media={media}
-          sizes={responsiveSizes}
-          srcSet={sourceSrcSet}
-        />
+        <source media={media} sizes={responsiveSizes} srcSet={sourceSrcSet} />
       </Suspense>
       <Suspense fallback={null}>
         <source
@@ -66,10 +67,16 @@ export function MobileLcpHeroImage({
       <img
         {...imgProps}
         alt={alt}
-        fetchPriority={shouldPrioritizeImage ? 'high' : undefined}
+        loading={belowIntro ? 'lazy' : imgProps.loading}
+        decoding={belowIntro ? 'async' : imgProps.decoding}
+        fetchPriority={
+          belowIntro ? 'low' : shouldPrioritizeImage ? 'high' : undefined
+        }
         src={productSrc}
         className={`h-full w-full ${
-          imageFit === 'contain' ? 'object-contain object-right' : 'object-cover'
+          imageFit === 'contain'
+            ? 'object-contain object-right'
+            : 'object-cover'
         }`}
       />
     </picture>

@@ -224,11 +224,17 @@ test('gates Vercel deployment configuration in deploy and CI filters', () => {
   for (const path of ['.vercelignore', 'vercel.json']) assert.ok(deployment.web.includes(path) && ci.web.includes(path), 'gates ' + path);
 });
 
-test('root public guide assets trigger web CI and production deployment', async () => {
+test('root guide, developer and social assets trigger web CI and production deployment', async () => {
   const deployment = YAML.parse(readFileSync(new URL('../filters/deploy.yml', import.meta.url), 'utf8'));
   const ci = YAML.parse(readFileSync(new URL('../filters/ci.yml', import.meta.url), 'utf8'));
   assert.ok(deployment.web.includes('public/guides/**'));
   assert.ok(ci.web.includes('public/guides/**'));
+  for (const pattern of ['public/partners/v1/**', 'public/social/**']) {
+    assert.ok(deployment.web.includes(pattern) && ci.web.includes(pattern), pattern);
+    assert.ok(ci.deploy_scripts.includes(pattern) && ci.deploy_scripts.includes(`apps/web/${pattern}`), pattern);
+  }
+  await assert.rejects(verifySupersededFile('public/social/santa-savings-2026-v1.jpg'), /superseded deployment SHA/);
+  await assert.rejects(verifySupersededFile('public/partners/v1/openapi.json'), /superseded deployment SHA/);
   await assert.rejects(verifySupersededFile('public/guides/chatgpt-ads/01-pixel-setup.png'), /superseded deployment SHA/);
 });
 

@@ -72,3 +72,23 @@ it('preserves cart provenance instead of silently downgrading a bound checkout',
     })
   );
 });
+
+it('includes validated ad_tracking.posthog_distinct_id when provided and drops email-like values', () => {
+  const payload = buildOrderPayload({
+    merchantId: 'merchant-1',
+    posthogDistinctId: 'mobile-anon-distinct-7',
+    request: baseRequest,
+  });
+  expect(payload).toEqual(
+    expect.objectContaining({
+      ad_tracking: { posthog_distinct_id: 'mobile-anon-distinct-7' },
+    })
+  );
+
+  const rejected = buildOrderPayload({
+    merchantId: 'merchant-1',
+    posthogDistinctId: 'buyer@example.com',
+    request: baseRequest,
+  });
+  expect(rejected).not.toHaveProperty('ad_tracking');
+});

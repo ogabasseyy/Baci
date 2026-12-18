@@ -1,0 +1,2 @@
+supabase/migrations/tests/quiz_edge_source_control.sql
+supabase/migrations/tests/quiz_edge_player_pass_v1.sql

@@ -25,6 +25,7 @@ export interface ProductImageGalleryProps {
   imageAnimatedStyle: StyleProp<AnimatedStyle<ViewStyle>>;
   showImageZoom: boolean;
   setShowImageZoom: (show: boolean) => void;
+  onImageZoomDismiss?: () => void;
   discountPercentage: number | null | undefined;
   colors: ColorsScheme;
   headerHeight: number;
@@ -37,6 +38,7 @@ export function ProductImageGallery({
   imageAnimatedStyle,
   showImageZoom,
   setShowImageZoom,
+  onImageZoomDismiss,
   discountPercentage,
   colors,
   headerHeight,
@@ -141,6 +143,7 @@ export function ProductImageGallery({
         images={images}
         initialIndex={selectedImageIndex}
         onClose={() => setShowImageZoom(false)}
+        onDismiss={onImageZoomDismiss}
         onIndexChange={(index) => setSelectedImageIndex(index)}
       />
     </>

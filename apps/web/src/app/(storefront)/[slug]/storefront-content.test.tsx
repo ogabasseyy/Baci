@@ -182,7 +182,7 @@ describe('StorefrontContent', () => {
     const result = await StorefrontContent({ merchant: mockMerchant });
 
     render(result as React.ReactElement);
-    expect(screen.getByText(/Products: \d+/)).toBeInTheDocument();
+    expect(await screen.findByText(/Products: \d+/)).toBeInTheDocument();
   });
 
   it('renders template Home component when template is resolved', async () => {
@@ -288,6 +288,11 @@ describe('StorefrontContent', () => {
       expect.any(Array),
       expect.objectContaining({ code: 'INR', symbol: '₹' })
     );
+    expect(mockOgabasseyHomePage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        currency: expect.objectContaining({ code: 'INR', symbol: '₹' }),
+      })
+    );
   });
 
   it('passes an empty base path to the OgaBassey template on custom domains', async () => {
@@ -359,7 +364,7 @@ describe('StorefrontContent', () => {
     const result = await StorefrontContent({ merchant: mockMerchant });
     render(result as React.ReactElement);
 
-    expect(screen.getByText(/Products: \d+/)).toBeInTheDocument();
+    expect(await screen.findByText(/Products: \d+/)).toBeInTheDocument();
     consoleSpy.mockRestore();
   });
 

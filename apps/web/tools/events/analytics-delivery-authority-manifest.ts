@@ -9,9 +9,9 @@ export const analyticsDeliveryAuthorityManifest = {
     eventPipelineAuthorityCutover.queueOnlyDeliveryActivated,
   authorityClosureHashes: {
     'apps/web/src/app/api/analytics/conversion/route.ts':
-      'ab0d2ea5784e8b349efd559786591bb9ae0f2a79617a80323d5881bb25bb0169',
+      'c76deb53d934650a43554fab5604a78b12e962f1d4ff6863048e169c759eac11',
     'apps/web/src/app/api/events/route.ts':
-      '78936b0e67cdb78931660b8bf248a21a754bea6b02373879a185ba79cee6b3b1',
+      '413ef8969353810ae48a7d6bf89af14140f52dd42f1f677589c2e78dde8ff5a0',
     'apps/web/src/lib/analytics/fetch-analytics-platform-config.ts':
       '95cc62af2d374bfed4b9b89b5b745e2dbd4c34ada1f3a25cf0c398e3cb376c1e',
     'apps/web/src/lib/analytics/trusted-server-ad-platform-fanout.ts':
@@ -21,7 +21,7 @@ export const analyticsDeliveryAuthorityManifest = {
   },
   callerScopedRouteHashes: {
     'apps/web/src/app/api/analytics/ads/route.ts':
-      'dc74e421113d3447a816559282bcd0612c49d68d92403cafe5e9cb7001a35e50',
+      '5b988e74e349d2eb8178d1da9a06ed1d9105f52342b30279ed2ee399a5e74786',
     'apps/web/src/app/api/analytics/facebook-capi/route.ts':
       'd3f90424593ade0d945da79006044a1132779217e1144dc006056d9060f0715c',
     'apps/web/src/app/api/analytics/ga4/route.ts':
@@ -65,6 +65,8 @@ export const analyticsDeliveryAuthorityManifest = {
       'fd3686f696b06eb137804956af72c35c11e4578e4580c5e992364d4bda143cef',
     'apps/web/src/app/api/events/resolve-legacy-fanout-context.ts':
       '84abded5972fbab0b42db7e5e4321ea67d89b2ebced97b9d6b46d787bfd84967',
+    'apps/web/src/lib/events/analytics-context-client.ts':
+      'df1016cfe8017159fea0ccd4f1fa249bcf5ba6a0bc5a8f7fcc08406da52230b8',
     'apps/web/src/lib/events/event-ingress-context.ts':
       'f47e6d124467b7464fbb267c3874f9f5a35ab74b2cad5e3115da67b8df5211ea',
   },

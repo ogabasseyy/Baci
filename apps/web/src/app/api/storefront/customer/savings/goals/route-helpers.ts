@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { NextResponse } from 'next/server';
 
 export interface SavingsGoalRow {
   break_fee_percent: number | string | null;
@@ -134,6 +135,7 @@ export function buildGoalRequestFingerprint(
 }
 
 export function mapSavingsRpcErrorStatus(message: string, code?: string) {
+  if (santaGoalErrors.has(message.toUpperCase())) return 409;
   const normalized = message.toLowerCase();
   if (
     code === '22023' ||
@@ -223,4 +225,70 @@ export function resolveCreateGoalRpcRow(data: unknown) {
   const rows = Array.isArray(data) ? data : [];
   const row = rows[0];
   return isCreateSavingsGoalRpcResult(row) ? row : null;
+}
+
+export function pastSavingsStartDateResponse(hasFingerprintMismatch = false) {
+  return NextResponse.json(
+    {
+      code: hasFingerprintMismatch
+        ? 'SAVINGS_START_DATE_IN_PAST_KEY_CONFLICT'
+        : 'SAVINGS_START_DATE_IN_PAST',
+      error: 'Choose a start date of today or later.',
+    },
+    { status: hasFingerprintMismatch ? 409 : 400 }
+  );
+}
+
+const santaGoalErrors = new Map([
+  ['SANTA_CAMPAIGN_CLOSED', 'The Santa Savings Challenge is closed.'],
+  [
+    'SANTA_PLAN_EXISTS',
+    'You already have a Santa challenge plan. Open Wallet to view it.',
+  ],
+  [
+    'SANTA_PRICE_CHANGED',
+    'The device price changed. Select your device again.',
+  ],
+  ['SANTA_INVALID_TARGET', 'Choose a valid Santa savings target.'],
+  ['SANTA_VARIANT_REQUIRED', 'Choose the exact device option for your plan.'],
+  [
+    'SANTA_INVALID_SCHEDULE',
+    'The savings schedule must end by the challenge deadline.',
+  ],
+  [
+    'SANTA_SAVINGS_UNAVAILABLE',
+    'This savings method is unavailable for the challenge.',
+  ],
+]);
+
+export function createSavingsGoalRpcErrorResponse(error: unknown) {
+  const rpcError = toSavingsRpcError(error);
+  const message = rpcError?.message ?? '';
+  const status = mapSavingsRpcErrorStatus(message, rpcError?.code);
+  const santaError = santaGoalErrors.get(message.toUpperCase());
+  if (santaError) {
+    return NextResponse.json(
+      { code: rpcError?.message, error: santaError },
+      { status }
+    );
+  }
+  if (
+    rpcError?.code === '22023' &&
+    rpcError.message === 'savings_start_date_in_past'
+  ) {
+    return pastSavingsStartDateResponse();
+  }
+  if (status === 500) {
+    console.error('Failed to create savings goal', error);
+  }
+  return NextResponse.json(
+    {
+      code: rpcError?.code ?? 'SAVINGS_CREATE_FAILED',
+      error:
+        status === 500
+          ? 'Failed to create savings goal'
+          : (rpcError?.message ?? 'Failed to create savings goal'),
+    },
+    { status }
+  );
 }

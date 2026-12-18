@@ -211,10 +211,10 @@ export function handleNotificationResponse(
   activeMerchantId: string | null = null,
   invalidateSavingsWallet?: () => void | Promise<void>
 ): void | Promise<void> {
-  const data = response.notification.request.content.data as Record<
-    string,
-    unknown
-  >;
+  const { data } = response.notification.request.content;
+  if (!data) return;
+  if (data.type === 'quiz_live' && typeof data.eventId === 'string')
+    return navigate('quiz', { eventId: data.eventId });
 
   if (data.type === 'mobile_update_available') {
     requestUpdateCheck('push-notification');

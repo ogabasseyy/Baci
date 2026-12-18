@@ -144,6 +144,8 @@ describe('CreateNotificationPage', () => {
   });
 
   it('converts scheduled datetime-local input to an explicit UTC timestamp', async () => {
+    const scheduledLocalInput = `${new Date().getUTCFullYear() + 1}-12-01T09:30`;
+
     render(<CreateNotificationPageClient canTargetSpecificMerchants />);
 
     fireEvent.change(screen.getByLabelText(/title/i), {
@@ -157,7 +159,7 @@ describe('CreateNotificationPage', () => {
       /schedule date and time/i
     );
     fireEvent.change(scheduleDateInput, {
-      target: { value: '2026-12-01T09:30' },
+      target: { value: scheduledLocalInput },
     });
     fireEvent.submit(
       screen
@@ -170,7 +172,7 @@ describe('CreateNotificationPage', () => {
         scheduled_for?: string;
       };
       expect(payload.scheduled_for).toBe(
-        new Date('2026-12-01T09:30').toISOString()
+        new Date(scheduledLocalInput).toISOString()
       );
     });
   });

@@ -4,6 +4,8 @@ import type { ReactNode } from 'react';
 import { ChatWidget } from './ChatWidget';
 import { useDraggableFab } from './use-draggable-fab';
 
+jest.mock('@/stores/auth-store', () => ({ useAuthStore: () => undefined }));
+
 jest.mock('react-native-gesture-handler', () => {
   const { Pressable, View } =
     jest.requireActual<typeof import('react-native')>('react-native');
@@ -100,6 +102,9 @@ jest.mock('@/stores/ui-store', () => ({
 // Mock useColorScheme
 jest.mock('@/components/useColorScheme', () => ({
   useColorScheme: jest.fn(() => 'light'),
+}));
+jest.mock('@/hooks/use-santa-holiday', () => ({
+  useSantaHoliday: () => ({ phase: 'off', showSavingsBanner: false }),
 }));
 
 // Mock expo-router usePathname
@@ -258,18 +263,6 @@ describe('ChatWidget', () => {
         name: 'Open chat assistant. Drag to move.',
       })
     ).toBeTruthy();
-  });
-
-  it('renders santa emoji when santaMode is true', () => {
-    render(<ChatWidget santaMode={true} />);
-
-    expect(screen.getByText('🎅')).toBeTruthy();
-  });
-
-  it('does not render santa emoji when santaMode is false', () => {
-    render(<ChatWidget santaMode={false} />);
-
-    expect(screen.queryByText('🎅')).toBeNull();
   });
 
   it('returns null when chatbot is dismissed', () => {

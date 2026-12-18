@@ -117,6 +117,10 @@ describe('chargeDueCustomerSavingsGoals processing', () => {
 
     expect(result.processed).toBe(1);
     expect(result.failed).toBe(0);
+    expect(supabase.rpc).not.toHaveBeenCalledWith(
+      'get_santa_savings_auto_debit_cutoff',
+      expect.anything()
+    );
     expect(transactionInsert).toHaveBeenCalledWith(
       expect.objectContaining({
         amount: 20000,

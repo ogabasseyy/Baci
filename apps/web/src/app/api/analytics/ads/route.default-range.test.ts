@@ -26,6 +26,9 @@ vi.mock('@/lib/get-merchant-for-api-request', () => ({
   }),
   toUserAccess: () => ({ role: 'owner' }),
 }));
+vi.mock('@/lib/merchant-feature-gates', () => ({
+  requireMerchantFeatureAccess: vi.fn().mockResolvedValue(null),
+}));
 vi.mock('@/lib/api-auth', () => ({ hasPermission: () => true }));
 vi.mock('@/lib/cache', () => ({
   cache: { get: vi.fn(), set: vi.fn() },

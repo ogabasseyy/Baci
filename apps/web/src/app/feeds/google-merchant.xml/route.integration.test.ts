@@ -7,6 +7,11 @@ const mockResolveFeedMerchant = vi.fn();
 const mockGetCachedGoogleMerchantFeedData = vi.fn();
 const mockLoggerError = vi.fn();
 
+vi.mock('next/cache', () => ({
+  cacheLife: vi.fn(),
+  cacheTag: vi.fn(),
+}));
+
 vi.mock('@/lib/storefront-merchant', () => ({
   resolveStorefrontMerchantFromRequest: (...args: unknown[]) =>
     mockResolveStorefrontMerchantFromRequest(...args),
@@ -38,6 +43,11 @@ vi.mock('@/lib/cache-headers', () => ({
 vi.mock('@/app/api/feed/google-merchant/feed-data', () => ({
   getCachedGoogleMerchantFeedData: (...args: unknown[]) =>
     mockGetCachedGoogleMerchantFeedData(...args),
+}));
+
+vi.mock('@/app/api/feed/google-merchant/hydrate-google-feed-inventory', () => ({
+  hydrateGoogleMerchantFeedProducts: async (_id: string, products: unknown) =>
+    products,
 }));
 
 vi.mock('@/lib/logger', () => ({

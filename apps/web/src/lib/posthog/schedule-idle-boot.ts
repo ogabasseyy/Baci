@@ -1,4 +1,5 @@
 const DEFAULT_IDLE_BOOT_TIMEOUT_MS = 4000;
+const INTERACTION_POST_PAINT_FALLBACK_MS = 100;
 const FIRST_INTERACTION_EVENTS = ['pointerdown', 'keydown'] as const;
 const PRERENDERING_CHANGE_EVENT = 'prerenderingchange';
 
@@ -80,8 +81,11 @@ export function scheduleIdleBoot(
   let armed = false;
   let timeoutId: number | undefined;
   let idleCallbackId: number | undefined;
+  let interactionFrameId: number | undefined;
+  let interactionTimerId: number | undefined;
+  let interactionFallbackTimerId: number | undefined;
 
-  function teardown(): void {
+  function clearPendingTriggers(): void {
     document.removeEventListener(
       PRERENDERING_CHANGE_EVENT,
       handlePrerenderingChange
@@ -108,6 +112,24 @@ export function scheduleIdleBoot(
     }
   }
 
+  function teardown(): void {
+    clearPendingTriggers();
+    if (interactionFrameId !== undefined) {
+      if (typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(interactionFrameId);
+      }
+      interactionFrameId = undefined;
+    }
+    if (interactionTimerId !== undefined) {
+      window.clearTimeout(interactionTimerId);
+      interactionTimerId = undefined;
+    }
+    if (interactionFallbackTimerId !== undefined) {
+      window.clearTimeout(interactionFallbackTimerId);
+      interactionFallbackTimerId = undefined;
+    }
+  }
+
   function run(reason: IdleBootReason): void {
     if (settled) {
       return;
@@ -119,9 +141,34 @@ export function scheduleIdleBoot(
   }
 
   // Stable reference: the same function object is added and removed, so
-  // teardown actually detaches the interaction listeners.
+  // teardown actually detaches the interaction listeners. Wait for the next
+  // paint frame before booting interaction telemetry so first-interaction work
+  // does not block INP, with a bounded timer fallback when rAF is paused.
   function handleFirstInteraction(): void {
-    run('interaction');
+    if (
+      settled ||
+      interactionFrameId !== undefined ||
+      interactionTimerId !== undefined ||
+      interactionFallbackTimerId !== undefined
+    ) {
+      return;
+    }
+    clearPendingTriggers();
+    if (typeof window.requestAnimationFrame === 'function') {
+      interactionFallbackTimerId = window.setTimeout(
+        () => run('interaction'),
+        INTERACTION_POST_PAINT_FALLBACK_MS
+      );
+      interactionFrameId = window.requestAnimationFrame(() => {
+        interactionFrameId = undefined;
+        if (settled) {
+          return;
+        }
+        interactionTimerId = window.setTimeout(() => run('interaction'), 0);
+      });
+      return;
+    }
+    interactionTimerId = window.setTimeout(() => run('interaction'), 0);
   }
 
   function cancel(): void {

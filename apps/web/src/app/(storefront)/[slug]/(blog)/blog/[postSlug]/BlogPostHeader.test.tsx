@@ -3,8 +3,21 @@ import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/link', () => ({
-  default: ({ children, href }: { children: ReactNode; href: string }) => (
-    <a href={href}>{children}</a>
+  default: ({
+    children,
+    href,
+    prefetch,
+  }: {
+    children: ReactNode;
+    href: string;
+    prefetch?: boolean;
+  }) => (
+    <a
+      data-prefetch={prefetch !== undefined ? String(prefetch) : undefined}
+      href={href}
+    >
+      {children}
+    </a>
   ),
 }));
 
@@ -78,9 +91,41 @@ describe('BlogPostHeader', () => {
       />
     );
 
-    expect(screen.getByRole('link', { name: 'Bassey John' })).toHaveAttribute(
+    const authorLink = screen.getByRole('link', { name: 'Bassey John' });
+    expect(authorLink).toHaveAttribute(
       'href',
       '/ogabassey/blog/author/bassey-john'
     );
+    expect(authorLink).toHaveAttribute('data-prefetch', 'false');
   });
+});
+
+it('puts the guide answer before the byline and keeps the biography accessible on demand', () => {
+  render(
+    <BlogPostHeader
+      author_name="Ada"
+      author_bio="Phone reviewer"
+      title="Spark guide"
+      summary="The 128GB model is sold out."
+    />
+  );
+  const answer = screen.getByText('The 128GB model is sold out.');
+  expect(
+    answer.compareDocumentPosition(screen.getByText('Ada')) &
+      Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
+  expect(screen.getByText('Phone reviewer').closest('details')).not.toBeNull();
+  expect(
+    screen.getByText('Phone reviewer').closest('details')
+  ).not.toHaveAttribute('open');
+});
+
+it('does not expose raw catalog placeholders in a guide summary', () => {
+  render(
+    <BlogPostHeader
+      title="Spark guide"
+      summary="From {{catalog-price:phone}}"
+    />
+  );
+  expect(screen.queryByText(/catalog-price/)).toBeNull();
 });

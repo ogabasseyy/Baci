@@ -1,7 +1,13 @@
 import { requiresProductSelection } from '@baci/shared/lib';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { Image } from 'expo-image';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import Animated from 'react-native-reanimated';
 import Colors from '@/constants/Colors';
 import { formatProductConditionDisplay } from '@/types/product';
@@ -10,6 +16,7 @@ import type { GridProductCardProps } from './types';
 
 export default function SearchGridProductCard(props: GridProductCardProps) {
   const { product, colors = Colors.light, footer } = props;
+  const { fontScale } = useWindowDimensions();
   const condition = formatProductConditionDisplay(
     product.searchMatch?.condition ?? product.condition
   );
@@ -94,8 +101,17 @@ export default function SearchGridProductCard(props: GridProductCardProps) {
           </Pressable>
         </View>
         <View style={styles.content}>
-          <Text numberOfLines={2} style={[styles.name, { color: colors.text }]}>
+          <Text
+            numberOfLines={2}
+            style={[
+              styles.name,
+              { color: colors.text, minHeight: 36 * fontScale },
+            ]}
+          >
             {product.name}
+          </Text>
+          <Text style={[styles.price, { color: colors.text }]}>
+            {formatSearchCardPrice(product)}
           </Text>
           {!!detail && (
             <Text
@@ -114,9 +130,6 @@ export default function SearchGridProductCard(props: GridProductCardProps) {
               </Text>
             </View>
           )}
-          <Text style={[styles.price, { color: colors.text }]}>
-            {formatSearchCardPrice(product)}
-          </Text>
         </View>
       </Pressable>
       <View style={[styles.footer, { borderColor: colors.border }]}>
@@ -129,17 +142,13 @@ export default function SearchGridProductCard(props: GridProductCardProps) {
               : `Add ${product.name} to cart`
           }
           onPress={props.handleAddToCart}
-          style={[styles.buy, { backgroundColor: colors.muted }]}
+          style={[
+            styles.buy,
+            { backgroundColor: needsOptions ? colors.primary : colors.muted },
+          ]}
         >
           {needsOptions ? (
-            <Text
-              style={{
-                fontSize: 11,
-                fontWeight: '500',
-                color: colors.text,
-                textAlign: 'center',
-              }}
-            >
+            <Text style={[styles.buyText, { color: colors.primaryForeground }]}>
               Choose options
             </Text>
           ) : (
@@ -178,10 +187,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   content: { padding: 12, gap: 5 },
-  name: { fontSize: 13, lineHeight: 18, minHeight: 36, fontWeight: '500' },
+  name: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
+    includeFontPadding: false,
+  },
   detail: { fontSize: 11 },
   rating: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  price: { fontSize: 16, fontWeight: '700', marginTop: 3 },
+  price: {
+    fontSize: 16,
+    fontWeight: '700',
+    includeFontPadding: false,
+    fontVariant: ['tabular-nums'],
+  },
   footer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -193,10 +212,11 @@ const styles = StyleSheet.create({
   buy: {
     minWidth: 44,
     minHeight: 44,
-    maxWidth: 72,
+    maxWidth: '52%',
     borderRadius: 10,
     paddingHorizontal: 6,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  buyText: { fontSize: 11, fontWeight: '700', textAlign: 'center' },
 });

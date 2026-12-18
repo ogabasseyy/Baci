@@ -12,6 +12,8 @@ it('composes the merchant and checkout theme providers for the DVA fixture', asy
   });
   fireEvent.click(screen.getByRole('button', { name: 'Open DVA modal' }));
 
-  expect(screen.getByRole('heading', { name: 'Bank Transfer' })).toBeVisible();
+  expect(
+    await screen.findByRole('heading', { name: 'Bank Transfer' })
+  ).toBeVisible();
   expect(screen.getByText('₦750')).toBeVisible();
 });

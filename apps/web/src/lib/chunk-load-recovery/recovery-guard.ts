@@ -145,3 +145,46 @@ export function evaluateRecoveryGuard(
     return 'skipped-storage-unavailable';
   }
 }
+
+/**
+ * Records that a declined recovery decision has already emitted telemetry for
+ * this `(deploymentId, host, pathname, decision)` in the current tab session.
+ * Returns `true` when this is the first emission, `false` when already
+ * emitted on an earlier load, or `null` when sessionStorage is unavailable so
+ * the caller can fall back to an in-memory per-runtime guard.
+ */
+export function claimDeclinedTelemetryInSession(
+  runtime: RecoveryGuardRuntime,
+  deploymentId: string,
+  pathname: string,
+  decision: string
+): boolean | null {
+  let host = '';
+  try {
+    host = runtime.getHost?.() ?? '';
+  } catch {
+    // Key scoping falls back to deployment/path only.
+  }
+
+  const telemetryKey = `${getRecoveryStorageKey(
+    deploymentId,
+    pathname,
+    host
+  )}:declined:${decision}`;
+
+  try {
+    const storage = runtime.getSessionStorage();
+    if (!storage) {
+      return null;
+    }
+
+    if (storage.getItem(telemetryKey) === '1') {
+      return false;
+    }
+
+    storage.setItem(telemetryKey, '1');
+    return true;
+  } catch {
+    return null;
+  }
+}

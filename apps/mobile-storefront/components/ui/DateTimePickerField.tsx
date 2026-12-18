@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors, { RADIUS, SPACING, withAlpha } from '@/constants/Colors';
+import { CalendarDateSheet } from './CalendarDateSheet';
 import {
   type DateTimeDisplayMode,
   formatDateTimeDisplay,
@@ -26,6 +27,8 @@ const DEFAULT_TIME_MINUTE = 20;
 
 type DateTimePickerFieldProps = {
   accessibilityLabel: string;
+  datePresentation?: 'calendar';
+  getCalendarMinimumDate?: () => string;
   displayFormattedValue?: boolean;
   fieldStyle?: StyleProp<ViewStyle>;
   fallbackDisplay: string;
@@ -34,6 +37,8 @@ type DateTimePickerFieldProps = {
   mode: DateTimePickerFieldMode;
   onChangeText: (value: string) => void;
   textStyle?: StyleProp<TextStyle>;
+  /** Times show and pick as 24-hour HH:MM (as the Notifications fields do). */
+  use24HourTime?: boolean;
   value: string;
   wrapperStyle?: StyleProp<ViewStyle>;
 };
@@ -98,14 +103,17 @@ function formatPickerValue(date: Date, mode: DateTimePickerFieldMode) {
 
 export function DateTimePickerField({
   accessibilityLabel,
+  datePresentation,
   displayFormattedValue = false,
   fallbackDisplay,
   fieldStyle,
+  getCalendarMinimumDate,
   label,
   labelStyle,
   mode,
   onChangeText,
   textStyle,
+  use24HourTime = false,
   value,
   wrapperStyle,
 }: DateTimePickerFieldProps) {
@@ -147,9 +155,23 @@ export function DateTimePickerField({
     setIsPickerVisible(true);
   };
 
-  const displayValue = displayFormattedValue
-    ? formatDateTimeDisplay(value, mode)
-    : value || fallbackDisplay;
+  const time24 = use24HourTime && mode === 'time';
+  const displayValue =
+    displayFormattedValue && !time24
+      ? formatDateTimeDisplay(value, mode)
+      : value || fallbackDisplay;
+  const pickerIs24Hour = time24
+    ? true
+    : displayFormattedValue && mode === 'time'
+      ? false
+      : undefined;
+  const pickerLocale = time24
+    ? 'en-GB'
+    : displayFormattedValue
+      ? mode === 'time'
+        ? 'en-US'
+        : 'en-GB'
+      : undefined;
 
   const handleDone = () => {
     const valueToCommit = draftPickerValue ?? pickerValue;
@@ -170,7 +192,19 @@ export function DateTimePickerField({
       >
         <Text style={textStyle}>{displayValue}</Text>
       </Pressable>
-      {isPickerVisible && Platform.OS === 'ios' ? (
+      {isPickerVisible && mode === 'date' && datePresentation === 'calendar' ? (
+        <CalendarDateSheet
+          colors={colors}
+          initialDate={pickerValue}
+          label={label}
+          getMinimumDate={getCalendarMinimumDate}
+          onClose={() => setIsPickerVisible(false)}
+          onSelect={(selected) => {
+            if (selected !== value) onChangeText(selected);
+            setIsPickerVisible(false);
+          }}
+        />
+      ) : isPickerVisible && Platform.OS === 'ios' ? (
         <Modal
           accessibilityViewIsModal
           animationType="fade"
@@ -191,16 +225,9 @@ export function DateTimePickerField({
                 accessibilityLabel={accessibilityLabel}
                 display={mode === 'date' ? 'inline' : 'spinner'}
                 mode={mode}
-                is24Hour={
-                  displayFormattedValue && mode === 'time' ? false : undefined
-                }
-                locale={
-                  displayFormattedValue
-                    ? mode === 'time'
-                      ? 'en-US'
-                      : 'en-GB'
-                    : undefined
-                }
+                is24Hour={pickerIs24Hour}
+                locale={pickerLocale}
+                accentColor={colors.primary}
                 themeVariant={colorScheme === 'dark' ? 'dark' : 'light'}
                 value={pickerValue}
                 onChange={handlePickerChange}
@@ -230,16 +257,9 @@ export function DateTimePickerField({
             accessibilityLabel={accessibilityLabel}
             display="default"
             mode={mode}
-            is24Hour={
-              displayFormattedValue && mode === 'time' ? false : undefined
-            }
-            locale={
-              displayFormattedValue
-                ? mode === 'time'
-                  ? 'en-US'
-                  : 'en-GB'
-                : undefined
-            }
+            is24Hour={pickerIs24Hour}
+            locale={pickerLocale}
+            accentColor={colors.primary}
             themeVariant={colorScheme === 'dark' ? 'dark' : 'light'}
             value={pickerValue}
             onChange={handlePickerChange}

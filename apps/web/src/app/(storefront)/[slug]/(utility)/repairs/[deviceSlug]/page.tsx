@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { JsonLd } from '@/components/seo/json-ld';
+import { repairsPageStyles } from '@/components/storefront/ogabassey/pages/repairs-page-styles';
 import { RepairDeviceDetailView } from '@/components/storefront/repairs/RepairDeviceDetailView';
 import {
   type CachedMerchant,
@@ -12,9 +13,13 @@ import { getRepairDeviceDetailBySlug } from '@/lib/repairs/repairs-catalog-data'
 import { isRepairsCatalogEnabled } from '@/lib/repairs/repairs-feature';
 import { generateBreadcrumbSchema } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
+import { resolveStorefrontSeoTitleSeparator } from '@/lib/storefront-brand-settings';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { getStorefrontPathPrefix } from '@/lib/storefront-path-prefix';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { buildRepairsDeviceSchema } from '@/lib/storefront-repairs/repairs-schema';
+import { getStorefrontOpenGraphImages } from '@/lib/storefront-social-images';
+import { buildStorefrontTwitterMetadata } from '@/lib/storefront-twitter-metadata';
 import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
@@ -75,24 +80,66 @@ async function resolveRepairDevicePage(slug: string, deviceSlug: string) {
   return { detail, merchant };
 }
 
+const VOWEL_LETTER_CONSONANT_SOUND =
+  /^(?:one|uni(?:t|v|q|f|c|s)|use|euro|uk\b|usb\b)/i;
+const CONSONANT_LETTER_VOWEL_SOUND =
+  /^(?:honest|honor|hour|htc\b|lg\b|msi\b|xbox\b)/i;
+
+function getIndefiniteArticle(phrase: string): 'a' | 'an' {
+  const trimmed = phrase.trim();
+  if (!trimmed) {
+    return 'a';
+  }
+  if (VOWEL_LETTER_CONSONANT_SOUND.test(trimmed)) {
+    return 'a';
+  }
+  if (CONSONANT_LETTER_VOWEL_SOUND.test(trimmed)) {
+    return 'an';
+  }
+  return /^[aeiou]/i.test(trimmed) ? 'an' : 'a';
+}
+
 function buildDeviceMetaTitle(
   detail: NonNullable<Awaited<ReturnType<typeof resolveRepairDevicePage>>>
 ): { title: string; description: string } {
   const { detail: deviceDetail, merchant } = detail;
   const deviceLabel =
     `${deviceDetail.device.brand} ${deviceDetail.device.model}`.trim();
-  const topServices = Array.from(
-    new Set(deviceDetail.quotes.map((quote) => quote.serviceTypeName))
-  ).slice(0, 3);
-  const servicesText = topServices.join(', ');
+  const uniqueServices = Array.from(
+    new Set(
+      deviceDetail.quotes
+        .map((quote) => quote.serviceTypeName.trim())
+        .filter(Boolean)
+    )
+  );
+  const businessName = merchant.business_name?.trim() || '';
+  const suffixLength = businessName ? businessName.length + 3 : 0;
+  const maxBaseLength = Math.max(20, 60 - suffixLength);
+
+  let baseTitle = `Fix ${deviceLabel}`;
+  if (uniqueServices.length >= 2) {
+    const twoServicesTitle = `Fix ${deviceLabel} — ${uniqueServices[0]} & ${uniqueServices[1]}`;
+    const oneServiceTitle = `Fix ${deviceLabel} — ${uniqueServices[0]}`;
+    if (twoServicesTitle.length <= maxBaseLength) {
+      baseTitle = twoServicesTitle;
+    } else if (oneServiceTitle.length <= maxBaseLength) {
+      baseTitle = oneServiceTitle;
+    }
+  } else if (uniqueServices.length === 1) {
+    const oneServiceTitle = `Fix ${deviceLabel} — ${uniqueServices[0]}`;
+    if (oneServiceTitle.length <= maxBaseLength) {
+      baseTitle = oneServiceTitle;
+    }
+  }
+
+  const descriptionServices = uniqueServices.slice(0, 3).join(', ');
+  const article = getIndefiniteArticle(deviceLabel);
 
   return {
-    title: servicesText
-      ? `Fix ${deviceLabel} — ${servicesText} | ${merchant.business_name}`
-      : `Fix ${deviceLabel} | ${merchant.business_name}`,
-    description: servicesText
-      ? `Book a ${deviceLabel} repair with ${merchant.business_name}. Choose from ${servicesText} with transparent, up-front pricing.`
-      : `Book a ${deviceLabel} repair with ${merchant.business_name}.`,
+    title: baseTitle,
+    description: descriptionServices
+      ? `Book ${article} ${deviceLabel} repair with ${merchant.business_name}. Choose from ${descriptionServices} with transparent, up-front pricing.`
+      : `Book ${article} ${deviceLabel} repair with ${merchant.business_name}.`,
   };
 }
 
@@ -107,16 +154,48 @@ export async function generateMetadata({
 
   const { title, description } = buildDeviceMetaTitle(resolved);
   const baseUrl = buildStoreUrl(resolved.merchant);
+  const canonicalUrl = `${baseUrl}/repairs/${resolved.detail.device.slug}`;
+  const { metadataTitle, title: resolvedTitle } = buildStorefrontMetadataTitle({
+    fallback: `Fix ${resolved.detail.device.brand} ${resolved.detail.device.model}`,
+    separator: resolveStorefrontSeoTitleSeparator(resolved.merchant),
+    suffix: resolved.merchant.business_name,
+    title,
+  });
+  const imageCandidates = [
+    resolved.detail.device.imageUrl,
+    resolved.merchant.logo_url,
+  ];
+  const socialMedia = resolved.merchant.social_media as Record<
+    string,
+    string | null | undefined
+  > | null;
 
   return {
-    title: buildStorefrontMetadataTitle({
-      fallback: `Fix ${resolved.detail.device.brand} ${resolved.detail.device.model}`,
-      title,
-    }).metadataTitle,
+    title: metadataTitle,
     description,
     alternates: {
-      canonical: `${baseUrl}/repairs/${resolved.detail.device.slug}`,
+      canonical: canonicalUrl,
     },
+    openGraph: {
+      title: resolvedTitle,
+      description,
+      url: canonicalUrl,
+      type: 'website',
+      siteName: resolved.merchant.business_name,
+      images: getStorefrontOpenGraphImages(
+        baseUrl,
+        resolvedTitle,
+        ...imageCandidates
+      ),
+    },
+    twitter: buildStorefrontTwitterMetadata({
+      baseUrl,
+      businessName: resolved.merchant.business_name,
+      description,
+      images: imageCandidates,
+      socialMedia,
+      title: resolvedTitle,
+    }),
   };
 }
 
@@ -130,6 +209,9 @@ export default async function RepairDeviceDetailPage({
   }
 
   const { detail, merchant } = resolved;
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
   const baseUrl = buildStoreUrl(merchant);
   const repairsUrl = `${baseUrl}/repairs`;
   const deviceUrl = `${repairsUrl}/${detail.device.slug}`;
@@ -152,7 +234,10 @@ export default async function RepairDeviceDetailPage({
   const basePath = getStorefrontPathPrefix(await headers(), merchant);
 
   return (
-    <>
+    <div className="ogabassey-repairs-surface">
+      <style href="ogabassey-repairs-design" precedence="default">
+        {repairsPageStyles}
+      </style>
       <JsonLd data={breadcrumbSchema} />
       {deviceRepairSchema && <JsonLd data={deviceRepairSchema} />}
       <RepairDeviceDetailView
@@ -160,6 +245,6 @@ export default async function RepairDeviceDetailPage({
         currency={merchant.payout_currency || 'NGN'}
         detail={detail}
       />
-    </>
+    </div>
   );
 }

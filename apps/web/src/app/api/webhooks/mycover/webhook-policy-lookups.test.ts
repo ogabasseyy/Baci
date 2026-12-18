@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mockGetMyCoverSecretKey = vi.fn();
-vi.mock('@/env', () => ({
+vi.mock('@/lib/insurance/config', () => ({
   getMyCoverSecretKey: () => mockGetMyCoverSecretKey(),
 }));
 

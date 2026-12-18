@@ -11,7 +11,7 @@ import { DEFAULT_PLATFORM_CURRENCY_CONFIG } from '@/lib/resolve-merchant-currenc
 export const CUSTOMER_CHAT_TIMEOUT_MS = 60_000;
 
 export const CUSTOMER_CHAT_FALLBACK_TEXT =
-  "I'm sorry, our AI assistant is temporarily busy. Please use the store search, checkout, or WhatsApp support and we'll help you from there.";
+  'We hit a quick snag reaching our assistant just now. Please try again in a moment, or browse the store search, checkout, or WhatsApp support and our team will gladly take care of you.';
 
 export function generateChatSessionId(ip: string): string {
   return createHash('sha256')
@@ -45,8 +45,9 @@ function buildVpsChatSystemPrompt(
   // cancellation tools, so the model must not be told to reach for them —
   // that produces unknown-tool loops instead of the support direction below.
   const toolGuidance = checkoutEnabled
-    ? 'You have commerce tools for product search, product details, recommendations, payment account requests, payment status checks, and unpaid order cancellation. ' +
-      'Use tools before answering questions about live inventory, current prices, availability, checkout, payment status, or order cancellation. '
+    ? 'You have commerce tools for product search, product details, recommendations, payment status checks, unpaid order cancellation, and an unavailable createVirtualAccount stub. ' +
+      'Virtual account creation is not available in this chat yet; do not call createVirtualAccount, do not collect customer or payment details for account generation or claim an account was created, and direct customers to support for virtual-account payments. ' +
+      'Use the available tools before answering questions about live inventory, current prices, availability, payment status, or order cancellation. '
     : 'You have read-only commerce tools for product search, product details, and recommendations; checkout, payment-account creation, payment status checks, and order cancellation are disabled. ' +
       'Use tools before answering questions about live inventory, current prices, or availability. ' +
       'For checkout, payment, or cancellation requests, direct the customer to the storefront or WhatsApp support without calling a tool. ';
@@ -66,6 +67,7 @@ export function buildChatMessages(
   model: string,
   options: {
     checkoutEnabled?: boolean;
+    cartCardsEnabled?: boolean;
     merchantName?: string;
     toolsEnabled?: boolean;
     currency?: CurrencyConfig;
@@ -79,10 +81,14 @@ export function buildChatMessages(
     currency
   );
 
+  const cartGuidance =
+    options.cartCardsEnabled === false
+      ? ' Ask shoppers to open the product page to add items. Never claim an item was added in chat.'
+      : '';
   return [
     {
       role: 'system' as const,
-      content: `${systemPrompt}
+      content: `${systemPrompt}${cartGuidance}
 
 You are currently powered by VPS-hosted ${model}.`,
     },
@@ -131,8 +137,11 @@ export async function bufferTextResponse(
   });
 }
 
-export function createStaticChatFallbackResponse(): Response {
-  return new Response(CUSTOMER_CHAT_FALLBACK_TEXT, {
+export function createStaticChatFallbackResponse(
+  fallbackText?: string
+): Response {
+  const text = fallbackText?.trim() || CUSTOMER_CHAT_FALLBACK_TEXT;
+  return new Response(text, {
     status: 200,
     headers: {
       'Content-Type': 'text/plain; charset=utf-8',

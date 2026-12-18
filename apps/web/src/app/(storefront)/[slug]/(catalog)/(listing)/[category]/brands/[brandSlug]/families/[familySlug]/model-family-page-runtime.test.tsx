@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const mockConnection = vi.fn(() => Promise.resolve());
 const mockLoad = vi.fn();
 const mockGetPathPrefix = vi.fn();
 const mockContent = vi.fn();
@@ -23,7 +24,7 @@ vi.mock('../../brand-authority-page-content', () => ({
     return <div>family page</div>;
   },
 }));
-vi.mock('next/server', () => ({ connection: vi.fn() }));
+vi.mock('next/server', () => ({ connection: () => mockConnection() }));
 vi.mock('next/navigation', () => ({
   notFound: () => mockNotFound(),
 }));
@@ -65,6 +66,31 @@ describe('model family page runtime', () => {
     );
   });
 
+  it('skips connection() and header prefix lookup for custom-domain requests', async () => {
+    const { modelFamilyPageRuntime } = await import(
+      './model-family-page-runtime'
+    );
+
+    render(
+      await modelFamilyPageRuntime.render({
+        params: Promise.resolve({
+          slug: 'ogabassey.com',
+          category: 'smartphones',
+          brandSlug: 'samsung',
+          familySlug: 'galaxy-s',
+        }),
+      })
+    );
+
+    expect(mockConnection).not.toHaveBeenCalled();
+    expect(mockGetPathPrefix).not.toHaveBeenCalled();
+    expect(mockContent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        page: expect.objectContaining({ pathPrefix: '' }),
+      })
+    );
+  });
+
   it('returns not found when the family no longer qualifies', async () => {
     mockLoad.mockResolvedValue(null);
     const { modelFamilyPageRuntime } = await import(
@@ -82,6 +108,28 @@ describe('model family page runtime', () => {
       })
     ).rejects.toThrow('not found');
     expect(mockNotFound).toHaveBeenCalledOnce();
+    expect(mockGetPathPrefix).not.toHaveBeenCalled();
+  });
+
+  it('short-circuits unpublished stores before rendering family content', async () => {
+    mockLoad.mockResolvedValueOnce({
+      merchant: { is_published: false, slug: 'store' },
+      heading: 'Galaxy S',
+    });
+    const { modelFamilyPageRuntime } = await import(
+      './model-family-page-runtime'
+    );
+
+    const result = await modelFamilyPageRuntime.render({
+      params: Promise.resolve({
+        slug: 'store',
+        category: 'smartphones',
+        brandSlug: 'samsung',
+        familySlug: 'galaxy-s',
+      }),
+    });
+
+    expect(result).toBeNull();
     expect(mockGetPathPrefix).not.toHaveBeenCalled();
   });
 });

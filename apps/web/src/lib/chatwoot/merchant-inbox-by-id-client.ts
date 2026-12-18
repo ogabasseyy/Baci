@@ -1,0 +1,69 @@
+import 'server-only';
+
+import {
+  type MerchantInboxConversation,
+  providerInboxFilteredListSchema,
+} from '@/schemas/merchant-inbox';
+import type { MerchantInboxFailure } from './merchant-inbox-client';
+import type { MerchantInboxBinding } from './merchant-inbox-config';
+import { projectMerchantInboxConversation } from './merchant-inbox-projection';
+import { filterMerchantInboxProvider } from './merchant-inbox-provider-read';
+
+/** The engine answers a filtered list 25 chats to a page (v4.19.1). */
+const FILTER_PAGE_SIZE = 25;
+
+/** One request for up to a page of chats; null when no usable answer came. */
+async function filterRows(
+  binding: MerchantInboxBinding,
+  ids: number[]
+): Promise<unknown[] | null> {
+  const response = await filterMerchantInboxProvider(
+    binding,
+    [{ attribute_key: 'display_id', filter_operator: 'equal_to', values: ids }],
+    1
+  );
+  if (!response.ok) return null;
+  const parsed = providerInboxFilteredListSchema.safeParse(response.body);
+  if (parsed.success) return parsed.data.payload;
+  console.error('[merchant-inbox] filtered provider response unreadable');
+  return null;
+}
+
+/**
+ * Reads many chats of the bound inbox at once, a page of ids per request, in
+ * place of one request per chat. A chat that is gone or belongs to another
+ * inbox is absent from the map: the filter asks for the bound inbox only and
+ * the projection checks each row again. Any request failing fails the whole
+ * read, so a caller never shows a list that silently lacks a chat.
+ */
+export async function readMerchantInboxConversationsById(
+  binding: MerchantInboxBinding,
+  ids: number[]
+): Promise<
+  | { ok: true; conversations: Map<number, MerchantInboxConversation> }
+  | MerchantInboxFailure
+> {
+  const chunks: number[][] = [];
+  for (let start = 0; start < ids.length; start += FILTER_PAGE_SIZE) {
+    chunks.push(ids.slice(start, start + FILTER_PAGE_SIZE));
+  }
+  const answers = await Promise.all(
+    chunks.map((chunk) => filterRows(binding, chunk))
+  );
+
+  const asked = new Set(ids);
+  const conversations = new Map<number, MerchantInboxConversation>();
+  for (const rows of answers) {
+    if (!rows) return { ok: false, code: 'unavailable' };
+    for (const row of rows) {
+      const conversation = projectMerchantInboxConversation(
+        row,
+        binding.inboxId
+      );
+      if (conversation && asked.has(conversation.id)) {
+        conversations.set(conversation.id, conversation);
+      }
+    }
+  }
+  return { ok: true, conversations };
+}

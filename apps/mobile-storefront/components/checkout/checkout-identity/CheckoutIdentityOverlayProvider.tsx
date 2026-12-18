@@ -40,7 +40,7 @@ export function CheckoutIdentityOverlayProvider({
           {children}
         </View>
         <CartWriteNotice hidden={isOpen} />
-        <GlobalErrorBoundary context="CheckoutIdentityOverlay">
+        <GlobalErrorBoundary context="CheckoutIdentityOverlay" onReset={close}>
           <CheckoutIdentityModal
             isOpen={isOpen}
             onClose={close}

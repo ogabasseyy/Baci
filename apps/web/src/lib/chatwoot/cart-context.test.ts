@@ -180,6 +180,9 @@ describe('loadChatwootCartContext', () => {
     expect(mocks.resolveCartRequestContext).toHaveBeenCalledWith(
       expect.any(NextRequest),
       expect.objectContaining({
+        merchant: expect.objectContaining({
+          requiredFeature: 'shared_cart',
+        }),
         requireScope: 'session',
         wrongScopeError: 'unauthorized',
       })
@@ -189,6 +192,23 @@ describe('loadChatwootCartContext', () => {
       'verified-session-proof'
     );
     expect(JSON.stringify(result)).not.toContain('verified-session-proof');
+  });
+
+  it.each([
+    'expired',
+    'not_found',
+  ] as const)('returns a terminal cart response when the initial snapshot is %s', async (code) => {
+    vi.stubEnv('EKAETTE_CHATWOOT_CONTEXT_ENABLED', 'true');
+    useVerifiedCartContext();
+    mocks.getCart.mockResolvedValueOnce({ ok: false, code });
+
+    await expect(loadChatwootCartContext(makeRequest())).resolves.toMatchObject(
+      {
+        ok: false,
+        status: 410,
+        code: 'cart_expired',
+      }
+    );
   });
 
   it('allows shared storefront origins while using only the resolved tenant binding and cart', async () => {
@@ -256,6 +276,23 @@ describe('loadChatwootCartContext', () => {
         code: 'binding_unavailable',
       }
     );
+    expect(mocks.getCart).not.toHaveBeenCalled();
+  });
+
+  it('rejects edge_anonymous_cart-only merchants lacking paid shared_cart enrollment', async () => {
+    vi.stubEnv('EKAETTE_CHATWOOT_CONTEXT_ENABLED', 'true');
+    mocks.resolveCartRequestContext.mockImplementationOnce(
+      async (_req, deps) => {
+        expect(deps.merchant.requiredFeature).toBe('shared_cart');
+        return { error: 'merchant_unavailable', ok: false };
+      }
+    );
+
+    await expect(loadChatwootCartContext(makeRequest())).resolves.toEqual({
+      code: 'merchant_unavailable',
+      ok: false,
+      status: 404,
+    });
     expect(mocks.getCart).not.toHaveBeenCalled();
   });
 });

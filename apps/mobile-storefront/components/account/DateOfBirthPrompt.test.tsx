@@ -15,38 +15,10 @@ jest.mock('@/stores/auth-store', () => ({
   ) => selector({ setDateOfBirth: mockSetDateOfBirth }),
 }));
 
-// The native date picker fires a fixed, valid past date (1990-05-23) when the
-// field is opened and tapped.
-type MockDateTimePickerProps = {
-  onChange: (event: { type: 'set' }, date: Date) => void;
-};
-
-jest.mock('@react-native-community/datetimepicker', () => ({
-  __esModule: true,
-  default: ({ onChange }: MockDateTimePickerProps) => {
-    const { Pressable, Text } =
-      jest.requireActual<typeof import('react-native')>('react-native');
-    return (
-      <Pressable
-        accessibilityLabel="mock-date-picker"
-        accessibilityRole="button"
-        onPress={() => onChange({ type: 'set' }, new Date(1990, 4, 23))}
-      >
-        <Text>mock picker</Text>
-      </Pressable>
-    );
-  },
-}));
-
 function pickDate() {
-  // Open the field, then tap the (mocked) native picker to select 1990-05-23.
   fireEvent.press(screen.getByRole('button', { name: 'Date of birth' }));
-  fireEvent.press(screen.getByRole('button', { name: 'mock-date-picker' }));
-  // The iOS spinner is presented as a modal so the parent form remains
-  // reachable only after the user confirms the selected value.
-  fireEvent.press(
-    screen.getByRole('button', { name: 'Done selecting Date of birth' })
-  );
+  fireEvent.changeText(screen.getByLabelText('Type date of birth'), '23051990');
+  fireEvent.press(screen.getByRole('button', { name: 'Use this date' }));
 }
 
 describe('DateOfBirthPrompt', () => {
@@ -69,7 +41,7 @@ describe('DateOfBirthPrompt', () => {
 
     pickDate();
 
-    expect(screen.getByText('1990-05-23')).toBeTruthy();
+    expect(screen.getByText('23 May 1990')).toBeTruthy();
     expect(
       screen.getByRole('button', { name: 'Save date of birth' })
     ).toHaveAccessibilityState({ disabled: false });
@@ -126,7 +98,7 @@ describe('DateOfBirthPrompt', () => {
       <DateOfBirthPrompt initialValue="1990-06-15" submitLabel="Continue" />
     );
 
-    expect(screen.getByText('1990-06-15')).toBeTruthy();
+    expect(screen.getByText('15 June 1990')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Continue' })).toBeTruthy();
   });
 });

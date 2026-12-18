@@ -107,6 +107,60 @@ type SavingsAutoDebitDatabase = {
     };
     Views: Record<string, never>;
     Functions: {
+      get_santa_savings_auto_debit_cutoff: {
+        Args: { p_goal_id: string; p_merchant_id: string };
+        Returns: string | null;
+      };
+      retire_expired_prior_day_santa_debits: { Args: never; Returns: number };
+      claim_stale_santa_debit_reviews: { Args: never; Returns: Json };
+      finish_santa_debit_review: {
+        Args: { p_review_id: string; p_outcome: 'settled' | 'failed' };
+        Returns: boolean;
+      };
+      prepare_santa_savings_auto_debit: {
+        Args: {
+          p_merchant_id: string;
+          p_goal_id: string;
+          p_customer_id: string;
+          p_amount: number;
+          p_idempotency_key: string;
+          p_gateway_reference: string;
+          p_scheduled_at: string;
+        };
+        Returns: Json;
+      };
+      authorize_santa_savings_auto_debit: {
+        Args: {
+          p_merchant_id: string;
+          p_goal_id: string;
+          p_idempotency_key: string;
+          p_gateway_reference: string;
+          p_transaction_id: string;
+          p_contribution_id: string;
+          p_saved_payment_method_id: string | null;
+          p_dispatch_receipt: string;
+        };
+        Returns: Json;
+      };
+      transition_santa_savings_auto_debit: {
+        Args: {
+          p_merchant_id: string;
+          p_goal_id: string;
+          p_idempotency_key: string;
+          p_gateway_reference: string;
+          p_action:
+            | 'recover'
+            | 'release'
+            | 'cancel'
+            | 'dispatch'
+            | 'cancel_authorized';
+          p_transaction_id: string | null;
+          p_contribution_id: string | null;
+          p_saved_payment_method_id: string | null;
+          p_dispatch_receipt: string | null;
+        };
+        Returns: Json;
+      };
       savings_goal_ids_bound_to_primary: {
         Args: { p_goal_ids: string[] };
         Returns: string[];
@@ -149,6 +203,7 @@ export interface DueSavingsGoalRow {
   customer_id: string;
   id: string;
   maturity_date: string;
+  metadata?: Json;
   merchant_id: string;
   preferred_debit_time: string | null;
   saved_payment_method_id: string | null;

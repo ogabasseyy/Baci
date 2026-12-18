@@ -1,0 +1,1 @@
+supabase/tests/jumia_product_status_updates.sql

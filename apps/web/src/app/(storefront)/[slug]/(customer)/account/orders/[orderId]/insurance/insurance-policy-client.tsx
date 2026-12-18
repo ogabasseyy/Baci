@@ -1,11 +1,13 @@
 'use client';
 
+import './insurance-editorial.css';
+
 import {
   normalizeInsuranceCertificateUrl,
   normalizeInsuranceFlowUrl,
 } from '@baci/shared/insurance';
 import mycoverai from '@mycoverai/mca-javascript-sdk';
-import { AlertTriangle, ShieldCheck } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
@@ -17,13 +19,15 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
+import { fetchWithCsrf } from '@/lib/api-client';
 import {
   resolveClaimUrl,
   resolveInspectionUrl,
   resolveInsuranceCta,
 } from './claim-action-helpers';
+import { InsuranceActivatableSection } from './insurance-activatable-section';
 import { InsurancePolicyAlerts } from './insurance-policy-alerts';
+import { InsurancePolicyDetails } from './insurance-policy-details';
 import { InsurancePolicyFooterActions } from './insurance-policy-footer-actions';
 import type { PolicyFetchResult } from './insurance-policy-types';
 
@@ -38,17 +42,6 @@ function toSafeExternalUrl(value: string | null | undefined): string | null {
 // which causes a React hydration mismatch.
 const POLICY_LOCALE = 'en-NG';
 
-function formatPolicyDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat(POLICY_LOCALE, {
-    day: 'numeric',
-    month: 'numeric',
-    timeZone: 'UTC',
-    year: 'numeric',
-  }).format(date);
-}
-
 interface InsurancePolicyClientProps {
   initialResult: PolicyFetchResult;
 }
@@ -60,7 +53,13 @@ export function InsurancePolicyClient({
   const [claimFallbackError, setClaimFallbackError] = useState<string | null>(
     null
   );
-  const { policy, error } = initialResult;
+  const [checkingStatus, setCheckingStatus] = useState(false);
+  const {
+    policy,
+    activatableItems = [],
+    mycoverPublicKey,
+    error,
+  } = initialResult;
 
   const openHostedFlow = (url: string) => {
     // Claim/inspection links live on MyCover's hosted-FLOW hosts, which differ
@@ -93,7 +92,8 @@ export function InsurancePolicyClient({
       }
     }
 
-    const publicKey = process.env.NEXT_PUBLIC_MYCOVER_PUBLIC_KEY;
+    const publicKey =
+      mycoverPublicKey || process.env.NEXT_PUBLIC_MYCOVER_PUBLIC_KEY;
     if (!publicKey) {
       setClaimFallbackError(
         'Claims system is currently unavailable (Missing Configuration). Please contact support.'
@@ -102,6 +102,7 @@ export function InsurancePolicyClient({
     }
 
     const claimProductId =
+      policy?.mycoverProductId ||
       policy?.itemsInsured?.product_id ||
       process.env.NEXT_PUBLIC_MYCOVER_GADGET_PRODUCT_ID;
     if (!claimProductId) {
@@ -124,11 +125,63 @@ export function InsurancePolicyClient({
     });
   };
 
+  const handleCheckStatus = async () => {
+    if (!policy || checkingStatus) return;
+    setClaimFallbackError(null);
+    setCheckingStatus(true);
+    try {
+      const res = await fetchWithCsrf('/api/insurance/reconcile', {
+        method: 'POST',
+        body: JSON.stringify({ policyId: policy.id }),
+      });
+      if (!res.ok) {
+        const errJson = (await res.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        throw new Error(errJson.error || 'Unable to check activation status.');
+      }
+      router.refresh();
+    } catch (err) {
+      setClaimFallbackError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to check activation status.'
+      );
+    } finally {
+      setCheckingStatus(false);
+    }
+  };
+
+  if (!policy && activatableItems.length > 0) {
+    return (
+      <div className="oga-insurance container max-w-3xl py-8 space-y-6">
+        <div className="oga-insurance-heading">
+          <h1 className="text-2xl font-bold tracking-tight">
+            Ogabassey Assurance
+          </h1>
+          <p className="text-muted-foreground">
+            Your order is delivered — activate protection for your device below
+            to unlock coverage &amp; in-app claims.
+          </p>
+        </div>
+
+        <InsuranceActivatableSection
+          items={activatableItems}
+          locale={POLICY_LOCALE}
+          onActivated={() => router.refresh()}
+        />
+      </div>
+    );
+  }
+
   if (error || !policy) {
     return (
-      <div className="flex flex-col items-center justify-center gap-y-4 py-12">
-        <AlertTriangle className="size-12 text-muted-foreground" />
-        <h2 className="text-xl font-semibold">Policy Not Found</h2>
+      <div className="oga-insurance oga-insurance-empty container mx-auto flex max-w-3xl flex-col items-center gap-4 px-4 py-12">
+        <AlertTriangle
+          aria-hidden="true"
+          className="size-10 text-muted-foreground"
+        />
+        <h1 className="text-xl font-semibold">Policy Not Found</h1>
         <p className="text-muted-foreground text-center max-w-md">{error}</p>
         <Button onClick={() => router.back()}>Go Back</Button>
       </div>
@@ -139,13 +192,13 @@ export function InsurancePolicyClient({
   const certificateUrl = toSafeExternalUrl(policy.certificateUrl);
 
   return (
-    <div className="container max-w-3xl py-8 space-y-8">
-      <div>
+    <div className="oga-insurance container max-w-3xl py-8 space-y-8">
+      <div className="oga-insurance-heading">
         <h1 className="text-2xl font-bold tracking-tight">
-          Standard Insurance Policy
+          Ogabassey Assurance
         </h1>
         <p className="text-muted-foreground">
-          Managed by MyCover.ai • Underwritten by {policy.provider}
+          Device Protection • Underwritten by {policy.provider}
         </p>
       </div>
 
@@ -167,88 +220,7 @@ export function InsurancePolicyClient({
           </Badge>
         </CardHeader>
         <CardContent className="grid gap-4 pt-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <div className="text-sm font-medium text-muted-foreground">
-                Start Date
-              </div>
-              <div className="font-semibold">
-                {formatPolicyDate(policy.startDate)}
-              </div>
-            </div>
-            <div>
-              <div className="text-sm font-medium text-muted-foreground">
-                Expiry Date
-              </div>
-              <div className="font-semibold">
-                {formatPolicyDate(policy.expiryDate)}
-              </div>
-            </div>
-            <div>
-              <div className="text-sm font-medium text-muted-foreground">
-                Coverage Amount
-              </div>
-              <div className="font-semibold">
-                ₦{policy.coverage.toLocaleString(POLICY_LOCALE)}
-              </div>
-            </div>
-            <div>
-              <div className="text-sm font-medium text-muted-foreground">
-                Premium Paid
-              </div>
-              <div className="font-semibold">
-                ₦{policy.premium.toLocaleString(POLICY_LOCALE)}
-              </div>
-            </div>
-          </div>
-
-          <Separator className="my-2" />
-
-          <div>
-            <div className="text-sm font-medium text-muted-foreground mb-2">
-              Insured Item
-            </div>
-            <div className="flex items-center gap-2 p-3 border rounded-md bg-muted/40">
-              <ShieldCheck
-                className="size-5"
-                style={{ color: 'var(--store-primary)' }}
-              />
-              <span className="font-medium">
-                {policy.itemsInsured?.product_name || 'Device'}
-              </span>
-              <span className="text-xs text-muted-foreground ml-auto">
-                IMEI: {policy.itemsInsured?.imei}
-              </span>
-            </div>
-          </div>
-
-          {(policy.claimStage ||
-            (policy.claimStatus && policy.claimStatus !== 'None')) && (
-            <>
-              <Separator className="my-2" />
-              <div>
-                <div className="text-sm font-medium text-muted-foreground mb-2">
-                  Claim Status
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant="secondary" className="text-sm capitalize">
-                    {policy.claimStage ||
-                      (policy.claimStatus ?? '').replace(/_/g, ' ')}
-                  </Badge>
-                </div>
-                {policy.claimComment && (
-                  <p className="text-sm text-muted-foreground mt-2">
-                    {policy.claimComment}
-                  </p>
-                )}
-                {policy.claimProgress && (
-                  <p className="text-sm text-muted-foreground mt-2">
-                    Progress: {policy.claimProgress}
-                  </p>
-                )}
-              </div>
-            </>
-          )}
+          <InsurancePolicyDetails policy={policy} locale={POLICY_LOCALE} />
 
           {claimFallbackError && (
             <div
@@ -264,13 +236,29 @@ export function InsurancePolicyClient({
           cta={cta}
           onCompleteInspection={handleCompleteInspection}
           onFileClaim={handleFileClaim}
+          onCheckStatus={
+            policy.status === 'processing' &&
+            policy.source === 'customer_activation'
+              ? () => void handleCheckStatus()
+              : undefined
+          }
+          checkingStatus={checkingStatus}
         />
       </Card>
 
-      <div className="rounded-lg border p-4 bg-muted/20">
-        <h3 className="font-semibold mb-2 flex items-center gap-2">
+      {activatableItems.length > 0 && (
+        <InsuranceActivatableSection
+          heading="Remaining Items Ready to Activate"
+          items={activatableItems}
+          locale={POLICY_LOCALE}
+          onActivated={() => router.refresh()}
+        />
+      )}
+
+      <div className="oga-insurance-notes rounded-lg border p-4 bg-muted/20">
+        <h2 className="font-semibold mb-2 flex items-center gap-2">
           <AlertTriangle className="size-4" /> Important Information
-        </h3>
+        </h2>
         <ul className="list-disc list-inside text-sm text-muted-foreground space-y-1">
           <li>Claims must be reported within 48 hours of the incident.</li>
           <li>

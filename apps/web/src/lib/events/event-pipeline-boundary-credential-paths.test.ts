@@ -4,35 +4,38 @@ import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { eventPipelineCartCredentialPaths } from './event-pipeline-cart-credential-paths';
 import { eventPipelineChatCredentialPaths } from './event-pipeline-chat-credential-paths';
+import { eventPipelineChatDvaCredentialPaths } from './event-pipeline-chat-dva-credential-paths';
+import { eventPipelineChatPushCredentialPaths } from './event-pipeline-chat-push-credential-paths';
 import { eventPipelineChatwootCartCredentialPaths } from './event-pipeline-chatwoot-cart-credential-paths';
 import { eventPipelineDvaCredentialPaths } from './event-pipeline-dva-credential-paths';
+import { eventPipelineFeedbackCredentialPaths } from './event-pipeline-feedback-credential-paths';
 import { eventPipelineGatewayCronCredentialPaths } from './event-pipeline-gateway-cron-credential-paths';
 import { eventPipelineGiglCredentialPaths } from './event-pipeline-gigl-credential-paths';
 import { eventPipelineImmediateOrderCredentialPaths } from './event-pipeline-immediate-order-credential-paths';
+import { eventPipelineInsuranceNotificationCredentialPaths } from './event-pipeline-insurance-notification-paths';
 import { eventPipelineJumiaCredentialPaths } from './event-pipeline-jumia-credential-paths';
 import { eventPipelineManualOrderDocumentCredentialPaths } from './event-pipeline-manual-order-document-credential-paths';
 import { onboardingEmailWorkerAuthority } from './event-pipeline-onboarding-authority-paths';
+import { eventPipelinePaidOrderAmendmentCredentialPaths } from './event-pipeline-paid-order-amendment-paths';
 import { eventPipelinePaystackRefundCredentialPaths } from './event-pipeline-paystack-refund-credential-paths';
 import { eventPipelinePiggyvestCredentialPaths } from './event-pipeline-piggyvest-credential-paths';
 import { eventPipelineRedvaultCredentialPaths } from './event-pipeline-redvault-credential-paths';
 import { eventPipelineRepairPickupCredentialPaths } from './event-pipeline-repair-pickup-credential-paths';
 import { eventPipelineShippingCredentialPaths } from './event-pipeline-shipping-credential-paths';
+import { vpsCronWorkerAuthority } from './event-pipeline-vps-cron-worker-paths';
 import { eventPipelineVtuReplayCredentialPaths } from './event-pipeline-vtu-replay-credential-paths';
 
 const modulePath = resolve(
   process.cwd(),
   'src/lib/events/event-pipeline-boundary-manifest.ts'
 );
-
 describe('event pipeline credential-path authority', () => {
   it('pins every reviewed credential path, including compare preflight', async () => {
     expect(existsSync(modulePath), 'boundary manifest is missing').toBe(true);
     if (!existsSync(modulePath)) return;
-
     const { eventPipelineBoundaryManifest: manifest } = await import(
       /* @vite-ignore */ pathToFileURL(modulePath).href
     );
-
     expect(manifest.authority.credentialPaths).toEqual([
       ...eventPipelineCartCredentialPaths,
       ...eventPipelineChatwootCartCredentialPaths,
@@ -113,6 +116,13 @@ describe('event pipeline credential-path authority', () => {
         'apps/web/src/env.ts',
       ],
       [
+        'apps/web/src/lib/checkout/storefront-order-rpc-client.ts',
+        'apps/web/src/lib/supabase/scoped-jwt.ts',
+        'apps/web/src/lib/agentic/jwt-signing-material.ts',
+        'apps/web/src/env.ts',
+      ],
+      [
+        'apps/web/src/app/api/partners/v1/orders/route.ts',
         'apps/web/src/lib/checkout/storefront-order-rpc-client.ts',
         'apps/web/src/lib/supabase/scoped-jwt.ts',
         'apps/web/src/lib/agentic/jwt-signing-material.ts',
@@ -231,6 +241,11 @@ describe('event pipeline credential-path authority', () => {
         'apps/web/src/lib/agentic/request-integrity.ts',
         'apps/web/src/env.ts',
       ],
+      [
+        'apps/web/src/app/api/partners/v1/orders/prepare-partner-invoice-payment.ts',
+        'apps/web/src/lib/shipping/shipping-quote-route-proof.ts',
+        'apps/web/src/env.ts',
+      ],
       ...eventPipelineDvaCredentialPaths,
       [
         'apps/web/src/app/api/chat/route.ts',
@@ -272,7 +287,13 @@ describe('event pipeline credential-path authority', () => {
       ...eventPipelinePaystackRefundCredentialPaths,
       ...eventPipelineGatewayCronCredentialPaths,
       ...eventPipelineManualOrderDocumentCredentialPaths,
+      ...eventPipelineFeedbackCredentialPaths,
       ...onboardingEmailWorkerAuthority.credentialPaths,
+      ...eventPipelineChatPushCredentialPaths,
+      ...eventPipelineChatDvaCredentialPaths,
+      ...eventPipelinePaidOrderAmendmentCredentialPaths,
+      ...vpsCronWorkerAuthority.credentialPaths,
+      ...eventPipelineInsuranceNotificationCredentialPaths,
     ]);
   });
 });

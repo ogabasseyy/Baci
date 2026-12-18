@@ -42,6 +42,12 @@ export const paymentSession: CheckoutScreenModelInput['sessions']['financial']['
       useWalletCredit: false,
       walletAmountUsed: 0,
     }),
+    invoice: Object.freeze({
+      companyName: '',
+      setCompanyName: vi.fn(),
+      dueDays: 14 as const,
+      setDueDays: vi.fn(),
+    }),
     payForMe: Object.freeze({
       isValid: true,
       details: Object.freeze({ name: '', contact: '', note: '' }),
@@ -275,6 +281,7 @@ export function makeInput(
           declineConsent: vi.fn(),
           error: null,
           isChecking: false,
+          pollingExhausted: false,
         } satisfies CheckoutScreenModelInput['sessions']['execution']['walletFundedTransfer'],
       },
     },

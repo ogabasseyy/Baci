@@ -124,6 +124,7 @@ const ROUTE_CSS_SOURCE_FILES: Readonly<
   category: ['app/(storefront)/storefront-eager-listing-css-layout.tsx'],
   brandHub: ['app/(storefront)/storefront-eager-listing-css-layout.tsx'],
   pdp: [
+    'app/(storefront)/[slug]/(catalog)/(pdp)/layout.tsx',
     'app/(storefront)/[slug]/(catalog)/(pdp)/[category]/[productSlug]/page.tsx',
   ],
   blogPost: ['app/(storefront)/[slug]/(blog)/blog/[postSlug]/layout.tsx'],

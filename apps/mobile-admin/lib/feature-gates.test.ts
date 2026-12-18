@@ -87,23 +87,50 @@ describe('baciFeatureGates', () => {
     ).toBe(false);
   });
 
-  it('allows free merchants to create the first 1000 products only', () => {
+  it('gates multi_branch to Pro+ or explicit feature grant', () => {
     expect(
-      baciFeatureGates.canCreateProduct({
-        activeProductCount: 999,
-        merchant: { plan_tier: 'free', premium_features: [] },
-      })
-    ).toMatchObject({ allowed: true, limit: 1000, requiresUpgrade: false });
-
+      baciFeatureGates.hasFeature(
+        { plan_tier: 'free', premium_features: [] },
+        'multi_branch'
+      )
+    ).toBe(false);
     expect(
-      baciFeatureGates.canCreateProduct({
-        activeProductCount: 1000,
-        merchant: { plan_tier: 'free', premium_features: [] },
-      })
-    ).toMatchObject({ allowed: false, limit: 1000, requiresUpgrade: true });
+      baciFeatureGates.hasFeature(
+        { plan_tier: 'starter', premium_features: [] },
+        'multi_branch'
+      )
+    ).toBe(false);
+    expect(
+      baciFeatureGates.hasFeature(
+        { plan_tier: 'pro', premium_features: [] },
+        'multi_branch'
+      )
+    ).toBe(true);
+    expect(
+      baciFeatureGates.hasFeature(
+        { plan_tier: 'free', premium_features: ['multi_branch'] },
+        'multi_branch'
+      )
+    ).toBe(true);
   });
 
-  it('blocks free product creation when the active product count is unknown', () => {
+  it('allows free merchants to create the first 10 products only', () => {
+    expect(
+      baciFeatureGates.canCreateProduct({
+        activeProductCount: 9,
+        merchant: { plan_tier: 'free', premium_features: [] },
+      })
+    ).toMatchObject({ allowed: true, limit: 10, requiresUpgrade: false });
+
+    expect(
+      baciFeatureGates.canCreateProduct({
+        activeProductCount: 10,
+        merchant: { plan_tier: 'free', premium_features: [] },
+      })
+    ).toMatchObject({ allowed: false, limit: 10, requiresUpgrade: true });
+  });
+
+  it('allows free product creation when the active product count is unknown', () => {
     expect(
       baciFeatureGates.canCreateProduct({
         activeProductCount: undefined,
@@ -112,7 +139,7 @@ describe('baciFeatureGates', () => {
     ).toMatchObject({
       allowed: true,
       hasKnownCount: false,
-      limit: 1000,
+      limit: 10,
       requiresUpgrade: false,
     });
   });
@@ -120,14 +147,14 @@ describe('baciFeatureGates', () => {
   it('does not let client-only RevenueCat state bypass the server-enforced product limit', () => {
     expect(
       baciFeatureGates.canCreateProduct({
-        activeProductCount: 1000,
+        activeProductCount: 10,
         hasRevenueCatPro: true,
         merchant: { plan_tier: 'free', premium_features: [] },
       })
     ).toMatchObject({
       allowed: false,
       hasKnownCount: true,
-      limit: 1000,
+      limit: 10,
       requiresUpgrade: true,
     });
   });

@@ -1,13 +1,23 @@
 import {
-  createSavingsAutoDebitTransaction,
+  createSavingsAutoDebitClaim,
   getExistingSavingsContribution,
   markSavingsAutoDebitContributionFailed,
+  readOpenSantaSavingsAutoDebitCutoff,
   recordSavingsAllocationReconciliation,
+  updateSavingsAutoDebitTransaction,
 } from '@/lib/customer-savings-auto-debit-db';
 import {
+  cancelUnsentSantaAuthorization,
+  prepareSantaDebitForDispatch,
+  recoverExpiredSantaDebit,
+} from '@/lib/customer-savings-auto-debit-santa';
+import { isDefinitiveSantaChargeOutcome } from '@/lib/customer-savings-auto-debit-santa-provider-outcome';
+import {
   asSavingsNumber,
+  getLagosParts,
   getSavingsAutoDebitPeriodKey,
   getSavingsAutoDebitReference,
+  isSantaSavingsGoal,
 } from '@/lib/customer-savings-auto-debit-schedule';
 import type {
   DueSavingsGoalRow,
@@ -32,20 +42,18 @@ export interface SavingsAutoDebitProcessDependencies {
   creditWalletTopUpFn: typeof import('@/lib/customer-wallet-top-up').creditWalletTopUp;
   loadSavedPaymentMethodFn: typeof import('@/lib/customer-saved-payment-methods').getSavedPaymentMethodById;
   now: Date;
+  readExecutionTime: () => Date;
   supabase: SavingsAutoDebitDatabaseClient;
 }
 
 function getFailureMessage(
   charge: PaystackResult<ChargeAuthorizationResponse>
 ) {
-  if (!charge.success) {
-    return charge.error;
-  }
-  return (
-    charge.data.gateway_response ||
-    charge.data.message ||
-    'Saved card charge failed'
-  );
+  return charge.success
+    ? charge.data.gateway_response ||
+        charge.data.message ||
+        'Saved card charge failed'
+    : charge.error;
 }
 
 function getUnexpectedChargeFailureMessage(error: unknown) {
@@ -58,16 +66,16 @@ export async function processSavingsGoal(
   input: SavingsAutoDebitProcessDependencies,
   goal: DueSavingsGoalRow
 ): Promise<GoalChargeResult> {
+  const notDue = {
+    goalId: goal.id,
+    idempotencyKey: '',
+    reference: '',
+    reason: 'not_due',
+    status: 'skipped',
+  } as const;
+  // The run timestamp determines the period key. The current campaign gates the charge.
   const periodKey = getSavingsAutoDebitPeriodKey(goal, input.now);
-  if (!periodKey) {
-    return {
-      goalId: goal.id,
-      idempotencyKey: '',
-      reference: '',
-      reason: 'not_due',
-      status: 'skipped',
-    };
-  }
+  if (!periodKey) return notDue;
 
   const remaining =
     asSavingsNumber(goal.target_amount) - asSavingsNumber(goal.current_amount);
@@ -81,19 +89,32 @@ export async function processSavingsGoal(
       status: 'skipped',
     };
   }
-
   const idempotencyKey = `savings:${goal.id}:${periodKey}`;
   const reference = getSavingsAutoDebitReference(goal.id, periodKey);
+  const result = { goalId: goal.id, idempotencyKey, reference };
+  const pending = {
+    ...notDue,
+    ...result,
+    reason: 'awaiting_provider_verification',
+  };
+  const santaScope = isSantaSavingsGoal(goal)
+    ? { goal, idempotencyKey, reference }
+    : null;
   const existing = await getExistingSavingsContribution(
     input.supabase,
     goal.merchant_id,
     idempotencyKey
   );
-  if (existing) {
+  if (
+    existing &&
+    !(
+      santaScope &&
+      existing.status === 'processing' &&
+      (await recoverExpiredSantaDebit(input.supabase, santaScope))
+    )
+  ) {
     return {
-      goalId: goal.id,
-      idempotencyKey,
-      reference,
+      ...result,
       reason: `existing_${existing.status}`,
       status: 'skipped',
     };
@@ -110,57 +131,61 @@ export async function processSavingsGoal(
     !savedMethod.provider_customer_email
   ) {
     return {
-      goalId: goal.id,
-      idempotencyKey,
-      reference,
+      ...result,
       reason: 'saved_payment_method_unavailable',
       status: 'failed',
     };
   }
 
-  const nowIso = input.now.toISOString();
-  const transactionId = await createSavingsAutoDebitTransaction({
-    amount,
-    goal,
-    idempotencyKey,
-    nowIso,
-    periodKey,
-    reference,
-    supabase: input.supabase,
-  });
-  const { data: contribution, error: contributionError } = await input.supabase
-    .from('customer_savings_contributions')
-    .insert({
-      amount,
-      customer_id: goal.customer_id,
-      goal_id: goal.id,
-      idempotency_key: idempotencyKey,
-      merchant_id: goal.merchant_id,
-      metadata: {
-        request_fingerprint: {
-          amount,
-          customerId: goal.customer_id,
-          goalId: goal.id,
-          merchantId: goal.merchant_id,
-          sourceId: transactionId,
-          sourceType: 'paystack_authorization',
-        },
-      },
-      scheduled_for: nowIso,
-      source_type: 'paystack_authorization',
-      status: 'processing',
-      transaction_id: transactionId,
-    })
-    .select('id')
-    .single();
-
-  if (contributionError || !contribution) {
-    throw new Error(
-      contributionError?.message ?? 'Failed to create savings contribution'
+  if (santaScope) {
+    // A closed campaign is an ordinary skip. A failed cutoff read prevents
+    // this charge and alerts the scheduler after the other goals finish.
+    const cutoff = await readOpenSantaSavingsAutoDebitCutoff(
+      input.supabase,
+      goal,
+      input.readExecutionTime()
     );
+    if (cutoff === null || !(input.readExecutionTime().getTime() < cutoff))
+      return notDue;
   }
-  const contributionId = contribution.id;
 
+  const nowIso = input.now.toISOString();
+  const santaAuthorization = santaScope
+    ? await prepareSantaDebitForDispatch({
+        amount,
+        nowIso,
+        scope: santaScope,
+        supabase: input.supabase,
+        readExecutionTime: input.readExecutionTime,
+      })
+    : null;
+  const prepared = santaScope
+    ? santaAuthorization
+    : await createSavingsAutoDebitClaim({
+        amount,
+        goal,
+        idempotencyKey,
+        nowIso,
+        periodKey,
+        reference,
+        supabase: input.supabase,
+      });
+  if (!prepared) return { ...notDue, ...result };
+  const { transactionId, contributionId } = prepared;
+  if (santaScope && santaAuthorization) {
+    const executionTime = input.readExecutionTime();
+    if (
+      !(executionTime.getTime() < santaAuthorization.cutoffAt) ||
+      getLagosParts(executionTime).date !== periodKey
+    ) {
+      await cancelUnsentSantaAuthorization(
+        input.supabase,
+        santaScope,
+        santaAuthorization
+      );
+      return { ...notDue, ...result };
+    }
+  }
   let charge: PaystackResult<ChargeAuthorizationResponse>;
   try {
     charge = await input.chargeAuthorizationFn({
@@ -176,23 +201,13 @@ export async function processSavingsGoal(
       reference,
     });
   } catch (error) {
+    if (santaScope) return pending;
     const failureMessage = getUnexpectedChargeFailureMessage(error);
-    const { error: transactionUpdateError } = await input.supabase
-      .from('transactions')
-      .update({
-        gateway_response: { error: failureMessage },
-        status: 'failed',
-        updated_at: nowIso,
-      })
-      .eq('id', transactionId);
-
-    if (transactionUpdateError) {
-      throw new Error(
-        `Failed to update savings auto-debit transaction ${transactionId}: ${
-          transactionUpdateError.message ?? 'Transaction update failed'
-        }`
-      );
-    }
+    await updateSavingsAutoDebitTransaction(input.supabase, transactionId, {
+      gateway_response: { error: failureMessage },
+      status: 'failed',
+      updated_at: nowIso,
+    });
 
     await markSavingsAutoDebitContributionFailed(
       input.supabase,
@@ -200,37 +215,26 @@ export async function processSavingsGoal(
       failureMessage,
       nowIso
     );
-    return { goalId: goal.id, idempotencyKey, reference, status: 'failed' };
+    return { ...result, status: 'failed' };
   }
+  // Keep uncertain Santa outcomes fenced for reconciliation.
+  if (santaScope && !isDefinitiveSantaChargeOutcome(charge)) return pending;
+  // Apply confirmed results even when Paystack responds after cutoff.
+  const charged = charge.success && charge.data.status === 'success';
+  await updateSavingsAutoDebitTransaction(input.supabase, transactionId, {
+    gateway_response: charge.success ? charge.data : charge,
+    status: charged ? 'completed' : 'failed',
+    updated_at: nowIso,
+  });
 
-  const { error: transactionUpdateError } = await input.supabase
-    .from('transactions')
-    .update({
-      gateway_response: charge.success ? charge.data : charge,
-      status:
-        charge.success && charge.data.status === 'success'
-          ? 'completed'
-          : 'failed',
-      updated_at: nowIso,
-    })
-    .eq('id', transactionId);
-
-  if (transactionUpdateError) {
-    throw new Error(
-      `Failed to update savings auto-debit transaction ${transactionId}: ${
-        transactionUpdateError.message ?? 'Transaction update failed'
-      }`
-    );
-  }
-
-  if (!charge.success || charge.data.status !== 'success') {
+  if (!charged) {
     await markSavingsAutoDebitContributionFailed(
       input.supabase,
       contributionId,
       getFailureMessage(charge),
       nowIso
     );
-    return { goalId: goal.id, idempotencyKey, reference, status: 'failed' };
+    return { ...result, status: 'failed' };
   }
 
   let walletCreditApplied = false;
@@ -290,5 +294,5 @@ export async function processSavingsGoal(
     throw error;
   }
 
-  return { goalId: goal.id, idempotencyKey, reference, status: 'charged' };
+  return { ...result, status: 'charged' };
 }

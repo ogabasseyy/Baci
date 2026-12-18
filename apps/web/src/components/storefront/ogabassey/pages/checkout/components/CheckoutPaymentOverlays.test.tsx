@@ -102,7 +102,7 @@ it('keeps wallet funded account copy, check, and close actions wired', async () 
   expect(onClose).toHaveBeenCalledOnce();
 });
 
-it('keeps legacy DVA confirmation and close actions wired', () => {
+it('keeps legacy DVA confirmation and close actions wired', async () => {
   const onClose = vi.fn();
   const onConfirmTransfer = vi.fn();
   render(
@@ -126,7 +126,7 @@ it('keeps legacy DVA confirmation and close actions wired', () => {
   );
 
   fireEvent.click(
-    screen.getByRole('button', { name: 'Confirm Transfer Sent' })
+    await screen.findByRole('button', { name: 'Confirm Transfer Sent' })
   );
   fireEvent.click(
     screen.getByRole('button', { name: 'Close and check later' })
@@ -136,7 +136,7 @@ it('keeps legacy DVA confirmation and close actions wired', () => {
   expect(onClose).toHaveBeenCalledOnce();
 });
 
-it('asks before crypto order-status dismissal and dismisses only after confirmation', () => {
+it('asks before crypto order-status dismissal and dismisses only after confirmation', async () => {
   const onClose = vi.fn();
   const confirmMock = vi.fn().mockReturnValue(false);
   vi.stubGlobal('confirm', confirmMock);
@@ -164,7 +164,9 @@ it('asks before crypto order-status dismissal and dismisses only after confirmat
   );
 
   fireEvent.click(
-    screen.getByRole('button', { name: 'Close and check order status later' })
+    await screen.findByRole('button', {
+      name: 'Close and check order status later',
+    })
   );
   expect(confirmMock).toHaveBeenCalledOnce();
   expect(onClose).not.toHaveBeenCalled();

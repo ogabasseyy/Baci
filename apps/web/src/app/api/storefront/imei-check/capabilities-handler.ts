@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import {
   getAvailableImeiTierKeys,
+  getWalletPayableImeiTierKeys,
   type ImeiCapabilitiesConfiguration,
 } from '@/lib/imei-capabilities';
 import { imeiCapabilitiesQuerySchema } from '@/schemas/imei-capabilities';
@@ -51,6 +52,11 @@ export function createImeiCapabilitiesHandler(
           configuration,
           ...parsed.data,
         }),
+        walletPayableTierKeys: getWalletPayableImeiTierKeys({
+          configuration,
+          ...parsed.data,
+        }),
+        usdtWalletEnabled: Boolean(configuration.isUsdtWalletEnabled?.()),
       },
       { headers }
     );

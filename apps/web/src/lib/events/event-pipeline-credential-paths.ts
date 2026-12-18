@@ -1,6 +1,13 @@
 import { giglTrackingCredentialPaths } from './event-pipeline-credential-paths.gigl-tracking';
 import { eventPipelineVtuReplayCredentialPaths } from './event-pipeline-vtu-replay-credential-paths';
 
+const creditOrderDvaPath = [
+  'apps/web/src/app/api/orders/[id]/ship-on-credit/provision-credit-order-dva.ts',
+  'apps/web/src/lib/payments/persist-paystack-dva-assignment.ts',
+  'apps/web/src/lib/payments/reserve-paystack-dva-assignment.ts',
+  'apps/web/src/env.ts',
+] as const;
+
 export const eventPipelineCredentialPaths = [
   // One host-verified public observation may mint only the existing
   // short-lived event-ingress capability; it cannot read provider credentials.
@@ -70,6 +77,16 @@ export const eventPipelineCredentialPaths = [
     'apps/web/src/env.ts',
   ],
   [
+    'apps/web/src/lib/checkout/storefront-order-rpc-client.ts',
+    'apps/web/src/lib/supabase/scoped-jwt.ts',
+    'apps/web/src/lib/agentic/jwt-signing-material.ts',
+    'apps/web/src/env.ts',
+  ],
+  // The credit branch authorizes orders:write against the server-side partner
+  // profile, checks the delivery gate, and signs for the profile's merchant.
+  // The prepaid branch continues using the anon RPC with its route proof.
+  [
+    'apps/web/src/app/api/partners/v1/orders/route.ts',
     'apps/web/src/lib/checkout/storefront-order-rpc-client.ts',
     'apps/web/src/lib/supabase/scoped-jwt.ts',
     'apps/web/src/lib/agentic/jwt-signing-material.ts',
@@ -189,6 +206,11 @@ export const eventPipelineCredentialPaths = [
     'apps/web/src/env.ts',
   ],
   [
+    'apps/web/src/app/api/partners/v1/orders/prepare-partner-invoice-payment.ts',
+    'apps/web/src/lib/shipping/shipping-quote-route-proof.ts',
+    'apps/web/src/env.ts',
+  ],
+  [
     'apps/web/src/lib/payments/persist-paystack-dva-assignment.ts',
     'apps/web/src/lib/payments/reserve-paystack-dva-assignment.ts',
     'apps/web/src/env.ts',
@@ -208,18 +230,19 @@ export const eventPipelineCredentialPaths = [
     'apps/web/src/lib/payments/reserve-paystack-dva-assignment.ts',
     'apps/web/src/env.ts',
   ],
-  [
-    'apps/web/src/app/api/orders/[id]/ship-on-credit/provision-credit-order-dva.ts',
-    'apps/web/src/lib/payments/persist-paystack-dva-assignment.ts',
-    'apps/web/src/lib/payments/reserve-paystack-dva-assignment.ts',
-    'apps/web/src/env.ts',
-  ],
+  creditOrderDvaPath,
   [
     'apps/web/src/app/api/orders/[id]/ship-on-credit/route.ts',
-    'apps/web/src/app/api/orders/[id]/ship-on-credit/provision-credit-order-dva.ts',
-    'apps/web/src/lib/payments/persist-paystack-dva-assignment.ts',
-    'apps/web/src/lib/payments/reserve-paystack-dva-assignment.ts',
-    'apps/web/src/env.ts',
+    ...creditOrderDvaPath,
+  ],
+  [
+    'apps/web/src/app/api/partners/v1/orders/prepare-partner-invoice-payment.ts',
+    ...creditOrderDvaPath,
+  ],
+  [
+    'apps/web/src/app/api/partners/v1/orders/route.ts',
+    'apps/web/src/app/api/partners/v1/orders/prepare-partner-invoice-payment.ts',
+    ...creditOrderDvaPath,
   ],
   [
     'apps/web/src/app/api/orders/route.ts',

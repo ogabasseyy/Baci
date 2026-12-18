@@ -209,6 +209,7 @@ jest.mock('../lib/push-token-storage');
 // Import the module under test AFTER all mocks are registered
 // ---------------------------------------------------------------------------
 
+import { resetOAuthCodeExchangeForTest } from '../lib/auth/oauth-code-exchange';
 import * as pushTokenStorage from '../lib/push-token-storage';
 import { supabase } from '../lib/supabase';
 import * as pushNotificationsService from '../services/push-notifications';
@@ -371,8 +372,9 @@ describe('useAuthStore', () => {
       /* noop default */
     };
     resetStore();
+    resetOAuthCodeExchangeForTest();
     resetSupabaseMocks();
-    mockMakeRedirectUri.mockReturnValue('ogabassey://auth');
+    mockMakeRedirectUri.mockReturnValue('ogabassey://auth/callback');
     mockGetQueryParams.mockReturnValue({
       errorCode: null,
       params: {
@@ -381,7 +383,7 @@ describe('useAuthStore', () => {
     });
     mockOpenAuthSessionAsync.mockResolvedValue({
       type: 'success',
-      url: 'ogabassey://auth?code=oauth-code',
+      url: 'ogabassey://auth/callback?code=oauth-code',
     });
     // Wire push-token-storage spies — spyOn ensures the module-level import in
     // auth-store.ts gets intercepted regardless of jest-expo module resolution.
@@ -1130,6 +1132,56 @@ describe('useAuthStore', () => {
       });
       expect(supabase.auth.exchangeCodeForSession).not.toHaveBeenCalled();
       expect(supabase.auth.setSession).not.toHaveBeenCalled();
+    });
+
+    it('requests the auth/callback redirect URI and aligns cancellation copy with Apple', async () => {
+      mockOpenAuthSessionAsync.mockResolvedValueOnce({ type: 'dismiss' });
+
+      let result!: { success: boolean; error?: string };
+      await act(async () => {
+        result = await useAuthStore.getState().signInWithGoogle();
+      });
+
+      expect(mockMakeRedirectUri).toHaveBeenCalledWith({
+        path: 'auth/callback',
+      });
+      expect(result).toEqual({
+        success: false,
+        error: 'Sign in was cancelled',
+      });
+    });
+
+    it('treats OAuth access_denied as a silent cancellation and surfaces error_description otherwise', async () => {
+      mockGetQueryParams.mockReturnValueOnce({
+        errorCode: 'access_denied',
+        params: { error: 'access_denied' },
+      });
+
+      let deniedResult!: { success: boolean; error?: string };
+      await act(async () => {
+        deniedResult = await useAuthStore.getState().signInWithGoogle();
+      });
+      expect(deniedResult).toEqual({
+        success: false,
+        error: 'Sign in was cancelled',
+      });
+
+      mockGetQueryParams.mockReturnValueOnce({
+        errorCode: 'server_error',
+        params: {
+          error: 'server_error',
+          error_description: 'Database error saving new user',
+        },
+      });
+
+      let providerErrorResult!: { success: boolean; error?: string };
+      await act(async () => {
+        providerErrorResult = await useAuthStore.getState().signInWithGoogle();
+      });
+      expect(providerErrorResult).toEqual({
+        success: false,
+        error: 'Database error saving new user',
+      });
     });
   });
 

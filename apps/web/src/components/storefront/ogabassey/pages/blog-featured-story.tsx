@@ -1,8 +1,9 @@
-import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import {
   BLOG_HERO_IMAGE_QUALITY,
+  BLOG_LISTING_FEATURED_IMAGE_MAX_SRCSET_WIDTH,
+  BLOG_LISTING_FEATURED_IMAGE_MIN_SRCSET_WIDTH,
   BLOG_LISTING_FEATURED_IMAGE_SIZES,
 } from '@/components/storefront/ogabassey/config/blog-media';
 import { asRoute, joinRouteBasePath } from '@/lib/routes';
@@ -38,6 +39,7 @@ export function BlogFeaturedStory({
   return (
     <Link
       href={asRoute(blogPostHref(basePath, featuredPost.slug))}
+      prefetch={false}
       className="group relative mb-12 block h-[400px] overflow-hidden rounded-4xl shadow-2xl transition-all hover:shadow-[0_20px_50px_rgba(0,0,0,0.15)] md:h-[500px]"
     >
       <div className="ogabassey-blog-featured-story__media absolute inset-0">
@@ -55,6 +57,8 @@ export function BlogFeaturedStory({
           fill
           fetchPriority="high"
           loading="eager"
+          minSrcSetWidth={BLOG_LISTING_FEATURED_IMAGE_MIN_SRCSET_WIDTH}
+          maxSrcSetWidth={BLOG_LISTING_FEATURED_IMAGE_MAX_SRCSET_WIDTH}
           sizes={BLOG_LISTING_FEATURED_IMAGE_SIZES}
           quality={BLOG_HERO_IMAGE_QUALITY}
         />
@@ -79,7 +83,7 @@ export function BlogFeaturedStory({
         </p>
         <div className="ogabassey-blog-featured-story__text flex items-center gap-4 font-medium">
           <span className="ogabassey-blog-featured-story__cta flex items-center gap-2 border-b pb-0.5 transition-all duration-300 group-hover:gap-4">
-            Read Article <ArrowRight size={20} />
+            Read Article <span aria-hidden="true">→</span>
           </span>
           <span className="ogabassey-blog-featured-story__separator">•</span>
           <time className="ogabassey-blog-featured-story__date text-sm" dateTime={featuredPost.published_at}>

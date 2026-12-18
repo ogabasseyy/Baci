@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearPlacesAutocompleteCache } from './cache';
 import {
   createGoogleResponse,
   GET,
@@ -13,6 +14,7 @@ vi.mock('../provider-budget', () => ({
 
 describe('GET /api/places/autocomplete errors', () => {
   beforeEach(() => {
+    clearPlacesAutocompleteCache();
     vi.clearAllMocks();
   });
 

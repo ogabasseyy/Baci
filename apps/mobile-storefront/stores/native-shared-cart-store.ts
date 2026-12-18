@@ -43,7 +43,10 @@ interface SharedCartState {
   /** Plain-language reason the last optimistic edit was rolled back. */
   writeNotice: string | null;
   prepareCheckoutReview:
-    | ((operationId: string) => Promise<{
+    | ((
+        operationId: string,
+        selectedLineIds?: string[]
+      ) => Promise<{
         snapshot: NativeCheckoutSnapshot;
         replayed: boolean;
         sessionReused: boolean;

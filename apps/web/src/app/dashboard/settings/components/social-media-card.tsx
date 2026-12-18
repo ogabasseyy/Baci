@@ -59,11 +59,21 @@ const SOCIAL_FIELDS = [
   },
 ] as const;
 
+export interface SocialMediaSyncState {
+  mode: 'replace' | 'twitter-only';
+  values: Record<string, string>;
+  version: number;
+}
+
 interface SocialMediaCardProps {
   initialSocialMedia: Record<string, string>;
   merchantId: string;
   onMerchantMutationSaved?: (merchantId: string) => Promise<void> | void;
-  onSocialMediaChange: (socialMedia: Record<string, string>) => void;
+  onSocialMediaChange: (
+    socialMedia: Record<string, string>,
+    changedField?: string
+  ) => void;
+  syncState?: SocialMediaSyncState;
 }
 
 export function SocialMediaCard({
@@ -79,11 +89,27 @@ export function SocialMediaCard({
   );
 }
 
+const SAFE_SOCIAL_SAVE_MESSAGES = new Set([
+  'Sign in again before changing merchant settings.',
+  'Verify your second factor before changing merchant settings.',
+]);
+
+function getSocialSaveErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    const trimmed = error.message.trim();
+    if (SAFE_SOCIAL_SAVE_MESSAGES.has(trimmed)) {
+      return trimmed;
+    }
+  }
+  return 'Changes could not be saved automatically.';
+}
+
 function SocialMediaCardContents({
   initialSocialMedia,
   merchantId,
   onMerchantMutationSaved,
   onSocialMediaChange,
+  syncState,
 }: SocialMediaCardProps) {
   const { toast } = useToast();
   const [socialMedia, setSocialMedia] =
@@ -96,6 +122,26 @@ function SocialMediaCardContents({
   const resetStatusTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const latestDataRef = useRef<Record<string, string>>(initialSocialMedia);
   const saveGenerationRef = useRef(0);
+  const lastSyncVersionRef = useRef(syncState?.version ?? 0);
+  useEffect(() => {
+    if (!syncState || syncState.version === lastSyncVersionRef.current) {
+      return;
+    }
+    lastSyncVersionRef.current = syncState.version;
+    if (syncState.mode === 'replace') {
+      if (autoSaveTimeoutRef.current) {
+        clearTimeout(autoSaveTimeoutRef.current);
+        autoSaveTimeoutRef.current = null;
+      }
+      setSocialMedia(syncState.values);
+      latestDataRef.current = syncState.values;
+      return;
+    }
+    const nextTwitter = syncState.values.twitter ?? '';
+    const merged = { ...latestDataRef.current, twitter: nextTwitter };
+    setSocialMedia(merged);
+    latestDataRef.current = merged;
+  }, [syncState]);
   useEffect(() => {
     return () => {
       saveGenerationRef.current += 1;
@@ -143,7 +189,7 @@ function SocialMediaCardContents({
         setSaveStatus('idle');
         toast({
           title: 'Autosave Failed',
-          description: 'Changes could not be saved automatically.',
+          description: getSocialSaveErrorMessage(e),
           variant: 'destructive',
         });
       }
@@ -154,7 +200,7 @@ function SocialMediaCardContents({
     const updated = { ...socialMedia, [field]: value };
     setSocialMedia(updated);
     latestDataRef.current = updated;
-    onSocialMediaChange(updated);
+    onSocialMediaChange(updated, field);
   };
 
   return (

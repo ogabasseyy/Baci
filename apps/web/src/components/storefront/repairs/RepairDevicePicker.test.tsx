@@ -57,6 +57,28 @@ const groups = [
 ];
 
 describe('RepairDevicePicker', () => {
+  it('shows every supplied brand before search, even with no selected matches', () => {
+    const allGroups = [
+      ...groups,
+      { brand: 'TECNO', devices: [] },
+      { brand: 'HP', devices: [] },
+    ];
+    render(
+      <RepairDevicePicker
+        basePath=""
+        groups={allGroups}
+        notListedHref="/repair"
+      />
+    );
+    for (const brand of ['Apple', 'Samsung', 'TECNO', 'HP']) {
+      const button = screen.getByRole('button', { name: brand });
+      expect(
+        button.compareDocumentPosition(screen.getByRole('searchbox')) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+    }
+  });
+
   it('renders every device across all brands by default', () => {
     render(
       <RepairDevicePicker
@@ -165,5 +187,22 @@ describe('RepairDevicePicker', () => {
     );
 
     expect(screen.getByText(/no devices found/i)).toBeInTheDocument();
+  });
+
+  it('wires explicit id, name, and htmlFor label association on the search input', () => {
+    const { container } = render(
+      <RepairDevicePicker
+        basePath="/ogabassey"
+        groups={groups}
+        notListedHref="/ogabassey/repair"
+      />
+    );
+
+    const input = screen.getByRole('searchbox', { name: /search devices/i });
+    expect(input).toHaveAttribute('id');
+    expect(input.getAttribute('id')).toBeTruthy();
+    expect(input).toHaveAttribute('name', 'deviceSearch');
+    const label = container.querySelector(`label[for="${input.id}"]`);
+    expect(label).toHaveTextContent('Search devices');
   });
 });

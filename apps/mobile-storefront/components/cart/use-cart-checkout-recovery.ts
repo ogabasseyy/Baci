@@ -104,5 +104,5 @@ export function useCartCheckoutRecovery(onReady: () => void) {
       if (mounted.current) setIsPreparing(false);
     }
   };
-  return { recoverCheckout, isPreparing };
+  return { recoverCheckout, isPreparing, isPending: () => pending.current };
 }

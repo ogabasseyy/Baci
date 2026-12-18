@@ -1,7 +1,28 @@
+import { jumiaIntegrationSuites } from './runtime-contract-jumia-integration-suites';
 import { oxygenIntegrationSuites } from './runtime-contract-oxygen-integration-suites';
 /** Reviewed behavioral suites for split modules; each association must resolve through real imports. */
 export const runtimeIntegrationSuites: Readonly<Record<string, string>> = {
+  ...jumiaIntegrationSuites,
   ...oxygenIntegrationSuites,
+  'apps/web/src/components/storefront/ogabassey/redesign/access-search-dock.tsx':
+    'apps/web/src/components/storefront/ogabassey/redesign/access-search-experiments.test.tsx',
+  'apps/web/src/components/storefront/ogabassey/redesign/access-benefits.tsx':
+    'apps/web/src/components/storefront/ogabassey/redesign/access-home.test.tsx',
+  'apps/web/src/components/storefront/ogabassey/redesign/access-home-hero.tsx':
+    'apps/web/src/components/storefront/ogabassey/redesign/access-home.test.tsx',
+  'apps/web/src/components/storefront/ogabassey/redesign/ownership-sections.tsx':
+    'apps/web/src/components/storefront/ogabassey/redesign/access-home.test.tsx',
+  'apps/web/src/components/storefront/ogabassey/redesign/access-styles.tsx':
+    'apps/web/src/components/storefront/ogabassey/redesign/access-home.test.tsx',
+  'apps/web/src/components/storefront/ogabassey/redesign/access-search-styles.tsx':
+    'apps/web/src/components/storefront/ogabassey/redesign/access-search-experiments.test.tsx',
+  'apps/web/src/components/storefront/ogabassey/redesign/access-hero-search.tsx':
+    'apps/web/src/components/storefront/ogabassey/redesign/access-search-experiments.test.tsx',
+  'apps/web/src/components/storefront/ogabassey/redesign/access-service-nav.tsx':
+    'apps/web/src/components/storefront/ogabassey/redesign/access-search-experiments.test.tsx',
+  'apps/web/src/components/storefront/ogabassey/redesign/ownership-dialog.tsx':
+    'apps/web/src/components/storefront/ogabassey/redesign/ownership-compare.test.tsx',
+
   'apps/web/src/lib/proxy/oxygen-payment-surface.ts':
     'apps/web/src/lib/proxy/response-headers.test.ts',
   'apps/web/src/app/api/shipping/quotes/load-public-merchant-rates.ts':
@@ -32,8 +53,6 @@ export const runtimeIntegrationSuites: Readonly<Record<string, string>> = {
     'apps/web/src/lib/payments/oxygen/chat-pipeline.test.ts',
   'apps/web/src/schemas/oxygen-checkout-snapshot.ts':
     'apps/web/src/components/payments/oxygen/oxygen-checkout-snapshot.test.ts',
-  'apps/web/src/schemas/oxygen-order-plan.ts':
-    'apps/web/src/lib/payments/oxygen/canonical-activation.test.ts',
   'apps/web/src/schemas/oxygen-provider-diagnostic.ts':
     'apps/web/src/lib/payments/oxygen/local-validation-diagnostic.test.ts',
   'apps/web/src/schemas/oxygen-workflow.ts':
@@ -95,7 +114,7 @@ export const runtimeIntegrationSuites: Readonly<Record<string, string>> = {
   'apps/web/src/lib/experience/compiled-candidate.ts':
     'apps/web/src/lib/experience/build-service.test.ts',
   'apps/web/src/lib/experience/build-performance-retention.ts':
-    'apps/web/src/lib/experience/local-build-supervisor.test.ts',
+    'apps/web/src/lib/experience/local-build-supervisor.performance.test.ts',
   'apps/web/src/app/builder/experience/workspace-content.tsx':
     'apps/web/src/app/builder/experience/page.test.tsx',
   'apps/web/src/app/builder/experience/preview/preview-content.tsx':
@@ -240,6 +259,8 @@ export const runtimeIntegrationSuites: Readonly<Record<string, string>> = {
     'apps/web/tools/builder-auth/server.node.test.ts',
   'apps/web/tools/builder-auth/user-client.ts':
     'apps/web/tools/builder-auth/server.node.test.ts',
+  'apps/web/tools/builder-auth/owned-merchant.ts':
+    'apps/web/tools/builder-auth/owned-merchant.test.ts',
   'apps/web/tools/builder-oauth-spike/cimd.probe.mjs':
     'apps/web/tools/builder-oauth-spike/interruption.test.ts',
   'apps/web/tools/builder-oauth-spike/client-metadata.mjs':

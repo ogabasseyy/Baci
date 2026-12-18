@@ -10,13 +10,22 @@ import {
 } from '@/lib/api-attempt-policy';
 import { fetchWithCsrf } from '@/lib/api-client';
 import {
+  CART_PROBE_REQUEST_HEADER,
+  CART_PROBE_STATE_BOOTSTRAP,
+  CART_PROBE_STATE_HEADER,
+  CART_PROBE_VERSION_V2,
+} from '@/lib/cart/probe-protocol';
+import { writeCartSessionHint } from './cart-session-hint';
+import {
   isCartSessionRetiring,
   runBoundedCartSessionWrite,
 } from './cart-session-write-fence';
 import { cartClientCredentialHeaders } from './client-credential';
 import {
+  clearCartDeviceSessionActive,
   ensureCartDeviceRevocationCleared,
   isCartDeviceRevocationPending,
+  markCartDeviceSessionActive,
 } from './shared-cart-session-revoke-client';
 
 export * from './shared-cart-client-support';
@@ -62,7 +71,10 @@ async function requestSharedCartSnapshot(
     response = await fetch(cartRoute('/api/storefront/cart', merchantSlug), {
       cache: 'no-store',
       credentials: 'same-origin',
-      headers: { 'x-baci-cart-probe': '1' },
+      headers: {
+        [CART_PROBE_REQUEST_HEADER]: CART_PROBE_VERSION_V2,
+        ...cartClientCredentialHeaders(merchantSlug),
+      },
       method: 'GET',
       signal,
     });
@@ -70,9 +82,16 @@ async function requestSharedCartSnapshot(
     return UNAVAILABLE_FETCH;
   }
   if (response.status === 204) {
+    const probeState = response.headers
+      .get(CART_PROBE_STATE_HEADER)
+      ?.trim()
+      .toLowerCase();
     return {
       ok: false,
-      code: 'unauthorized',
+      code:
+        probeState === CART_PROBE_STATE_BOOTSTRAP
+          ? 'not_found'
+          : 'unauthorized',
       snapshot: null,
       retryable: false,
     };
@@ -143,10 +162,20 @@ async function requestCreateSharedCart(
   }
   const body = await readBody(response);
   if (response.ok && body && isSnapshot(body.cart)) {
+    const cart = body.cart as CartSnapshot;
+    const isActive = cart.state === 'active' && cart.lines.length > 0;
+    writeCartSessionHint(cart.merchantId, isActive ? '1' : '0');
+    if (merchantSlug) {
+      if (isActive) {
+        markCartDeviceSessionActive(merchantSlug);
+      } else {
+        clearCartDeviceSessionActive(merchantSlug);
+      }
+    }
     return {
       ok: true,
       replayed: body.replayed === true,
-      snapshot: body.cart as CartSnapshot,
+      snapshot: cart,
       warnings: warningsOf(body),
     };
   }
@@ -196,7 +225,10 @@ async function requestSharedCartCommand(
         expectedVersion: input.expectedVersion,
         operationId: input.operationId,
       }),
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...cartClientCredentialHeaders(merchantSlug),
+      },
       method: 'POST',
     };
     response = await (policy
@@ -218,10 +250,20 @@ async function requestSharedCartCommand(
   }
   const body = await readBody(response);
   if (response.ok && body && isSnapshot(body.cart)) {
+    const cart = body.cart as CartSnapshot;
+    const isActive = cart.state === 'active' && cart.lines.length > 0;
+    writeCartSessionHint(cart.merchantId, isActive ? '1' : '0');
+    if (merchantSlug) {
+      if (isActive) {
+        markCartDeviceSessionActive(merchantSlug);
+      } else {
+        clearCartDeviceSessionActive(merchantSlug);
+      }
+    }
     return {
       ok: true,
       replayed: body.replayed === true,
-      snapshot: body.cart as CartSnapshot,
+      snapshot: cart,
       warnings: warningsOf(body),
     };
   }
@@ -229,5 +271,4 @@ async function requestSharedCartCommand(
   return failureOf(body, response.status);
 }
 
-export * from './shared-cart-checkout-client';
 export * from './shared-cart-products';

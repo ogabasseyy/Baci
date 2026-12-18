@@ -190,4 +190,85 @@ apply from: new File(["node", "--print", "require('path').join(require('path').d
     );
     expect(appBuildGradle).not.toContain('task.enabled = false');
   });
+
+  it('preserves PostHog native-symbols skipOnConflict extension without duplicating Hermes conflict config', async () => {
+    const {
+      applyPostHogAndroidGradlePlugin,
+      buildAndroidSkipOnConflictGradleLine,
+      setPostHogAndroidNativeSymbolsExtension,
+    } = require('posthog-react-native/expo');
+
+    writeMinimalAndroidProject(`apply plugin: "com.android.application"
+apply plugin: "org.jetbrains.kotlin.android"
+
+android {
+    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+
+    packagingOptions {
+        jniLibs {
+            def enableLegacyPackaging = findProperty('expo.useLegacyPackaging') ?: 'false'
+            useLegacyPackaging enableLegacyPackaging.toBoolean()
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
+        release {
+            signingConfig signingConfigs.debug
+            proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
+        }
+    }
+}
+`);
+
+    withAndroidGradleFixes({ name: 'Ogabassey', slug: 'ogabassey' });
+
+    const generatedByPostHog = setPostHogAndroidNativeSymbolsExtension(
+      applyPostHogAndroidGradlePlugin(
+        readProjectFile(mockPlatformProjectRoot, 'app/build.gradle')
+      ),
+      false,
+      true,
+      false
+    ).replace(
+      /^android\s*\{/m,
+      `${buildAndroidSkipOnConflictGradleLine(true)}\napply from: new File(["node", "--print", "require('path').join(require('path').dirname(require.resolve('posthog-react-native')), '..', 'tooling', 'posthog.gradle')"].execute(null, rootDir).text.trim())\n\nandroid {`
+    );
+
+    writeProjectFile(
+      mockPlatformProjectRoot,
+      'app/build.gradle',
+      generatedByPostHog
+    );
+
+    await mockFinalizedModCalls[0].action({
+      modRequest: {
+        platformProjectRoot: mockPlatformProjectRoot,
+      },
+    });
+
+    const appBuildGradle = readProjectFile(
+      mockPlatformProjectRoot,
+      'app/build.gradle'
+    );
+
+    expect(appBuildGradle).toMatch(
+      /posthog\s*\{[\s\S]*uploadNativeSymbols\s*=\s*true[\s\S]*skipOnConflict\s*=\s*true[\s\S]*\}/
+    );
+    expect(
+      appBuildGradle.match(/posthogReactNativeSkipOnConflict = true/g)
+    ).toHaveLength(1);
+    expect(
+      appBuildGradle.match(/apply plugin: "com\.posthog\.android"/g)
+    ).toHaveLength(1);
+  });
 });

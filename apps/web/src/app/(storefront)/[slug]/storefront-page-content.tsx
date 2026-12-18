@@ -14,6 +14,7 @@ import {
   type OrganizationData,
 } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
+import { resolveStructuredStoreAddress } from '@/lib/storefront-postal-address';
 import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import { isValidMerchantIdentifier } from '@/lib/validation';
 import { StorefrontContent } from './storefront-content';
@@ -58,22 +59,34 @@ export async function StorefrontPageContent({
     merchant.site_tagline ||
     `Welcome to ${merchant.business_name}`;
 
+  // Publish only dedicated storefront support contacts — never fall back to
+  // personal account `merchant.email` or `merchant.phone` in public JSON-LD.
+  const publicEmail =
+    trustProfile.supportEmail || merchant.support_email?.trim() || undefined;
+  const publicPhone =
+    trustProfile.supportPhone || merchant.support_phone?.trim() || undefined;
+  const merchantCountry = merchant.country?.trim() || undefined;
+  const structuredAddress = resolveStructuredStoreAddress({
+    registeredAddress:
+      trustProfile.registeredAddress ?? merchant.registered_address,
+    businessAddress: merchant.business_address,
+    country: merchantCountry,
+  });
+
   const businessData: LocalBusinessData = {
     name: merchant.business_name,
     description,
     url: baseUrl,
     logo: merchant.logo_url || undefined,
-    telephone: merchant.phone || undefined,
-    address: merchant.business_address
-      ? {
-          street: merchant.business_address,
-          country: merchant.country || 'NG',
-        }
-      : undefined,
+    email: publicEmail,
+    telephone: publicPhone,
+    country: merchantCountry,
+    address: structuredAddress,
     socialMedia:
       Object.keys(trustProfile.socialLinks).length > 0
         ? trustProfile.socialLinks
         : undefined,
+    trustProfile,
   };
 
   const organizationData: OrganizationData = {
@@ -81,9 +94,9 @@ export async function StorefrontPageContent({
     description,
     url: baseUrl,
     logo: merchant.logo_url || undefined,
-    email: trustProfile.supportEmail || merchant.email || undefined,
-    telephone: trustProfile.supportPhone || merchant.phone || undefined,
-    country: merchant.country || 'NG',
+    email: publicEmail,
+    telephone: publicPhone,
+    country: merchantCountry,
     socialMedia:
       Object.keys(trustProfile.socialLinks).length > 0
         ? trustProfile.socialLinks
@@ -92,7 +105,7 @@ export async function StorefrontPageContent({
   };
 
   const organizationSchema = generateOrganizationSchema(organizationData);
-  const localBusinessSchema = merchant.business_address
+  const localBusinessSchema = structuredAddress
     ? generateLocalBusinessSchema(businessData)
     : null;
   const searchUrlTemplate = `${baseUrl}/search?q={search_term_string}`;

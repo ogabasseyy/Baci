@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import { JsonLd } from '@/components/seo/json-ld';
+import { AccessHeroStyle } from '@/components/storefront/ogabassey/redesign/access-hero-style';
 import {
   OGABASSEY_DESCRIPTION,
   OGABASSEY_HOME_URL,
@@ -12,7 +13,7 @@ import { OgabasseyHomeStyleLoader } from './ogabassey-home-style-loader';
 export const ogabasseyStaticHomepageSchema = {
   '@context': 'https://schema.org',
   '@type': 'WebPage',
-  '@id': buildStorefrontEntityId(OGABASSEY_HOME_URL, 'homepage'),
+  '@id': buildStorefrontEntityId(OGABASSEY_HOME_URL, 'webpage'),
   name: OGABASSEY_TITLE,
   description: OGABASSEY_DESCRIPTION,
   url: OGABASSEY_HOME_URL,
@@ -20,10 +21,10 @@ export const ogabasseyStaticHomepageSchema = {
     '@id': buildStorefrontEntityId(OGABASSEY_HOME_URL, 'online-store'),
   },
   isPartOf: {
-    '@type': 'WebSite',
     '@id': buildStorefrontEntityId(OGABASSEY_HOME_URL, 'website'),
-    name: 'OgaBassey',
-    url: OGABASSEY_HOME_URL,
+  },
+  mainEntity: {
+    '@id': buildStorefrontEntityId(OGABASSEY_HOME_URL, 'homepage'),
   },
   primaryImageOfPage: {
     '@type': 'ImageObject',
@@ -34,6 +35,7 @@ export const ogabasseyStaticHomepageSchema = {
 export function OgabasseyHomeStaticShellHead() {
   return (
     <Suspense fallback={null}>
+      <AccessHeroStyle />
       <JsonLd data={ogabasseyStaticHomepageSchema} />
       <OgabasseyHomeStyleLoader />
     </Suspense>

@@ -1,6 +1,12 @@
 import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
+import { matchesPilotConnection } from './matches-pilot-connection.ts';
 import type { createOpaqueVault } from './opaque-vault.ts';
+import {
+  type BuilderPilotTarget,
+  builderPilotScopes,
+  type ReadEnrolledPilotTarget,
+} from './pilot-policy.ts';
 import {
   createProviderAdapter,
   providerLookupKey,
@@ -11,6 +17,7 @@ import type {
   SealedSession,
   UpstreamTokens,
 } from './session-vault.ts';
+import { createTransactionStorage } from './transaction-storage.ts';
 
 const connectionSchema = z.object({
   connectionId: z.uuid(),
@@ -58,7 +65,9 @@ async function transaction<T>(
 export function createAuthStorage(
   pool: Pool,
   vault: ReturnType<typeof createSessionVault>,
-  opaque: ReturnType<typeof createOpaqueVault>
+  opaque: ReturnType<typeof createOpaqueVault>,
+  pilot?: BuilderPilotTarget,
+  readEnrolledTarget?: ReadEnrolledPilotTarget
 ) {
   async function readConnection(id: string) {
     const r = await pool.query(
@@ -102,13 +111,27 @@ export function createAuthStorage(
   return {
     providerAdapter,
     readConnection,
-    async listActiveEditConnections(after: string | null, limit: number) {
+    async listActiveEditConnections(
+      after: string | null,
+      limit: number,
+      enrolled?: BuilderPilotTarget | null,
+      selfService = false
+    ) {
       if (!Number.isInteger(limit) || limit < 1 || limit > 20)
         throw new Error('Invalid connection limit');
       if (after !== null) z.uuid().parse(after);
       const rows = await pool.query<{ id: string }>(
-        "SELECT id FROM builder_authorization.connections WHERE status='active' AND revoked_at IS NULL AND expires_at>clock_timestamp() AND 'storefront.write'=ANY(scopes) AND ($1::uuid IS NULL OR id>$1) ORDER BY id LIMIT $2",
-        [after, limit]
+        "SELECT id FROM builder_authorization.connections WHERE status='active' AND revoked_at IS NULL AND expires_at>clock_timestamp() AND 'storefront.write'=ANY(scopes) AND ($1::uuid IS NULL OR id>$1) AND ($3::uuid IS NULL OR (((actor_user_id=$3 AND allowed_merchant_ids=ARRAY[$4::uuid]) OR (actor_user_id=$6 AND allowed_merchant_ids=ARRAY[$7::uuid]) OR ($8::boolean AND EXISTS (SELECT 1 FROM builder_authorization.connections AS allocation WHERE allocation.actor_user_id=connections.actor_user_id AND allocation.allowed_merchant_ids=connections.allowed_merchant_ids AND allocation.allow_create_store AND allocation.status='revoked' AND allocation.revoked_at IS NOT NULL AND allocation.provider_grant_id='pilot-private-store:' || allocation.id::text))) AND NOT allow_create_store AND 'storefront.read'=ANY(scopes) AND scopes <@ $5::text[])) ORDER BY id LIMIT $2",
+        [
+          after,
+          limit,
+          pilot?.actorUserId ?? null,
+          pilot?.merchantId ?? null,
+          builderPilotScopes,
+          enrolled?.actorUserId ?? null,
+          enrolled?.merchantId ?? null,
+          selfService,
+        ]
       );
       return rows.rows.map((row) => row.id);
     },
@@ -120,9 +143,13 @@ export function createAuthStorage(
       return r.rows[0] ? parseConnection(r.rows[0]) : null;
     },
     async createConnection(row: NewConnection, tokens: UpstreamTokens) {
+      const pilotQualification =
+        pilot && (await matchesPilotConnection(row, pilot, readEnrolledTarget));
       await transaction(pool, async (c) => {
         await c.query(
-          'INSERT INTO builder_authorization.connections(id,actor_user_id,provider_grant_id,grant_version,scopes,allowed_merchant_ids,allow_create_store,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
+          pilotQualification
+            ? 'INSERT INTO builder_authorization.connections(id,actor_user_id,provider_grant_id,grant_version,scopes,allowed_merchant_ids,allow_create_store,expires_at,pilot_qualification) VALUES($1,$2,$3,$4,$5,$6,$7,$8,true)'
+            : 'INSERT INTO builder_authorization.connections(id,actor_user_id,provider_grant_id,grant_version,scopes,allowed_merchant_ids,allow_create_store,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
           [
             row.connectionId,
             row.actorUserId,
@@ -247,21 +274,7 @@ export function createAuthStorage(
         }
       }
     },
-    async putTransaction(idHash: string, browserHash: string, value: unknown) {
-      await pool.query(
-        "INSERT INTO builder_authorization.transactions(id_hash,browser_hash,sealed,expires_at) VALUES($1,$2,$3,now()+interval '10 minutes')",
-        [idHash, browserHash, opaque.seal(value, `transaction:${idHash}`)]
-      );
-    },
-    async takeTransaction(idHash: string, browserHash: string) {
-      const r = await pool.query<{ sealed: SealedSession }>(
-        'DELETE FROM builder_authorization.transactions WHERE id_hash=$1 AND browser_hash=$2 AND expires_at>now() RETURNING sealed',
-        [idHash, browserHash]
-      );
-      return r.rows[0]
-        ? opaque.open(r.rows[0].sealed, `transaction:${idHash}`)
-        : null;
-    },
+    ...createTransactionStorage(pool, opaque),
   };
 }
 export type AuthStorage = ReturnType<typeof createAuthStorage>;

@@ -1,10 +1,13 @@
 import { toast } from '@/hooks/use-toast';
-import { executeResumedDirectPayment } from '../handlers/direct-payment';
-import { recoverRedvaultUncertainAttempt } from '../handlers/recover-redvault-uncertain-attempt';
 import { isResumedDirectPayment } from '../is-resumed-direct-payment';
 import { isTerminalRedvaultReview } from '../is-terminal-redvault-review';
 import { readRedvaultUncertainAttempt } from '../redvault-uncertain-attempt';
 import type { CheckoutOrderSubmissionContext } from './checkout-order-submission-types';
+import {
+  CheckoutChunkLoadError,
+  loadCheckoutModule,
+} from './load-checkout-module';
+import { notifyCheckoutChunkLoadError } from './notify-checkout-chunk-load-error';
 
 /** Enter fresh submission only after identity, resumed-payment and delivery checks. */
 export async function beginCheckoutOrderSubmission(
@@ -44,35 +47,57 @@ export async function beginCheckoutOrderSubmission(
   const uncertain = readRedvaultUncertainAttempt(merchant.id);
   if (uncertain.kind !== 'none') {
     processing.setIsProcessing(true);
-    const result =
-      uncertain.kind === 'pending'
-        ? await recoverRedvaultUncertainAttempt({
-            merchantId: merchant.id,
-            merchantSlug: merchant.slug,
-            pendingOrder: order.pending,
-          })
-        : { kind: 'unavailable' as const };
-    if (result.kind === 'recovered') {
-      order.setPending(result.snapshot);
-      navigation.setCurrentStep('payment');
+    try {
+      let result:
+        | Awaited<
+            ReturnType<
+              typeof import('../handlers/recover-redvault-uncertain-attempt').recoverRedvaultUncertainAttempt
+            >
+          >
+        | { kind: 'unavailable' } = { kind: 'unavailable' };
+      if (uncertain.kind === 'pending') {
+        const { recoverRedvaultUncertainAttempt } = await loadCheckoutModule(
+          () => import('../handlers/recover-redvault-uncertain-attempt')
+        );
+        result = await recoverRedvaultUncertainAttempt({
+          merchantId: merchant.id,
+          merchantSlug: merchant.slug,
+          pendingOrder: order.pending,
+        });
+      }
+      if (result.kind === 'recovered') {
+        order.setPending(result.snapshot);
+        navigation.setCurrentStep('payment');
+        toast({
+          title: 'Previous UBA review restored',
+          description: 'Please review it before continuing.',
+        });
+      } else if (result.kind === 'retired') {
+        toast({
+          title: 'Previous checkout closed',
+          description: 'Please review your cart and try checkout again.',
+        });
+      } else {
+        toast({
+          title: 'Previous UBA checkout needs attention',
+          description:
+            'We could not confirm your previous checkout. Please try again or contact the store.',
+          variant: 'destructive',
+        });
+      }
+    } catch (error) {
+      console.error('Failed to recover pending checkout:', error);
       toast({
-        title: 'Previous UBA review restored',
-        description: 'Please review it before continuing.',
-      });
-    } else if (result.kind === 'retired') {
-      toast({
-        title: 'Previous checkout closed',
-        description: 'Please review your cart and try checkout again.',
-      });
-    } else {
-      toast({
-        title: 'Previous UBA checkout needs attention',
+        title: 'Checkout Failed',
         description:
-          'We could not confirm your previous checkout. Please try again or contact the store.',
+          error instanceof CheckoutChunkLoadError
+            ? error.message
+            : 'Could not check your previous payment. Please try again.',
         variant: 'destructive',
       });
+    } finally {
+      processing.releaseSubmission();
     }
-    processing.releaseSubmission();
     return;
   }
   if (!contact.customerEmail || !contact.firstName || !contact.lastName) {
@@ -93,20 +118,63 @@ export async function beginCheckoutOrderSubmission(
     })
   ) {
     processing.setIsProcessing(true);
-    await executeResumedDirectPayment({
-      resumedOrder: resumed.order,
-      preferredGateway: resumed.preferredGateway,
-      merchantSlug: merchant.slug,
-      merchantChargeCurrency: payment.currencyCode,
-      resumeTrackingToken: resumed.trackingToken,
-      resumeMerchantSlug: resumed.merchantSlugFromResume,
-      setIsProcessing: processing.setIsProcessing,
-      clearCheckoutSession: order.clearCheckoutSession,
-      routerPush: (url) => navigation.pushSuccessRoute(url),
-      getHref: navigation.getHref,
-    }).finally(() => {
+    try {
+      const { executeResumedDirectPayment } = await loadCheckoutModule(
+        () => import('../handlers/direct-payment')
+      );
+      await executeResumedDirectPayment({
+        resumedOrder: resumed.order,
+        preferredGateway: resumed.preferredGateway,
+        merchantSlug: merchant.slug,
+        merchantChargeCurrency: payment.currencyCode,
+        resumeTrackingToken: resumed.trackingToken,
+        resumeMerchantSlug: resumed.merchantSlugFromResume,
+        setIsProcessing: processing.setIsProcessing,
+        clearCheckoutSession: order.clearCheckoutSession,
+        routerPush: (url) => navigation.pushSuccessRoute(url),
+        getHref: navigation.getHref,
+      });
+    } catch (error) {
+      if (error instanceof CheckoutChunkLoadError) {
+        notifyCheckoutChunkLoadError(error, processing.releaseSubmission, 'Failed to resume direct payment chunk:');
+        return;
+      }
+      processing.releaseSubmission();
+      throw error;
+    } finally {
       processing.isOrderInFlightRef.current = false;
-    });
+    }
+    return;
+  }
+
+  if (
+    resumed.order &&
+    !resumed.preferredGateway &&
+    cart.checkoutCart.length === 0
+  ) {
+    processing.setIsProcessing(true);
+    try {
+      const { submitResumedCheckoutOrder } = await loadCheckoutModule(
+        () => import('../handlers/submit-resumed-checkout-order')
+      );
+      await submitResumedCheckoutOrder(
+        { ...context, merchant },
+        resumed.order
+      );
+    } catch (error) {
+      if (error instanceof CheckoutChunkLoadError) {
+        notifyCheckoutChunkLoadError(
+          error,
+          processing.releaseSubmission,
+          'Failed to resume checkout order chunk:'
+        );
+        return;
+      }
+      processing.releaseSubmission();
+      throw error;
+    } finally {
+      processing.isOrderInFlightRef.current = false;
+    }
     return;
   }
 

@@ -6,7 +6,7 @@ describe('ImeiCheckerHero', () => {
   it('renders the trust pill, headline, and trust row copy', () => {
     render(<ImeiCheckerHero />);
 
-    expect(screen.getByText('Trusted by 10,000+ Buyers')).toBeTruthy();
+    expect(screen.getByText('Check before you buy')).toBeTruthy();
     expect(screen.getByText("Don't Get Scammed.")).toBeTruthy();
     expect(screen.getByText('Verify First.')).toBeInTheDocument();
     expect(document.querySelector('[data-cwv-lcp-copy="imei"]')).toHaveClass(
@@ -18,9 +18,10 @@ describe('ImeiCheckerHero', () => {
     expect(
       document.querySelector('[data-cwv-lcp-copy="imei"]')?.textContent
     ).not.toMatch(/Verify First/);
-    expect(screen.getByText('Instant Results')).toBeTruthy();
-    expect(screen.getByText('Official Database')).toBeTruthy();
-    expect(screen.getByText('100% Accurate')).toBeTruthy();
+    expect(screen.getByText('Device identity')).toBeTruthy();
+    expect(screen.getByText('Status checks')).toBeTruthy();
+    expect(screen.getByText('Review before buying')).toBeTruthy();
+    expect(screen.queryByText('100% Accurate')).not.toBeInTheDocument();
     expect(
       screen.getByText(/stolen, iCloud locked, or refurbished/)
     ).not.toHaveClass('sr-only');
@@ -33,7 +34,7 @@ describe('ImeiCheckerHero', () => {
       screen.getByRole('heading', { name: "Don't Get Scammed." })
     );
     expect(document.querySelector('[data-cwv-lcp-fold]')).not.toContainElement(
-      screen.getByText('Trusted by 10,000+ Buyers')
+      screen.getByText('Check before you buy')
     );
     expect(document.querySelector('[data-cwv-lcp-fold]')).not.toContainElement(
       screen.getByText('Verify First.')
@@ -42,5 +43,17 @@ describe('ImeiCheckerHero', () => {
       screen.getByText(/stolen, iCloud locked, or refurbished/)
     );
     expect(document.querySelector('[data-imei-lcp-hero]')).toBeInTheDocument();
+  });
+
+  it('uses the dark-mode-overridden text-store-primary utility on primary accent copy', () => {
+    render(<ImeiCheckerHero />);
+
+    const trustPill = screen.getByText('Check before you buy');
+    const subheadline = screen.getByText('Verify First.');
+
+    expect(trustPill).toHaveClass('text-store-primary');
+    expect(trustPill).not.toHaveClass('text-[var(--store-primary)]');
+    expect(subheadline).toHaveClass('text-store-primary');
+    expect(subheadline).not.toHaveClass('text-[var(--store-primary)]');
   });
 });

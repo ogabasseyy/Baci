@@ -25,6 +25,7 @@ export const repairPickupExpectedFeeSchema = z.coerce
  * the catalogue data layer.
  */
 export const repairBookingSearchParamsSchema = z.object({
+  product: z.uuid().optional(),
   device: repairsDeviceDetailRouteParamsSchema.shape.deviceSlug.optional(),
   quote: z.uuid().optional(),
 });

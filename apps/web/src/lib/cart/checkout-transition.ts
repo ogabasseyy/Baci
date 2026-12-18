@@ -35,11 +35,20 @@ export async function prepareCartCheckout(
     return { code: 'invalid_item', currentVersion: null, ok: false };
   }
   try {
-    const response = await deps.client.rpc('commerce_cart_prepare_checkout', {
-      p_cart_id: input.cartId,
-      p_expected_version: input.expectedVersion,
-      p_operation_id: input.operationId,
-    });
+    const hasSelectedLines =
+      Array.isArray(input.selectedLineIds) && input.selectedLineIds.length > 0;
+    const response = hasSelectedLines
+      ? await deps.client.rpc('commerce_cart_prepare_checkout_subset', {
+          p_cart_id: input.cartId,
+          p_expected_version: input.expectedVersion,
+          p_operation_id: input.operationId,
+          p_selected_line_ids: [...(input.selectedLineIds ?? [])],
+        })
+      : await deps.client.rpc('commerce_cart_prepare_checkout', {
+          p_cart_id: input.cartId,
+          p_expected_version: input.expectedVersion,
+          p_operation_id: input.operationId,
+        });
     if (response.error) {
       throw new CartRepositoryError(
         'temporarily_unavailable',

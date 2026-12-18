@@ -1,7 +1,7 @@
 import '@/app/(storefront)/storefront-core.css';
 import '@/app/(storefront)/storefront-full.css';
 import type { Metadata } from 'next';
-import type { ReactNode } from 'react';
+import { type ReactNode, Suspense } from 'react';
 
 export const metadata: Metadata = {
   robots: {
@@ -15,5 +15,5 @@ export default function StorefrontFullCssLayout({
 }: {
   children: ReactNode;
 }) {
-  return children;
+  return <Suspense fallback={null}>{children}</Suspense>;
 }

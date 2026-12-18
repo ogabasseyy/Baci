@@ -125,7 +125,7 @@ it('records the full order total for crypto completion after wallet credits', as
     fireEvent.click(screen.getByRole('button', { name: /store pickup/i }));
     await continueToPaymentAfterPickupCheck();
     const juicywayRadio = (
-      await screen.findAllByRole('radio', { name: /juicyway/i })
+      await screen.findAllByRole('radio', { name: /pay with crypto/i })
     ).find((radio) => radio.getAttribute('value') === 'juicyway');
     expect(juicywayRadio).toBeDefined();
     fireEvent.click(juicywayRadio as HTMLInputElement);

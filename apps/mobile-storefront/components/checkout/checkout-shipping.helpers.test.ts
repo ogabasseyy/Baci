@@ -569,4 +569,61 @@ describe('checkout-shipping.helpers', () => {
     ]);
     expect(setSelectedQuoteId).toHaveBeenLastCalledWith('merchant-pickup');
   });
+
+  it('threads valid UUID product_id inside quote request items and omits invalid IDs', async () => {
+    const productUuid = '550e8400-e29b-41d4-a716-446655440000';
+    const fetchMock = jest.fn<typeof fetch>().mockResolvedValue({
+      json: async () => ({ quotes: { all: [] } }),
+      ok: true,
+    } as Response);
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    await fetchShippingQuotes({
+      apiUrl: 'https://example.com',
+      city: 'Ikeja',
+      customer: null,
+      items: [
+        createCartItem({
+          product_id: productUuid,
+          name: 'iPhone 15',
+          price: 450000,
+        }),
+        createCartItem({
+          id: 'cart-2',
+          product_id: 'legacy-non-uuid',
+          name: 'Case',
+          price: 5000,
+        }),
+      ],
+      quoteContextKey: 'Lagos|Ikeja',
+      setIsLoadingQuotes: jest.fn(),
+      setResolvedShippingQuoteContextKey: jest.fn(),
+      setSelectedQuoteId: jest.fn(),
+      setShippingQuotes: jest.fn(),
+      shouldResetSelection: true,
+      state: 'Lagos',
+      watchedAddress: '12 Allen Avenue',
+      watchedEmail: 'ada@example.com',
+      watchedFirstName: 'Ada',
+      watchedLastName: 'Lovelace',
+      watchedPhone: '08031234567',
+    });
+
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(requestBody.items).toEqual([
+      {
+        product_id: productUuid,
+        name: 'iPhone 15',
+        quantity: 1,
+        value: 450000,
+        weight: 1,
+      },
+      {
+        name: 'Case',
+        quantity: 1,
+        value: 5000,
+        weight: 1,
+      },
+    ]);
+  });
 });

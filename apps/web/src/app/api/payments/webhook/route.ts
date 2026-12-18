@@ -1,4 +1,5 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { hasBankCardOfferReferencePrefix } from '@baci/shared/constants';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { after, type NextRequest, NextResponse } from 'next/server';
@@ -39,16 +40,24 @@ import { notifyNewOrder, notifyPaymentReceived } from '@/lib/expo-push';
 import { isGo54Configured, registerDomain } from '@/lib/go54';
 import { verifyPayment as verifyKorapayPayment } from '@/lib/korapay';
 import { logger } from '@/lib/logger';
+import { captureChatOrderPaymentCompleted } from '@/lib/payments/capture-webhook-order-payment-completed';
 import { confirmPaystackDvaByOrderAccount } from '@/lib/payments/confirm-paystack-dva-by-order-account';
 import { confirmPaystackMerchantWalletDva } from '@/lib/payments/confirm-paystack-merchant-wallet-dva';
 import { confirmPaystackWalletDvaTopUp } from '@/lib/payments/confirm-paystack-wallet-dva-top-up';
 import { finalizeOrderGatewayPayment } from '@/lib/payments/finalize-order-gateway-payment';
 import { isMerchantInvoicePartialBalanceReview } from '@/lib/payments/is-merchant-invoice-partial-balance-review';
 import { normalizeCurrencyCode } from '@/lib/payments/normalize-currency-code';
+import { routePaystackAmendmentRefund } from '@/lib/payments/paystack-amendment-refund';
+import {
+  certifyUnboundPaystackCustomerFee,
+  readPaystackCheckoutCustomerFeeMinor,
+} from '@/lib/payments/paystack-checkout-customer-fee';
+import { readPaystackWalletTopUpAmount } from '@/lib/payments/paystack-wallet-top-up-amount';
 import { processMerchantInvoicePartialPayment } from '@/lib/payments/process-merchant-invoice-partial-payment';
 import { processWalletFundedOrderPayment } from '@/lib/payments/process-wallet-funded-order-payment';
 import { recordChatOrderSettlement } from '@/lib/payments/record-chat-order-settlement';
 import { recordOrderUpdateFailureSettlement } from '@/lib/payments/record-order-update-failure-settlement';
+import { resolvePaidOrderCheckoutCapture } from '@/lib/payments/resolve-paid-order-checkout-capture';
 import { scheduleWalletTopUpCreditNotification } from '@/lib/payments/schedule-wallet-top-up-credit-notification';
 import {
   calculatePlatformFee,
@@ -76,6 +85,8 @@ import {
   referenceSchema,
 } from '@/schemas/payments';
 import { paystackRefundEventSchema } from '@/schemas/paystack-refund-event';
+import { handleBankCardOfferDispute } from './handle-bank-card-offer-dispute';
+import { handleBankCardOfferWebhook } from './handle-bank-card-offer-webhook';
 import {
   dispatchPaystackCheckoutOnlyWebhook,
   dispatchPaystackSharedKeyWebhook,
@@ -217,7 +228,11 @@ function getVerifiedAmount(
     typeof gatewayResponse.currency === 'string'
       ? gatewayResponse.currency
       : undefined;
-  const amount = gateway === 'paystack' ? rawAmount / 100 : rawAmount;
+  const amount =
+    gateway === 'paystack'
+      ? (rawAmount - readPaystackCheckoutCustomerFeeMinor(gatewayResponse)) /
+        100
+      : rawAmount;
 
   return { amount, currency };
 }
@@ -669,10 +684,35 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         );
       }
+      const supabase = createServiceClient();
+      const amendmentRefund = await routePaystackAmendmentRefund(
+        supabase,
+        parsed.data.data
+      );
+      if (amendmentRefund === 'ignored') {
+        return NextResponse.json({ message: 'Event ignored' });
+      }
+      if (amendmentRefund !== 'untracked') {
+        return amendmentRefund === 'recorded'
+          ? NextResponse.json({ message: 'Amendment refund reconciled' })
+          : NextResponse.json(
+              { error: 'Amendment refund verification pending' },
+              { status: 503 }
+            );
+      }
       return handlePaystackCancellationRefundEvent(
-        createServiceClient(),
+        supabase,
         parsed.data as unknown as Record<string, unknown>
       );
+    }
+
+    if (gateway === 'paystack') {
+      const dispute = await handleBankCardOfferDispute(
+        body.event,
+        body.data,
+        createServiceClient
+      );
+      if (dispute) return dispute;
     }
 
     // Extract reference and check event type based on gateway
@@ -754,6 +794,17 @@ export async function POST(request: NextRequest) {
     // Webhook handlers have no user cookies — use service client to bypass RLS
     const supabase = createServiceClient();
 
+    // Bank offer captures must pass the shared verification path before any
+    // transaction flip or fallback settlement can run.
+    if (hasBankCardOfferReferencePrefix(reference)) {
+      return await handleBankCardOfferWebhook({
+        gateway,
+        reference,
+        supabase,
+        finalize: finalizeOrderGatewayPayment,
+      });
+    }
+
     // Verify payment with the appropriate gateway
     let paymentStatus: string;
     let gatewayResponse: Record<string, unknown>;
@@ -815,7 +866,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const verifiedAmount = getVerifiedAmount(gateway, gatewayResponse);
+    let verifiedAmount = getVerifiedAmount(gateway, gatewayResponse);
 
     if (
       (gateway === 'paystack' || gateway === 'korapay') &&
@@ -830,6 +881,40 @@ export async function POST(request: NextRequest) {
         { error: 'Payment amount verification failed' },
         { status: 422 }
       );
+    }
+
+    let paystackCaptureOutcome: Awaited<
+      ReturnType<typeof resolvePaidOrderCheckoutCapture>
+    > | null = null;
+    if (gateway === 'paystack') {
+      const capture = await resolvePaidOrderCheckoutCapture({
+        gatewayResponse,
+        reference,
+        signedEvent: body.data,
+        supabase,
+      });
+      paystackCaptureOutcome = capture;
+      if (capture === 'unavailable' || capture === 'awaiting_evidence') {
+        return NextResponse.json(
+          { error: 'Payment capture reconciliation temporarily unavailable' },
+          { status: 503 }
+        );
+      }
+      if (capture === 'original_replay') {
+        return NextResponse.json({
+          message: 'Original order payment already recorded',
+        });
+      }
+      if (capture === 'review' || capture === 'unapplied') {
+        return NextResponse.json({
+          code: 'PAID_ORDER_CAPTURE_REQUIRES_REVIEW',
+          message: 'Payment capture recorded for reconciliation',
+        });
+      }
+    }
+
+    if (gateway === 'paystack') {
+      verifiedAmount = getVerifiedAmount(gateway, gatewayResponse);
     }
 
     if (verifiedAmount) {
@@ -953,7 +1038,7 @@ export async function POST(request: NextRequest) {
       const { data: chatOrder, error: chatOrderError } = await supabase
         .from('chat_orders')
         .select(
-          'id, merchant_id, customer_id, customer_name, customer_email, customer_phone, shipping_address, session_id, subtotal, shipping_fee, items, status'
+          'id, merchant_id, customer_id, customer_name, customer_email, customer_phone, shipping_address, session_id, subtotal, shipping_fee, items, status, created_at'
         )
         .eq('payment_reference', reference)
         .single();
@@ -1085,11 +1170,31 @@ export async function POST(request: NextRequest) {
         const newOrderId = result.order_id;
         const orderNumber = result.order_number;
 
+        const chatItems = (chatOrder.items || []) as Array<{
+          product_id: string;
+          variant_id?: string;
+          name: string;
+          quantity: number;
+          price: number;
+          image_url?: string;
+        }>;
+        const chatOrderAmount =
+          (Number(chatOrder.subtotal) || 0) +
+          (Number(chatOrder.shipping_fee) || 0);
+
+        await captureChatOrderPaymentCompleted({
+          chatOrder,
+          gateway,
+          gatewayPaidAt: gatewayResponse?.paid_at,
+          newOrderId,
+          orderNumber,
+          reference,
+          total: chatOrderAmount,
+        });
+
         // Send push notification to merchant (non-blocking)
         after(async () => {
-          const orderAmount =
-            (Number(chatOrder.subtotal) || 0) +
-            (Number(chatOrder.shipping_fee) || 0);
+          const orderAmount = chatOrderAmount;
 
           try {
             await notifyNewOrder(
@@ -1123,16 +1228,6 @@ export async function POST(request: NextRequest) {
             });
           }
         });
-
-        // Parse items from JSONB
-        const chatItems = (chatOrder.items || []) as Array<{
-          product_id: string;
-          variant_id?: string;
-          name: string;
-          quantity: number;
-          price: number;
-          image_url?: string;
-        }>;
 
         // Send order confirmation email
         try {
@@ -1280,17 +1375,25 @@ export async function POST(request: NextRequest) {
 
     let transaction: AgenticPaystackDvaTransaction | null =
       resolvedAgenticTransaction;
+    let rawTransactionType: string | null = null;
     let transactionError: unknown = null;
 
     if (!transaction) {
       const transactionResult = await supabase
         .from('transactions')
-        .select(AGENTIC_PAYSTACK_DVA_TRANSACTION_SELECT)
+        .select(`${AGENTIC_PAYSTACK_DVA_TRANSACTION_SELECT},transaction_type`)
         .eq('gateway_reference', reference)
         .single();
       transaction = transactionResult.data
         ? normalizeAgenticPaystackDvaTransaction(transactionResult.data)
         : null;
+      const txnRow = transactionResult.data as {
+        transaction_type?: unknown;
+      } | null;
+      rawTransactionType =
+        typeof txnRow?.transaction_type === 'string'
+          ? txnRow.transaction_type
+          : null;
       transactionError = transactionResult.error;
     }
 
@@ -1347,18 +1450,38 @@ export async function POST(request: NextRequest) {
 
     const metadata = transaction.metadata as Record<string, unknown>;
 
+    if (
+      gateway === 'paystack' &&
+      paystackCaptureOutcome === 'untracked' &&
+      !resolvedAgenticTransaction &&
+      transaction.order_id &&
+      (rawTransactionType === null || rawTransactionType === 'payment') &&
+      metadata?.transaction_type !== WALLET_TOP_UP_TRANSACTION_TYPE
+    ) {
+      certifyUnboundPaystackCustomerFee(gatewayResponse, reference);
+      verifiedAmount = getVerifiedAmount(gateway, gatewayResponse);
+    }
+
     if (verifiedAmount) {
       const transactionAmount = Number(transaction.amount) || 0;
       const expectedCurrency =
         typeof transaction.currency === 'string' ? transaction.currency : null;
+      // A wallet top-up whose customer paid the Paystack fee on top is
+      // compared on its principal; the credit itself uses transaction.amount.
+      const receivedAmount =
+        gateway === 'paystack' &&
+        metadata?.transaction_type === WALLET_TOP_UP_TRANSACTION_TYPE
+          ? (readPaystackWalletTopUpAmount(gatewayResponse) ??
+            verifiedAmount.amount)
+          : verifiedAmount.amount;
 
-      if (Math.abs(verifiedAmount.amount - transactionAmount) > 0.01) {
+      if (Math.abs(receivedAmount - transactionAmount) > 0.01) {
         logger.error({
           message: 'Payment amount mismatch',
           reference,
           gateway,
           expected: transactionAmount,
-          received: verifiedAmount.amount,
+          received: receivedAmount,
           currency: verifiedAmount.currency,
         });
         return NextResponse.json(

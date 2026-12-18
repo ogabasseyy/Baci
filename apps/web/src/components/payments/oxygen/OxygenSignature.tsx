@@ -207,6 +207,7 @@ export function OxygenSignature({
           <div className="relative">
             <canvas
               ref={canvas}
+              data-ph-block
               width={640}
               height={restingHeight}
               role="img"
@@ -260,6 +261,7 @@ export function OxygenSignature({
           <input
             aria-label="Your signature"
             type="file"
+            data-ph-block
             accept="image/png,image/jpeg"
             className="w-full text-xs file:mr-3 file:min-h-11 file:rounded-lg file:border-0 file:bg-rose-100 file:px-3 file:font-medium file:text-red-800"
             onChange={(event) => {

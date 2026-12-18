@@ -25,6 +25,10 @@ vi.mock('@/lib/cache-revalidation', () => ({
     mocks.revalidateRepairsCatalog(...args),
 }));
 
+vi.mock('@/lib/revalidate-merchant-shipping-rates', () => ({
+  revalidateMerchantShippingRates: vi.fn(),
+}));
+
 vi.mock('@/lib/csrf', () => ({
   checkCsrfProtection: (...args: unknown[]) =>
     mocks.checkCsrfProtection(...args),
@@ -83,6 +87,7 @@ function createSupabase() {
   }));
 
   return {
+    rpc: vi.fn(() => Promise.resolve({ data: {}, error: null })),
     from: vi.fn(() => ({
       select: vi.fn(() => ({
         eq: vi.fn((_column: string, merchantId: string) => {

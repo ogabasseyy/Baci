@@ -62,4 +62,44 @@ describe('requestShippingOptions', () => {
 
     expect(mockApiPost).toHaveBeenCalledTimes(1);
   });
+
+  it('forwards optional product_id inside items payload', async () => {
+    const productId = '550e8400-e29b-41d4-a716-446655440000';
+    mockApiPost.mockResolvedValue({ ok: true });
+
+    await requestShippingOptions({
+      merchantId: 'merchant-1',
+      receiverCity: 'Lagos',
+      receiverState: 'Lagos',
+      receiverAddress: '1 Marina Road',
+      receiverPhone: '08000000000',
+      receiverName: 'Ada',
+      quoteItems: [
+        {
+          product_id: productId,
+          name: 'Phone',
+          quantity: 1,
+          weight: 1,
+          value: 5000,
+        },
+      ],
+      cartSubtotal: 5000,
+    });
+
+    expect(mockApiPost).toHaveBeenCalledWith(
+      '/api/shipping/quotes',
+      expect.objectContaining({
+        items: [
+          {
+            product_id: productId,
+            name: 'Phone',
+            quantity: 1,
+            weight: 1,
+            value: 5000,
+          },
+        ],
+      }),
+      { headers: { 'x-baci-client': 'web-storefront' } }
+    );
+  });
 });

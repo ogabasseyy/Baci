@@ -5,14 +5,14 @@ BEGIN;
 SET LOCAL ROLE service_role;
 SELECT pg_catalog.set_config('request.jwt.claim.role', 'service_role', true);
 
-INSERT INTO public.merchants (id, email, business_name, slug, is_published)
+INSERT INTO public.merchants (id, email, business_name, slug, is_published, plan_tier)
 VALUES
   ('e5100000-0000-4000-8000-000000000601', 'browse-ascii@example.test',
-   'Browse ASCII Merchant', 'browse-ascii-merchant', true),
+   'Browse ASCII Merchant', 'browse-ascii-merchant', true, 'pro'),
   ('e5100000-0000-4000-8000-000000000602', 'browse-hidden@example.test',
-   'Browse Hidden Merchant', 'browse-hidden-merchant', false),
+   'Browse Hidden Merchant', 'browse-hidden-merchant', false, 'pro'),
   ('e5100000-0000-4000-8000-000000000603', 'browse-exclusion@example.test',
-   'Browse Exclusion Merchant', 'browse-exclusion-merchant', true);
+   'Browse Exclusion Merchant', 'browse-exclusion-merchant', true, 'pro');
 
 INSERT INTO public.products
   (id, merchant_id, name, slug, brand, category, price, status, created_at, discovery_metadata)

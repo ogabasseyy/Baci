@@ -51,6 +51,10 @@ describe('HomeProductGridGate loading failure recovery', () => {
       await Promise.resolve();
     });
     await act(async () => {
+      vi.advanceTimersByTime(300);
+      await Promise.resolve();
+    });
+    await act(async () => {
       await Promise.resolve();
     });
   }

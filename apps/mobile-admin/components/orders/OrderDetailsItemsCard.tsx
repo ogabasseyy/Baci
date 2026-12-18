@@ -1,4 +1,5 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
+import type { ReactNode } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import SafeImage from '@/components/ui/SafeImage';
 import type { ThemeColors } from '@/constants/theme';
@@ -17,6 +18,7 @@ interface OrderDetailsItemsCardProps {
   colors: ThemeColors;
   formatPrice: (amount: number) => string;
   items: OrderDetailsItem[];
+  headerAction?: ReactNode;
   onSelectItem: (item: OrderDetailsItem) => void;
 }
 
@@ -24,6 +26,7 @@ export function OrderDetailsItemsCard({
   colors,
   formatPrice,
   items,
+  headerAction,
   onSelectItem,
 }: OrderDetailsItemsCardProps) {
   return (
@@ -33,9 +36,12 @@ export function OrderDetailsItemsCard({
         { backgroundColor: colors.card, borderColor: colors.border },
       ]}
     >
-      <Text style={[styles.cardTitle, { color: colors.text }]}>
-        Items ({items.length || 0})
-      </Text>
+      <View style={styles.cardHeader}>
+        <Text style={[styles.cardTitle, { color: colors.text }]}>
+          Items ({items.length || 0})
+        </Text>
+        {headerAction}
+      </View>
       {items.map((item, index) => {
         const conditionLabel = formatProductCondition(
           item.display_condition ?? item.condition

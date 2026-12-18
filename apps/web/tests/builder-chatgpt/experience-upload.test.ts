@@ -70,6 +70,7 @@ it('normal-auth DataAPI uploads exact512KiB, paginates source, preserves conflic
         byteOffset: offset,
         maxBytes: 32768,
       });
+      expect(page.baseDigest).toBe(art.sourceDigest);
       out += page.content;
       offset = page.nextCursor ?? 0;
     } while (offset);

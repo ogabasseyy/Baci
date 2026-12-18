@@ -12,10 +12,18 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('./OrderDetailsItemsCard', () => ({
-  OrderDetailsItemsCard: (props: unknown) => {
+  OrderDetailsItemsCard: (props: { headerAction?: React.ReactNode }) => {
     mocks.itemsCard(props);
-    return <div data-testid="items-card" />;
+    return <div data-testid="items-card">{props.headerAction}</div>;
   },
+}));
+
+vi.mock('./PaidOrderChangeItems', () => ({
+  PaidOrderChangeItems: ({
+    renderItems,
+  }: {
+    renderItems: (action: React.ReactNode) => React.ReactNode;
+  }) => renderItems(<button type="button">Change items</button>),
 }));
 
 vi.mock('./OrderDetailsPaymentCard', () => ({
@@ -73,6 +81,11 @@ describe('OrderDetailsItemsAndPaymentSection', () => {
         discountAmount={10000}
         formatPrice={formatPrice}
         items={items}
+        amendment={{
+          orderId: 'order',
+          merchantId: 'merchant',
+          deferWorkspace: false,
+        }}
         onRecordPayment={vi.fn()}
         onRequestPayment={vi.fn()}
         onSelectItem={onSelectItem}
@@ -86,11 +99,16 @@ describe('OrderDetailsItemsAndPaymentSection', () => {
       />
     );
 
-    expect(screen.getByTestId('items-card')).toBeInTheDocument();
+    const itemsCard = screen.getByTestId('items-card');
+    const paymentCard = screen.getByTestId('payment-card');
+    const changeItems = screen.getByRole('button', { name: 'Change items' });
+    expect(itemsCard).toContainElement(changeItems);
+    expect(itemsCard.nextElementSibling).toBe(paymentCard);
     expect(mocks.itemsCard).toHaveBeenCalledWith({
       colors,
       formatPrice,
       items,
+      headerAction: expect.anything(),
       onSelectItem,
     });
   });
@@ -100,9 +118,22 @@ describe('OrderDetailsItemsAndPaymentSection', () => {
     const onRecordPayment = vi.fn();
     const onRequestPayment = vi.fn();
 
+    const amendmentPayments = [
+      {
+        id: 'payment-1',
+        method: 'Cash' as const,
+        amount: 20000,
+        recordedAt: '2026-12-03T12:04:00Z',
+      },
+    ];
+
+    const amountRefunded = 5000;
+
     render(
       <OrderDetailsItemsAndPaymentSection
         amountPaid={200000}
+        amendmentPayments={amendmentPayments}
+        amountRefunded={amountRefunded}
         balance={50000}
         colors={colors}
         discountAmount={10000}
@@ -124,6 +155,8 @@ describe('OrderDetailsItemsAndPaymentSection', () => {
     expect(screen.getByTestId('payment-card')).toBeInTheDocument();
     expect(mocks.paymentCard).toHaveBeenCalledWith({
       amountPaid: 200000,
+      amendmentPayments,
+      amountRefunded,
       balance: 50000,
       colors,
       discountAmount: 10000,

@@ -1,0 +1,230 @@
+[data-ogabassey-post-purchase] {
+  --post-paper: var(--store-background);
+  --post-card: var(--store-surface, var(--store-background));
+  --post-soft: var(--store-secondary, var(--store-background));
+  --post-ink: var(--store-background-text, var(--store-foreground));
+  --post-muted: color-mix(in srgb, var(--post-ink) 76%, var(--post-paper));
+  --post-line: var(--store-border, color-mix(in srgb, var(--post-ink) 16%, var(--post-paper)));
+  --post-red: var(--store-accent, var(--store-primary));
+  --post-red-soft: color-mix(in srgb, var(--post-red) 12%, var(--post-paper));
+  --post-green: light-dark(#25634e, #a3ddbe);
+  --post-green-soft: color-mix(in srgb, var(--post-green) 14%, var(--post-paper));
+  --post-amber: light-dark(#75430b, #f5cd91);
+  --post-amber-soft: color-mix(in srgb, var(--post-amber) 14%, var(--post-paper));
+  background: var(--post-paper);
+  color: var(--post-ink);
+}
+
+[data-ogabassey-post-purchase] h1 {
+  color: var(--post-ink);
+  font-size: clamp(2rem, 4.5vw, 3.75rem);
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+  overflow-wrap: anywhere;
+}
+
+[data-ogabassey-post-purchase]
+  :is(.oga-post-muted, .text-gray-500, .text-gray-600, .text-gray-400) {
+  color: var(--post-muted);
+}
+
+[data-ogabassey-post-purchase] :is(.text-gray-900, .text-gray-700) {
+  color: var(--post-ink);
+}
+
+[data-ogabassey-post-purchase]
+  :is(
+    .oga-post-panel,
+    .oga-post-receipt-row,
+    .oga-post-reference,
+    .oga-post-receipt-search
+  ) {
+  border-color: var(--post-line);
+  background: var(--post-card);
+  box-shadow: none;
+}
+
+[data-ogabassey-post-purchase] .oga-post-panel {
+  border: 1px solid var(--post-line);
+}
+
+[data-ogabassey-post-purchase] .oga-post-order-wrap {
+  max-width: 52rem;
+}
+
+[data-ogabassey-post-purchase="order"] .oga-post-panel {
+  padding: clamp(1.125rem, 4vw, 3rem);
+}
+
+[data-ogabassey-post-purchase] .oga-post-order-summary {
+  background: var(--post-soft);
+  border-color: var(--ogabassey-ticket-border, var(--post-line));
+  overflow-wrap: anywhere;
+}
+
+[data-ogabassey-post-purchase] .oga-post-order-actions {
+  margin-inline: auto;
+  max-width: 34rem;
+}
+
+[data-ogabassey-post-purchase] .oga-post-order-summary > div {
+  gap: 0.5rem;
+}
+
+[data-ogabassey-post-purchase] .oga-post-confirmation-icon > div:first-child {
+  display: none;
+}
+
+[data-ogabassey-post-purchase] .oga-post-confirmation-icon > div:nth-child(2) {
+  background: var(--post-green-soft);
+  color: var(--post-green);
+  box-shadow: none;
+}
+
+[data-ogabassey-post-purchase] .oga-post-confirmation-icon svg {
+  color: inherit;
+}
+
+[data-ogabassey-post-purchase]
+  .oga-post-confirmation-icon[data-tone="pending"]
+  > div:nth-child(2),
+[data-ogabassey-post-purchase] .oga-post-pending {
+  background: var(--post-amber-soft);
+  color: var(--post-amber);
+  border-color: var(--post-line);
+}
+
+[data-ogabassey-post-purchase] .oga-post-pending * {
+  color: inherit;
+}
+
+[data-ogabassey-post-purchase]
+  .oga-post-confirmation-icon[data-tone="document"]
+  > div:nth-child(2),
+[data-ogabassey-post-purchase] .oga-post-alert {
+  background: var(--post-red-soft);
+  color: var(--post-red);
+  border-color: var(--post-line);
+}
+
+[data-ogabassey-post-purchase] .oga-post-alert p {
+  color: inherit;
+}
+
+[data-ogabassey-post-purchase] .oga-post-document {
+  border: 1px solid var(--post-line);
+  background: var(--post-soft);
+  color: var(--post-ink);
+}
+
+[data-ogabassey-post-purchase] .oga-post-document p {
+  color: var(--post-muted);
+}
+
+[data-ogabassey-post-purchase] .oga-post-document svg {
+  color: var(--post-red);
+}
+
+[data-ogabassey-post-purchase]
+  .oga-post-confirmation-actions
+  > :not(:first-child),
+[data-ogabassey-post-purchase] .oga-post-document a,
+[data-ogabassey-post-purchase] .oga-post-receipt-action {
+  border: 1px solid var(--post-line);
+  background: var(--post-card);
+  color: var(--post-ink);
+}
+
+[data-ogabassey-post-purchase] .oga-post-receipt-action {
+  min-height: 2.75rem;
+}
+
+[data-ogabassey-post-purchase] .oga-post-receipt-action:hover {
+  border-color: var(--post-red);
+  color: var(--post-red);
+}
+
+[data-ogabassey-post-purchase] .oga-post-receipts-wrap {
+  max-width: none;
+  padding-inline: clamp(1rem, 3vw, 2.5rem);
+}
+
+[data-ogabassey-post-purchase] .oga-post-receipts-heading {
+  padding: clamp(1.125rem, 3vw, 2.5rem);
+  border: 1px solid var(--post-line);
+  border-radius: 1.5rem;
+  background: var(--post-soft);
+}
+
+[data-ogabassey-post-purchase] .oga-post-receipts-heading p {
+  margin-top: 0.75rem;
+}
+
+[data-ogabassey-post-purchase] .oga-post-paperless,
+[data-ogabassey-post-purchase] .oga-post-paperless > div:first-child {
+  border-color: var(--post-line);
+  background: var(--post-green-soft);
+  color: var(--post-green);
+}
+
+[data-ogabassey-post-purchase] .oga-post-paperless p {
+  color: inherit;
+}
+
+[data-ogabassey-post-purchase] .oga-post-receipt-image,
+[data-ogabassey-post-purchase] .oga-post-receipt-dialog-body {
+  border-color: var(--post-line);
+  background: var(--post-soft);
+}
+
+[data-ogabassey-post-purchase] .oga-post-receipt-image img {
+  mix-blend-mode: normal;
+}
+
+[data-ogabassey-post-purchase]
+  .oga-post-receipt-row
+  :is(.text-red-500, .text-red-600) {
+  color: var(--post-red);
+}
+
+[data-ogabassey-post-purchase]
+  :is(.oga-post-receipt-dialog, .oga-post-receipt-dialog-bar) {
+  border-color: var(--post-line);
+  background: var(--post-card);
+}
+
+[data-ogabassey-post-purchase] .oga-post-receipt-dialog-bar :is(h3, button) {
+  color: var(--post-ink);
+}
+
+[data-ogabassey-post-purchase] :is(a, button, input):focus-visible {
+  outline: 2px solid var(--post-red);
+  outline-offset: 2px;
+}
+
+[data-ogabassey-post-purchase] .oga-post-progress-track {
+  background: var(--post-line);
+}
+
+[data-ogabassey-post-purchase] .oga-post-progress-fill {
+  background: var(--post-green);
+}
+
+[data-ogabassey-post-purchase] .oga-post-progress-step {
+  z-index: 1;
+  border: 1px solid var(--post-line);
+  background: var(--post-soft);
+  color: var(--post-muted);
+}
+
+[data-ogabassey-post-purchase] .oga-post-progress-step[data-active="true"] {
+  border-color: var(--post-green);
+  background: var(--post-green-soft);
+  color: var(--post-green);
+  box-shadow: none;
+}
+
+[data-ogabassey-post-purchase] .oga-post-progress-step + .text-green-600 {
+  color: var(--post-green);
+}

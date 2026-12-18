@@ -1,9 +1,11 @@
+import type { ProformaInvoiceDueDays } from '@baci/shared';
 import type { CheckoutOrderLifecycleOptions } from './handlers/checkout-order-lifecycle';
 import type { PrepareCheckoutOrderSubmissionResult } from './prepare-checkout-order-submission';
 import type { CartItem } from '@/hooks/cart';
 import { buildCheckoutOrderRequest } from './build-checkout-order-request';
 import { getForwardableSelectedQuoteId } from './utils';
 import { selectRejectedVoucherLines } from './select-rejected-voucher-lines';
+import type { BankCardOfferSelection } from './preview-bank-card-offer';
 import type { DeliveryMethod, PaymentMethod } from './types';
 
 type PreparedCheckoutSubmission = Extract<
@@ -24,6 +26,10 @@ interface CheckoutOrderState {
   };
   newsletterOptIn: boolean;
   paymentMethod: PaymentMethod;
+  billingCompanyName?: string;
+  invoiceDueDays?: ProformaInvoiceDueDays;
+  bankCardOffer?: BankCardOfferSelection;
+  recoverSavedOffer?: boolean;
   total: number;
   orderRequestSubtotal: number;
   subtotal: number;
@@ -48,7 +54,7 @@ interface CheckoutOrderActions {
   removeFromCart: (cartItemId: string, variantId?: string) => void;
   clearPendingCheckoutOrder: () => void;
   clearCheckoutIdempotencyKey: () => Promise<void>;
-  onShippingRateRejected: () => void;
+  onShippingRateRejected: (code?: string) => void;
   getOrderErrorMessage: CheckoutOrderLifecycleOptions['submit']['getOrderErrorMessage'];
   waitForResolvedCustomerAuth: () => Promise<boolean>;
   isOrderInFlightRef: { current: boolean };
@@ -56,6 +62,7 @@ interface CheckoutOrderActions {
   setRedvaultStatus: CheckoutOrderLifecycleOptions['recoveryContext']['setRedvaultStatus'];
   clearCheckoutSession: () => void;
   clearCart: () => void;
+  clearCartForOrder?: (orderId: string) => void;
   pushSuccessRoute: (path: string) => void;
   onRedvaultSummary: CheckoutOrderLifecycleOptions['onRedvaultSummary'];
   onOrderCreated: CheckoutOrderLifecycleOptions['onOrderCreated'];
@@ -93,7 +100,7 @@ export function buildCheckoutOrderLifecycleOptions({
       merchantSlug: state.merchant.slug,
       customerEmail: state.customer.email,
       checkoutFingerprint: identity.checkoutFingerprint,
-      paymentMethod: identity.normalizedPaymentMethod,
+      paymentMethod: state.bankCardOffer || state.recoverSavedOffer ? 'bank_card_offer' : identity.normalizedPaymentMethod,
       shippingProvider: delivery.shippingProvider,
       selectedQuoteId: getForwardableSelectedQuoteId(
         state.deliveryMethod,
@@ -117,14 +124,19 @@ export function buildCheckoutOrderLifecycleOptions({
       clearPendingCheckoutOrder: actions.clearPendingCheckoutOrder,
       clearCheckoutSession: actions.clearCheckoutSession,
       clearCart: actions.clearCart,
+      clearCartForOrder: actions.clearCartForOrder,
       pushSuccessRoute: actions.pushSuccessRoute,
     },
     submit: {
+      recoverSavedOffer: state.recoverSavedOffer,
       getIdempotencyKey: actions.getIdempotencyKey,
       orderRequest: buildCheckoutOrderRequest({
         merchantId: state.merchant.id,
         items: identity.items,
         paymentMethod: identity.normalizedPaymentMethod,
+        billingCompanyName: state.billingCompanyName,
+        invoiceDueDays: state.invoiceDueDays,
+        bankCardOffer: state.bankCardOffer,
         acceptsMarketing: state.newsletterOptIn,
         customer: {
           name: state.customer.name,

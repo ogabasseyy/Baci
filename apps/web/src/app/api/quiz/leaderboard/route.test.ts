@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import { logger } from '@/lib/logger';
+import { readQuizManifestLeaderboard } from '@/lib/quiz/read-quiz-manifest-leaderboard';
 import { createClient } from '@/lib/supabase/server';
 
 vi.mock('@/lib/api-auth', () => ({
@@ -10,6 +11,9 @@ vi.mock('@/lib/api-auth', () => ({
   hasBearerAuthScheme: () => false,
 }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }));
+vi.mock('@/lib/quiz/read-quiz-manifest-leaderboard', () => ({
+  readQuizManifestLeaderboard: vi.fn(),
+}));
 vi.mock('@/lib/logger', () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
 }));
@@ -28,11 +32,14 @@ const ROW = {
 
 function mockSupabase({
   data = { current_player: null, entries: [ROW], status: 'published' },
+  dataByRpc = {},
   participantCount = 1,
   error = null,
   user = { id: USER_ID },
 }: {
   data?: unknown;
+  /** Per-RPC response data; any RPC not listed here returns `data`. */
+  dataByRpc?: Record<string, unknown>;
   participantCount?: number;
   error?: unknown;
   user?: { id: string } | null;
@@ -41,7 +48,7 @@ function mockSupabase({
     Promise.resolve(
       name === 'get_quiz_participant_count_public_v2'
         ? { data: participantCount, error: null }
-        : { data, error }
+        : { data: name in dataByRpc ? dataByRpc[name] : data, error }
     )
   );
   const supabase = {
@@ -67,6 +74,84 @@ function request(eventId = EVENT_ID) {
 
 describe('quiz leaderboard route', () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it.each([
+    false,
+    true,
+  ])('uses the full manifest standings without an admission ticket (ranked caller: %s)', async (ranked) => {
+    const merchantId = '33333333-3333-4333-8333-333333333333';
+    const customerId = '44444444-4444-4444-8444-444444444444';
+    const { rpc } = mockSupabase({
+      data: {
+        status: 'published',
+        manifest_reader: { merchantId, customerId },
+      },
+    });
+    const winner = {
+      displayName: 'Player 2A',
+      isCurrentCustomer: false,
+      rank: 1,
+      score: 5,
+      status: 'scored',
+      submittedAt: ROW.submitted_at,
+      totalTimeSeconds: 30.5,
+    };
+    const board = {
+      status: 'published' as const,
+      entries: [
+        winner,
+        { ...winner, displayName: 'Anonymous player', rank: 2 },
+      ],
+      currentPlayer: ranked
+        ? { ...winner, isCurrentCustomer: true, rank: 101 }
+        : null,
+      participantCount: 101,
+    };
+    vi.mocked(readQuizManifestLeaderboard).mockResolvedValue(board);
+    const { GET } = await import('./route');
+
+    const response = await GET(request());
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(await response.json()).toEqual(board);
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(readQuizManifestLeaderboard).toHaveBeenCalledWith({
+      eventId: EVENT_ID,
+      userId: USER_ID,
+      merchantId,
+      customerId,
+    });
+  });
+
+  it('returns retry guidance without falling back to a partial origin board', async () => {
+    const { rpc } = mockSupabase({
+      data: {
+        status: 'published',
+        manifest_reader: {
+          merchantId: '33333333-3333-4333-8333-333333333333',
+          customerId: '44444444-4444-4444-8444-444444444444',
+        },
+      },
+    });
+    vi.mocked(readQuizManifestLeaderboard).mockResolvedValue(null);
+    const { GET } = await import('./route');
+
+    const response = await GET(request());
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Retry-After')).toBe('5');
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not forward a rejected origin leaderboard authorization', async () => {
+    mockSupabase({ error: { code: 'QZ031' } });
+    const { GET } = await import('./route');
+
+    expect((await GET(request())).status).toBe(403);
+    expect(readQuizManifestLeaderboard).not.toHaveBeenCalled();
+  });
 
   it('authenticates before validating or querying', async () => {
     const { rpc } = mockSupabase({ user: null });
@@ -146,6 +231,33 @@ describe('quiz leaderboard route', () => {
     expect(rpc).toHaveBeenCalledWith('get_quiz_live_leaderboard_public_v2', {
       p_event_id: EVENT_ID,
     });
+  });
+
+  it('reuses the live board count instead of counting again before publication', async () => {
+    const { rpc } = mockSupabase({
+      dataByRpc: {
+        get_quiz_leaderboard_public_v2: {
+          current_player: null,
+          entries: [],
+          status: 'live_hidden',
+        },
+        get_quiz_live_leaderboard_public_v2: {
+          current_player: null,
+          entries: [ROW],
+          participant_count: 640,
+          status: 'live',
+        },
+      },
+    });
+    const { GET } = await import('./route');
+    const body = await (await GET(request())).json();
+
+    expect(body.participantCount).toBe(640);
+    expect(body.status).toBe('live');
+    expect(rpc).not.toHaveBeenCalledWith(
+      'get_quiz_participant_count_public_v2',
+      expect.anything()
+    );
   });
 
   it('maps authorization failure and hides malformed or failed projections', async () => {

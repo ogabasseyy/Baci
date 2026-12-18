@@ -57,24 +57,28 @@ describe('post-purchase-actions', () => {
   });
 
   describe('canCancelStorefrontOrder', () => {
-    it('allows cancellation only while unpaid and not yet shipped', () => {
-      expect(
-        canCancelStorefrontOrder({
-          shippingStatus: 'pending',
-          paymentStatus: 'unpaid',
-        })
-      ).toBe(true);
-      expect(
-        canCancelStorefrontOrder({
-          shippingStatus: 'processing',
-          paymentStatus: 'unpaid',
-        })
-      ).toBe(true);
+    it('allows cancellation across payment methods and statuses while not yet shipped', () => {
+      for (const shippingStatus of ['pending', 'processing']) {
+        for (const paymentStatus of [
+          'unpaid',
+          'paid',
+          'pending',
+          'partially_paid',
+          'bnpl_pending',
+          'bnpl_approved',
+          'failed',
+        ]) {
+          expect(
+            canCancelStorefrontOrder({ shippingStatus, paymentStatus })
+          ).toBe(true);
+        }
+      }
     });
 
     it('blocks cancellation once the order is shipped or beyond', () => {
       for (const shippingStatus of [
         'shipped',
+        'out_for_delivery',
         'delivered',
         'cancelled',
         'returned',
@@ -82,33 +86,31 @@ describe('post-purchase-actions', () => {
         expect(
           canCancelStorefrontOrder({ shippingStatus, paymentStatus: 'unpaid' })
         ).toBe(false);
+        expect(
+          canCancelStorefrontOrder({ shippingStatus, paymentStatus: 'paid' })
+        ).toBe(false);
       }
     });
 
-    it('blocks cancellation for any non-unpaid payment status', () => {
-      for (const paymentStatus of [
-        'paid',
-        'pending',
-        'partially_paid',
-        'refunded',
-        'bnpl_approved',
-      ]) {
-        expect(
-          canCancelStorefrontOrder({ shippingStatus: 'pending', paymentStatus })
-        ).toBe(false);
-      }
+    it('blocks cancellation when already refunded', () => {
+      expect(
+        canCancelStorefrontOrder({
+          shippingStatus: 'pending',
+          paymentStatus: 'refunded',
+        })
+      ).toBe(false);
     });
 
     it('normalizes casing and whitespace', () => {
       expect(
         canCancelStorefrontOrder({
           shippingStatus: '  Pending ',
-          paymentStatus: 'UNPAID',
+          paymentStatus: ' PAID ',
         })
       ).toBe(true);
     });
 
-    it('returns false for missing statuses', () => {
+    it('returns false for missing shipping status', () => {
       expect(
         canCancelStorefrontOrder({
           shippingStatus: null,

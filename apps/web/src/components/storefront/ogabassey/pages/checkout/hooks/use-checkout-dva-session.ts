@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import type { CartItem } from '@/hooks/cart';
 import { toast } from '@/hooks/use-toast';
 import { buildCheckoutOrderItems } from '@/lib/checkout/build-order-items';
+import { stashPrivateParamsForNavigation } from '@/lib/privacy/private-url-param-handoff';
 import { asRoute } from '@/lib/routes';
 import { captureCheckoutPaymentCompleted } from '../capture-checkout-payment-completed';
 import { clearCheckoutIdempotencyKey } from '../checkout-idempotency';
@@ -72,6 +73,7 @@ async function verifyDvaTransferStatus({
 export interface CheckoutDvaSessionOptions {
   checkoutCart: CartItem[];
   clearCart: () => void;
+  clearCartForOrder?: (orderId: string) => void;
   clearCheckoutSession: () => void;
   clearPendingCheckoutOrder: () => void;
   currencyCode: string;
@@ -94,6 +96,7 @@ export interface CheckoutDvaSessionOptions {
 export function useCheckoutDvaSession({
   checkoutCart,
   clearCart,
+  clearCartForOrder,
   clearCheckoutSession,
   clearPendingCheckoutOrder,
   currencyCode,
@@ -190,7 +193,11 @@ export function useCheckoutDvaSession({
         // a delayed timer would survive navigation and could erase a
         // newer cart started in the window. No empty-cart redirect exists
         // on the checkout page, so this cannot race the push below.
-        clearCart();
+        if (clearCartForOrder) {
+          clearCartForOrder(orderId);
+        } else {
+          clearCart();
+        }
         const successQuery = new URLSearchParams({
           type: 'standard',
           orderId,
@@ -199,7 +206,12 @@ export function useCheckoutDvaSession({
           successQuery.set('trackingToken', trackingToken);
         }
         router.push(
-          asRoute(getHref(`/order-success?${successQuery.toString()}`))
+          asRoute(
+            stashPrivateParamsForNavigation(
+              getHref(`/order-success?${successQuery.toString()}`),
+              merchantSlug
+            )
+          )
         );
       })
       .catch(() => {

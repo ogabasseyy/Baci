@@ -3,7 +3,18 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Product } from '../types';
 
 vi.mock('@/lib/routes', () => ({ asRoute: (p: string) => p }));
-vi.mock('../components/AdUnit', () => ({ AdUnit: () => null }));
+vi.mock('../components/deferred-ad-unit', () => ({
+  DeferredAdUnit: (props: Record<string, unknown>) => (
+    <div
+      data-activate-on-interaction={String(Boolean(props.activateOnInteraction))}
+      data-activate-on-scroll={String(Boolean(props.activateOnScroll))}
+      data-placement={String(props.placementKey ?? '')}
+      data-slot-instance={String(props.slotInstance ?? '')}
+      data-testid="category-ad-unit"
+      data-timeout-ms={String(props.timeoutMs)}
+    />
+  ),
+}));
 vi.mock('../components/CategoryFiltersSidebar', () => ({
   CategoryFiltersSidebar: () => <div aria-label="Filters sidebar" />,
 }));
@@ -13,16 +24,19 @@ vi.mock('../components/ProductCard', () => ({
     onAddToCart,
     contentVisibilityClassName,
     imagePriority,
+    imageLoading,
   }: {
     product: { name: string };
     onAddToCart?: (event: React.MouseEvent, product: unknown) => void;
     contentVisibilityClassName?: string;
     imagePriority?: boolean;
+    imageLoading?: string;
   }) => (
     <article
       aria-label={product.name}
       className={contentVisibilityClassName || undefined}
       data-image-priority={String(Boolean(imagePriority))}
+      data-image-loading={imageLoading}
     >
       <button type="button" onClick={(event) => onAddToCart?.(event, product)}>
         Add {product.name}
@@ -100,7 +114,7 @@ describe('CategoryPageResults', () => {
   });
 
   it.each(['grid', 'list'] as const)(
-    'limits eager image candidates to the first %s row',
+    'limits high priority to one %s image and keeps the first row eager',
     (viewMode) => {
       renderResults({
         viewMode,
@@ -114,8 +128,14 @@ describe('CategoryPageResults', () => {
       );
       expect(screen.getByRole('article', { name: 'Phone B' })).toHaveAttribute(
         'data-image-priority',
-        viewMode === 'grid' ? 'true' : 'false'
+        'false'
       );
+      const secondCard = screen.getByRole('article', { name: 'Phone B' });
+      if (viewMode === 'grid') {
+        expect(secondCard).toHaveAttribute('data-image-loading', 'eager');
+      } else {
+        expect(secondCard).not.toHaveAttribute('data-image-loading');
+      }
       expect(screen.getByRole('article', { name: 'Phone C' })).toHaveAttribute(
         'data-image-priority',
         'false'
@@ -216,5 +236,59 @@ describe('CategoryPageResults', () => {
     const card = screen.getByRole('article', { name: 'Phone A' });
     expect(card).not.toHaveClass('content-auto');
     expect(card.className).toBe('');
+  });
+
+  it('mounts SIDEBAR_HALF_PAGE in a separate xl-gated sticky wrapper outside the filter panel', () => {
+    renderResults({ canShowFilters: true });
+
+    const ads = screen.getAllByTestId('category-ad-unit');
+    const sidebarAd = ads.find(
+      (ad) => ad.dataset.slotInstance === 'category-sidebar'
+    );
+    expect(sidebarAd).toBeDefined();
+    expect(sidebarAd?.dataset).toMatchObject({
+      placement: 'SIDEBAR_HALF_PAGE',
+      activateOnInteraction: 'true',
+      activateOnScroll: 'true',
+      timeoutMs: '0',
+    });
+    expect(sidebarAd?.parentElement).toHaveClass(
+      'hidden',
+      'xl:block',
+      'xl:sticky',
+      'xl:top-24'
+    );
+    expect(
+      screen.getByLabelText('Filters sidebar').parentElement
+    ).not.toHaveClass('sticky');
+  });
+
+  it('defers in-feed PRODUCT_GRID_MPU ads until interaction or scroll', () => {
+    renderResults({
+      visibleProducts: Array.from({ length: 6 }, (_, i) =>
+        buildProduct({ id: String(i + 1), name: `Phone ${i + 1}` })
+      ),
+    });
+
+    const inFeedAd = screen
+      .getAllByTestId('category-ad-unit')
+      .find((ad) => ad.dataset.slotInstance === 'category-6');
+    expect(inFeedAd?.dataset).toMatchObject({
+      placement: 'PRODUCT_GRID_MPU',
+      activateOnInteraction: 'true',
+      activateOnScroll: 'true',
+      timeoutMs: '0',
+    });
+  });
+
+  it('omits SIDEBAR_HALF_PAGE when no visible products remain on the screen', () => {
+    renderResults({
+      canShowFilters: true,
+      hasKnownProducts: false,
+      hasVisibleProducts: false,
+      visibleProducts: [],
+    });
+
+    expect(screen.queryByTestId('category-ad-unit')).not.toBeInTheDocument();
   });
 });

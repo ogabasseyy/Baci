@@ -1,0 +1,13 @@
+{
+  "name": "baci",
+  "displayName": "Baci Storefront Builder",
+  "version": "0.1.2",
+  "description": "Build a custom storefront with your Baci catalog, edit an existing draft and open a private preview.",
+  "author": { "name": "Baci", "url": "https://usebaci.com" },
+  "logo": "assets/baci-icon.png",
+  "suggestedPrompts": [
+    "Show me my Baci store and its saved draft without changing anything.",
+    "Build a private storefront for my Baci catalog with a featured collection and interactive product pages.",
+    "Reopen my Baci draft, change the headline to Weekend collection and show me a private preview."
+  ]
+}

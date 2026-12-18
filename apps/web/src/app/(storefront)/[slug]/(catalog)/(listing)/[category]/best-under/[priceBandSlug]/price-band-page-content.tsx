@@ -1,11 +1,15 @@
 import { notFound } from 'next/navigation';
 import type { BreadcrumbList, ItemList } from 'schema-dts';
+import '@/app/(storefront)/[slug]/(catalog)/(listing)/ogabassey-index.css';
+import '@/app/(storefront)/[slug]/(catalog)/(listing)/ogabassey-discovery.css';
 import { ProductIndexCard } from '@/app/(storefront)/[slug]/(catalog)/(listing)/products/product-index-card';
 import { JsonLd, type JsonLdData } from '@/components/seo/json-ld';
 import { formatDisplayCurrency } from '@/lib/format-display-currency';
 import type { NormalizedProduct } from '@/lib/normalize-product';
 import { buildPriceBandPageSchemas } from '@/lib/storefront-compare/compare-schema';
 import { loadPriceBandPage } from '@/lib/storefront-compare/load-price-band-page';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
+import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
 
 type LoadedPriceBandPage = NonNullable<
   Awaited<ReturnType<typeof loadPriceBandPage>>
@@ -66,17 +70,28 @@ export async function PriceBandPageContent({
     notFound();
   }
 
+  if (isStorefrontUnpublished(page.merchant)) {
+    return null;
+  }
+
+  const isOgabassey = page.merchant.slug === 'ogabassey';
   const formatProductPrice = (amount: number) =>
     formatDisplayCurrency(amount, page.payoutCurrency, {
       minimumFractionDigits: 0,
       maximumFractionDigits: 0,
     });
+  const trustProfile = buildMerchantTrustProfile(
+    page.merchant,
+    new URL(page.canonicalUrl).origin
+  );
   const schemas = buildPriceBandPageSchemas({
     breadcrumbItems: page.breadcrumbItems,
     pageName: page.heading,
     pageUrl: page.canonicalUrl,
     currency: page.payoutCurrency,
+    country: page.merchant.country || 'NG',
     products: page.products,
+    trustProfile,
   });
 
   return (
@@ -91,9 +106,12 @@ export async function PriceBandPageContent({
         the global shadcn tokens — and establishes its own light surface so the
         content is readable on the dark storefront shell (matching the PDP).
       */}
-      <div className="min-h-[70vh] bg-store-background text-store-background-text">
+      <div
+        data-ogabassey-index={isOgabassey ? 'price-band' : undefined}
+        className="min-h-[70vh] bg-store-background text-store-background-text"
+      >
         <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-          <header className="space-y-3">
+          <header className="oga-index-heading oga-discovery-heading space-y-3">
             <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
               {page.heading}
             </h1>
@@ -104,11 +122,15 @@ export async function PriceBandPageContent({
 
           <h2 className="sr-only">Matching products</h2>
           <ul className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
-            {page.products.map((product) => (
+            {page.products.map((product, index) => (
               <li key={product.id}>
                 <ProductIndexCard
                   formattedPrice={formatProductPrice(product.price)}
                   pathPrefix={page.pathPrefix}
+                  modern={isOgabassey}
+                  imagePriority={isOgabassey && index === 0}
+                  imageLoading={isOgabassey && index < 2 ? 'eager' : undefined}
+                  headingLevel="h3"
                   product={toProductIndexCardModel(product)}
                 />
               </li>
@@ -124,7 +146,7 @@ export async function PriceBandPageContent({
                 {page.guideLinks.map((link) => (
                   <li
                     key={link.href}
-                    className="space-y-1 rounded-2xl border border-store-border p-4"
+                    className="oga-discovery-guide space-y-1 rounded-2xl border border-store-border p-4"
                   >
                     <a
                       href={link.href}

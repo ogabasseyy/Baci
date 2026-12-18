@@ -69,7 +69,15 @@ describe('renderLogoHtml', () => {
     expect(html).not.toContain('alt="Bad "><script>');
   });
 
-  it('uses an encoded and escaped placeholder URL for broken logo images', () => {
+  it('prints the seller name even when a logo is present', () => {
+    const html = renderLogoHtml(
+      createReceiptMerchant({ logo_url: 'https://cdn.example.com/symbol.png' }),
+      'Seller & Co',
+      undefined
+    );
+    expect(html).toContain('<div class="logo-fallback">Seller &amp; Co</div>');
+  });
+  it('keeps the seller-name fallback local when the logo fails', () => {
     const html = renderLogoHtml(
       createReceiptMerchant({
         logo_url: 'https://cdn.example.com/logo.png',
@@ -78,9 +86,9 @@ describe('renderLogoHtml', () => {
       undefined
     );
 
-    expect(html).toContain(
-      'onerror="this.src=\'https://placehold.co/200x80?text=Bad%20%22%3E%3Cscript%3Ealert(1)%3C%2Fscript%3E\'"'
-    );
+    expect(html).not.toContain('onerror=');
+    expect(html).not.toContain('placehold.co');
+    expect(html).toContain('class="logo-fallback"');
     expect(html).not.toContain('Bad "><script>');
   });
 });
@@ -125,6 +133,43 @@ describe('renderTermsHtml', () => {
 });
 
 describe('renderPaymentHistoryHtml', () => {
+  it('renders a recorded refund as money sent using its payment method', () => {
+    const html = renderPaymentHistoryHtml(
+      {
+        transactions: [
+          {
+            amount: 5000,
+            created_at: null,
+            description: null,
+            transaction_type: 'refund',
+            metadata: { payment_method: 'bank_transfer' },
+          },
+        ],
+      } as ReceiptOrder,
+      (amount) => `₦${amount.toLocaleString('en-NG')}`
+    );
+    expect(html).toContain('Refund · Bank Transfer');
+    expect(html).toContain('₦-5,000');
+  });
+
+  it('prints the recorded transfer method and amount in the payment history', () => {
+    const html = renderPaymentHistoryHtml(
+      {
+        transactions: [
+          {
+            amount: 21_500,
+            created_at: null,
+            description: 'Order change payment',
+            metadata: { payment_method: 'bank_transfer' },
+          },
+        ],
+      } as ReceiptOrder,
+      (amount) => `₦${amount.toLocaleString('en-NG')}`
+    );
+    expect(html).toContain('<td>Bank Transfer</td>');
+    expect(html).toContain('₦21,500');
+  });
+
   it('pins transaction dates to the Lagos document timezone', () => {
     // 23:30 UTC is already the next calendar day in Lagos (UTC+1):
     // the pinned timezone shows 7 Feb regardless of runner locale.

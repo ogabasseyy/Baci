@@ -26,6 +26,10 @@ const product = z.strictObject({
     .max(256),
 });
 export const performancePublicBootstrap = z.strictObject({
+  merchantSlug: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]{0,99}$/)
+    .optional(),
   currency: z
     .string()
     .regex(/^[A-Z]{3}$/)

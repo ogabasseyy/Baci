@@ -31,10 +31,18 @@ export function CartAssuranceRow({
     onToggle(cartItemId);
   };
 
+  const showRemovalNotice = removedByShopper && !hasAssurance;
+
   return (
-    <div>
-      <label className="flex items-start gap-2 cursor-pointer select-none group active:opacity-70 max-w-[70%]">
-        <span className="relative flex items-center mt-0.5">
+    // The width cap sits on this wrapper (the flex child of the extras row).
+    // On the label it resolved against a shrink-to-fit box and squeezed the copy.
+    // The removal message keeps the full row, as it had before.
+    <div
+      data-testid="cart-assurance-row"
+      className={showRemovalNotice ? 'w-full' : 'max-w-[70%]'}
+    >
+      <label className="flex items-start gap-2 cursor-pointer select-none group active:opacity-70">
+        <span className="relative flex items-center mt-0.5 shrink-0">
           <input
             ref={checkboxRef}
             type="checkbox"
@@ -42,43 +50,40 @@ export function CartAssuranceRow({
             onChange={handleToggle}
             className="peer sr-only"
           />
-          <span className="block w-9 h-5 bg-store-background-text/20 peer-focus:outline-hidden peer-focus:ring-2 peer-focus:ring-store-primary rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-store-primary-text after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-store-background after:border-store-border after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-store-primary" />
+          <span className="block w-7 h-4 bg-store-background-text/20 peer-focus:outline-hidden peer-focus:ring-2 peer-focus:ring-store-primary rounded-full peer peer-checked:after:translate-x-3 peer-checked:after:border-store-primary-text after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-store-background after:border-store-border after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-store-primary" />
         </span>
-        <span className="flex flex-col">
-          <span className="text-xs font-bold text-store-background-text flex items-center gap-1.5">
-            <ShieldCheck size={12} className="text-store-primary" />
+        <span className="flex-1 min-w-0 flex flex-col">
+          <span className="text-[11px] font-bold text-store-background-text flex items-center gap-1 whitespace-nowrap">
+            <ShieldCheck size={12} className="text-store-primary shrink-0" />
             Ogabassey Assurance
           </span>
-          <span className="block text-[10px] text-store-background-text/55 leading-tight mt-0.5">
+          <span className="block text-[10px] text-store-background-text/65 leading-tight mt-0.5 whitespace-nowrap">
             {hasAssurance ? (
               <>
-                Covers{' '}
-                <span className="font-bold text-store-background-text">
+                <span className="font-medium text-store-background-text">
                   Screen & Liquid Damage
                 </span>
-                <span className="ml-1 text-store-primary font-bold">
+                <span className="ml-1 text-store-primary font-semibold">
                   +₦{assuranceCost.toLocaleString('en-NG')}
+                </span>
+                <span className="block text-[10px] text-store-background-text/60 whitespace-normal">
+                  Optional · included in total · uncheck to remove
                 </span>
               </>
             ) : (
               `Device Protection (+${assuranceRateLabel})`
             )}
           </span>
-          <span className="block text-[10px] text-store-background-text/55 leading-tight mt-0.5">
-            {hasAssurance
-              ? 'Optional. Included in total; uncheck to remove.'
-              : 'Optional. Check to add.'}
-          </span>
         </span>
       </label>
       <div role="status" className="text-xs text-store-background-text/70">
-        {removedByShopper && !hasAssurance && (
+        {showRemovalNotice && (
           <p className="mt-2">
             This item won’t include screen and liquid damage protection.
           </p>
         )}
       </div>
-      {removedByShopper && !hasAssurance && (
+      {showRemovalNotice && (
         <div className="space-y-1 text-xs text-store-background-text/70">
           <p>A little extra care? You can always add a screen protector 🙂</p>
           <button

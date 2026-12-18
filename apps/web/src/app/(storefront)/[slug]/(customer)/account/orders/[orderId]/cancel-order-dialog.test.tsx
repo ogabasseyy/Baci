@@ -282,4 +282,42 @@ describe('CancelOrderDialog', () => {
 
     resolveRequest?.(jsonResponse(200, { success: true, cancelled: true }));
   });
+
+  it('posts to the guest cancellation endpoint with tracking_token when trackingToken is passed', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(jsonResponse(200, { success: true, cancelled: true }));
+    const onCancelled = vi.fn();
+
+    render(
+      <CancelOrderDialog
+        orderId="order-guest-1"
+        trackingToken="guest-tok-9"
+        onCancelled={onCancelled}
+      />
+    );
+    openDialog();
+
+    fireEvent.click(screen.getByLabelText(/changed my mind/i));
+    fireEvent.click(
+      screen.getByRole('button', { name: /^confirm cancellation$/i })
+    );
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/storefront/orders/order-guest-1/cancel',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tracking_token: 'guest-tok-9',
+            reason: 'Changed my mind',
+          }),
+        }
+      );
+    });
+    expect(mockFetchWithCsrf).not.toHaveBeenCalled();
+    expect(onCancelled).toHaveBeenCalledTimes(1);
+    fetchSpy.mockRestore();
+  });
 });

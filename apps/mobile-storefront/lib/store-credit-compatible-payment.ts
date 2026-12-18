@@ -7,6 +7,7 @@ export type StoreCreditPaymentMethod =
   | 'pay_on_delivery'
   | 'credpal'
   | 'credit_direct'
+  | 'oxygen'
   | 'klump'
   | 'juicyway'
   | 'invoice'
@@ -27,6 +28,7 @@ const STORE_CREDIT_COMPATIBLE_PAYMENT_METHODS: ReadonlySet<StoreCreditPaymentMet
     'bank_transfer',
     'credpal',
     'credit_direct',
+    'oxygen',
     'klump',
     'invoice',
     'payforme',

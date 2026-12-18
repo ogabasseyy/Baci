@@ -115,4 +115,16 @@ describe('getStorefrontFaqItems', () => {
   it('returns an empty array without structured or legacy FAQ content', () => {
     expect(getStorefrontFaqItems(merchant)).toEqual([]);
   });
+
+  it('resolves Ogabassey approved FAQs matching HTML /faq when structured faq_items is empty', () => {
+    const result = getStorefrontFaqItems({
+      ...merchant,
+      template_id: 'ogabassey',
+      faq_items: [],
+    });
+
+    expect(result.length).toBeGreaterThanOrEqual(5);
+    expect(result[0]?.question).toBeTruthy();
+    expect(result[0]?.answer).toBeTruthy();
+  });
 });

@@ -348,4 +348,32 @@ describe('useCheckoutShippingQuotes', () => {
     await act(async () => pending.resolve(response('late')));
     expect(input.setCheckoutField).not.toHaveBeenCalled();
   });
+  it('preserves delivery coordinates and re-fetches when quotes are invalidated for quote rejection', async () => {
+    mockFetch
+      .mockResolvedValueOnce(response('quote-1'))
+      .mockResolvedValueOnce(response('quote-2'));
+    const input = {
+      ...options(),
+      deliveryCoordinates: { latitude: 6.6, longitude: 3.3 },
+    };
+    const { result } = renderHook(() => useCheckoutShippingQuotes(input));
+    await waitFor(() => expect(result.current.hasResolvedQuotes).toBe(true));
+
+    act(() =>
+      result.current.resetQuotesForAddressChange({
+        preserveDeliveryMethod: true,
+        preserveDeliveryCoordinates: true,
+        clearProviderRate: true,
+      })
+    );
+
+    expect(input.setCheckoutFields).not.toHaveBeenCalledWith({
+      deliveryCoordinates: null,
+    });
+    expect(input.setCheckoutField).toHaveBeenCalledWith(
+      'selectedProviderRateId',
+      ''
+    );
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
+  });
 });

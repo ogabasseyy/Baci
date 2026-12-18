@@ -26,7 +26,11 @@ jest.mock(
 jest.mock('./use-cart-checkout-recovery', () => ({
   useCartCheckoutRecovery: (onReady: () => void) => {
     mockOnReady = onReady;
-    return { recoverCheckout: mockRecoverCheckout, isPreparing: false };
+    return {
+      recoverCheckout: mockRecoverCheckout,
+      isPending: () => false,
+      isPreparing: false,
+    };
   },
 }));
 jest.mock('./use-cart-checkout-identity-recovery', () => ({
@@ -177,4 +181,38 @@ it('closes its owned overlay when the cart route unmounts', () => {
   unmount();
 
   expect(mockCloseIdentity).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  'prepaid',
+  'pod',
+] as const)('preserves %s for guests and after authentication', (group) => {
+  mockRecoverCheckout.mockImplementation(async (ready) =>
+    (ready ?? mockOnReady)?.()
+  );
+  const { result, rerender } = renderHook(
+    ({ isAuthenticated }: { isAuthenticated: boolean }) =>
+      useCartCheckoutFlow({
+        isAuthenticated,
+        isPriceChangeVisible: false,
+        triggerHaptic: jest.fn(),
+      }),
+    { initialProps: { isAuthenticated: false } }
+  );
+  act(() => result.current.handleCheckoutGroup(group));
+  const guest = mockOpenIdentity.mock.calls[0][1];
+  act(() => guest());
+  expect(mockRouterPush).toHaveBeenCalledWith({
+    pathname: '/checkout',
+    params: { group },
+  });
+  mockRouterPush.mockClear();
+  act(() => result.current.handleCheckoutGroup(group));
+  rerender({ isAuthenticated: true });
+  act(() => mockOnReady?.());
+  expect(mockRouterPush).toHaveBeenCalledTimes(1);
+  expect(mockRouterPush).toHaveBeenCalledWith({
+    pathname: '/checkout',
+    params: { group },
+  });
 });

@@ -16,11 +16,18 @@ import { useToast } from '@/hooks/use-toast';
 interface TrackingPixelSectionProps {
   platform: string;
   pixelId: string;
+  pixelPlaceholder?: string;
   tokenConfigured?: boolean;
   onDisconnect?: () => Promise<void>;
+  onClearPixel?: () => Promise<void>;
+  clearPixelLabel?: string;
   pixelLabel: string;
   tokenLabel?: string;
-  onSave: (pixelId: string, token: string) => Promise<void>;
+  validationError?: string | null;
+  onPixelIdChange?: (value: string) => void;
+  suppressSaveToast?: boolean;
+  // biome-ignore lint/suspicious/noConfusingVoidType: Callers return void on normal saves or false when client-side validation bails out.
+  onSave: (pixelId: string, token: string) => Promise<boolean | void>;
   description?: string;
   children?: React.ReactNode;
 }
@@ -28,15 +35,27 @@ interface TrackingPixelSectionProps {
 export function TrackingPixelSection({
   platform,
   pixelId,
+  pixelPlaceholder,
   tokenConfigured,
   onDisconnect,
+  onClearPixel,
+  clearPixelLabel,
   pixelLabel,
   tokenLabel,
+  validationError,
+  onPixelIdChange,
+  suppressSaveToast = false,
   onSave,
   description,
   children,
 }: TrackingPixelSectionProps) {
   const [localPixelId, setLocalPixelId] = useState(pixelId);
+  const [prevPixelId, setPrevPixelId] = useState(pixelId);
+  if (pixelId !== prevPixelId) {
+    setPrevPixelId(pixelId);
+    setLocalPixelId(pixelId);
+  }
+
   const [localToken, setLocalToken] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const { toast } = useToast();
@@ -44,19 +63,26 @@ export function TrackingPixelSection({
   const handleSave = () => {
     setIsSaving(true);
     onSave(localPixelId, localToken)
-      .then(() => {
+      .then((didSave) => {
+        if (didSave === false) {
+          return;
+        }
         setLocalToken('');
-        toast({
-          title: 'Settings Saved',
-          description: `${platform} tracking settings have been updated.`,
-        });
+        if (!suppressSaveToast) {
+          toast({
+            title: 'Settings Saved',
+            description: `${platform} tracking settings have been updated.`,
+          });
+        }
       })
       .catch(() => {
-        toast({
-          title: 'Error',
-          description: 'Failed to save settings.',
-          variant: 'destructive',
-        });
+        if (!suppressSaveToast) {
+          toast({
+            title: 'Error',
+            description: 'Failed to save settings.',
+            variant: 'destructive',
+          });
+        }
       })
       .finally(() => {
         setIsSaving(false);
@@ -80,9 +106,19 @@ export function TrackingPixelSection({
           <Input
             id="pixel-id"
             value={localPixelId}
-            onChange={(e) => setLocalPixelId(e.target.value)}
-            placeholder={`Enter your ${platform} Pixel ID`}
+            disabled={isSaving}
+            aria-invalid={Boolean(validationError) || undefined}
+            onChange={(e) => {
+              setLocalPixelId(e.target.value);
+              onPixelIdChange?.(e.target.value);
+            }}
+            placeholder={pixelPlaceholder || `Enter your ${platform} Pixel ID`}
           />
+          {validationError ? (
+            <p role="alert" className="text-xs font-medium text-destructive">
+              {validationError}
+            </p>
+          ) : null}
         </div>
         {tokenLabel && (
           <div className="space-y-2">
@@ -92,6 +128,7 @@ export function TrackingPixelSection({
             <Input
               id="access-token"
               value={localToken}
+              disabled={isSaving}
               onChange={(e) => setLocalToken(e.target.value)}
               type="password"
               placeholder={
@@ -107,34 +144,55 @@ export function TrackingPixelSection({
             </p>
           </div>
         )}
-        <Button type="button" onClick={handleSave} disabled={isSaving}>
-          {isSaving ? (
-            <>
-              <Loader2 className="mr-2 size-4 animate-spin" />
-              Saving…
-            </>
-          ) : (
-            'Save Changes'
-          )}
-        </Button>
-        {tokenConfigured && onDisconnect && (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={isSaving}
-            onClick={() => {
-              setIsSaving(true);
-              onDisconnect()
-                .then(() => setLocalToken(''))
-                .catch(() =>
-                  toast({ title: 'Disconnect failed', variant: 'destructive' })
-                )
-                .finally(() => setIsSaving(false));
-            }}
-          >
-            Disconnect server tracking
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="button" onClick={handleSave} disabled={isSaving}>
+            {isSaving ? (
+              <>
+                <Loader2 className="mr-2 size-4 animate-spin" />
+                Saving…
+              </>
+            ) : (
+              'Save Changes'
+            )}
           </Button>
-        )}
+          {pixelId && onClearPixel && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isSaving}
+              onClick={() => {
+                setIsSaving(true);
+                onClearPixel()
+                  .then(() => setLocalPixelId(''))
+                  .catch(() => undefined)
+                  .finally(() => setIsSaving(false));
+              }}
+            >
+              {clearPixelLabel || 'Remove Pixel ID'}
+            </Button>
+          )}
+          {tokenConfigured && onDisconnect && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isSaving}
+              onClick={() => {
+                setIsSaving(true);
+                onDisconnect()
+                  .then(() => setLocalToken(''))
+                  .catch(() =>
+                    toast({
+                      title: 'Disconnect failed',
+                      variant: 'destructive',
+                    })
+                  )
+                  .finally(() => setIsSaving(false));
+              }}
+            >
+              Disconnect server tracking
+            </Button>
+          )}
+        </div>
         {children}
       </CardContent>
     </Card>

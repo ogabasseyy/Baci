@@ -86,6 +86,7 @@ export function resolvePaidInvoiceDocument({
 }
 
 export function buildOrderSuccessCopy({
+  hasExpiredLinkState = false,
   hasRecoveryState,
   hasValidatedOrder,
   isDelivered,
@@ -93,6 +94,7 @@ export function buildOrderSuccessCopy({
   isPayForMeUnpaid,
   payerName,
 }: {
+  hasExpiredLinkState?: boolean;
   hasRecoveryState: boolean;
   hasValidatedOrder: boolean;
   /**
@@ -116,9 +118,11 @@ export function buildOrderSuccessCopy({
           ? 'Proforma Invoice Ready!'
           : 'Preparing Your Proforma Invoice'
         : 'Order Confirmed!'
-    : hasRecoveryState
-      ? 'We could not confirm this order yet'
-      : 'Finalizing your order';
+    : hasExpiredLinkState
+      ? 'Confirmation link expired'
+      : hasRecoveryState
+        ? 'We could not confirm this order yet'
+        : 'Finalizing your order';
   const description = hasValidatedOrder
     ? isPayForMeUnpaid
       ? `Send the payment details below to ${payerName} — your order will be processed once payment is received.`
@@ -127,9 +131,11 @@ export function buildOrderSuccessCopy({
         : isInvoice
           ? 'Your proforma invoice PDF is being prepared — this page will update once it is ready and emailed to you.'
           : 'Thank you for your purchase. Your order has been received.'
-    : hasRecoveryState
-      ? 'We could not validate this order from the current link. You can return to checkout or keep shopping while we sort it out.'
-      : 'We are validating your order details now. This page will update as soon as your confirmation is ready.';
+    : hasExpiredLinkState
+      ? 'For your privacy, order details are hidden when this link is reopened without its private token. Check your email for your confirmation or invoice, or track your order below.'
+      : hasRecoveryState
+        ? 'We could not validate this order from the current link. You can return to checkout or keep shopping while we sort it out.'
+        : 'We are validating your order details now. This page will update as soon as your confirmation is ready.';
   return { description, heading };
 }
 

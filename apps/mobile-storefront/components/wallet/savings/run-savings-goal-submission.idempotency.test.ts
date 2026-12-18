@@ -116,6 +116,35 @@ describe('confirmed submission key retirement', () => {
     ]);
     expect(test.getKey()).toBeNull();
   });
+  it.each([
+    { code: 'SAVINGS_START_DATE_IN_PAST', retireGoalKey: false },
+    {
+      code: 'SAVINGS_START_DATE_IN_PAST_KEY_CONFLICT',
+      retireGoalKey: true,
+    },
+  ])('returns to the schedule on $code', async ({ code, retireGoalKey }) => {
+    const test = fixture();
+    mockCreate.mockRejectedValueOnce(
+      Object.assign(new Error('Choose a start date of today or later.'), {
+        code,
+      })
+    );
+
+    await runSavingsGoalSubmission(test.input, test.validation);
+
+    expect(test.input.setShowFundingModal).toHaveBeenCalledWith(false);
+    expect(test.input.setShowPreviewModal).toHaveBeenCalledWith(false);
+    expect(test.input.setFormError).toHaveBeenCalledWith(
+      'Choose a start date of today or later.'
+    );
+    if (retireGoalKey) {
+      expect(test.input.setGoalIdempotencyKey).toHaveBeenCalledWith(null);
+    } else {
+      expect(test.input.setGoalIdempotencyKey).not.toHaveBeenCalled();
+    }
+    expect(test.getKey()).toBe('attempt-a');
+  });
+
   it('does not retire a key for explicit unsuccessful results', async () => {
     const test = fixture();
     mockCreate.mockResolvedValueOnce({ success: false, goalId: '' });

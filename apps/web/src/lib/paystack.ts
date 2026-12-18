@@ -11,7 +11,12 @@
  */
 
 import z from 'zod';
+import {
+  paystackIdNumberSchema,
+  paystackMinorIntSchema,
+} from '@/schemas/paystack-verification-numbers';
 import { logger } from './logger';
+import { isValidChannel, type PaymentChannel } from './paystack-channels';
 import { paystackRequest } from './paystack-request';
 
 // =============================================================================
@@ -37,16 +42,7 @@ const PAYMENT_STATUSES = [
   'reversed',
 ] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
-
-const PAYMENT_CHANNELS = [
-  'card',
-  'bank',
-  'ussd',
-  'qr',
-  'mobile_money',
-  'bank_transfer',
-] as const;
-export type PaymentChannel = (typeof PAYMENT_CHANNELS)[number];
+export { isValidChannel, type PaymentChannel };
 
 // =============================================================================
 // Zod Schemas
@@ -93,12 +89,13 @@ const PaymentInitResponseSchema = z.object({
 });
 
 const CustomerSchema = z.object({
-  id: z.number(),
+  id: paystackIdNumberSchema,
   email: z.email(),
   customer_code: z.string(),
-  first_name: z.string().nullable(),
-  last_name: z.string().nullable(),
-  phone: z.string().nullable(),
+  first_name: z.string().nullish(),
+  last_name: z.string().nullish(),
+  phone: z.string().nullish(),
+  risk_action: z.string().nullable().optional(),
 });
 
 const AuthorizationSchema = z.object({
@@ -115,29 +112,38 @@ const AuthorizationSchema = z.object({
   country_code: z.string().nullable(),
   brand: z.string().nullable().optional(),
   account_name: z.string().nullable().optional(),
+  receiver_bank_account_number: z.string().nullable().optional(),
 });
 
 export const PaymentVerificationSchema = z.object({
-  id: z.number(),
-  status: z.enum(PAYMENT_STATUSES),
+  id: paystackIdNumberSchema,
+  domain: z.string().nullable().optional(),
+  status: z.enum([...PAYMENT_STATUSES, 'reversal-pending']),
   reference: z.string(),
-  amount: z.number(),
-  requested_amount: z.number().optional(),
+  amount: paystackMinorIntSchema,
+  requested_amount: paystackMinorIntSchema.nullish(),
   currency: z.string(),
-  channel: z.string(),
+  channel: z.string().nullable(),
   paid_at: z.string().nullable(),
   created_at: z.string(),
   customer: CustomerSchema,
   metadata: z.record(z.string(), z.unknown()).nullable(),
   authorization: AuthorizationSchema.nullable().optional(),
-  fees: z.number(),
+  subaccount: z
+    .union([z.string(), z.record(z.string(), z.unknown())])
+    .nullable()
+    .optional(),
+  integration: paystackIdNumberSchema.nullable().optional(),
+  configured_integration: paystackIdNumberSchema.nullable().optional(),
+  fees: paystackMinorIntSchema.nullable(),
   fees_split: z
     .object({
-      paystack: z.number(),
-      integration: z.number(),
-      subaccount: z.number(),
+      paystack: paystackMinorIntSchema,
+      integration: paystackMinorIntSchema,
+      subaccount: paystackMinorIntSchema,
+      params: z.record(z.string(), z.unknown()).nullable().optional(),
     })
-    .nullable(),
+    .nullish(),
 });
 
 // =============================================================================
@@ -208,6 +214,7 @@ export interface Subaccount {
 export interface PaymentInitData {
   email: string;
   amount: number; // Amount in kobo (NGN smallest unit)
+  currency?: string;
   reference?: string;
   callback_url?: string;
   metadata?: Record<string, unknown>;
@@ -543,6 +550,8 @@ const WalletDedicatedAccountSplitConfigObjectSchema = z
 
 const WalletDedicatedAccountResponseSchema = z.object({
   id: z.union([z.number(), z.string()]).nullable().optional(),
+  active: z.boolean(),
+  assigned: z.boolean(),
   bank: z.object({
     name: z.string().min(1),
     slug: z.string().min(1).nullable().optional(),
@@ -773,31 +782,78 @@ export async function createDedicatedAccountForWallet(
     };
   }
 
-  const walletAccount = parsed.data;
-  const providerSplitConfigSubaccount = extractPaystackSplitConfigSubaccount(
+  let walletAccount = parsed.data;
+  if (!walletAccount.active || !walletAccount.assigned) {
+    return {
+      success: false,
+      error: 'Wallet DVA response is not active and assigned',
+      code: 'VALIDATION_ERROR',
+    };
+  }
+  const providerCustomerCode = walletAccount.customer?.customer_code;
+  if (!providerCustomerCode || providerCustomerCode !== input.customerCode) {
+    return {
+      success: false,
+      error: 'Wallet DVA response returned a different Paystack customer',
+      code: 'VALIDATION_ERROR',
+    };
+  }
+  let providerSplitConfigSubaccount = extractPaystackSplitConfigSubaccount(
     walletAccount.split_config
   );
-  if (
-    providerSplitConfigSubaccount &&
-    providerSplitConfigSubaccount !== input.subaccount
-  ) {
+  // Paystack's create response omits split_config in its documented shape.
+  // If it is absent, confirm the exact created assignment through the
+  // provider's read endpoint. Never repeat create after an incomplete result.
+  if (!providerSplitConfigSubaccount && walletAccount.split_config == null) {
+    if (walletAccount.id === undefined || walletAccount.id === null) {
+      return {
+        success: false,
+        error: 'Wallet DVA response did not identify the created assignment',
+        code: 'VALIDATION_ERROR',
+      };
+    }
+    const createdAccountId = String(walletAccount.id);
+    const createdAccountNumber = walletAccount.account_number;
+    const fetched = await getDedicatedAccount(createdAccountId);
+    if (!fetched.success) return fetched;
+    const verifiedParsed = WalletDedicatedAccountResponseSchema.safeParse(
+      fetched.data
+    );
+    if (!verifiedParsed.success) {
+      return {
+        success: false,
+        error: 'Wallet DVA assignment could not be verified',
+        code: 'VALIDATION_ERROR',
+      };
+    }
+    walletAccount = verifiedParsed.data;
+    if (
+      !walletAccount.active ||
+      !walletAccount.assigned ||
+      String(walletAccount.id) !== createdAccountId ||
+      walletAccount.account_number !== createdAccountNumber ||
+      walletAccount.customer?.customer_code !== input.customerCode
+    ) {
+      return {
+        success: false,
+        error: 'Wallet DVA assignment could not be verified',
+        code: 'VALIDATION_ERROR',
+      };
+    }
+    providerSplitConfigSubaccount = extractPaystackSplitConfigSubaccount(
+      walletAccount.split_config
+    );
+  }
+  if (providerSplitConfigSubaccount !== input.subaccount) {
     return {
       success: false,
-      error: 'Wallet DVA response returned a different Paystack subaccount',
+      error:
+        'Wallet DVA response did not prove the requested Paystack subaccount',
       code: 'VALIDATION_ERROR',
     };
   }
 
-  const providerSubaccountCode =
-    providerSplitConfigSubaccount ?? input.subaccount;
-
-  if (!providerSubaccountCode) {
-    return {
-      success: false,
-      error: 'Wallet DVA response did not include a Paystack subaccount',
-      code: 'VALIDATION_ERROR',
-    };
-  }
+  const providerSubaccountCode = providerSplitConfigSubaccount;
 
   return {
     success: true,
@@ -806,8 +862,7 @@ export async function createDedicatedAccountForWallet(
         walletAccount.id === undefined || walletAccount.id === null
           ? null
           : String(walletAccount.id),
-      providerCustomerCode:
-        walletAccount.customer?.customer_code ?? input.customerCode,
+      providerCustomerCode: providerCustomerCode,
       providerSubaccountCode,
       accountNumber: walletAccount.account_number,
       accountName: walletAccount.account_name,
@@ -839,6 +894,25 @@ export async function getDedicatedAccounts(
   );
 
   return result;
+}
+
+/** Fetch one provider DVA for exact post-create verification. */
+export function getDedicatedAccount(
+  dedicatedAccountId: string,
+  init?: { signal?: AbortSignal }
+): Promise<PaystackResult<DedicatedAccountResponse>> {
+  if (!/^\d{1,20}$/.test(dedicatedAccountId)) {
+    return Promise.resolve({
+      success: false,
+      error: 'Invalid dedicated account ID',
+      code: 'VALIDATION_ERROR',
+    });
+  }
+
+  return paystackRequest<DedicatedAccountResponse>(
+    `/dedicated_account/${encodeURIComponent(dedicatedAccountId)}`,
+    init?.signal ? { signal: init.signal } : undefined
+  );
 }
 
 const PAYSTACK_DVA_ACCOUNT_PATTERN = /^\d{10}$/;
@@ -1121,13 +1195,6 @@ export function getPublicKey(): string {
  */
 export function isPaystackConfigured(): boolean {
   return Boolean(process.env.PAYSTACK_SECRET_KEY || '');
-}
-
-/**
- * Validate payment channel
- */
-export function isValidChannel(channel: string): channel is PaymentChannel {
-  return PAYMENT_CHANNELS.includes(channel as PaymentChannel);
 }
 
 export { PLATFORM_FEE_PERCENTAGE };

@@ -19,6 +19,7 @@ export interface OrderListOrder {
   discount_amount: number;
   tax_amount: number;
   total: number;
+  payment_method?: string | null;
   payment_status: string;
   created_at: string;
   items_count: number;
@@ -44,6 +45,7 @@ type OrdersRow = {
   discount_amount: number;
   tax_amount: number;
   total: number;
+  payment_method?: string | null;
   payment_status: string;
   created_at: string;
   order_items?: Array<{
@@ -84,6 +86,7 @@ async function fetchAndStoreOrders(
         discount_amount,
         tax_amount,
         total,
+        payment_method,
         payment_status,
         created_at,
         order_items (
@@ -113,6 +116,7 @@ async function fetchAndStoreOrders(
         })),
         items_count: (order.order_items ?? []).length,
         order_number: order.order_number,
+        payment_method: order.payment_method ?? null,
         payment_status: order.payment_status,
         shipping_fee: order.shipping_fee,
         shipping_status: order.shipping_status,

@@ -15,7 +15,6 @@
 @source "./[slug]/(catalog)/(pdp)/products/[productSlug]/loading.tsx";
 @source "./[slug]/(catalog)/(pdp)/products/[productSlug]/product-detail-*.tsx";
 @source "./[slug]/(catalog)/(pdp)/[category]/[productSlug]/page.tsx";
-@source "./[slug]/(catalog)/(pdp)/[category]/[productSlug]/loading.tsx";
 @source "./[slug]/(catalog)/(pdp)/[category]/[productSlug]/default-product-detail-client.tsx";
 @source "./[slug]/(catalog)/(pdp)/[category]/[productSlug]/default-product-page-renderer.tsx";
 @source "./[slug]/(catalog)/(pdp)/[category]/[productSlug]/ogabassey-pdp-semantic-sections.tsx";
@@ -24,22 +23,37 @@
 @source "../../components/storefront/deferred-page-view-tracker.tsx";
 @source "../../components/storefront/storefront-theme-provider.tsx";
 @source "../../components/storefront/ogabassey/storefront-layout.tsx";
+@source "../../components/storefront/ogabassey/storefront-deferred-footer-chrome.tsx";
 @source "../../components/storefront/ogabassey/storefront-layout-chrome.tsx";
+@source "../../components/storefront/ogabassey/storefront-semantic-footer-fallback.tsx";
 @source "../../components/storefront/ogabassey/storefront-layout-providers.tsx";
+@source "../../components/storefront/ogabassey/components/Footer.tsx";
+@source "../../components/storefront/ogabassey/components/AppStoreBadges.tsx";
+@source "../../components/storefront/ogabassey/components/FooterAppPayments.tsx";
+@source "../../components/storefront/ogabassey/components/GadgetPattern.tsx";
+@source "../../components/storefront/ogabassey/components/Logo.tsx";
 @source "../../components/storefront/ogabassey/layout";
 @source "../../components/storefront/ogabassey/providers";
 @source "../../components/storefront/brand-products.tsx";
 @source "../../components/storefront/breadcrumbs.tsx";
 @source "../../components/storefront/deferred-sticky-add-to-cart.tsx";
 @source "../../components/storefront/price-range-products.tsx";
+@source "../../components/storefront/product-rail-price.tsx";
+@source "../../components/storefront/review-card.tsx";
+@source "../../components/storefront/review-form.tsx";
+@source "../../components/storefront/reviews-section.tsx";
+@source "../../components/storefront/star-rating.tsx";
 @source "../../components/themed/**/*.tsx";
 @source "../../components/ui/alert.tsx";
 @source "../../components/ui/badge.tsx";
 @source "../../components/ui/button.tsx";
+@source "../../components/ui/card.tsx";
 @source "../../components/ui/input.tsx";
 @source "../../components/ui/label.tsx";
+@source "../../components/ui/select.tsx";
 @source "../../components/ui/skeleton.tsx";
 @source "../../components/ui/skeletons.tsx";
+@source "../../components/ui/textarea.tsx";
 
 @source "../../components/storefront/sticky-add-to-cart.tsx";
 @source "../../components/ui/quantity-button.tsx";
@@ -54,3 +68,4 @@
 
 /* The deferred launcher loads this runtime after interaction. */
 @source "../../components/storefront/ogabassey/components/chat/ChatWidget.tsx";
+@source "../../components/storefront/ogabassey/components/chat/chat-launcher-button.tsx";

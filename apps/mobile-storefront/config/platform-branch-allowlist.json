@@ -17,16 +17,20 @@
       "justification": "Reviewed Android hardware-back handling, list virtualization, and monospace font selection."
     },
     {
+      "path": "components/oxygen-checkout/OxygenBirthDateInput.tsx",
+      "justification": "Reviewed native monospace selection to align the editable birth date with its fixed-width format guide."
+    },
+    {
       "path": "components/checkout/checkout-identity/components/CheckoutSheetPresentation.tsx",
       "justification": "Android presents the checkout sheet in the current window to avoid the native Modal opening stall and handles hardware Back there. Other platforms retain native Modal presentation."
     },
-    {
-      "path": "components/cart/PriceChangeModal.tsx",
-      "justification": "iOS emits Modal onDismiss when the price-change modal is temporarily deferred behind checkout identity; suppress that platform-specific dismissal so checkout-ad gating remains active until the buyer reviews the changes."
-    },
     "components/quiz/QuizPrizeCheckoutSimulationScreen.tsx",
     {
-      "path": "components/checkout/CheckoutScreenView.styles.ts",
+      "path": "components/quiz/use-quiz-music-interruption-recovery.ts",
+      "justification": "Reviewed iOS-only playlist recovery for native audio-session interruptions caused by video ads."
+    },
+    {
+      "path": "components/checkout/CheckoutScreenView.crypto.styles.ts",
       "justification": "Reviewed platform-specific monospace font selection for the crypto payment address."
     },
     {
@@ -222,12 +226,16 @@
       "justification": "Reviewed Android-only list virtualization setting."
     },
     {
+      "path": "components/ui/Toast.tsx",
+      "justification": "Triggers imperative AccessibilityInfo announcements only on iOS because iOS VoiceOver ignores accessibilityLiveRegion, while Android and web rely on declarative live regions."
+    },
+    {
       "path": "constants/Colors.ts",
       "justification": "Reviewed platform-specific shadow tokens: web uses CSS box-shadow strings while native platforms preserve React Native shadow properties."
     },
     {
       "path": "components/ui/SnowEffect.tsx",
-      "justification": "Reviewed CSS box-shadow selection on web while preserving native snowflake styling."
+      "justification": "Reviewed platform-specific snowflake rendering: web uses CSS box-shadow strings, iOS preserves native shadows with 32 flakes, and Android caps flakes to 18 without elevation shadows to avoid GPU overdraw over the scrolling Home FlashList."
     },
     {
       "path": "components/ui/DateTimePickerField.tsx",
@@ -332,6 +340,18 @@
     {
       "path": "lib/pending-vtu-idempotency-store.ts",
       "justification": "Reviewed web-only MMKV Map-fallback durability probe (Codex R125 P1): Platform.OS web gate with localStorage access check so a non-durable web write reports failure and the pre-POST guard refuses; native always durable. Covered by blocked/accessible regression tests."
+    },
+    {
+      "path": "components/wallet-pay/wallet-pay-purchase-keys.ts",
+      "justification": "Reviewed web-only cross-tab lock (navigator.locks) so two browser tabs never mint two wallet-pay keys for one purchase; native runs one JS runtime."
+    },
+    {
+      "path": "services/oxygen/multipart.ts",
+      "justification": "Multipart transport boundary: React Native Blob rejects typed-array parts and requires a transient URI file descriptor; browser FormData requires Blob and otherwise stringifies that descriptor. iOS and Android share the same native path; both serialization contracts have focused tests."
+    },
+    {
+      "path": "lib/open-in-app-browser.ts",
+      "justification": "Android-only Custom Tabs package selection and BrowserProxyActivity bypass (`useProxyActivity: false`) that fails closed when no verified Custom Tabs browser can launch, preventing native SecurityException crashes from unexported third-party HTTPS activities; iOS and web call openBrowserAsync directly."
     }
   ],
   "knownForbiddenPatterns": []

@@ -1,5 +1,9 @@
 'use client';
 
+import {
+  DEFAULT_PROFORMA_INVOICE_DUE_DAYS,
+  type ProformaInvoiceDueDays,
+} from '@baci/shared';
 import { useEffect, useEffectEvent, useState } from 'react';
 import type { DiscountResult } from '@/components/storefront/checkout/discount-code-input';
 import { getCartCookieEpoch } from '@/hooks/cart/cart-cross-tab-lock';
@@ -19,6 +23,7 @@ interface UseCheckoutPaymentSessionOptions {
   baseTotal: number;
   clearPendingCheckoutOrder: () => void;
   currencyCode: string;
+  discountCodeAllowed?: boolean;
   discountSubtotal: number;
   hasAuthenticatedUser: boolean;
   hasCheckoutCartItems: boolean;
@@ -38,6 +43,7 @@ export function useCheckoutPaymentSession({
   baseTotal,
   clearPendingCheckoutOrder,
   currencyCode,
+  discountCodeAllowed = true,
   discountSubtotal,
   hasAuthenticatedUser,
   hasCheckoutCartItems,
@@ -69,6 +75,10 @@ export function useCheckoutPaymentSession({
     contact: '',
     note: '',
   });
+  const [billingCompanyName, setBillingCompanyName] = useState('');
+  const [invoiceDueDays, setInvoiceDueDays] = useState<ProformaInvoiceDueDays>(
+    DEFAULT_PROFORMA_INVOICE_DUE_DAYS
+  );
 
   useEffect(() => {
     const fence = pendingCheckoutOrder?.redvaultReview?.recoveryFence;
@@ -114,7 +124,8 @@ export function useCheckoutPaymentSession({
     pendingCheckoutOrder,
     merchantId,
   ]);
-  const walletRedemptionAllowed = hasCheckoutCartItems || !resumeOrderId;
+  const walletRedemptionAllowed =
+    hasCheckoutCartItems || (!resumeOrderId && !resumedOrder);
   const updatePayWithWallet = (nextValue: boolean) => {
     if (walletRedemptionAllowed || !nextValue) {
       setPayWithWallet(nextValue);
@@ -135,7 +146,10 @@ export function useCheckoutPaymentSession({
     ) {
       // A persisted Redvault fence remains authoritative during method
       // changes; the submit-time recovery resolver alone can clear it.
-      if (pendingCheckoutOrder?.paymentMethod !== 'uba_redvault') {
+      if (
+        pendingCheckoutOrder?.paymentMethod !== 'uba_redvault' &&
+        pendingCheckoutOrder?.paymentMethod !== 'bank_card_offer'
+      ) {
         clearPendingCheckoutOrder();
       }
       setRedvaultSummary(null);
@@ -192,9 +206,9 @@ export function useCheckoutPaymentSession({
   // checkout can render while the resume request is pending, so ignore any
   // discount entered during that brief loading window once resume is known.
   const resumedOrderSuppliesPaymentBase =
-    Boolean(resumeOrderId) && !hasCheckoutCartItems;
+    Boolean(resumeOrderId || resumedOrder) && !hasCheckoutCartItems;
   const discountAmount =
-    appliedDiscount && !resumedOrderSuppliesPaymentBase
+    appliedDiscount && discountCodeAllowed && !resumedOrderSuppliesPaymentBase
       ? (appliedDiscount.discount_amount ??
         (appliedDiscount.discount_type === 'percentage'
           ? Math.round(
@@ -205,7 +219,7 @@ export function useCheckoutPaymentSession({
   const checkoutValues = getRedvaultCompatibleCheckoutValues({
     baseTotal,
     discountAmount,
-    discountCode: appliedDiscount?.code,
+    discountCode: discountCodeAllowed ? appliedDiscount?.code : null,
     paymentMethod: method,
     payWithWallet: walletRedemptionAllowed && payWithWallet,
     walletBalance,
@@ -237,7 +251,7 @@ export function useCheckoutPaymentSession({
       remainingAmount: checkoutValues.total - checkoutValues.walletAmountUsed,
     },
     discount: {
-      applied: appliedDiscount,
+      applied: discountCodeAllowed ? appliedDiscount : null,
       setApplied: setAppliedDiscount,
       amount: checkoutValues.discountAmount,
       code: checkoutValues.discountCode,
@@ -249,6 +263,12 @@ export function useCheckoutPaymentSession({
         method === 'payforme'
           ? Boolean(payForMeDetails.name && payForMeDetails.contact)
           : true,
+    },
+    invoice: {
+      companyName: billingCompanyName,
+      setCompanyName: setBillingCompanyName,
+      dueDays: invoiceDueDays,
+      setDueDays: setInvoiceDueDays,
     },
     checkoutValues,
     total: checkoutValues.total,

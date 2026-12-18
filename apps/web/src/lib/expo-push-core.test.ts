@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { notifyMerchantWithStore } from './expo-push-core';
+import {
+  notifyCustomerWithStore,
+  notifyMerchantWithStore,
+} from './expo-push-core';
 import { createLazyExpoGetter } from './expo-push-lazy-client';
 import { activateProtectionMessage } from './expo-push-messages';
 import type { PushDelivery } from './expo-push-types';
@@ -33,6 +36,40 @@ describe('activateProtectionMessage', () => {
       body: expect.stringContaining('#A-1'),
       data: { orderId: 'o1', orderNumber: 'A-1', type: 'insurance_activation' },
     });
+  });
+});
+
+describe('notifyCustomerWithStore delivery outcome', () => {
+  it.each([
+    ['insertTickets', { sent: 0, deliveryOutcome: 'unknown' }],
+    ['insertAttempt', { sent: 1 }],
+  ] as const)('preserves delivery information if %s throws after dispatch', async (phase, outcome) => {
+    const expo = {
+      chunkPushNotifications: (messages: unknown[]) => [messages],
+      sendPushNotificationsAsync: vi.fn(async () => [
+        { status: 'ok', id: 'ticket-1' },
+      ]),
+    };
+    const store = delivery({
+      fetchCustomerTokens: vi.fn(async () => ({
+        data: [
+          { token: 'ExponentPushToken[abcdefghijklmnop]', platform: 'ios' },
+        ],
+        error: null,
+      })),
+      getExpo: () => expo as unknown as ReturnType<PushDelivery['getExpo']>,
+      [phase]: vi.fn().mockRejectedValueOnce(new Error('Storage unavailable')),
+    });
+
+    const result = await notifyCustomerWithStore(
+      store,
+      'customer-1',
+      'Offer',
+      'New price'
+    );
+
+    expect(expo.sendPushNotificationsAsync).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject(outcome);
   });
 });
 
@@ -90,5 +127,55 @@ describe('notifyMerchantWithStore', () => {
     expect(store.insertAttempt).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'skipped_no_tokens' })
     );
+  });
+});
+
+describe('notifyMerchantWithStore message shape', () => {
+  const TOKEN = 'ExponentPushToken[abcdefghijklmnop]';
+
+  function deliveryWithExpo() {
+    const sentMessages: Record<string, unknown>[] = [];
+    const expo = {
+      chunkPushNotifications: (messages: Record<string, unknown>[]) => [
+        messages,
+      ],
+      sendPushNotificationsAsync: vi.fn(
+        async (chunk: Record<string, unknown>[]) => {
+          sentMessages.push(...chunk);
+          return chunk.map(() => ({ status: 'ok', id: 'ticket-1' }));
+        }
+      ),
+    };
+    const store = delivery({
+      fetchMerchantTokens: vi.fn(async () => ({
+        data: [{ token: TOKEN, user_id: 'u' }],
+        error: null,
+      })),
+      getExpo: vi.fn(() => expo),
+    } as unknown as Partial<PushDelivery>);
+    return { sentMessages, store };
+  }
+
+  it('carries the category on the push so the app can show its action buttons', async () => {
+    const { sentMessages, store } = deliveryWithExpo();
+
+    await notifyMerchantWithStore(store, 'm', 't', 'b', undefined, 'general', {
+      categoryId: 'chat_reply',
+    });
+
+    expect(sentMessages).toHaveLength(1);
+    expect(sentMessages[0]).toMatchObject({
+      categoryId: 'chat_reply',
+      channelId: 'general',
+    });
+  });
+
+  it('adds no category when none is asked for', async () => {
+    const { sentMessages, store } = deliveryWithExpo();
+
+    await notifyMerchantWithStore(store, 'm', 't', 'b', undefined, 'general');
+
+    expect(sentMessages[0]).not.toHaveProperty('categoryId');
+    expect(sentMessages[0]).toMatchObject({ priority: 'default' });
   });
 });

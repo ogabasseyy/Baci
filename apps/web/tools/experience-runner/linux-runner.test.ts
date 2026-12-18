@@ -23,6 +23,27 @@ it('maps fixed OCI commands to noninteractive Linux execution, retaining isolati
     command.mock.calls.every(([program]) => program === '/usr/bin/sudo')
   ).toBe(true);
 });
+it.each([
+  ['compile', 16],
+  ['storefront-worker-build', 98],
+] as const)('preserves the %s subprocess output budget', async (kind, limitMiB) => {
+  const command = vi.fn(
+    async (
+      _program: string,
+      args: string[],
+      _input: string | undefined,
+      _timeoutMs: number,
+      _limitBytes?: number
+    ) => (args.includes('run') ? '{"status":"synthetic"}' : '')
+  );
+  await runLocalQualification(
+    kind,
+    { source: 'synthetic' },
+    createDirectOCITransport(command)
+  );
+  const run = command.mock.calls.find(([, args]) => args.includes('run'));
+  expect(run?.[4]).toBe(limitMiB * 1024 * 1024);
+});
 it('refuses arbitrary host commands and refuses native startup on non-Linux machines', async () => {
   const command = vi.fn();
   await expect(

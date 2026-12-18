@@ -54,6 +54,15 @@ function renderEntry(overrides: Record<string, unknown> = {}) {
 }
 
 describe('OgabasseyImeiEntry', () => {
+  it('places the identifier form before device and service selection', () => {
+    renderEntry();
+    const input = screen.getByRole('textbox', { name: /imei/i });
+    const services = screen.getByRole('radiogroup', { name: 'Service tier' });
+    const tabs = screen.getByRole('tablist');
+    expect(input.compareDocumentPosition(services) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(input.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('renders suggestions and selects a device', () => {
     const props = renderEntry();
 
@@ -89,7 +98,7 @@ describe('OgabasseyImeiEntry', () => {
 
     fireEvent.click(
       screen.getByRole('radio', {
-        name: /network check, will my sim work\?, ₦600/i,
+        name: /iphone carrier check, find the original carrier, ₦600/i,
       })
     );
 
@@ -171,5 +180,20 @@ describe('OgabasseyImeiEntry', () => {
 
     expect(focus).toHaveBeenCalledWith({ preventScroll: true });
     focus.mockRestore();
+  });
+
+  it('maintains sequential heading hierarchy without skipping from h1 to h3', () => {
+    renderEntry({ omitHero: false });
+
+    const headings = screen.getAllByRole('heading');
+    const levels = headings.map((heading) => Number(heading.tagName.slice(1)));
+
+    expect(levels[0]).toBe(1);
+    for (let index = 1; index < levels.length; index += 1) {
+      expect(levels[index] - levels[index - 1]).toBeLessThanOrEqual(1);
+    }
+    expect(
+      screen.getByRole('heading', { level: 2, name: /what are you checking\?/i })
+    ).toBeInTheDocument();
   });
 });

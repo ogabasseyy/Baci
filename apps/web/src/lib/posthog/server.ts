@@ -94,11 +94,13 @@ function normalizeCapturedError(
 /**
  * Fire-and-forget server-side product-event capture. Unlike
  * `captureServerException` (exception-only) this sends a named event with a
- * customer-keyed `distinctId`. It stamps `app_surface: 'web'`/`runtime: 'nodejs'`
- * and scrubs properties, then awaits an immediate flush so the event survives a
- * short-lived serverless invocation. The await is bounded by an internal
- * timeout and it is fail-open — it never throws — so it can be awaited safely
- * inside a payment/webhook path without delaying callers indefinitely.
+ * customer-keyed `distinctId`. It stamps `runtime: 'nodejs'` and a default
+ * `app_surface: 'web'` (preserving supported caller `app_surface` values such
+ * as `'mobile-storefront'`) and scrubs properties, then awaits an immediate
+ * flush so the event survives a short-lived serverless invocation. The await is
+ * bounded by an internal timeout and it is fail-open — it never throws — so it
+ * can be awaited safely inside a payment/webhook path without delaying callers
+ * indefinitely.
  *
  * `uuid` and `timestamp` are the two halves of PostHog's ingestion dedupe key:
  * it drops a duplicate only when uuid + event name + distinct id + timestamp
@@ -108,6 +110,22 @@ function normalizeCapturedError(
  * lets the SDK stamp a fresh per-call timestamp and both events survive.
  */
 const SERVER_EVENT_CAPTURE_TIMEOUT_MS = 3_000;
+const ALLOWED_SERVER_APP_SURFACES = new Set([
+  'web',
+  'mobile-storefront',
+  'mobile-admin',
+]);
+
+function resolveServerAppSurface(properties: Record<string, unknown>): string {
+  const rawSurface = properties.app_surface;
+  if (typeof rawSurface === 'string') {
+    const trimmed = rawSurface.trim();
+    if (ALLOWED_SERVER_APP_SURFACES.has(trimmed)) {
+      return trimmed;
+    }
+  }
+  return 'web';
+}
 
 export async function captureServerEvent(
   event: string,
@@ -131,7 +149,7 @@ export async function captureServerEvent(
         event,
         properties: sanitizePostHogProperties({
           ...properties,
-          app_surface: 'web',
+          app_surface: resolveServerAppSurface(properties),
           runtime: 'nodejs',
         }),
         ...(uuid ? { uuid } : {}),
@@ -167,15 +185,17 @@ export async function captureServerException(
   try {
     await client.captureExceptionImmediate(
       sanitizePostHogException(normalizeCapturedError(error, properties)),
-      distinctId,
-      sanitizePostHogProperties({
-        ...properties,
-        app_surface: 'web',
-        runtime: 'nodejs',
-        deployment_environment:
-          process.env.VERCEL_ENV || process.env.NODE_ENV || 'development',
-        ...getPostHogReleaseContext(process.env),
-      })
+      {
+        distinctId,
+        properties: sanitizePostHogProperties({
+          ...properties,
+          app_surface: 'web',
+          runtime: 'nodejs',
+          deployment_environment:
+            process.env.VERCEL_ENV || process.env.NODE_ENV || 'development',
+          ...getPostHogReleaseContext(process.env),
+        }),
+      }
     );
 
     return true;

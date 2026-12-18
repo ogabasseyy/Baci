@@ -2,15 +2,15 @@
 
 import type { ComponentProps } from 'react';
 import { useCheckoutClipboardFeedback } from '../hooks/use-checkout-clipboard-feedback';
-import { CryptoPaymentModal } from './CryptoPaymentModal';
+import { DeferredCryptoPaymentModal } from './DeferredCryptoPaymentModal';
 import { DeferredCryptoSelectorModal } from './DeferredCryptoSelectorModal';
+import { DeferredDvaModal } from './DeferredDvaModal';
 import { DeferredWalletFundedTransferModal } from './DeferredWalletFundedTransferModal';
 import { DeferredWalletTransferConsentDialog } from './DeferredWalletTransferConsentDialog';
-import { DvaModal } from './DvaModal';
 
 type CryptoSelector = ComponentProps<typeof DeferredCryptoSelectorModal>;
 type CryptoPayment = Omit<
-  ComponentProps<typeof CryptoPaymentModal>,
+  ComponentProps<typeof DeferredCryptoPaymentModal>,
   'copiedText' | 'onCopyToClipboard' | 'onCloseConfirm'
 >;
 type WalletConsent = ComponentProps<typeof DeferredWalletTransferConsentDialog>;
@@ -19,7 +19,7 @@ type WalletFunding = Omit<
   'copiedText' | 'onCopy'
 >;
 type Dva = Omit<
-  ComponentProps<typeof DvaModal>,
+  ComponentProps<typeof DeferredDvaModal>,
   'copiedText' | 'onCopyToClipboard'
 >;
 
@@ -45,7 +45,7 @@ export function CheckoutPaymentOverlays({
     <>
       {cryptoSelector && <DeferredCryptoSelectorModal {...cryptoSelector} />}
       {cryptoPayment && (
-        <CryptoPaymentModal
+        <DeferredCryptoPaymentModal
           {...cryptoPayment}
           copiedText={copiedText}
           onCopyToClipboard={copyToClipboard}
@@ -68,7 +68,7 @@ export function CheckoutPaymentOverlays({
         />
       )}
       {dva && (
-        <DvaModal
+        <DeferredDvaModal
           {...dva}
           copiedText={copiedText}
           onCopyToClipboard={copyToClipboard}

@@ -101,3 +101,153 @@ it('bounds the parent-origin matrix before dispatching work', async () => {
   ).rejects.toThrow('BUILD_FAILED');
   expect(input.execute).not.toHaveBeenCalled();
 });
+
+it('shares a pilot browser per origin and engine while verifying both independent width results', async () => {
+  const input = fixture();
+  const single = await input.execute();
+  const execute = vi.fn(async () => ({
+    ...single,
+    output: {
+      captures: [390, 1440].map((width) => ({ ...single.output, width })),
+    },
+  }));
+  const proofs = await qualifyBuildRender({
+    ...input,
+    execute,
+    pairWidths: true,
+  });
+  expect(execute).toHaveBeenCalledTimes(6);
+  expect(proofs).toHaveLength(12);
+  expect(input.readCandidate).toHaveBeenCalledTimes(12);
+  expect(execute).toHaveBeenCalledWith(
+    'capture',
+    expect.objectContaining({ pairWidths: true, verificationOnly: true })
+  );
+});
+it('rejects duplicate, missing or corrupt desktop proof in a pair', async () => {
+  const input = fixture();
+  const single = await input.execute();
+  const mobile = { ...single.output, width: 390 };
+  for (const captures of [
+    [mobile],
+    [mobile, mobile],
+    [mobile, { ...mobile, width: 1440, engine: 'webkit' }],
+    [mobile, { ...mobile, width: 1440, screenshot: '' }],
+  ]) {
+    const execute = async () => ({ ...single, output: { captures } });
+    await expect(
+      qualifyBuildRender({ ...input, execute, pairWidths: true })
+    ).rejects.toThrow('BUILD_FAILED');
+  }
+});
+it('recognizes the old single-frame runner and still executes all twelve captures', async () => {
+  const f = fixture();
+  const proof = await qualifyBuildRender({ ...f, pairWidths: true });
+  expect(proof).toHaveLength(12);
+  expect(f.execute).toHaveBeenCalledTimes(12);
+  expect(f.execute).toHaveBeenNthCalledWith(
+    1,
+    'capture',
+    expect.objectContaining({ width: 390, pairWidths: true })
+  );
+  expect(f.execute).toHaveBeenNthCalledWith(
+    2,
+    'capture',
+    expect.objectContaining({ width: 1440 })
+  );
+  expect(f.execute).not.toHaveBeenLastCalledWith(
+    'capture',
+    expect.objectContaining({ pairWidths: true })
+  );
+  expect(f.readCandidate).toHaveBeenCalledTimes(12);
+});
+
+it('falls back only for the engine and origin returning an old single capture', async () => {
+  const f = fixture();
+  const single = await f.execute();
+  let count = 0;
+  const execute = vi.fn(async () => {
+    if (++count <= 2) return single;
+    return {
+      ...single,
+      output: {
+        captures: [390, 1440].map((width) => ({ ...single.output, width })),
+      },
+    };
+  });
+  const proof = await qualifyBuildRender({ ...f, execute, pairWidths: true });
+  expect(execute).toHaveBeenCalledTimes(7);
+  expect(execute).toHaveBeenNthCalledWith(
+    3,
+    'capture',
+    expect.objectContaining({ engine: 'firefox', pairWidths: true })
+  );
+  expect(execute).toHaveBeenNthCalledWith(
+    5,
+    'capture',
+    expect.objectContaining({
+      engine: 'chromium',
+      hostOrigin: f.hostOrigins[1],
+      pairWidths: true,
+    })
+  );
+  expect(proof).toHaveLength(12);
+  expect(f.readCandidate).toHaveBeenCalledTimes(12);
+});
+it('accepts legacy metadata only when it matches the requested capture', async () => {
+  const f = fixture();
+  const single = await f.execute();
+  for (const extra of [
+    { width: 1440 },
+    { engine: 'webkit' },
+    { captures: null },
+  ]) {
+    const execute = async () => ({
+      ...single,
+      output: { ...single.output, ...extra },
+    });
+    await expect(
+      qualifyBuildRender({ ...f, execute, pairWidths: true })
+    ).rejects.toThrow('BUILD_FAILED');
+  }
+  const execute = vi.fn(async () => ({
+    ...single,
+    output: { ...single.output, elapsedMs: 1 },
+  }));
+  expect(
+    await qualifyBuildRender({ ...f, execute, pairWidths: true })
+  ).toHaveLength(12);
+});
+
+it('checks twelve frames in three pilot jobs and rejects an incorrectly bound second origin', async () => {
+  const f = fixture();
+  const single = await f.execute();
+  let wrong = false;
+  const execute = vi.fn(async (_kind: string, payload: unknown) => {
+    const { engine, secondHostOrigin } = payload as {
+      engine: string;
+      secondHostOrigin?: string;
+    };
+    expect(secondHostOrigin).toBe(f.hostOrigins[1]);
+    return {
+      ...single,
+      output: {
+        originPairs: f.hostOrigins.map((hostOrigin) => ({
+          hostOrigin: wrong ? f.hostOrigins[0] : hostOrigin,
+          captures: [390, 1440].map((width) => ({
+            ...single.output,
+            width,
+            engine,
+          })),
+        })),
+      },
+    };
+  });
+  const input = { ...f, execute, pairWidths: true };
+  const proofs = await qualifyBuildRender(input);
+  expect(execute).toHaveBeenCalledTimes(3);
+  expect(proofs).toHaveLength(12);
+  expect(f.readCandidate).toHaveBeenCalledTimes(12);
+  wrong = true;
+  await expect(qualifyBuildRender(input)).rejects.toThrow('BUILD_FAILED');
+});

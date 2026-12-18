@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as compareIndexabilityPolicy from '@/lib/storefront-compare/compare-indexability-policy';
 
+vi.mock('./get-published-storefront-comparison-revision', () => ({
+  getPublishedStorefrontComparisonRevision: async () => '73',
+}));
+
+const { cacheLife } = vi.hoisted(() => ({ cacheLife: vi.fn() }));
+vi.mock('next/cache', () => ({ cacheLife, cacheTag: vi.fn() }));
+
 const mockGetMerchantByIdentifier = vi.fn();
 const mockGetCachedProductWithDetails = vi.fn();
 const mockGetCachedCompareCategoryInventory = vi.fn();
@@ -68,7 +75,17 @@ describe('loadComparePage unapproved product route', () => {
     });
 
     expect(result).toBeNull();
+    expect(cacheLife).toHaveBeenCalledWith({
+      stale: 30,
+      revalidate: 60,
+      expire: 300,
+    });
     expect(mockGetCachedProductWithDetails).not.toHaveBeenCalled();
+    // Only a manifest cache miss reads inventory. Rejected URLs never need
+    // a second unversioned full category projection in the page model.
+    expect(
+      mockGetCachedCompareCategoryInventory
+    ).toHaveBeenCalledExactlyOnceWith('merchant-1', 'smartphones', '73');
     // The maintained manifest needs one curated graph. Repeating it in the
     // page model after that manifest has rejected the route is redundant.
     expect(curatedGraphSpy).toHaveBeenCalledTimes(1);

@@ -127,6 +127,7 @@ async function loadBrowseRows(merchantId: string, supabase: SupabaseClient, filt
   // case per the database locale and strand genuine matches past the cap).
   // Intent-level excluded types ride along for the same reason: hydration
   // rejects them, so admitting them would strand valid rows past the cap.
+  const browseActivePublishedIds = new Set<string>();
   const fetchPage = async (limit: number, offset: number) => {
     const { data, error } = await supabase.rpc('search_products_browse', {
       p_merchant_id: merchantId,
@@ -139,19 +140,36 @@ async function loadBrowseRows(merchantId: string, supabase: SupabaseClient, filt
       p_offset: offset,
     });
     if (error) throw error;
-    return toMcpSearchProductRows(data);
+    const rawRows = toMcpSearchProductRows(data);
+    // `public.search_products_browse` enforces `WHERE p.status = 'active'` and
+    // `(m.is_published OR m.is_platform_admin)` in SQL and omits `status` from
+    // `RETURNS TABLE`; reject any non-active status defensively and normalize
+    // admitted rows to `status: 'active'`.
+    const activeRows = rawRows.flatMap((row) => {
+      if (
+        row.status != null &&
+        (typeof row.status !== 'string' ||
+          row.status.trim().toLowerCase() !== 'active')
+      ) {
+        return [];
+      }
+      browseActivePublishedIds.add(row.id);
+      return [{ ...row, status: 'active' as const }];
+    });
+    return { activeRows, rawCount: rawRows.length };
   };
   const products: McpSearchProductRow[] = [];
   try {
     for (let offset = 0; offset < MAX_LEXICAL_CANDIDATES; offset += LEXICAL_PAGE_SIZE) {
-      const rows = await fetchPage(LEXICAL_PAGE_SIZE, offset);
-      products.push(...rows);
-      if (rows.length < LEXICAL_PAGE_SIZE) return { products, truncated: false };
+      const { activeRows, rawCount } = await fetchPage(LEXICAL_PAGE_SIZE, offset);
+      products.push(...activeRows);
+      if (rawCount < LEXICAL_PAGE_SIZE)
+        return { browseActivePublishedIds, products, truncated: false };
     }
     const next = await fetchPage(1, MAX_LEXICAL_CANDIDATES);
-    return { products, truncated: next.length > 0 };
+    return { browseActivePublishedIds, products, truncated: next.rawCount > 0 };
   } catch {
-    return { products, truncated: true };
+    return { browseActivePublishedIds, products, truncated: true };
   }
 }
 
@@ -183,13 +201,14 @@ export async function loadStructuredDiscoveryCandidates({
   supabase,
   semanticSearch,
 }: LoadStructuredDiscoveryCandidatesInput): Promise<{
+  browseActivePublishedIds?: ReadonlySet<string>;
   products: McpSearchProductRow[];
   truncated: boolean;
   semanticUnavailable: boolean;
 }> {
   if (!query && (!factQuery || factQuery === '(a & !a)')) {
     const result = await loadBrowseRows(merchantId, supabase, { brand, category, condition, sort, excludedTypes: intent?.excluded_product_types });
-    return { products: result.products, truncated: result.truncated, semanticUnavailable: false };
+    return { browseActivePublishedIds: result.browseActivePublishedIds, products: result.products, truncated: result.truncated, semanticUnavailable: false };
   }
 
   // Model-only callers may omit both retrieval keywords and manufacturer.

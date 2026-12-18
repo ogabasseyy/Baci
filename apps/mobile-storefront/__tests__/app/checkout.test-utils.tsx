@@ -118,6 +118,7 @@ jest.mock('expo-router', () => ({
   Stack: {
     Screen: () => null,
   },
+  useLocalSearchParams: () => ({}),
   router: {
     back: (...args: unknown[]) => mockRouterBack(...args),
     push: (...args: unknown[]) => mockRouterPush(...args),
@@ -208,6 +209,13 @@ jest.mock('@/hooks/use-wallet', () => ({
         balance: 0,
       },
     },
+    // Live readers the real hook always provides (submit-time re-check).
+    getWalletError: () => null,
+    getWalletVerdict: () => ({
+      walletIsStoreCredit: false,
+      walletPrimaryUnknown: false,
+    }),
+    isFetchingNow: () => false,
   }),
 }));
 

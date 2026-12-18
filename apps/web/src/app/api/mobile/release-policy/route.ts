@@ -7,7 +7,7 @@ import {
   readMobileUpdateMessage,
   readMobileUpdatesEnabled,
 } from '@/lib/mobile-update-gate';
-import { createClient } from '@/lib/supabase/server';
+import { createPublicClient } from '@/lib/supabase/public';
 import { mobileReleasePolicyQuerySchema } from '@/schemas/mobile-release-policy';
 
 const NO_STORE_HEADERS = {
@@ -65,9 +65,11 @@ export async function GET(request: NextRequest) {
   );
   // DB-first (the store's actual live build, kept current by the live-build
   // reconciler), falling back to the LATEST_BUILD env var. The table has an
-  // explicit public RLS read policy, so this public route must use the
-  // request-scoped server client instead of a service-role fallback.
-  const supabase = await createClient();
+  // explicit public RLS read policy, so use the stateless public client to
+  // avoid reading auth cookies or triggering stale refresh-token errors.
+  const supabase = createPublicClient({
+    clientInfo: 'baci-web-mobile-release-policy',
+  });
   const latestNativeBuild = await readLatestLiveBuild(app, platform, supabase);
   const installedBuild = parseBuildNumber(buildNumber);
   const storeUrl = readMobilePlatformEnv(app, platform, 'STORE_URL');

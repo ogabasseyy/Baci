@@ -48,11 +48,13 @@ vi.mock('@/lib/get-merchant-for-api-request', () => ({
 // Supabase mock setup
 const mockGetUser = vi.fn();
 const mockFrom = vi.fn();
+const mockRpc = vi.fn();
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(() => ({
     auth: { getUser: mockGetUser },
     from: mockFrom,
+    rpc: mockRpc,
   })),
 }));
 
@@ -235,6 +237,7 @@ function setupMocks(overrides?: {
 describe('resendOrderConfirmation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockRpc.mockResolvedValue({ data: null, error: null });
     mockGetUser.mockResolvedValue({
       data: { user: { id: 'admin-user' } },
       error: null,
@@ -295,6 +298,38 @@ describe('resendOrderConfirmation', () => {
     expect(result.success).toBe(true);
     expect(result.message).toBe('Order confirmation email sent successfully');
     expect(mockSendEmail).toHaveBeenCalledOnce();
+  });
+
+  it('routes amended mobile app orders away from the original confirmation email', async () => {
+    setupMocks({ order: { ...mockOrder, source: 'mobile_app' } });
+    mockRpc.mockResolvedValueOnce({
+      data: {
+        amendment: {
+          state: 'settled',
+          holdFulfillment: false,
+          balanceDueMinor: 0,
+          refundOwedMinor: 0,
+          documentId: null,
+          documentNumber: 1,
+        },
+        documentNumber: 1,
+        inputs: {
+          order: { total: 10_500, subtotal: 10_000, amount_paid: 10_500 },
+          items: [],
+        },
+      },
+      error: null,
+    });
+    const result = await resendOrderConfirmation(ORDER_ID);
+    expect(mockRpc).toHaveBeenCalledWith('read_paid_order_amendment_document', {
+      p_order_id: ORDER_ID,
+      p_version: 'current',
+    });
+    expect(result).toEqual({
+      success: false,
+      message: 'Order changes are sent with the current order update.',
+    });
+    expect(mockSendEmail).not.toHaveBeenCalled();
   });
 
   it('passes merchantTin and merchantRcNumber to email template', async () => {

@@ -23,9 +23,14 @@ export interface TrustFormValues {
   transitDaysMax: string;
   shippingFeeType: string;
   warrantySummary: string;
+  showWarrantyPolicyOnReceipts: boolean;
+  showReturnPolicyOnReceipts: boolean;
 }
 
-export type TrustFieldName = keyof TrustFormValues;
+export type TrustFieldName = Exclude<
+  keyof TrustFormValues,
+  'showWarrantyPolicyOnReceipts' | 'showReturnPolicyOnReceipts'
+>;
 
 export const INTEGER_FIELD_NAMES: TrustFieldName[] = [
   'foundedYear',
@@ -88,6 +93,9 @@ export function createTrustFormValues(
     transitDaysMax: toInputString(profile?.shipping_policy?.transit_days_max),
     shippingFeeType: profile?.shipping_policy?.shipping_fee_type ?? '',
     warrantySummary: profile?.warranty_policy?.summary ?? '',
+    showWarrantyPolicyOnReceipts:
+      profile?.receipt_policy_links?.warranty === true,
+    showReturnPolicyOnReceipts: profile?.receipt_policy_links?.returns === true,
   };
 }
 
@@ -95,6 +103,10 @@ export function buildTrustProfile(
   values: TrustFormValues
 ): MerchantTrustProfileDraft {
   return {
+    receipt_policy_links: {
+      warranty: values.showWarrantyPolicyOnReceipts,
+      returns: values.showReturnPolicyOnReceipts,
+    },
     founded_year: normalizeInteger(values.foundedYear),
     customer_service: {
       whatsapp_number: normalizeString(values.whatsappNumber),

@@ -200,6 +200,7 @@ describe('GET /api/storefront/orders', () => {
           is_credit_order: false,
           shipping_provider: 'GIGL',
           payment_method: 'card',
+          billing_company_name: null,
           virtual_account: null,
           balance: 0,
           current_document_kind: 'receipt',

@@ -15,6 +15,7 @@ import { getEffectiveStock } from '@/lib/product-stock';
 import type { Product } from '@/lib/products';
 import { getProductUrl } from '@/lib/seo-utils';
 import { cn } from '@/lib/utils';
+import { ProductRailPrice } from './product-rail-price';
 import { resolvePriceRangeTitle } from './resolve-price-range-title';
 import { useViewportActivation } from './use-viewport-activation';
 
@@ -301,19 +302,11 @@ export function PriceRangeProducts({
                       </p>
                     )}
                     <div className="flex items-center justify-between mt-2">
-                      <div>
-                        <p
-                          className="font-bold text-sm"
-                          style={{ color: 'var(--store-primary)' }}
-                        >
-                          {formatCurrency(p.price)}
-                        </p>
-                        {p.compare_at_price && p.compare_at_price > p.price && (
-                          <p className="text-xs text-muted-foreground line-through">
-                            {formatCurrency(p.compare_at_price)}
-                          </p>
-                        )}
-                      </div>
+                      <ProductRailPrice
+                        compareAtPrice={p.compare_at_price}
+                        formatPrice={formatCurrency}
+                        price={p.price}
+                      />
                       <ThemedButton
                         colorRole="primary"
                         size="sm"

@@ -1,3 +1,6 @@
+import { metaRepairFeed } from '@/config/meta-repair-feed';
+import { normalizeCurrencyCode } from '@/lib/payments/normalize-currency-code';
+import { buildRepairQuoteFeedLink } from './repair-quote-link';
 import type { RepairFeedItem } from './repairs-feed-data';
 
 export interface AgentRepairsFeedMerchant {
@@ -17,6 +20,7 @@ export interface AgentRepairsFeedEntry {
   price: number;
   price_currency: string;
   is_from_price: boolean;
+  part_quality?: string;
   availability: 'in_stock';
   link: string;
   image_link?: string;
@@ -25,42 +29,45 @@ export interface AgentRepairsFeedEntry {
   related_product_id?: string;
 }
 
-const REPAIRS_FEED_UTM_QUERY =
-  'utm_source=agent&utm_medium=feed&utm_campaign=repairs_catalog';
-
-function buildDeviceLink(baseUrl: string, deviceSlug: string): string {
-  const normalizedBaseUrl = baseUrl.replace(/\/+$/, '');
-  return `${normalizedBaseUrl}/repairs/${deviceSlug}?${REPAIRS_FEED_UTM_QUERY}`;
-}
-
-function buildTitle(item: RepairFeedItem): string {
-  return `${item.deviceBrand} ${item.deviceModel} ${item.serviceTypeName}`.trim();
-}
-
 function buildEntry(
   item: RepairFeedItem,
   merchant: AgentRepairsFeedMerchant,
   baseUrl: string
 ): AgentRepairsFeedEntry {
-  const currency = merchant.payout_currency || 'NGN';
+  const currency = normalizeCurrencyCode(merchant.payout_currency) || 'NGN';
   const imageLink =
     item.productImageUrl || item.deviceImageUrl || merchant.logo_url || null;
+  const partQuality = item.partQuality?.trim();
+  const description = item.description?.trim();
+  const deviceBrand = item.deviceBrand.trim();
+  const deviceModel = item.deviceModel.trim();
+  const serviceType = item.serviceTypeName.trim();
+  const device = [deviceBrand, deviceModel].filter(Boolean).join(' ');
+  const service = [device, serviceType].filter(Boolean).join(' ');
 
   return {
     id: item.quoteId,
     type: 'repair_service',
-    title: buildTitle(item),
-    service_type: item.serviceTypeName,
-    device: `${item.deviceBrand} ${item.deviceModel}`.trim(),
-    device_brand: item.deviceBrand,
-    device_model: item.deviceModel,
+    title: [service, partQuality]
+      .filter(Boolean)
+      .join(metaRepairFeed.gradeSeparator),
+    service_type: serviceType,
+    device,
+    device_brand: deviceBrand,
+    device_model: deviceModel,
     price: item.price,
     price_currency: currency,
     is_from_price: item.isFromPrice,
+    ...(partQuality ? { part_quality: partQuality } : {}),
     availability: 'in_stock',
-    link: buildDeviceLink(baseUrl, item.deviceSlug),
+    link: buildRepairQuoteFeedLink(
+      baseUrl,
+      item.deviceSlug,
+      item.quoteId,
+      'agent'
+    ),
     ...(imageLink ? { image_link: imageLink } : {}),
-    ...(item.description ? { description: item.description } : {}),
+    ...(description ? { description } : {}),
     merchant_name: merchant.business_name,
     ...(item.productId ? { related_product_id: item.productId } : {}),
   };

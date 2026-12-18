@@ -8,10 +8,11 @@ import type { CheckoutPrizeSimulation } from './checkout-prize-simulation.types'
 export function useCheckoutDisplayCart(
   prizeSimulation?: CheckoutPrizeSimulation
 ) {
-  const { cartItems, clearCart } = useCartStore(
+  const { cartItems, clearCart, removeItem } = useCartStore(
     useShallow((state) => ({
       cartItems: state.items,
       clearCart: state.clearCart,
+      removeItem: state.removeItem,
     }))
   );
 
@@ -37,18 +38,29 @@ export function useCheckoutDisplayCart(
       /* Keep the visible cart; submission remains blocked until hydration. */
     }
   }
-  const sanitizedItems = reviewedItems.map((item) =>
-    item.negotiationStatus === 'accepted' || item.negotiatedPrice === undefined
-      ? item
-      : { ...item, negotiatedPrice: undefined }
-  );
-  const reviewedSubtotal = sanitizedItems.reduce(
-    (sum, item) => sum + getCartItemEffectivePrice(item) * (item.quantity ?? 1),
-    0
-  );
+  const sanitize = (list: typeof cartItems) =>
+    list.map((item) =>
+      item.negotiationStatus === 'accepted' ||
+      item.negotiatedPrice === undefined
+        ? item
+        : { ...item, negotiatedPrice: undefined }
+    );
+  const sanitizedFullItems = sanitize(cartItems);
+  const sanitizedItems = sanitize(reviewedItems);
+  const computeSubtotal = (list: typeof cartItems) =>
+    list.reduce(
+      (sum, item) =>
+        sum + getCartItemEffectivePrice(item) * (item.quantity ?? 1),
+      0
+    );
+  const reviewedSubtotal = computeSubtotal(sanitizedItems);
+  const fullSubtotal = computeSubtotal(sanitizedFullItems);
   return {
     clearCart,
+    removeItem,
     items: prizeSimulation ? [prizeSimulation.item] : sanitizedItems,
+    fullItems: prizeSimulation ? [prizeSimulation.item] : sanitizedFullItems,
     subtotal: prizeSimulation ? 0 : reviewedSubtotal,
+    fullSubtotal: prizeSimulation ? 0 : fullSubtotal,
   };
 }

@@ -1,4 +1,4 @@
-import type { ModelMessage } from 'ai';
+import type { ModelMessage, StopCondition, ToolSet } from 'ai';
 import {
   type ChainTextResult,
   generateTextWithChain,
@@ -12,6 +12,7 @@ import { createAiSdkAgenticChatTools } from './chat-tool-runtime';
 import { createChatPresentationEventCollector } from './create-chat-presentation-event-collector';
 
 const GEMINI_PROVIDER_PREFIX = 'google:';
+const MAX_AGENTIC_CHAT_STEPS = 5;
 /**
  * One provider attempt's budget inside the chain. The chat route holds back
  * this much from the first-choice stages so the fallback keeps one full
@@ -48,6 +49,7 @@ interface AgenticChatProviderResult extends ChainTextResult {
 export async function runChatProviderChain({
   abortSignal,
   agenticCheckoutEnabled,
+  cartCardsEnabled = true,
   currency,
   merchantName,
   messages,
@@ -56,6 +58,7 @@ export async function runChatProviderChain({
 }: {
   abortSignal: AbortSignal;
   agenticCheckoutEnabled: boolean;
+  cartCardsEnabled?: boolean;
   currency: CurrencyConfig;
   merchantName: string;
   messages: ModelMessage[];
@@ -74,7 +77,7 @@ export async function runChatProviderChain({
     const collector = createChatPresentationEventCollector();
     presentationCollector = collector;
     presentationProviderName = providerName;
-    return createAiSdkAgenticChatTools(sessionId, {
+    const tools = createAiSdkAgenticChatTools(sessionId, {
       agenticCheckoutEnabled,
       onSideEffect: () => {
         sideEffectExecuted = true;
@@ -83,6 +86,9 @@ export async function runChatProviderChain({
         collector.capture(toolName, toolResult, context);
       },
     });
+    if (cartCardsEnabled) return tools;
+    const { addToCart: _addToCart, ...catalogTools } = tools;
+    return catalogTools;
   };
 
   const providerChain = getTextProviderChain();
@@ -150,8 +156,13 @@ export async function runChatProviderChain({
       overallTimeoutMs: remainingTimeoutMs(),
       perProviderTimeoutMs: GEMINI_PROVIDER_TIMEOUT_MS,
       shouldStopWalk: () => sideEffectExecuted,
+      stopWhen: (({ steps }) =>
+        sideEffectExecuted ||
+        steps.length >=
+          MAX_AGENTIC_CHAT_STEPS) satisfies StopCondition<ToolSet>,
       system: buildAgenticSystemPrompt(merchantName, {
         checkoutEnabled: agenticCheckoutEnabled,
+        cartCardsEnabled,
         currency,
       }),
       createToolsForAttempt,

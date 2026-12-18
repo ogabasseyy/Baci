@@ -8,6 +8,7 @@ import {
   readStepNames,
   readWorkflowTriggers,
   releaseTriggerFailures,
+  restoredReleaseTriggerFailures,
   shipsStorefront,
 } from './storefront-release-gate-workflows.mjs';
 
@@ -95,6 +96,38 @@ test('release workflows must keep the owner tag and manual dispatch, and add no 
   const scheduled = GATED_RELEASE.replace('  workflow_dispatch:', "  schedule:\n    - cron: '0 0 * * *'\n  workflow_dispatch:");
   assert.match(releaseTriggerFailures('ios', scheduled, ['v*-storefront-ios']).join('\n'), /found: push, schedule, workflow_dispatch\)/);
   assert.match(releaseTriggerFailures('ios', 'on: push\n', ['v*-storefront-ios'])[0], /^ios must declare on: as a block mapping$/);
+});
+
+test('restored release workflows assert main branch, storefront paths, owner tag, and manual dispatch', () => {
+  const restored = `on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/mobile-storefront/**'
+      - 'packages/shared/**'
+      - 'package.json'
+      - 'pnpm-workspace.yaml'
+      - '.npmrc'
+      - 'patches/**'
+      - 'pnpm-lock.yaml'
+    tags:
+      - 'v*-storefront-ios'
+  workflow_dispatch:
+`;
+  assert.deepEqual(restoredReleaseTriggerFailures('ios', restored, ['v*-storefront-ios']), []);
+  assert.match(
+    restoredReleaseTriggerFailures('ios', GATED_RELEASE, ['v*-storefront-ios']).join('\n'),
+    /must target branches: \[main\]/
+  );
+  const missingPaths = restored.replace(
+    "    paths:\n      - 'apps/mobile-storefront/**'\n      - 'packages/shared/**'\n      - 'package.json'\n      - 'pnpm-workspace.yaml'\n      - '.npmrc'\n      - 'patches/**'\n      - 'pnpm-lock.yaml'\n",
+    ''
+  );
+  assert.match(
+    restoredReleaseTriggerFailures('ios', missingPaths, ['v*-storefront-ios']).join('\n'),
+    /must include restored storefront paths/
+  );
 });
 
 test('dispatch-only workflows accept nothing but workflow_dispatch', () => {

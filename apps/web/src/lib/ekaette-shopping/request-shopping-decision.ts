@@ -1,0 +1,51 @@
+import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
+import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { admitPaidPhoneShopping } from './admit-paid-phone-shopping';
+import { planShoppingTurn } from './plan-shopping-turn';
+
+import { preparePhoneSearch } from './prepare-phone-search';
+export async function requestShoppingDecision(input: {
+  prefetchPublicModels?: boolean;
+  santaPhase?: 'coming' | 'wishes';
+  tenant: AgenticChatTenant;
+  messages: OgabasseyChatTurn[];
+  prior?: ShoppingState;
+  deadlineMs: number;
+  signal: AbortSignal;
+}) {
+  const { tenant, messages, prior, deadlineMs, signal } = input;
+  const admitted =
+    !signal.aborted &&
+    deadlineMs - Date.now() > 5000 &&
+    (await admitPaidPhoneShopping(tenant.merchantId));
+  const latest = messages.at(-1);
+  const search =
+    input.prefetchPublicModels &&
+    admitted &&
+    !signal.aborted &&
+    !prior &&
+    latest?.role === 'user' &&
+    messages.length === 1
+      ? preparePhoneSearch(tenant, signal, latest.content)
+      : undefined;
+  const plan =
+    admitted && !signal.aborted
+      ? await planShoppingTurn({
+          currency: tenant.currencyCode,
+          santaPhase: input.santaPhase,
+          messages,
+          prior,
+          signal,
+          timeoutMs: Math.min(
+            6000,
+            Math.max(0, deadlineMs - Date.now() - 4500)
+          ),
+        })
+      : null;
+  return {
+    admitted,
+    ...(search ? { search } : {}),
+    plan: signal.aborted || Date.now() >= deadlineMs ? null : plan,
+  };
+}

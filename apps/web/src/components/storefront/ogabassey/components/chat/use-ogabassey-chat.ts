@@ -1,5 +1,6 @@
 'use client';
 
+import {useSupportChannel} from './use-support-channel';
 import { isSantaGrantedPriceWithinCeiling } from '@baci/shared/lib';
 import { useEffect, useRef, useState } from 'react';
 import { useCart } from '@/hooks/cart';
@@ -10,43 +11,43 @@ import {
   parseSantaActions,
   stripSantaActions,
 } from '@/components/storefront/santa-chat/types';
-import type { ChatMessage, SantaCartAction } from './types';
-import { PROACTIVE_MESSAGES } from './types';
+import type { ChatCopyOptions, ChatMessage, SantaCartAction } from './types';
+import {
+  PROACTIVE_MESSAGES,
+  resolveChatErrorFallback,
+  resolveChatGreeting,
+} from './types';
+import { useDirectChatChoices } from './use-direct-chat-choices';
 import { requestOgabasseyChatReply } from './request-ogabassey-chat-reply';
 import { santaProductLookupResponseSchema } from '@/schemas/santa-product-lookup';
 
-interface UseOgabasseyChat {
-  isOpen: boolean;
-  setIsOpen: (open: boolean) => void;
-  messages: ChatMessage[];
-  input: string;
-  setInput: (value: string) => void;
-  isLoading: boolean;
-  proactiveMsg: string | null;
-  setProactiveMsg: (msg: string | null) => void;
-  messagesEndRef: React.RefObject<HTMLDivElement | null>;
-  handleSend: (messageText: string) => Promise<void>;
-  handleSubmit: (e: React.FormEvent) => void;
-  handleAddSantaWishToCart: (messageIndex: number, actionIndex?: number) => void;
-}
+export type UseOgabasseyChatOptions = ChatCopyOptions & { owner?: string };
 
 export function useOgabasseyChat({
+  owner = 'guest',
   isSanta,
   storefrontSlug,
-}: {
-  isSanta: boolean;
-  storefrontSlug?: string;
-}): UseOgabasseyChat {
+  merchantName,
+  assistantName,
+  greeting,
+  errorFallback,
+}: UseOgabasseyChatOptions) {
   const { addToCart, applyNegotiatedPrice, setIsCartOpen, setMerchantSlug } =
     useCart();
 
   const [isOpen, setIsOpenState] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const { choose, takeHistory } = useDirectChatChoices(setMessages);
   const [input, setInput] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [sending, setIsLoading] = useState(false);
   const [proactiveMsg, setProactiveMsg] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const pendingSantaActions = useRef(new Set<string>());
+
+  const {channel,restoring,supportOffline,leaveSupport} = useSupportChannel({
+    storefrontSlug,owner,isOpen,isSanta,setInput,setMessages,
+  });
+  const isLoading = sending || restoring;
 
   // Proactive Nudge Logic
   useEffect(() => {
@@ -60,13 +61,10 @@ export function useOgabasseyChat({
     return () => clearTimeout(timer);
   }, []);
 
-  // Scroll to bottom when messages change
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    messagesEndRef.current?.scrollIntoView({ block: 'nearest' });
   }, [messages]);
 
-  // Opening the chat is a user event: hide the proactive nudge and seed the
-  // welcome message here instead of reacting to `isOpen` in effects.
   const setIsOpen = (open: boolean) => {
     if (open) {
       setProactiveMsg(null);
@@ -76,9 +74,14 @@ export function useOgabasseyChat({
           : [
               {
                 role: 'model',
-                text: isSanta
-                  ? 'Ho ho ho! How can Santa AI help you today?'
-                  : 'Hello! How can I help you today?',
+                localGreeting: true,
+                text: resolveChatGreeting({
+                  isSanta,
+                  storefrontSlug,
+                  merchantName,
+                  assistantName,
+                  greeting,
+                }),
               },
             ]
       );
@@ -93,9 +96,8 @@ export function useOgabasseyChat({
   const handleSend = async (messageText: string) => {
     if (!messageText.trim() || isLoading) return;
 
-    const newMessage: ChatMessage = { role: 'user', text: messageText };
-    // Capture history before state update to avoid duplication in concurrent renders
-    const history = messagesRef.current;
+    const newMessage: ChatMessage = { role: 'user', text: messageText, ...(channel?.active() ? { supportOnly: true } : {}) };
+    const history = takeHistory(messagesRef.current).filter((turn) => !turn.supportOnly);
     setMessages((prev) => [...prev, newMessage]);
     setInput('');
     setIsLoading(true);
@@ -105,7 +107,8 @@ export function useOgabasseyChat({
         isSanta,
         history,
         messageText,
-        storefrontSlug
+        storefrontSlug,
+        isSanta ? undefined : channel
       );
 
       // Check if Santa granted wishes (parse every ACTION directive).
@@ -130,8 +133,10 @@ export function useOgabasseyChat({
           role: 'model',
           text: displayText,
           santaActions,
+          ...(newMessage.supportOnly || channel?.active() ? { supportOnly: true } : {}),
           ...(aiReply.events.length > 0 ? { uiEvents: aiReply.events } : {}),
           ...(aiReply.action ? { orderAction: aiReply.action } : {}),
+          ...(aiReply.shoppingState ? { shoppingState: aiReply.shoppingState } : {}),
           ...(aiReply.merchantSlug
             ? { merchantSlug: aiReply.merchantSlug }
             : {}),
@@ -143,9 +148,8 @@ export function useOgabasseyChat({
         ...prev,
         {
           role: 'model',
-          text: isSanta
-            ? "Ho ho ho! Santa's workshop is a bit busy right now. Please try again!"
-            : "I'm having trouble connecting right now. Please try again later.",
+          requestFailed: true,
+          text: resolveChatErrorFallback({ isSanta, errorFallback }),
         },
       ]);
     }
@@ -274,8 +278,10 @@ export function useOgabasseyChat({
     isOpen,
     setIsOpen,
     messages,
+    choose,
     input,
     setInput,
+    supportOffline,leaveSupport,
     isLoading,
     proactiveMsg,
     setProactiveMsg,

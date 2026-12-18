@@ -50,7 +50,6 @@ export function useCartCheckoutIdentityRecovery(
     setResumeCheckoutAfterAuth(true);
     resumeExpiryRef.current = setTimeout(() => {
       resumeExpiryRef.current = null;
-      if (isAuthenticatedRef.current && !isRouteFocusedRef.current) return;
       setResumeCheckoutAfterAuth(false);
       if (isRouteFocusedRef.current) {
         Alert.alert(

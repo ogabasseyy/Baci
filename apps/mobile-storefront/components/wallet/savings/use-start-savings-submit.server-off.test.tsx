@@ -51,16 +51,30 @@ describe('server keeps PiggyVest off', () => {
     expect(checkPiggyvestPrimarySavingsStatus).not.toHaveBeenCalled();
   });
 
-  it('opens the wallet top-up screen for funding', () => {
-    const input = createInput({ activeMerchantId: SERVER_OFF_MERCHANT_ID });
+  it.each([
+    { santaTargetPercent: undefined, returnTo: '/wallet/savings/start' },
+    {
+      santaTargetPercent: 90,
+      returnTo: '/wallet/savings/start?santaTarget=90',
+    },
+    { santaTargetPercent: 91, returnTo: '/wallet/savings/santa' },
+  ])('opens wallet top-up with $returnTo as the destination', ({
+    santaTargetPercent,
+    returnTo,
+  }) => {
+    const input = createInput({
+      activeMerchantId: SERVER_OFF_MERCHANT_ID,
+      santaTargetPercent,
+    });
     const { result } = renderHook(() => useStartSavingsSubmit(input as never));
     result.current.openWalletFundingScreen();
+    expect(input.setShowTransferModal).toHaveBeenCalledWith(false);
     expect(router.push).toHaveBeenCalledWith(
       expect.objectContaining({
         pathname: '/wallet',
         params: expect.objectContaining({
           action: 'fund',
-          returnTo: '/wallet/savings/start',
+          returnTo,
         }),
       })
     );

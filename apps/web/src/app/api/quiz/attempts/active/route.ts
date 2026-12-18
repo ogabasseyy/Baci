@@ -14,10 +14,14 @@ import {
 } from '@/app/api/quiz/_shared/route-auth';
 import { logger } from '@/lib/logger';
 import { resolveQuizDevice } from '@/lib/quiz/quiz-device-hash';
+import { readQuizManifestAttempt } from '@/lib/quiz/read-quiz-manifest-attempt';
 import { quizActiveAttemptQuerySchema } from '@/schemas/quiz';
+import { quizManifestLeaderboardReaderSchema } from '@/schemas/quiz-leaderboard';
 
 export async function GET(request: NextRequest) {
-  const auth = await requireQuizUser(request);
+  // Resume acts on the live attempt (it can record a timed-out question), so
+  // like answers it re-checks the session at most once a minute per token.
+  const auth = await requireQuizUser(request, { requireRecentSession: true });
   if (auth.response) return auth.response;
 
   const contractResponse = requireQuizV2Contract(request);
@@ -55,6 +59,31 @@ export async function GET(request: NextRequest) {
       userId: auth.user.id,
     });
     return rpcErrorResponse();
+  }
+
+  if (data && typeof data === 'object' && 'manifest_reader' in data) {
+    const reader = quizManifestLeaderboardReaderSchema.safeParse(
+      data.manifest_reader
+    );
+    if (!reader.success) return rpcErrorResponse();
+    const terminal = parseQuizV2ActiveAttempt(
+      await readQuizManifestAttempt({
+        ...reader.data,
+        kind: 'active',
+        eventId: parsed.data.eventId,
+        userId: auth.user.id,
+      })
+    );
+    const headers = { 'Cache-Control': 'private, no-store' };
+    if (!terminal.success || terminal.data.availability === 'active')
+      return NextResponse.json(
+        {
+          code: 'QUIZ_MANIFEST_RESULTS_PENDING',
+          error: 'Quiz result recovery is pending',
+        },
+        { status: 503, headers: { ...headers, 'Retry-After': '5' } }
+      );
+    return NextResponse.json(terminal.data, { headers });
   }
 
   const enriched = await enrichQuizV2ActiveResponseWithSubmissionTime(

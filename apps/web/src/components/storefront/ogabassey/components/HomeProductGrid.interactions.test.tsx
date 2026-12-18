@@ -41,13 +41,19 @@ vi.mock('./deferred-ad-unit', () => ({
 vi.mock('./HomeProductGridCard', () => ({
   HomeProductGridCard: ({
     product,
+    conditionPreset,
+    ctaLabel,
     deferImageLoading,
   }: {
     product: { name: string };
+    conditionPreset?: string;
+    ctaLabel?: string;
     deferImageLoading?: boolean;
   }) => (
     <article
       data-card-variant="static"
+      data-condition-preset={conditionPreset ?? ''}
+      data-cta-label={ctaLabel ?? ''}
       data-defer-image-loading={String(Boolean(deferImageLoading))}
     >
       {product.name}
@@ -251,5 +257,72 @@ describe('HomeProductGrid interaction/activation', () => {
     });
 
     expect(loadInteractionBindings).not.toHaveBeenCalled();
+  });
+
+  it('keeps clean static cards on mobile touch gestures without swapping in overlay chrome', async () => {
+    const loadInteractionBindings = vi
+      .fn()
+      .mockResolvedValue(createMockInteractionBindingsModule());
+    const loadInteractiveCard = vi
+      .fn()
+      .mockResolvedValue(createMockInteractiveCardModule());
+
+    render(
+      <HomeProductGrid
+        products={[createTestProduct(1)]}
+        loadInteractionBindings={loadInteractionBindings}
+        loadInteractiveCard={loadInteractiveCard}
+      />
+    );
+
+    const card = screen.getByRole('article');
+    fireEvent.touchStart(card);
+    fireEvent.pointerDown(card, { pointerType: 'touch' });
+    fireEvent.focusIn(card);
+    fireEvent.click(card);
+
+    await flushPostPaintActivation();
+
+    expect(loadInteractionBindings).not.toHaveBeenCalled();
+    expect(loadInteractiveCard).not.toHaveBeenCalled();
+    expect(screen.getByRole('article')).toHaveAttribute(
+      'data-card-variant',
+      'static'
+    );
+  });
+
+  it('forwards conditionPreset and ctaLabel across static and hydrated interactive cards', async () => {
+    const loadInteractionBindings = vi
+      .fn()
+      .mockResolvedValue(createMockInteractionBindingsModule());
+    const loadInteractiveCard = vi
+      .fn()
+      .mockResolvedValue(createMockInteractiveCardModule());
+
+    render(
+      <HomeProductGrid
+        conditionPreset="standard"
+        ctaLabel="View Item"
+        products={[createTestProduct(1)]}
+        loadInteractionBindings={loadInteractionBindings}
+        loadInteractiveCard={loadInteractiveCard}
+      />
+    );
+
+    const staticCard = screen.getByRole('article');
+    expect(staticCard).toHaveAttribute('data-card-variant', 'static');
+    expect(staticCard).toHaveAttribute('data-condition-preset', 'standard');
+    expect(staticCard).toHaveAttribute('data-cta-label', 'View Item');
+
+    fireEvent.pointerDown(staticCard);
+    await flushPostPaintActivation();
+
+    const interactiveCard = screen.getByRole('article');
+    expect(interactiveCard).toHaveAttribute('data-card-variant', 'interactive');
+    expect(interactiveCard).toHaveAttribute(
+      'data-condition-preset',
+      'standard'
+    );
+    expect(interactiveCard).toHaveAttribute('data-cta-label', 'View Item');
   });
 });

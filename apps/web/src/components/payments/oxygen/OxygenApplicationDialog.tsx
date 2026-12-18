@@ -1,18 +1,20 @@
 'use client';
 
 import { X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 import {
   type OxygenJourneyStage,
   trackOxygenJourney,
 } from '@/lib/payments/oxygen/journey-events';
 import type { OxygenCustomerPrefill } from '@/schemas/oxygen-customer-prefill';
 import styles from './OxygenApplicationDialog.module.css';
+import { OxygenDialogClosedFallback } from './OxygenDialogClosedFallback';
 import { OxygenHostedPayment } from './OxygenHostedPayment';
-import { isOxygenSelfieUrl, OxygenHostedSelfie } from './OxygenHostedSelfie';
+import { OxygenHostedSelfie } from './OxygenHostedSelfie';
 import {
   OxygenCheckoutCloseContext,
   OxygenHostedOriginsContext,
+  OxygenOrderConfirmationContext,
   OxygenPaymentOpenContext,
   OxygenPaymentSurfaceContext,
   OxygenSelfieConfirmedContext,
@@ -23,7 +25,10 @@ import {
 } from './OxygenPaymentSurfaceContext';
 import type { OxygenCheckoutProduct } from './OxygenProductSummary';
 import { OxygenProviderFlow } from './OxygenProviderFlow';
-import { oxygenButtonClass } from './oxygen-checkout-styles';
+import { oxygenConversationPrompt } from './oxygen-conversation-prompt';
+import { resolveOxygenDialogSurfaces } from './oxygen-surface-policy';
+import { useOxygenDialogExit } from './use-oxygen-dialog-exit';
+import { useOxygenDialogLifecycle } from './use-oxygen-dialog-lifecycle';
 import type { OxygenSelfieRenewHandler } from './use-oxygen-selfie-renewal-bridge';
 
 export function OxygenApplicationDialog({
@@ -35,6 +40,10 @@ export function OxygenApplicationDialog({
   currency,
   selfieOrigins = [],
   hostedOrigins = [],
+  embedded = false,
+  onCompleted,
+  allowChooseAnotherPaymentMethod = false,
+  onChooseAnotherPaymentMethod,
 }: {
   orderId: string;
   merchantSlug?: string;
@@ -44,45 +53,64 @@ export function OxygenApplicationDialog({
   prefill?: OxygenCustomerPrefill;
   selfieOrigins?: readonly string[];
   hostedOrigins?: readonly string[];
+  embedded?: boolean;
+  onCompleted?: () => void;
+  allowChooseAnotherPaymentMethod?: boolean;
+  onChooseAnotherPaymentMethod?: () => void;
 }) {
+  const {
+    chooseAnotherPaymentMethod,
+    canExitFromClosedFallback,
+    setSnapshotExitAllowed,
+  } = useOxygenDialogExit({
+    orderId,
+    merchantSlug,
+    allowChooseAnotherPaymentMethod,
+    onChooseAnotherPaymentMethod,
+  });
   const dialog = useRef<HTMLDialogElement>(null);
   const stage = useRef<OxygenJourneyStage>('loading');
+  const inheritedOnCompleted = useContext(OxygenOrderConfirmationContext);
+  const resolvedOnCompleted = onCompleted ?? inheritedOnCompleted;
   const [open, setOpen] = useState(true);
+  const [chatStage, setChatStage] = useState<OxygenJourneyStage>('loading');
   const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
   const [selfieDismissed, setSelfieDismissed] = useState(false);
   const [selfieUrl, setSelfieUrl] = useState<string | null>(null);
   const [selfieWorkflowId, setSelfieWorkflowId] = useState<string>();
   const [selfieConfirmed, setSelfieConfirmed] = useState<string | null>(null);
+  const [phoneHandoffAvailable, setPhoneHandoffAvailable] = useState(false);
   const selfieRenew = useRef<OxygenSelfieRenewHandler | null>(null);
   const hostedOpen = Boolean(paymentUrl || selfieUrl);
+  const { openSelfie, registerSelfieRenewal, openPayment } =
+    resolveOxygenDialogSurfaces({
+      embedded,
+      orderId,
+      hostedOrigins,
+      selfieOrigins,
+      paymentUrl,
+      setPaymentUrl,
+      onOpenSelfie: (url, workflowId) => {
+        setSelfieDismissed(false);
+        setSelfieWorkflowId(workflowId);
+        setSelfieUrl(url);
+      },
+      onRegisterSelfieRenewal: (handler) => {
+        selfieRenew.current = handler;
+        return () => {
+          if (selfieRenew.current === handler) selfieRenew.current = null;
+        };
+      },
+    });
 
-  useEffect(() => {
-    if (!open) return;
-    dialog.current?.showModal();
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    trackOxygenJourney('opened', orderId, stage.current);
-    const leave = () => trackOxygenJourney('page_left', orderId, stage.current);
-    window.addEventListener('pagehide', leave);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener('pagehide', leave);
-    };
-  }, [open, orderId]);
-
-  useEffect(() => {
-    if (!hostedOpen) return;
-    const previousFocus = document.activeElement;
-    dialog.current
-      ?.querySelector<HTMLButtonElement>(
-        '[aria-label="Back to payment plan"], [aria-label="Back to application"]'
-      )
-      ?.focus();
-    return () => {
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected)
-        previousFocus.focus({ preventScroll: true });
-    };
-  }, [hostedOpen]);
+  useOxygenDialogLifecycle({
+    dialog,
+    embedded,
+    open,
+    hostedOpen,
+    orderId,
+    stage,
+  });
 
   function close() {
     dialog.current?.close();
@@ -91,24 +119,19 @@ export function OxygenApplicationDialog({
   return (
     <>
       {!open && (
-        <div className="px-6 pb-6 space-y-3">
-          <p className="text-sm text-gray-600">
-            Oxygen selected. Continue your application to choose a payment plan.
-          </p>
-          <button
-            type="button"
-            className={oxygenButtonClass}
-            onClick={() => setOpen(true)}
-          >
-            Continue application
-          </button>
-        </div>
+        <OxygenDialogClosedFallback
+          onContinue={() => setOpen(true)}
+          canExit={canExitFromClosedFallback}
+          onChooseAnotherPaymentMethod={chooseAnotherPaymentMethod}
+        />
       )}
       <dialog
         ref={dialog}
+        open={embedded ? open : undefined}
+        style={embedded ? { display: open ? 'flex' : 'none' } : undefined}
         aria-labelledby="oxygen-application-title"
         aria-describedby="oxygen-application-description"
-        className={`${styles.dialog} bg-white ${selfieUrl ? styles.selfieDialog : paymentUrl ? styles.paymentDialog : ''}`}
+        className={`${styles.dialog} bg-white ${selfieUrl ? styles.selfieDialog : paymentUrl ? styles.paymentDialog : ''} ${embedded ? `${styles.inlineDialog} absolute inset-0 m-0 size-full max-h-full max-w-none flex-col overflow-hidden border-0 p-0` : ''}`}
         onCancel={(event) => {
           event.preventDefault();
           if (selfieUrl) {
@@ -119,6 +142,7 @@ export function OxygenApplicationDialog({
         }}
         onClose={() => {
           setOpen(false);
+          setSelfieDismissed(false);
           setPaymentUrl(null);
           setSelfieUrl(null);
           trackOxygenJourney('closed', orderId, stage.current);
@@ -135,55 +159,81 @@ export function OxygenApplicationDialog({
           <p id="oxygen-application-description" className="sr-only">
             Review your details and choose a payment plan.
           </p>
-          <button
-            type="button"
-            aria-label="Close application"
-            className={`${styles.close} absolute right-4 top-4 flex size-11 items-center justify-center rounded-full bg-gray-50 text-gray-500 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2`}
-            onClick={close}
-          >
-            <X aria-hidden="true" className="size-5" />
-          </button>
+          {!embedded && (
+            <button
+              type="button"
+              aria-label="Close application"
+              className={`${styles.close} absolute right-4 top-4 flex size-11 items-center justify-center rounded-full bg-gray-50 text-gray-500 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2`}
+              onClick={close}
+            >
+              <X aria-hidden="true" className="size-5" />
+            </button>
+          )}
         </header>
-        <OxygenSelfieSurfaceContext.Provider
-          value={(url, workflowId) => {
-            if (isOxygenSelfieUrl(url, selfieOrigins)) {
-              setSelfieDismissed(false);
-              setSelfieWorkflowId(workflowId);
-              setSelfieUrl(url);
-            }
-          }}
-        >
+        {embedded &&
+          !hostedOpen &&
+          chatStage !== 'bank' &&
+          chatStage !== 'income' && (
+            <p
+              role="status"
+              className="mx-4 mt-4 rounded-2xl rounded-tl-sm bg-rose-50 px-4 py-3 text-sm leading-relaxed text-gray-900"
+            >
+              {oxygenConversationPrompt(chatStage)}
+            </p>
+          )}
+        <OxygenSelfieSurfaceContext.Provider value={openSelfie}>
           <OxygenSelfieDismissedContext.Provider value={selfieDismissed}>
             <OxygenSelfieOpenContext.Provider value={Boolean(selfieUrl)}>
               <OxygenSelfieRenewalContext.Provider
-                value={(handler) => {
-                  selfieRenew.current = handler;
-                  return () => {
-                    if (selfieRenew.current === handler)
-                      selfieRenew.current = null;
-                  };
-                }}
+                value={registerSelfieRenewal}
               >
                 <OxygenSelfieConfirmedContext.Provider value={selfieConfirmed}>
                   <OxygenCheckoutCloseContext.Provider value={close}>
-                    <OxygenPaymentSurfaceContext.Provider value={setPaymentUrl}>
+                    <OxygenPaymentSurfaceContext.Provider value={openPayment}>
                       <OxygenHostedOriginsContext.Provider
                         value={hostedOrigins}
                       >
                         <OxygenPaymentOpenContext.Provider value={!!paymentUrl}>
-                          <div className={styles.body} hidden={hostedOpen}>
-                            <OxygenProviderFlow
-                              active={open && !selfieUrl}
-                              orderId={orderId}
-                              merchantSlug={merchantSlug}
-                              prefill={prefill}
-                              productAmount={productAmount}
-                              products={products}
-                              currency={currency}
-                              onProgress={(value) => {
-                                stage.current = value;
-                              }}
-                            />
+                          <div
+                            className={styles.body}
+                            hidden={hostedOpen}
+                            style={
+                              embedded
+                                ? {
+                                    minHeight: 0,
+                                    overflowY: 'auto',
+                                    padding: '0.75rem 1rem',
+                                  }
+                                : undefined
+                            }
+                          >
+                            <OxygenOrderConfirmationContext.Provider
+                              value={resolvedOnCompleted}
+                            >
+                              <OxygenProviderFlow
+                                active={open && !selfieUrl}
+                                orderId={orderId}
+                                merchantSlug={merchantSlug}
+                                prefill={prefill}
+                                conversational={embedded}
+                                productAmount={productAmount}
+                                products={products}
+                                currency={currency}
+                                onChooseAnotherPaymentMethod={
+                                  chooseAnotherPaymentMethod
+                                }
+                                onCanChooseAnotherPaymentMethodChange={
+                                  setSnapshotExitAllowed
+                                }
+                                onPhoneHandoffAvailableChange={
+                                  setPhoneHandoffAvailable
+                                }
+                                onProgress={(value) => {
+                                  stage.current = value;
+                                  if (embedded) setChatStage(value);
+                                }}
+                              />
+                            </OxygenOrderConfirmationContext.Provider>
                           </div>
                         </OxygenPaymentOpenContext.Provider>
                       </OxygenHostedOriginsContext.Provider>
@@ -199,6 +249,7 @@ export function OxygenApplicationDialog({
             url={selfieUrl}
             selfieOrigins={selfieOrigins}
             workflowId={selfieWorkflowId}
+            phoneHandoffAvailable={phoneHandoffAvailable}
             onConfirmed={() => {
               if (selfieWorkflowId) {
                 setSelfieConfirmed(selfieWorkflowId);

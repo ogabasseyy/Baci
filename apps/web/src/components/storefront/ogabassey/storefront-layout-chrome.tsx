@@ -1,21 +1,27 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
+import { useCartOpen } from '@/hooks/cart';
 import type { MerchantData } from '@/hooks/merchant/types';
-import {
-  buildMerchantTrustProfile,
-  hasPublishableReturnsPolicy,
-  hasPublishableShippingPolicy,
-  hasPublishableWarrantyPolicy,
-} from '@/lib/storefront-trust/build-merchant-trust-profile';
+import type { SemanticFooterLink } from './build-footer-category-links';
 import { DeferredShellFeature } from './components/deferred-shell-feature';
 import { GoogleAdManager } from './components/GoogleAdManager';
-import { OgabasseyNavbar as Navbar } from './layout/navbar';
+import { OfflineNotice } from './components/OfflineNotice';
 import {
   type OgabasseyChromeSection,
+  shouldHideOgabasseyFooterAd,
   shouldHideOgabasseyNavigation,
 } from './storefront-layout-utils';
+import { StorefrontSemanticFooterFallback } from './storefront-semantic-footer-fallback';
+
+// The existing header Suspense boundary streams the server-rendered navbar.
+// Footer and overlay slots need no navigation code to hydrate.
+const Navbar = lazy(async () => {
+  const module = await import('./layout/navbar');
+  return { default: module.OgabasseyNavbar };
+});
 
 const StorefrontDeferredFooterChrome = lazy(async () => {
   const module = await import('./storefront-deferred-footer-chrome');
@@ -30,6 +36,7 @@ const StorefrontDeferredOverlayChrome = lazy(async () => {
 interface OgabasseyLayoutChromeProps {
   merchant?: MerchantData;
   basePath: string;
+  categoryFooterLinks?: SemanticFooterLink[];
   /**
    * Force the nav chrome hidden regardless of route. Intended as an
    * escape hatch (e.g. iframe embeds). When `false`/omitted, hide
@@ -40,111 +47,101 @@ interface OgabasseyLayoutChromeProps {
    */
   hideNavigation?: boolean;
   section: OgabasseyChromeSection;
+  semanticFooterLinks?: SemanticFooterLink[];
 }
 
 export type OgabasseyLayoutChromeSection = OgabasseyChromeSection;
 
-function normalizeFooterBasePath(basePath: string): string {
-  const normalized = basePath.trim().replace(/\/+$/g, '');
-  return normalized === '/' ? '' : normalized;
-}
-
-function buildFooterHref(basePath: string, path: string): string {
-  const normalizedBasePath = normalizeFooterBasePath(basePath);
-  return `${normalizedBasePath}${path}`;
-}
-
-type SemanticFooterLink = [label: string, path: string];
-
-function buildSemanticFooterFallbackLinks(
-  basePath: string,
-  merchant: MerchantData | undefined
-): SemanticFooterLink[] {
-  const trustProfile = merchant
-    ? buildMerchantTrustProfile(merchant, normalizeFooterBasePath(basePath))
-    : null;
-  const policyLinks: SemanticFooterLink[] = [
-    trustProfile && hasPublishableReturnsPolicy(trustProfile)
-      ? ['Returns', '/returns']
-      : null,
-    trustProfile && hasPublishableShippingPolicy(trustProfile)
-      ? ['Shipping', '/shipping']
-      : null,
-    trustProfile && hasPublishableWarrantyPolicy(trustProfile)
-      ? ['Warranty', '/warranty']
-      : null,
-  ].filter((link): link is SemanticFooterLink => link !== null);
-
-  return [
-    ['About Us', '/about'],
-    ['All Products', '/products'],
-    ['Swap / Trade-in', '/swap'],
-    ['IMEI Checker', '/imei-check'],
-    ['Repairs', '/repairs'],
-    ['Blog', '/blog'],
-    ['Track Order', '/track-order'],
-    ['Contact Us', '/contact'],
-    ['FAQ', '/faq'],
-    ...policyLinks,
-    ['Terms of Service', '/terms'],
-    ['Privacy Policy', '/privacy'],
-  ];
-}
-
-function StorefrontSemanticFooterFallback({
+function DeferredFooter({
   basePath,
+  categoryFooterLinks,
+  hideFooterAd = false,
   merchant,
-}: {
-  basePath: string;
-  merchant?: MerchantData;
+  semanticFooterLinks = [],
+}: Pick<
+  OgabasseyLayoutChromeProps,
+  'basePath' | 'categoryFooterLinks' | 'merchant' | 'semanticFooterLinks'
+> & {
+  hideFooterAd?: boolean;
 }) {
-  const links = buildSemanticFooterFallbackLinks(basePath, merchant);
+  const isCartOpen = useCartOpen();
+  const footerFallbackRef = useRef<HTMLElement | null>(null);
 
   return (
-    <footer
-      aria-label="Semantic storefront footer"
-      // Reserve the real Ogabassey footer's stacked height per breakpoint so the
-      // deferred fallback -> full subtree swap (footer + FOOTER_BANNER wrapper)
-      // has no height delta. Without this, the short link-list fallback was
-      // replaced by the stacked footer and ad wrapper once deferred chrome
-      // activated, shifting the footer pattern and content below it.
-      className="min-h-[1100px] border-store-border border-t bg-store-background px-4 py-8 text-store-background-text md:min-h-[910px] lg:min-h-[770px]"
+    <DeferredShellFeature
+      fallback={
+        <StorefrontSemanticFooterFallback
+          basePath={basePath}
+          categoryLinks={categoryFooterLinks}
+          footerRef={footerFallbackRef}
+          showAppBadges={merchant?.id === OGABASSEY_MERCHANT_ID}
+          hideFooterAd={hideFooterAd}
+          links={semanticFooterLinks}
+        />
+      }
+      timeoutMs={8000}
+      activateOnIdle={false}
+      activateOnInteraction
+      activateOnScroll
+      activateImmediately={isCartOpen}
+      deferTimeoutUntilLcp
+      deferInteractionActivationUntilNextPaint
+      viewportTargetRef={footerFallbackRef}
     >
-      <nav
-        aria-label="Footer navigation"
-        className="mx-auto flex max-w-[1400px] flex-wrap gap-x-6 gap-y-3 text-sm"
+      <Suspense
+        fallback={
+          <>
+            <StorefrontSemanticFooterFallback
+              basePath={basePath}
+              categoryLinks={categoryFooterLinks}
+              showAppBadges={merchant?.id === OGABASSEY_MERCHANT_ID}
+              hideFooterAd={hideFooterAd}
+              links={semanticFooterLinks}
+            />
+            {isCartOpen && (
+              <output
+                aria-label="Loading cart"
+                className="fixed inset-y-0 right-0 z-[60] w-screen max-w-md bg-[var(--store-background)] shadow-2xl"
+              />
+            )}
+          </>
+        }
       >
-        {links.map(([label, path]) => (
-          <a
-            className="text-store-background-text/75 underline-offset-4 hover:text-store-primary hover:underline"
-            href={buildFooterHref(basePath, path)}
-            key={path}
-          >
-            {label}
-          </a>
-        ))}
-      </nav>
-    </footer>
+        <StorefrontDeferredFooterChrome
+          basePath={basePath}
+          categoryLinks={categoryFooterLinks}
+          hideFooterAd={hideFooterAd}
+          merchant={merchant}
+        />
+      </Suspense>
+    </DeferredShellFeature>
   );
 }
 
 export function OgabasseyLayoutChrome({
   merchant,
   basePath,
+  categoryFooterLinks,
   hideNavigation = false,
   section,
+  semanticFooterLinks = [],
 }: OgabasseyLayoutChromeProps) {
   const pathname = usePathname();
+  const [overlayActivatedByInteraction, setOverlayActivatedByInteraction] =
+    useState(false);
   const resolvedHideNavigation = shouldHideOgabasseyNavigation(
     pathname,
     hideNavigation
   );
+  const resolvedHideFooterAd = shouldHideOgabasseyFooterAd(pathname, basePath);
 
   if (section === 'header') {
     return (
       <>
-        <GoogleAdManager />
-        {!resolvedHideNavigation && <Navbar storeSlug={basePath} />}
+        <GoogleAdManager merchantSlug={merchant?.slug} />
+        {!resolvedHideNavigation && (
+          <Navbar merchantId={merchant?.id} storeSlug={basePath} />
+        )}
       </>
     );
   }
@@ -155,43 +152,34 @@ export function OgabasseyLayoutChrome({
     }
 
     return (
-      <DeferredShellFeature
-        fallback={
-          <StorefrontSemanticFooterFallback
-            basePath={basePath}
-            merchant={merchant}
-          />
-        }
-        timeoutMs={1600}
-        activateOnInteraction
-        deferInteractionActivationUntilNextPaint
-      >
-        <Suspense
-          fallback={
-            <StorefrontSemanticFooterFallback
-              basePath={basePath}
-              merchant={merchant}
-            />
-          }
-        >
-          <StorefrontDeferredFooterChrome
-            basePath={basePath}
-            merchant={merchant}
-          />
-        </Suspense>
-      </DeferredShellFeature>
+      <DeferredFooter
+        basePath={basePath}
+        categoryFooterLinks={categoryFooterLinks}
+        hideFooterAd={resolvedHideFooterAd}
+        merchant={merchant}
+        semanticFooterLinks={semanticFooterLinks}
+      />
     );
   }
 
   return (
-    <DeferredShellFeature
-      timeoutMs={2200}
-      activateOnInteraction
-      deferInteractionActivationUntilNextPaint
-    >
-      <Suspense fallback={null}>
-        <StorefrontDeferredOverlayChrome />
-      </Suspense>
-    </DeferredShellFeature>
+    <>
+      <OfflineNotice />
+      <DeferredShellFeature
+        timeoutMs={6000}
+        activateOnIdle={false}
+        activateOnInteraction
+        activateOnScroll
+        deferTimeoutUntilLcp
+        deferInteractionActivationUntilNextPaint
+        onInteractionActivate={() => setOverlayActivatedByInteraction(true)}
+      >
+        <Suspense fallback={null}>
+          <StorefrontDeferredOverlayChrome
+            initialEngaged={overlayActivatedByInteraction}
+          />
+        </Suspense>
+      </DeferredShellFeature>
+    </>
   );
 }

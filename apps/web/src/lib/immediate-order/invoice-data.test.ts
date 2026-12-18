@@ -46,6 +46,47 @@ describe('buildImmediatePeppolInvoiceData', () => {
     expect(invoice.currency).toBe('NGN');
   });
 
+  it.each([
+    undefined,
+    null,
+    20000,
+    20800,
+  ])('itemizes Assurance once with stored extension %s', (extension) => {
+    const input = baseInput();
+    const invoice = buildImmediatePeppolInvoiceData({
+      ...input,
+      items: [
+        {
+          ...input.items[0],
+          has_assurance: true,
+          assurance_fee: 800,
+          line_extension_amount: extension,
+        },
+      ],
+      merchant: {
+        ...input.merchant,
+        vat_registration_status: 'registered',
+        vat_rate: 7.5,
+      },
+      order: { currency: 'NGN', tax_amount: 1612.5, discount_amount: 0 },
+      orderSubtotal: 20800,
+      orderTotal: 23912.5,
+    });
+
+    expect(invoice.items.map((item) => item.line_extension_amount)).toEqual([
+      20000, 800,
+    ]);
+    expect(invoice.items[1]).toMatchObject({
+      name: 'Ogabassey Assurance',
+      vat_category_code: 'O',
+    });
+    expect(invoice.tax_subtotals).toMatchObject([
+      { vat_category_code: 'S', taxable_amount: 21500, tax_amount: 1612.5 },
+      { vat_category_code: 'O', taxable_amount: 800, tax_amount: 0 },
+    ]);
+    expect(invoice.tax_exclusive_amount).toBe(22300);
+  });
+
   it('keeps the stamped order currency and computes exclusive totals', () => {
     const invoice = buildImmediatePeppolInvoiceData({
       ...baseInput(),

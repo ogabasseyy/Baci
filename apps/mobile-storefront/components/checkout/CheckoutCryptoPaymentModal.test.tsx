@@ -1,6 +1,9 @@
 import { jest } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import Colors from '@/constants/Colors';
+import { recordScopedOrderCartCleanup } from '@/lib/scoped-order-cart-cleanup';
+import { type CartItem, useCartStore } from '@/stores/cart-store';
+import { useNativeSharedCartStore } from '@/stores/native-shared-cart-store';
 import { CheckoutCryptoPaymentModal } from './CheckoutCryptoPaymentModal';
 
 const mockRouterReplace = jest.fn();
@@ -65,5 +68,114 @@ describe('CheckoutCryptoPaymentModal', () => {
         trackingToken: 'track-1',
       },
     });
+  });
+
+  it('uses the recorded partial order scope on shared-cart crypto completion instead of clearing remaining items', async () => {
+    const clearCart = jest.fn(async () => undefined);
+    const mockRefresh = jest.fn(async () => undefined);
+    const prevShared = useNativeSharedCartStore.getState();
+    useNativeSharedCartStore.setState({
+      enabled: true,
+      refresh: mockRefresh as never,
+    });
+    recordScopedOrderCartCleanup('order-partial-shared', ['line-prepaid']);
+
+    try {
+      render(
+        <CheckoutCryptoPaymentModal
+          clearCart={clearCart as never}
+          colors={Colors.light}
+          cryptoPayment={{
+            orderId: 'order-partial-shared',
+            orderNumber: 'BAC-002',
+            address: 'T7WHdR7vj4i3L4575w8V5hV8tKf9w2Q3xY',
+            chain: 'TRX',
+            currency: 'USDT',
+            amount: 120000,
+            cryptoAmount: '2.0',
+            confirmationTime: '10 minutes',
+            reference: 'jw-ref-2',
+            paymentId: 'pay-2',
+          }}
+          onChangeSelection={jest.fn()}
+          onClosePayment={jest.fn()}
+        />
+      );
+
+      await act(async () => {
+        fireEvent.press(screen.getByText("I've Sent the Payment"));
+      });
+
+      expect(mockRefresh).toHaveBeenCalledTimes(1);
+      expect(clearCart).not.toHaveBeenCalled();
+    } finally {
+      useNativeSharedCartStore.setState({
+        enabled: prevShared.enabled,
+        refresh: prevShared.refresh,
+      });
+    }
+  });
+
+  it('removes only recorded subset lines on local-cart crypto completion without calling clearCart', async () => {
+    const clearCart = jest.fn(async () => undefined);
+    const removeItem = jest.fn();
+    const prevCart = useCartStore.getState();
+    useNativeSharedCartStore.setState({ enabled: false });
+    useCartStore.setState({
+      items: [
+        {
+          id: 'line-prepaid',
+          product_id: 'p1',
+          name: 'TV',
+          price: 500000,
+          quantity: 1,
+        },
+        {
+          id: 'line-pod',
+          product_id: 'p2',
+          name: 'Case',
+          price: 10000,
+          quantity: 1,
+        },
+      ] as unknown as CartItem[],
+      removeItem: removeItem as never,
+    });
+    recordScopedOrderCartCleanup('order-partial-local', ['line-prepaid']);
+
+    try {
+      render(
+        <CheckoutCryptoPaymentModal
+          clearCart={clearCart as never}
+          colors={Colors.light}
+          cryptoPayment={{
+            orderId: 'order-partial-local',
+            orderNumber: 'BAC-003',
+            address: 'T7WHdR7vj4i3L4575w8V5hV8tKf9w2Q3xY',
+            chain: 'TRX',
+            currency: 'USDT',
+            amount: 500000,
+            cryptoAmount: '5.0',
+            confirmationTime: '10 minutes',
+            reference: 'jw-ref-3',
+            paymentId: 'pay-3',
+          }}
+          onChangeSelection={jest.fn()}
+          onClosePayment={jest.fn()}
+        />
+      );
+
+      await act(async () => {
+        fireEvent.press(screen.getByText("I've Sent the Payment"));
+      });
+
+      expect(removeItem).toHaveBeenCalledTimes(1);
+      expect(removeItem).toHaveBeenCalledWith('line-prepaid');
+      expect(clearCart).not.toHaveBeenCalled();
+    } finally {
+      useCartStore.setState({
+        items: prevCart.items,
+        removeItem: prevCart.removeItem,
+      });
+    }
   });
 });

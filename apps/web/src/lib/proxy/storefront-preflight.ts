@@ -1,13 +1,10 @@
 import type { NextRequest, NextResponse } from 'next/server';
+import { getGiftCardFamily } from '@/lib/gift-cards/get-gift-card-family';
 import {
   resolveStorefrontBlogListingHardStatus,
   resolveStorefrontBlogPostHardStatus,
 } from '@/lib/proxy/blog-preflight';
 import { resolveStorefrontComparePageHardStatus } from '@/lib/proxy/compare-preflight';
-import {
-  resolveStorefrontPdpCanonicalRedirect,
-  resolveStorefrontPdpHardNotFound,
-} from '@/lib/proxy/pdp-preflight';
 import {
   buildHardStatusStorefrontResponse,
   isEligibleForHardStatusPreflight,
@@ -32,20 +29,18 @@ import {
   STOREFRONT_AUTH_MERCHANT_RPC,
   storefrontAuthMerchantRowSchema,
 } from '@/schemas/storefront-preflight-rpc';
-
-type StorefrontPreflightParams = {
-  request: NextRequest;
-  pathname: string;
-  hostname: string;
-  userAgent: string;
-  merchantIdentifier: string;
-  homePathPrefix?: string;
-};
+import {
+  resolveProductPreflight,
+  type StorefrontPreflightParams,
+} from './resolve-product-preflight';
 
 function checkBrandAuthorityEntry(
   categorySlug: string,
   brandSlug: string
 ): boolean {
+  // The gift-card route verifies the merchant and publication flag itself.
+  if (categorySlug === 'gift-cards')
+    return Boolean(getGiftCardFamily(brandSlug));
   return Boolean(brandAuthorityTaxonomy.getEntry(categorySlug, brandSlug));
 }
 
@@ -213,14 +208,17 @@ export async function resolveStorefrontTaxonomySubrouteHardStatus(
  * Runs public document verdicts in their redirect-precedence order. A canonical
  * PDP resolution intentionally suppresses the following membership read.
  */
-export async function runStorefrontPreflight({
-  request,
-  pathname,
-  hostname,
-  userAgent,
-  merchantIdentifier,
-  homePathPrefix,
-}: StorefrontPreflightParams): Promise<NextResponse | null> {
+export async function runStorefrontPreflight(
+  params: StorefrontPreflightParams
+): Promise<NextResponse | null> {
+  const {
+    request,
+    pathname,
+    hostname,
+    userAgent,
+    merchantIdentifier,
+    homePathPrefix,
+  } = params;
   // Every verdict below requires a document navigation. Reject router data,
   // prefetches and mutations before scheduling the async helpers.
   if (!isStorefrontDocumentNavigation(request.method, request.headers)) {
@@ -268,21 +266,5 @@ export async function runStorefrontPreflight({
     );
   if (taxonomySubrouteHardStatus) return taxonomySubrouteHardStatus;
 
-  const canonical = await resolveStorefrontPdpCanonicalRedirect(
-    request,
-    pathname,
-    hostname,
-    merchantIdentifier,
-    homePathPrefix
-  );
-  if (canonical.response) return canonical.response;
-  if (canonical.skipHardNotFound) return null;
-
-  return resolveStorefrontPdpHardNotFound(
-    request,
-    pathname,
-    hostname,
-    userAgent,
-    merchantIdentifier
-  );
+  return resolveProductPreflight(params);
 }

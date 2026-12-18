@@ -216,3 +216,121 @@ it('keeps unrelated status actions out of the phone verification step', async ()
     screen.queryByRole('button', { name: 'Check verification status' })
   ).toBeNull();
 });
+
+it.each([
+  ['application_required', {}],
+  [
+    'eligibility_required',
+    { applicationReference: '60000000-0000-4000-8000-000000000009' },
+  ],
+  [
+    'kyc_required',
+    {
+      applicationReference: '60000000-0000-4000-8000-000000000009',
+      validated: true,
+    },
+  ],
+  [
+    'plan_required',
+    {
+      applicationReference: '60000000-0000-4000-8000-000000000009',
+      validated: true,
+      eligible: true,
+      offers: [{ tenure: 3, loanAmount: 100000 }],
+    },
+  ],
+] as const)('offers Choose another payment method during pre-booking stage %s', async (stage, state) => {
+  const id = '60000000-0000-4000-8000-000000000001';
+  const onChooseAnotherPaymentMethod = vi.fn();
+  mocks.fetch.mockImplementation(async (url: string) =>
+    url.includes('?')
+      ? Response.json({
+          workflowId: id,
+          stage,
+          version: 1,
+          environment: 'staging',
+          executionEnabled: true,
+          state,
+          approvalOtpReady: false,
+          activationEnabled: false,
+          settlementEnabled: false,
+        })
+      : Response.json({ workflow: { id } })
+  );
+  render(
+    <OxygenProviderFlow
+      orderId={id}
+      onChooseAnotherPaymentMethod={onChooseAnotherPaymentMethod}
+    />
+  );
+  const button = await screen.findByRole('button', {
+    name: 'Choose another payment method',
+  });
+  expect(button).toBeVisible();
+});
+
+it.each([
+  [
+    'pending action',
+    {
+      stage: 'plan_required',
+      pending: {
+        action: 'book',
+        status: 'executing',
+        idempotencyKey: '60000000-0000-4000-8000-000000000002',
+      },
+      state: {
+        applicationReference: '60000000-0000-4000-8000-000000000009',
+        validated: true,
+        eligible: true,
+      },
+    },
+  ],
+  [
+    'booked reference',
+    {
+      stage: 'plan_required',
+      state: {
+        applicationReference: '60000000-0000-4000-8000-000000000009',
+        bookingReference: '60000000-0000-4000-8000-000000000010',
+        validated: true,
+        eligible: true,
+      },
+    },
+  ],
+  [
+    'booked stage',
+    {
+      stage: 'booked',
+      state: {
+        applicationReference: '60000000-0000-4000-8000-000000000009',
+        bookingReference: '60000000-0000-4000-8000-000000000010',
+      },
+    },
+  ],
+] as const)('hides Choose another payment method when workflow has %s', async (_label, patch) => {
+  const id = '60000000-0000-4000-8000-000000000001';
+  mocks.fetch.mockImplementation(async (url: string) =>
+    url.includes('?')
+      ? Response.json({
+          workflowId: id,
+          version: 1,
+          environment: 'staging',
+          executionEnabled: true,
+          approvalOtpReady: false,
+          activationEnabled: false,
+          settlementEnabled: false,
+          ...patch,
+        })
+      : Response.json({ workflow: { id } })
+  );
+  render(
+    <OxygenProviderFlow orderId={id} onChooseAnotherPaymentMethod={vi.fn()} />
+  );
+  await screen.findByText(
+    /Preparing your payment plan|Confirm|application|Verification|Verify/i
+  );
+  expect(
+    screen.queryByRole('button', { name: 'Choose another payment method' })
+  ).toBeNull();
+});

@@ -139,3 +139,52 @@ test('a custom-domain-shaped checkout receives the same scoped document policies
     page.frameLocator('iframe').getByText('Synthetic frame loaded')
   ).toHaveCount(0);
 });
+
+test.describe('owned Oxygen checkout camera', () => {
+  test('allows the camera feature in the verified Oxygen frame', async ({
+    page,
+  }) => {
+    await page.route(`${frameOrigin}/**`, (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: '<p>Synthetic selfie page</p>',
+      })
+    );
+    await page.route('https://shop.example.test/**', async (route) => {
+      const request = new NextRequest(route.request().url());
+      const policy = applySecurityHeaders(
+        NextResponse.next(),
+        request.nextUrl.pathname,
+        'test',
+        'storefront',
+        false,
+        undefined,
+        request,
+        'shop.example.test',
+        true // The fixture represents the document after ownership is verified.
+      );
+      await route.fulfill({
+        headers: {
+          'content-type': 'text/html',
+          'content-security-policy':
+            policy.headers.get('content-security-policy') ?? '',
+          'permissions-policy': policy.headers.get('permissions-policy') ?? '',
+        },
+        body: `<!doctype html><iframe title="synthetic selfie" src="${frameOrigin}/fixture" allow="camera" referrerpolicy="no-referrer"></iframe>`,
+      });
+    });
+    const response = await page.goto(
+      `https://shop.example.test/checkout?oxygenOrderId=${orderId}`
+    );
+    expect(response?.headers()['permissions-policy']).toContain(
+      `camera=(self "${frameOrigin}"`
+    );
+    await expect(page.getByTitle('synthetic selfie')).toHaveAttribute(
+      'allow',
+      'camera'
+    );
+    await expect(
+      page.frameLocator('iframe').getByText('Synthetic selfie page')
+    ).toBeVisible();
+  });
+});

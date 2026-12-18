@@ -10,6 +10,7 @@ export function CartSidebarFooter({
   hasPriceNegotiation,
   hasNonNegotiableCartItem,
   isCheckoutLoading,
+  checkoutError,
   cartHref,
   onNegotiateTotal,
   onCheckout,
@@ -19,49 +20,64 @@ export function CartSidebarFooter({
   hasPriceNegotiation: boolean;
   hasNonNegotiableCartItem: boolean;
   isCheckoutLoading: boolean;
+  checkoutError?: string | null;
   cartHref: Route;
   onNegotiateTotal: () => void;
   onCheckout: () => void;
   onClose: () => void;
 }) {
   return (
-    <div className="border-t border-gray-100 bg-gray-50 p-6 space-y-4 shrink-0">
+    <div className="ogab-cart-drawer__footer">
       <CartSidebarTotal total={total} />
 
       {/* Negotiate Total Button */}
       {hasPriceNegotiation && !hasNonNegotiableCartItem && (
-        <button type="button"
+        <button
+          type="button"
           onClick={onNegotiateTotal}
-          className="w-full bg-gray-100 hover:bg-gray-200 text-gray-900 font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition-colors border border-gray-200"
+          className="ogab-cart-drawer__secondary"
         >
-          <Calculator size={18} className="text-store-primary" />
+          <Calculator
+            size={18}
+            aria-hidden="true"
+            className="ogab-cart-drawer__accent"
+          />
           Negotiate Total Amount
         </button>
       )}
 
-      <button type="button"
+      <div>
+      <button
+        type="button"
         onClick={onCheckout}
         disabled={isCheckoutLoading}
-        className="w-full bg-store-primary hover:bg-store-primary/90 text-store-primary-text font-bold py-3.5 px-4 rounded-xl flex items-center justify-center gap-2 transition-all shadow-lg group disabled:opacity-70 disabled:cursor-not-allowed"
+        className="ogab-cart-drawer__checkout"
+        aria-label={isCheckoutLoading ? 'Opening checkout' : undefined}
       >
         {isCheckoutLoading ? (
-          <div className="size-5 border-2 border-store-primary-text/30 border-t-store-primary-text rounded-full animate-spin" />
+          <div className="size-5 rounded-full border-2 border-white/30 border-t-white motion-safe:animate-spin" />
         ) : (
           <>
             Proceed to Checkout
-            <ArrowRight
-              size={20}
-              className="group-hover:translate-x-1 transition-transform"
-            />
+            <ArrowRight size={18} aria-hidden="true" />
           </>
         )}
       </button>
+        {checkoutError && (
+          <p
+            role="alert"
+            className="text-xs text-[var(--store-danger-text,hsl(var(--destructive)))] font-medium text-center mt-2"
+          >
+            {checkoutError}
+          </p>
+        )}
+      </div>
 
       <div className="text-center">
         <Link
           href={cartHref}
           onClick={onClose}
-          className="inline-flex min-h-11 items-center justify-center px-4 text-sm font-semibold text-gray-600 underline-offset-4 hover:underline"
+          className="ogab-cart-drawer__muted inline-flex min-h-11 items-center justify-center px-4 text-sm font-semibold underline-offset-4 hover:underline"
         >
           View Full Cart
         </Link>

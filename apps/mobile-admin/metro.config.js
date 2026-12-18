@@ -104,8 +104,7 @@ config.resolver = {
     /[\\/]apps[\\/]web[\\/]node_modules[\\/]/,
 
     // Test files should not be bundled
-    /\.test\.tsx?$/,
-    /\.spec\.tsx?$/,
+    /\.(?:test|spec)\.(?:[jt]sx?|[cm][jt]s)$/,
     /\/__tests__\//,
     // Test configuration files
     /vitest\.config\.ts$/,

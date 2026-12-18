@@ -66,6 +66,11 @@ async function continueToPaymentAfterPickupCheck() {
   const button = screen.getByRole('button', { name: /continue to payment/i });
   await waitFor(() => expect(button).toBeEnabled());
   fireEvent.click(button);
+  await waitFor(() =>
+    expect(
+      screen.queryByRole('status', { name: /loading payment options/i })
+    ).toBeNull()
+  );
 }
 
 function mockCheckoutSubmissionState() {

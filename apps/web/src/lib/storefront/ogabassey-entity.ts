@@ -1,9 +1,9 @@
 export const OGABASSEY_ENTITY = {
   businessType: 'electronics',
   categories: ['phones', 'laptops', 'gaming', 'gadgets', 'accessories'],
-  displayName: 'OgaBassey',
+  displayName: 'Ogabassey',
   topicalFocus:
-    'phones, laptops, gaming devices, accessories, repairs, and flexible gadget payments in Nigeria',
+    'new, open-box, and tested UK-used phones, laptops, gaming devices, accessories, device swaps, repairs, and Pay Small Small gadget payments in Nigeria',
 } as const;
 
 export function normalizeOgabasseyBusinessType(input: {

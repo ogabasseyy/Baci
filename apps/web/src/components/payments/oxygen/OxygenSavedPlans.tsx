@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { type ComponentProps, useEffect, useState } from 'react';
 import { bookedPlanIsOffered } from '@/lib/payments/oxygen/booked-plan-offer';
 import type { OxygenProviderState } from '@/schemas/oxygen-runtime';
 import { OxygenApprovalCode } from './OxygenApprovalCode';
@@ -10,7 +10,9 @@ import { OxygenLoanSummary } from './OxygenLoanSummary';
 import { OxygenTenurePicker } from './OxygenTenurePicker';
 import { OxygenUnavailablePlanRecovery } from './OxygenUnavailablePlanRecovery';
 import { oxygenButtonClass } from './oxygen-checkout-styles';
+import { bookingHomeAddress } from './oxygen-residential-address';
 import { oxygenPlanLimits } from './plan-limits';
+import { useOxygenAddressAction } from './use-oxygen-address-action';
 import { useOxygenSavedPlans } from './use-oxygen-saved-plans';
 
 export function OxygenSavedPlans({
@@ -21,6 +23,8 @@ export function OxygenSavedPlans({
   requestApprovalCode,
   approvePlan,
   approvalBusy = false,
+  approvalRejection,
+  onClearApprovalRejection,
   resumeQueuedApproval = false,
   onAccept,
   refreshOffers,
@@ -32,22 +36,20 @@ export function OxygenSavedPlans({
   onReady?: (ready: boolean) => void;
   approvalReference?: string;
   requestApprovalCode?: (reference: string) => Promise<boolean>;
-  approvePlan?: (
-    reference: string,
-    otp: string,
-    signature: File,
-    onConfirmed?: () => Promise<void>
-  ) => Promise<boolean>;
   approvalBusy?: boolean;
   resumeQueuedApproval?: boolean;
   onAccept?: (reference: string) => void;
   refreshOffers?: () => Promise<boolean>;
   approvalCodeStarted?: boolean;
   cancelUnavailablePlan?: () => Promise<boolean>;
-}) {
+} & Pick<
+  ComponentProps<typeof OxygenApprovalCode>,
+  'approvePlan' | 'approvalRejection' | 'onClearApprovalRejection'
+>) {
   const [signingReference, setSigningReference] = useState<string>();
   const { data, selected, error, select, reload, quote, quoting } =
     useOxygenSavedPlans(workflowId);
+  const addressAction = useOxygenAddressAction(workflowId);
   const plans =
     data?.plans.filter(
       (p) => p.productAmount === state.booking?.product_amount
@@ -121,10 +123,13 @@ export function OxygenSavedPlans({
       !plans.some((p) => p.equityPercentage === value && p.tenure === months) &&
       offered(value, months)
     )
-      void quote(value, months);
+      addressAction.run(
+        (address) => void quote(value, months, bookingHomeAddress(address))
+      );
   }
   const percentages = [...new Set(plans.map((p) => p.equityPercentage))];
 
+  if (addressAction.prompt) return addressAction.prompt;
   const approvalPlan = approvalReference ?? signingReference;
   if (
     approvalPlan &&
@@ -139,6 +144,8 @@ export function OxygenSavedPlans({
         state={state}
         requestCode={requestApprovalCode}
         approvePlan={approvePlan}
+        approvalRejection={approvalRejection}
+        onClearApprovalRejection={onClearApprovalRejection}
         busy={approvalBusy}
         resumeQueuedApproval={resumeQueuedApproval}
       />

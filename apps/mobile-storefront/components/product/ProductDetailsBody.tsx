@@ -38,6 +38,7 @@ export interface ProductDetailsBodyProps {
   loadMoreReviews: () => Promise<void>;
   onMarkHelpful: (reviewId: string) => void;
   colors: ColorsScheme;
+  suppressAds?: boolean;
 }
 
 export function ProductDetailsBody({
@@ -63,6 +64,7 @@ export function ProductDetailsBody({
   loadMoreReviews,
   onMarkHelpful,
   colors,
+  suppressAds = false,
 }: ProductDetailsBodyProps) {
   const reducedMotion = useReducedMotion();
   const mergedVariantAttributes = mergeVariantAttributes(
@@ -133,6 +135,7 @@ export function ProductDetailsBody({
         reviews={reviews}
         reviewStats={reviewStats}
         reviewsLoading={reviewsLoading}
+        suppressAds={suppressAds}
       />
     </Animated.View>
   );

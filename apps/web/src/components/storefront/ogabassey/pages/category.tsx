@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import React, { useEffect, useState } from 'react';
 import { useCart } from '@/hooks/cart';
-import { AdUnit } from '../components/AdUnit';
+import { DeferredAdUnit } from '../components/deferred-ad-unit';
 import { BannerCarousel } from '../components/BannerCarousel';
 import {
   CategoryFiltersSidebar,
@@ -15,6 +15,7 @@ import {
 import { ProductCard } from '../components/ProductCard';
 import { products } from '../data/products';
 import type { Product } from '../types';
+import { serializeCategoryAdRefreshKey } from './serialize-category-ad-refresh-key';
 import { useCategoryFiltering } from './use-category-filtering';
 
 interface OgabasseyV2CategoryPageProps {
@@ -122,13 +123,17 @@ export const OgabasseyV2CategoryPage: React.FC<
           {/* View Mode & Mobile Filter Toggle */}
           <div className="flex items-center gap-2">
             <div className="hidden md:flex items-center bg-white rounded-lg p-1 border border-gray-200">
-              <button type="button"
+              <button
+                type="button"
+                aria-label="Grid view"
                 onClick={() => setViewMode('grid')}
                 className={`p-2 rounded-md transition-all ${viewMode === 'grid' ? 'bg-gray-100 text-gray-900 shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
               >
                 <LayoutGrid size={18} />
               </button>
-              <button type="button"
+              <button
+                type="button"
+                aria-label="List view"
                 onClick={() => setViewMode('list')}
                 className={`p-2 rounded-md transition-all ${viewMode === 'list' ? 'bg-gray-100 text-gray-900 shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
               >
@@ -147,32 +152,43 @@ export const OgabasseyV2CategoryPage: React.FC<
       </div>
 
       <div className="max-w-[1400px] mx-auto px-4 md:px-6">
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-4 xl:grid-cols-[300px_minmax(0,1fr)]">
           {/* Sidebar Filters (Desktop) */}
-          <div className="hidden lg:block lg:col-span-1">
-            <div className="sticky top-24">
-              <CategoryFiltersSidebar
-                filters={filters}
-                availableOptions={availableOptions}
-                onFilterChange={handleFilterChange}
-                onClearFilters={() => setFilters(initialFilterState)}
-              />
-              <div className="mt-6">
-                <AdUnit placementKey="PRODUCT_SIDEBAR" />
+          <div className="hidden lg:col-span-1 lg:block xl:col-span-1">
+            <CategoryFiltersSidebar
+              filters={filters}
+              availableOptions={availableOptions}
+              onFilterChange={handleFilterChange}
+              onClearFilters={() => setFilters(initialFilterState)}
+            />
+            {filteredProducts.length > 0 && (
+              <div className="mt-6 hidden xl:sticky xl:top-24 xl:block">
+                <DeferredAdUnit
+                  activateOnInteraction
+                  activateOnScroll
+                  placementKey="SIDEBAR_HALF_PAGE"
+                  refreshKey={serializeCategoryAdRefreshKey(
+                    filters,
+                    1,
+                    viewMode
+                  )}
+                  slotInstance="category-sidebar"
+                  timeoutMs={0}
+                />
               </div>
-            </div>
+            )}
           </div>
 
           {/* Product Grid */}
-          <div className="lg:col-span-3">
+          <div className="min-w-0 lg:col-span-3 xl:col-span-1">
             {filteredProducts.length === 0 ? (
               <div className="text-center py-20 bg-white rounded-2xl border border-gray-100 shadow-sm">
                 <div className="size-16 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-4">
                   <Filter className="text-gray-400" size={32} />
                 </div>
-                <h3 className="text-lg font-bold text-gray-900 mb-1">
+                <h2 className="text-lg font-bold text-gray-900 mb-1">
                   No products found
-                </h3>
+                </h2>
                 <p className="text-gray-500 text-sm mb-6">
                   Try adjusting your filters to find what you're looking for.
                 </p>
@@ -208,12 +224,24 @@ export const OgabasseyV2CategoryPage: React.FC<
                       {/* Ad insertion logic */}
                       {viewMode === 'grid' && (index === 5 || index === 11) && (
                         <div className="col-span-2 md:col-span-3 my-4">
-                          <AdUnit placementKey="PRODUCT_GRID_MPU" />
+                          <DeferredAdUnit
+                            activateOnInteraction
+                            activateOnScroll
+                            placementKey="PRODUCT_GRID_MPU"
+                            slotInstance={`category-${index + 1}`}
+                            timeoutMs={0}
+                          />
                         </div>
                       )}
                       {viewMode === 'list' && (index === 3 || index === 7) && (
                         <div className="w-full my-4">
-                          <AdUnit placementKey="PRODUCT_GRID_MPU" />
+                          <DeferredAdUnit
+                            activateOnInteraction
+                            activateOnScroll
+                            placementKey="PRODUCT_GRID_MPU"
+                            slotInstance={`category-${index + 1}`}
+                            timeoutMs={0}
+                          />
                         </div>
                       )}
                     </React.Fragment>
@@ -237,7 +265,7 @@ export const OgabasseyV2CategoryPage: React.FC<
           />
           <div className="relative w-full max-w-xs bg-white h-full shadow-2xl overflow-y-auto animate-in slide-in-from-right duration-300">
             <div className="sticky top-0 bg-white z-10 px-5 py-4 border-b border-gray-100 flex items-center justify-between">
-              <h3 className="font-bold text-lg text-gray-900">Filters</h3>
+              <h2 className="font-bold text-lg text-gray-900">Filters</h2>
               <button type="button"
                 onClick={() => setIsMobileFilterOpen(false)}
                 className="p-1 hover:bg-gray-100 rounded-full"

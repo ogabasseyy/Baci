@@ -6,6 +6,7 @@
  */
 
 import {
+  DocumentPolicyLinksSchema,
   MANUAL_ORDER_ITEM_FINANCIAL_FIELDS,
   type ManualOrderItemFinancialField,
 } from '@baci/shared/receipt';
@@ -154,6 +155,7 @@ export const ReceiptDetailSchema = z.object({
   // Sender-permitted null (staff-recorded orders omit it): the preview
   // falls back to email like the emailed document, so rejecting here
   // would blank a card whose documents are valid.
+  billing_company_name: z.string().nullable().optional(),
   customer_name: z.string().nullable(),
   // The orders column permits NULL (import payloads, email-less
   // accounts): a missing snapshotted email must not fail the preview
@@ -199,6 +201,8 @@ export const ReceiptDetailSchema = z.object({
 // ============================================
 
 export const MerchantReceiptInfoSchema = z.object({
+  receipt_policy_links: DocumentPolicyLinksSchema.shape.receiptPolicyLinks,
+  proforma_policy_links: DocumentPolicyLinksSchema.shape.proformaPolicyLinks,
   business_name: z.string().nullable(),
   logo_url: z.string().nullable(),
   email: z.string(),

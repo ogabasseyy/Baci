@@ -1,5 +1,4 @@
 import { Pressable, Text, View } from 'react-native';
-import { ModalSheet } from '@/components/ui/ModalSheet';
 import { formatNgnCurrency } from '@/lib/format-ngn-currency';
 import { FundingAccountDetails } from './FundingAccountDetails';
 import { startSavingsStyles as styles } from './start-savings.styles';
@@ -14,12 +13,7 @@ export function WalletTransferMode({ colors, controller }: TransferModalProps) {
   );
 
   return (
-    <ModalSheet
-      visible={controller.showTransferModal}
-      animationType="slide"
-      backdropStyle={styles.modalBackdrop}
-      cardStyle={[styles.modalCard, { backgroundColor: colors.background }]}
-    >
+    <>
       <Text style={[styles.modalTitle, { color: colors.text }]}>
         Add money to continue
       </Text>
@@ -59,6 +53,6 @@ export function WalletTransferMode({ colors, controller }: TransferModalProps) {
           Open wallet funding screen
         </Text>
       </Pressable>
-    </ModalSheet>
+    </>
   );
 }

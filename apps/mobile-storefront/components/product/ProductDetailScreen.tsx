@@ -172,6 +172,7 @@ export function ProductDetailScreen({
       }}
       headerAnimatedStyle={animations.headerAnimatedStyle}
       insets={insets}
+      isHeaderSolid={animations.isHeaderSolid}
       isSaved={isSaved(product.id)}
       onScroll={animations.onScroll}
       onShare={handleShare}

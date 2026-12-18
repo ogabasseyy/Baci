@@ -2,7 +2,7 @@ import type { CartItemIdentity, CartSnapshot } from '@baci/shared/cart';
 import type { CartItem } from '@/stores/cart-store.types';
 import type { SharedCartWrite } from '@/stores/shared-cart-writer';
 import type { CartProductShell } from './display';
-import type { pendingCartRequest } from './pending-request';
+import type { PendingCartReceiptStore } from './pending-request';
 import type { NativeCartClient } from './shared-cart-client';
 
 export interface NativeSharedCartRef {
@@ -35,7 +35,7 @@ export interface NativeCartControllerOptions {
         | 'prepareCheckout'
       >
     >;
-  receipts?: typeof pendingCartRequest;
+  receipts?: PendingCartReceiptStore;
   newOperationId(): string;
   getLegacy(): { items: CartItem[]; sharedCartRef?: NativeSharedCartRef };
   repairLegacy?(items: CartItem[]): void;

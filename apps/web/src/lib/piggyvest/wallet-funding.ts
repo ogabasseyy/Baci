@@ -90,14 +90,43 @@ export function reservePiggyvestRegularAccount(
   );
 }
 
+// Live behaviour: a disposable reservation answers HTTP 202 "Initiated account
+// reservation" with no account details; the number arrives later through the
+// reserve_virtual_account.success webhook. The old synchronous shape (account
+// details in the response) is still accepted.
+const disposableReserveDataSchema = z
+  .object({
+    reference: z.string().min(1).optional(),
+    account_details: z
+      .object({
+        account_number: z.string().min(1),
+        account_name: z.string().min(1),
+        bank_name: z.string().min(1),
+      })
+      .optional(),
+  })
+  .nullish();
+
+export type ReservePiggyvestDisposableResult =
+  | { status: 'initiated'; reference: string | null }
+  | ({ status: 'ready' } & ReservePiggyvestAccountResult);
+
 export function reservePiggyvestDisposableAccount(
   config: PiggyvestClientConfig,
   input: z.input<typeof reserveDisposableInputSchema>
-): Promise<ReservePiggyvestAccountResult> {
+): Promise<ReservePiggyvestDisposableResult> {
+  // Validation stays synchronous: bad input throws before any network call.
   const parsed = reserveDisposableInputSchema.parse(input);
-  return piggyvestRequest(
+  return reserveDisposable(config, parsed);
+}
+
+async function reserveDisposable(
+  config: PiggyvestClientConfig,
+  parsed: z.output<typeof reserveDisposableInputSchema>
+): Promise<ReservePiggyvestDisposableResult> {
+  const data = await piggyvestRequest(
     config,
-    reserveDataSchema,
+    disposableReserveDataSchema,
     '/api/v1/wallet/reserve-account',
     {
       body: {
@@ -114,6 +143,15 @@ export function reservePiggyvestDisposableAccount(
       },
     }
   );
+  const reference = data?.reference ?? parsed.reference ?? null;
+  if (data?.account_details && reference) {
+    return {
+      status: 'ready',
+      reference,
+      account_details: data.account_details,
+    };
+  }
+  return { status: 'initiated', reference };
 }
 
 const TEST_MODE_FUNDING_CAP_KOBO = 10_000_000;

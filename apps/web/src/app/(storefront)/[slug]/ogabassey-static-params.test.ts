@@ -12,6 +12,8 @@ describe('ogabassey static tenants', () => {
     ]);
     expect(isOgabasseyStaticTenant('ogabassey')).toBe(true);
     expect(isOgabasseyStaticTenant('ogabassey.com')).toBe(true);
+    expect(isOgabasseyStaticTenant('OGABASSEY.COM')).toBe(true);
+    expect(isOgabasseyStaticTenant(' Ogabassey ')).toBe(true);
     expect(isOgabasseyStaticTenant('other-store')).toBe(false);
   });
 });

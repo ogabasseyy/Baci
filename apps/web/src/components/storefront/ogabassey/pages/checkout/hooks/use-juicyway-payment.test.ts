@@ -682,4 +682,29 @@ describe('useJuicywayPayment', () => {
       expect.stringContaining('reference=pay-1')
     );
   });
+
+  it('delegates delayed payment completion cleanup to clearCartForOrder(orderId) instead of unscoped clearCart', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(initResponse('ref-partial', 'pay-partial'))
+      .mockResolvedValueOnce(Response.json({ is_confirmed: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    const clearCartForOrder = vi.fn();
+    const options = {
+      ...createOptions('TRX'),
+      clearCartForOrder,
+    };
+    const { result } = renderHook(() => useJuicywayPayment(options));
+
+    await act(async () => {
+      await result.current.initializeCryptoPayment();
+    });
+    await act(async () => {
+      await result.current.verifyCryptoPayment();
+    });
+
+    expect(clearCartForOrder).toHaveBeenCalledTimes(1);
+    expect(clearCartForOrder).toHaveBeenCalledWith('order-1');
+    expect(options.clearCart).not.toHaveBeenCalled();
+  });
 });

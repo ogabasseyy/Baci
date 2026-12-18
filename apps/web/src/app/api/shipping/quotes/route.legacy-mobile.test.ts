@@ -101,7 +101,17 @@ describe('legacy mobile shipping quotes without a client header', () => {
       rpc: publicRpc,
     });
     const upsert = vi.fn().mockResolvedValue({ error: null });
+    const productsTable = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      in: vi.fn().mockReturnThis(),
+      ilike: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue({ data: [], error: null }),
+    };
     const quoteWriteFrom = vi.fn((table: string) => {
+      if (table === 'products') {
+        return productsTable;
+      }
       if (table !== 'shipping_quotes') {
         throw new Error(`Unexpected quote table lookup: ${table}`);
       }

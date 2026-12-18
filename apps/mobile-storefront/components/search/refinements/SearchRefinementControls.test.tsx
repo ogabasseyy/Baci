@@ -42,6 +42,18 @@ describe('native search refinements', () => {
       expect(view.queryByText(`${label} filters`)).toBeNull();
     }
   });
+  it('uses the merchant currency for applied price chips and price inputs', () => {
+    const view = render(
+      <SearchRefinementControls
+        {...props}
+        criteria={{ ...props.criteria, maxPrice: 300 }}
+        currency="USD"
+      />
+    );
+    expect(view.getByLabelText('Remove Up to $300 filter')).toBeTruthy();
+    fireEvent.press(view.getByLabelText('Price'));
+    expect(view.getByLabelText('Maximum price (USD)')).toBeTruthy();
+  });
   it('cancels drafted brand choices and applies combined brands once', () => {
     const commit = jest.fn();
     const view = render(
@@ -132,7 +144,9 @@ it('shows only available conditions in the compact condition group', () => {
       conditions={['used']}
     />
   );
-  fireEvent.press(view.getByLabelText('Condition'));
+  expect(view.queryByLabelText('Condition')).toBeNull();
+  fireEvent.press(view.getByLabelText('Filters'));
+  fireEvent.press(view.getByLabelText('Condition options'));
   expect(view.getByRole('radio', { name: 'Used' })).toBeTruthy();
   expect(view.queryByRole('radio', { name: 'New' })).toBeNull();
   expect(view.queryByRole('checkbox', { name: 'Samsung' })).toBeNull();
@@ -158,4 +172,51 @@ it('offers query-backed processor and category quick groups and commits the proc
   expect(onCommit).toHaveBeenCalledWith(
     expect.objectContaining({ processor: 'Intel Core i7' })
   );
+});
+
+it('shows an upper price as a readable, removable filter chip', () => {
+  const onCommit = jest.fn();
+  const view = render(
+    <SearchRefinementControls
+      {...props}
+      criteria={{ ...props.criteria, maxPrice: 600_000 }}
+      onCommit={onCommit}
+    />
+  );
+  expect(view.getByText('Up to ₦600,000')).toBeTruthy();
+  fireEvent.press(view.getByLabelText('Remove Up to ₦600,000 filter'));
+  expect(onCommit).toHaveBeenCalledWith(props.criteria);
+});
+
+it('clears the filter draft only, then applies it without changing the sort', () => {
+  const onCommit = jest.fn();
+  const view = render(
+    <SearchRefinementControls
+      {...props}
+      criteria={{ ...props.criteria, maxPrice: 600_000, sort: 'price_desc' }}
+      onCommit={onCommit}
+    />
+  );
+  fireEvent.press(view.getByRole('button', { name: 'Filters' }));
+  fireEvent.press(view.getByRole('button', { name: 'Clear' }));
+  expect(view.getByLabelText('Maximum price (₦)').props.value).toBe('');
+  expect(onCommit).not.toHaveBeenCalled();
+  fireEvent.press(view.getByRole('button', { name: 'Apply filters' }));
+  expect(onCommit).toHaveBeenCalledWith({ brands: [], sort: 'price_desc' });
+});
+
+it('keeps the checked sort option accessible without prefixing its label', () => {
+  const onCommit = jest.fn();
+  const view = render(
+    <SearchRefinementControls {...props} onCommit={onCommit} />
+  );
+  fireEvent.press(view.getByRole('button', { name: 'Sort' }));
+  expect(
+    view.getByRole('radio', { name: 'Relevance' })
+  ).toHaveAccessibilityState({
+    checked: true,
+  });
+  expect(view.getByText('Relevance')).toBeTruthy();
+  fireEvent.press(view.getByRole('radio', { name: 'Price: low to high' }));
+  expect(onCommit).toHaveBeenCalledWith({ brands: [], sort: 'price_asc' });
 });

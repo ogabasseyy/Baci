@@ -73,7 +73,7 @@ export async function processMerchantInvoicePartialPayment({
   supabase,
   transaction,
 }: {
-  gateway: 'juicyway' | 'korapay' | 'paystack';
+  gateway: 'juicyway' | 'korapay' | 'paystack' | 'piggyvest';
   gatewayResponse: Record<string, unknown>;
   reference: string;
   supabase: SupabaseClient;

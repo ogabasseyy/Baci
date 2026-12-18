@@ -97,13 +97,6 @@ export function QuizQuestionPanel({
           : 'Free entry — no loyalty points used.'}
       </p>
       <h2 className="mt-5 text-xl font-bold">{attempt.question.prompt}</h2>
-      <DeferredAdUnit
-        fallback={<QuizQuestionAdFallback />}
-        loadStrategy="immediate"
-        placementKey="QUIZ_QUESTION_MPU"
-        refreshKey={attempt.question.id}
-        timeoutMs={3000}
-      />
       <div className="mt-5 grid gap-3">
         {attempt.question.options.map((option) => (
           <button
@@ -130,6 +123,15 @@ export function QuizQuestionPanel({
       >
         {isSubmitting ? 'Submitting...' : 'Submit answer'}
       </button>
+      <div className="mt-6">
+        <DeferredAdUnit
+          fallback={<QuizQuestionAdFallback />}
+          loadStrategy="immediate"
+          placementKey="QUIZ_QUESTION_MPU"
+          refreshKey={attempt.question.id}
+          timeoutMs={3000}
+        />
+      </div>
     </section>
   );
 }

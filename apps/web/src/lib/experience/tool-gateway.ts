@@ -12,11 +12,13 @@ import {
 } from '@/schemas/experience-tools';
 import { experienceToolPolicy } from './tool-policy';
 export function createExperienceGateway(deps: {
+  metadataUrl: string;
   authenticate(request: Request): Promise<BuilderIdentity>;
   execute(
     identity: BuilderIdentity,
     name: ExperienceToolName,
-    input: unknown
+    input: unknown,
+    signal?: AbortSignal
   ): Promise<unknown>;
 }) {
   const limit = createBuilderThrottle({ perUser: 60, perConnection: 30 });
@@ -28,7 +30,7 @@ export function createExperienceGateway(deps: {
           'Cache-Control': 'no-store',
           ...(status === 401 || status === 403
             ? {
-                'WWW-Authenticate': `Bearer resource_metadata="https://mcp.usebaci.com/.well-known/oauth-protected-resource/builder/mcp", scope="${isExperienceTool(name) ? experienceToolPolicy[name].scopes.join(' ') : 'storefront.read'}", error="${status === 403 ? 'insufficient_scope' : 'invalid_token'}"`,
+                'WWW-Authenticate': `Bearer resource_metadata="${deps.metadataUrl}", scope="${isExperienceTool(name) ? experienceToolPolicy[name].scopes.join(' ') : 'storefront.read'}", error="${status === 403 ? 'insufficient_scope' : 'invalid_token'}"`,
               }
             : {}),
         },
@@ -57,7 +59,14 @@ export function createExperienceGateway(deps: {
     if (experienceToolPolicy[name].scopes.some((s) => !identity.scopes.has(s)))
       return send(experienceError('INSUFFICIENT_SCOPE'), 403);
     if (!limit(identity)) return send(experienceError('RATE_LIMITED'), 429);
-    const body = await readBoundedJsonBody(request, 65536);
+    // Worst-case 6x JSON \u00XX expansion of 4 MiB UTF-8 source + 2 MiB envelope = 26 MiB.
+    const maxBodyBytes =
+      name === 'begin_experience_upload' || name === 'edit_experience'
+        ? 26 * 1024 * 1024
+        : name === 'write_experience_chunk'
+          ? 131072
+          : 65536;
+    const body = await readBoundedJsonBody(request, maxBodyBytes);
     if (!body.ok)
       return send(
         experienceError('INVALID_REQUEST'),
@@ -67,15 +76,22 @@ export function createExperienceGateway(deps: {
     if (!parsed.success) return send(experienceError('INVALID_REQUEST'), 400);
     try {
       const result = experienceToolResult.safeParse(
-        await deps.execute(identity, name, parsed.data)
+        await deps.execute(identity, name, parsed.data, request.signal)
       );
       if (
         !result.success ||
         Buffer.byteLength(JSON.stringify(result.data)) > 98304
       )
         return send(experienceError('UNAVAILABLE'), 502);
+      if (result.data.status === 'error' && result.data.code === 'RATE_LIMITED')
+        return send(result.data, 429);
       return send(result.data);
-    } catch {
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        (error.message === 'BUILD_BUSY' || error.message === 'RUNNER_BUSY')
+      )
+        return send(experienceError('RATE_LIMITED'), 429);
       return send(experienceError('UNAVAILABLE'), 500);
     }
   };

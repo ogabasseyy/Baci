@@ -1,8 +1,8 @@
 export const RELATED_BLOG_PRODUCTS_SELECT =
-  'id, name, slug, price, compare_at_price, min_variant_price, max_variant_price, stock, stock_quantity, manage_stock, condition, has_condition_offers, has_variants, categories:category_id!inner(slug)' as const;
+  'id, name, slug, images, price, compare_at_price, min_variant_price, max_variant_price, stock, stock_quantity, manage_stock, condition, has_condition_offers, has_variants, categories:category_id!inner(slug)' as const;
 
 export const RELATED_BLOG_PRODUCT_LINKS_SELECT =
-  'relationship, product:products!blog_post_products_product_id_fkey(id, name, slug, status, price, compare_at_price, min_variant_price, max_variant_price, stock, stock_quantity, manage_stock, condition, has_condition_offers, has_variants, categories:category_id(slug))' as const;
+  'relationship, product:products!blog_post_products_product_id_fkey(id, name, slug, status, images, price, compare_at_price, min_variant_price, max_variant_price, stock, stock_quantity, manage_stock, condition, has_condition_offers, has_variants, categories:category_id(slug))' as const;
 
 export interface RelatedBlogProductVariant {
   id?: string;
@@ -30,6 +30,7 @@ interface RelatedBlogProductRow {
   has_condition_offers?: boolean | null;
   has_variants?: boolean | null;
   id: string;
+  images?: Array<string | { url?: string | null }> | null;
   name: string;
   manage_stock?: boolean | null;
   max_variant_price?: number | null;
@@ -52,6 +53,7 @@ export interface RelatedBlogProduct {
   has_condition_offers?: boolean | null;
   has_variants?: boolean | null;
   id: string;
+  images?: Array<string | { url?: string | null }> | null;
   name: string;
   manage_stock?: boolean | null;
   max_variant_price?: number | null;

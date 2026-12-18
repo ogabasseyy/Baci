@@ -35,7 +35,18 @@ function dispatcher(
       error: null,
     })),
   };
-  const resolveUserClient = vi.fn(async () => ({ from: () => query }) as never);
+  const resolveUserClient = vi.fn(
+    async () =>
+      ({
+        from: (table: string) =>
+          table === 'experience_source_heads'
+            ? {
+                ...query,
+                maybeSingle: async () => ({ data: null, error: null }),
+              }
+            : query,
+      }) as never
+  );
   return createExperienceToolDispatcher({
     rendering,
     resolveUserClient,
@@ -65,13 +76,49 @@ it('reports the fixed starter budget as a ceiling with LCP as guidance only', as
         lcpTargetMs: 2000,
         authoringRequirements: expect.arrayContaining([
           expect.stringContaining('deterministic'),
+          expect.stringContaining('visual hierarchy'),
+          expect.stringContaining('empty catalog'),
           expect.stringContaining('dimensions'),
           expect.stringContaining('React commit'),
+          expect.stringContaining('default export'),
+          expect.stringContaining('react-dom/client'),
+          expect.stringMatching(/import .*\.css.*<style>/),
         ]),
         fieldQualification: 'not-established',
       },
     },
   });
+});
+
+it('passes the operation to the user-client resolver for build-specific JWT lifetime', async () => {
+  const query = {
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn(async () => ({
+      data: { id, user_id: id },
+      error: null,
+    })),
+  };
+  const resolveUserClient = vi.fn(async () => ({ from: () => query }) as never);
+  const run = createExperienceToolDispatcher({
+    resolveUserClient,
+    finalizeBuild: async () => ({ buildId: id, buildDigest: 'a'.repeat(64) }),
+    preview: async () => ({
+      evidenceId: id,
+      buildId: id,
+      buildDigest: 'a'.repeat(64),
+      previewUrl: 'https://store.example/preview',
+    }),
+  });
+  await run(identity, 'finalize_experience_build', {
+    storefrontId: id,
+    jobId: id,
+    idempotencyKey: id,
+  });
+  expect(resolveUserClient).toHaveBeenCalledWith(
+    identity,
+    'finalize_experience_build'
+  );
 });
 
 it('returns only the safe resource category for a typed budget rejection', async () => {

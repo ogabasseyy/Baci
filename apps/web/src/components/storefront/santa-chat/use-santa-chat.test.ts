@@ -48,13 +48,46 @@ describe('useSantaChat', () => {
     ]);
   });
 
-  it('surfaces a chat error when the Santa endpoint fails', async () => {
+  it('asserts the launching storefront on the first wish', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response('Hello from Santa.', {
+        headers: { 'x-baci-storefront-slug': 'ogabassey' },
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const { result } = renderHook(() => useSantaChat('ogabassey'));
+
+    act(() => {
+      result.current.handleStartChat();
+    });
+
+    await act(async () => {
+      result.current.handleSendMessage({ content: 'Hello Santa' });
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/chat/santa',
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          'x-baci-storefront-slug': 'ogabassey',
+        }),
+      })
+    );
+  });
+
+  it.each([
+    [429, /workshop is busy.*try again/i],
+    [503, /Santa chat is unavailable.*ask a question/i],
+    [500, /snowstorm interfering/i],
+  ])('surfaces the customer-facing chat error for status %s', async (status, expected) => {
     const consoleSpy = vi
       .spyOn(console, 'error')
       .mockImplementation(() => undefined);
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => new Response(null, { status: 500 }))
+      vi.fn(async () =>
+        Response.json({ message: 'Internal provider error' }, { status })
+      )
     );
     const { result } = renderHook(() => useSantaChat());
 
@@ -66,8 +99,8 @@ describe('useSantaChat', () => {
       result.current.handleSendMessage({ content: 'Hello Santa' });
     });
 
-    expect(result.current.error).toMatch(/snowstorm interfering/i);
-    expect(result.current.isLoading).toBe(false);
     consoleSpy.mockRestore();
+    expect(result.current.error).toMatch(expected);
+    expect(result.current.isLoading).toBe(false);
   });
 });

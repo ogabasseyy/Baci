@@ -1,5 +1,9 @@
+import { useState } from 'react';
 import { useInvoiceGeneratedCapture } from '@/components/checkout/use-invoice-generated-capture';
-import { useSettlementCompletion } from './use-settlement-completion';
+import {
+  type ConfirmedOrderPayment,
+  useSettlementCompletion,
+} from './use-settlement-completion';
 
 interface OrderSuccessCompletionPollingInput {
   customerEmail?: string | null;
@@ -28,13 +32,16 @@ export function useOrderSuccessCompletionPolling({
   paymentMethod,
   reference,
   trackingToken,
-}: OrderSuccessCompletionPollingInput): void {
+}: OrderSuccessCompletionPollingInput): boolean {
+  const [confirmedPayment, setConfirmedPayment] =
+    useState<ConfirmedOrderPayment>();
   useSettlementCompletion({
     orderId,
     orderNumber,
     paymentMethod,
     reference,
     trackingToken,
+    onPaymentConfirmed: setConfirmedPayment,
     disabled,
   });
   useInvoiceGeneratedCapture({
@@ -44,4 +51,10 @@ export function useOrderSuccessCompletionPolling({
     paymentMethod,
     trackingToken,
   });
+  return (
+    !disabled &&
+    confirmedPayment !== undefined &&
+    confirmedPayment.orderId === orderId &&
+    confirmedPayment.trackingToken === trackingToken
+  );
 }

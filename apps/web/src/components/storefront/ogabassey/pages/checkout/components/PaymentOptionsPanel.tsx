@@ -2,7 +2,7 @@ import { Banknote, CalendarDays, FileText, Truck } from 'lucide-react';
 import Image from 'next/image';
 import creditDirectLogo from '@/../public/partners/credit-direct-filled.png';
 import oxygenLogo from '@/../public/partners/oxygen-x-filled.png';
-import { useEffect } from 'react';
+import { useContext, useEffect } from 'react';
 import {
   BankTransferLogo,
   JuicywayLogo,
@@ -11,9 +11,12 @@ import {
 } from '../../../components/PaymentLogos';
 import type { PaymentTab } from '../types';
 import type { PaymentOptionsPanelProps } from './payment-options-panel.types';
+import { BankCardOfferOptionsContext } from './bank-card-offer-options-context';
+import { BankCardOfferOptions } from './BankCardOfferOptions';
 import { PaymentInstallmentDetails } from './PaymentInstallmentDetails';
 import { PaymentOptionCard } from './PaymentOptionCard';
 import { PaymentScheduleCard } from './PaymentScheduleCard';
+import { ProformaInvoiceFields } from './ProformaInvoiceFields';
 import { FinanceProviderOption } from './FinanceProviderOption';
 import {
   RedvaultPaymentOption,
@@ -34,13 +37,22 @@ export function PaymentOptionsPanel({
   bankTransferCheckoutAvailable,
   featureSettings,
   klumpEligible,
+  creditDirectEligible,
   oxygenEligible = false,
   hasInstallmentOptions,
   currency,
   redvaultAvailable,
   redvaultStatus,
   redvaultSummary,
+  podEligible = true,
+  podLoading = false,
+  podReasonMessage = null,
+  billingCompanyName = '',
+  setBillingCompanyName,
+  invoiceDueDays,
+  setInvoiceDueDays,
 }: PaymentOptionsPanelProps) {
+  const bankOfferModel = useContext(BankCardOfferOptionsContext);
   useEffect(() => {
     if (!hasInstallmentOptions && paymentTab === 'installments') {
       // Keep parent tab state aligned with the visible full-payment panel so a
@@ -79,13 +91,14 @@ export function PaymentOptionsPanel({
               status={redvaultStatus}
               summary={redvaultSummary}
             />
+            <BankCardOfferOptions />
             {paystackCheckoutAvailable && (
               <PaymentOptionCard
                 method="paystack"
-                paymentMethod={paymentMethod}
+                paymentMethod={bankOfferModel?.selectedId || bankOfferModel?.recovery?.active ? '' : paymentMethod}
                 setPaymentMethod={setPaymentMethod}
-                title="Paystack"
-                description="Card, Bank Transfer, USSD"
+                title="Pay with Card"
+                description="Visa, Mastercard, Verve, Apple Pay & Google Pay via Paystack"
                 badge={{
                   label: 'Popular',
                   className: 'bg-store-primary/10 text-store-primary',
@@ -98,8 +111,8 @@ export function PaymentOptionsPanel({
                 method="bank_transfer"
                 paymentMethod={paymentMethod}
                 setPaymentMethod={setPaymentMethod}
-                title="Bank Transfer"
-                description="Pay to a unique virtual account"
+                title="Pay with Bank Transfer"
+                description="Pay to a dedicated virtual account"
                 badge={{
                   label: 'Automatic',
                   className: 'bg-store-primary/10 text-store-primary',
@@ -123,29 +136,51 @@ export function PaymentOptionsPanel({
                   method="juicyway"
                   paymentMethod={paymentMethod}
                   setPaymentMethod={setPaymentMethod}
-                  title="Juicyway"
-                  description="USDT, USDC etc"
-                  badge={{
-                    label: 'Crypto',
-                    className: 'bg-store-primary/10 text-store-primary',
-                  }}
+                  title="Pay with Crypto"
+                  description="USDT, USDC"
                   icon={<JuicywayLogo className="size-6" />}
                 />
               )}
-            {featureSettings?.pay_on_delivery_enabled === true && (
-              <PaymentOptionCard
-                method="pod"
-                paymentMethod={paymentMethod}
-                setPaymentMethod={setPaymentMethod}
-                title="Pay on Delivery"
-                description="Pay when you receive your items"
-                icon={
-                  <div className="size-8 bg-store-background-text/10 rounded-lg flex items-center justify-center">
-                    <Truck size={16} className="text-store-background-text/70" />
-                  </div>
-                }
-              />
-            )}
+            {featureSettings?.pay_on_delivery_enabled === true &&
+              !podLoading &&
+              podEligible && (
+                <PaymentOptionCard
+                  method="pod"
+                  paymentMethod={paymentMethod}
+                  setPaymentMethod={setPaymentMethod}
+                  title="Pay on Delivery"
+                  description="Pay when you receive your items"
+                  icon={
+                    <div className="size-8 bg-store-background-text/10 rounded-lg flex items-center justify-center">
+                      <Truck
+                        size={16}
+                        className="text-store-background-text/70"
+                      />
+                    </div>
+                  }
+                />
+              )}
+            {featureSettings?.pay_on_delivery_enabled === true &&
+              !podLoading &&
+              !podEligible &&
+              podReasonMessage && (
+                <div
+                  role="status"
+                  className="flex items-start gap-2.5 rounded-xl border border-store-border bg-store-background-text/5 px-3.5 py-2.5 text-xs text-store-background-text/75"
+                >
+                  <Truck
+                    size={15}
+                    className="mt-0.5 shrink-0 text-store-background-text/50"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    <strong className="font-semibold text-store-background-text">
+                      Pay on Delivery unavailable:
+                    </strong>{' '}
+                    {podReasonMessage}
+                  </span>
+                </div>
+              )}
           </div>
         </div>
       </PaymentScheduleCard>
@@ -156,7 +191,9 @@ export function PaymentOptionsPanel({
             {oxygenEligible && (
               <FinanceProviderOption provider="oxygen" selected={paymentMethod === 'oxygen'} onSelect={setPaymentMethod} logo={oxygenLogo} />
             )}
-            {featureSettings?.credit_direct_enabled === true && ngnOnlyRailsAvailable && (
+            {(creditDirectEligible ??
+              (featureSettings?.credit_direct_enabled === true &&
+                ngnOnlyRailsAvailable)) && (
               <FinanceProviderOption provider="credit_direct" selected={paymentMethod === 'credit_direct'} onSelect={setPaymentMethod} logo={creditDirectLogo} />
             )}
             {klumpEligible && (
@@ -194,9 +231,17 @@ export function PaymentOptionsPanel({
               setPaymentMethod={setPaymentMethod}
               title="Create Proforma Invoice"
               description="Send it to your company"
-              icon={<FileText className="size-6 text-store-foreground" />}
+              icon={<FileText className="size-6 text-store-background-text" />}
             />
           </div>
+          {(setBillingCompanyName || setInvoiceDueDays) && (
+            <ProformaInvoiceFields
+              billingCompanyName={billingCompanyName}
+              setBillingCompanyName={setBillingCompanyName}
+              invoiceDueDays={invoiceDueDays}
+              setInvoiceDueDays={setInvoiceDueDays}
+            />
+          )}
         </div>
       </PaymentScheduleCard>
     </div>

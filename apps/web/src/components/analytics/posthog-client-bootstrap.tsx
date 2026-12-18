@@ -1,9 +1,14 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { logger } from '@/lib/logger';
 import { hasPostHogBrowserInitialized } from '@/lib/posthog/browser-state';
+import {
+  hasPendingInstantClientEvents,
+  subscribeToUrgentClientEvent,
+} from '@/lib/posthog/capture-client-event';
+import { stopCheckoutRecordingBeforeLeaving } from '@/lib/posthog/checkout-recording-boundary';
 import { getPostHogBrowserEnv } from '@/lib/posthog/config';
 import { isPublicBlogPathname } from '@/lib/posthog/public-blog-path';
 import {
@@ -11,8 +16,11 @@ import {
   scheduleIdleBoot,
 } from '@/lib/posthog/schedule-idle-boot';
 import { waitForLcpWindowEnd } from '@/lib/posthog/wait-for-lcp';
+import { waitForPostLcpTurn } from '@/lib/posthog/wait-for-post-lcp-turn';
+import { yieldToScheduler } from '@/lib/yield-to-scheduler';
 
 const postHogBrowserEnv = getPostHogBrowserEnv();
+const POSTHOG_POST_LCP_STAGGER_MS = 500;
 
 /**
  * Boot the browser PostHog client for `currentPathname`. On a public blog path
@@ -24,7 +32,8 @@ async function bootPostHogForPathname(
   currentPathname: string,
   isCancelled: () => boolean,
   idleReason?: IdleBootReason,
-  getCurrentPathname: () => string | undefined = () => currentPathname
+  getCurrentPathname: () => string | undefined = () => currentPathname,
+  abortSignal?: AbortSignal
 ): Promise<void> {
   const isPublicBlog = isPublicBlogPathname(currentPathname, {
     hostname: globalThis.location?.hostname,
@@ -50,8 +59,50 @@ async function bootPostHogForPathname(
     // navigations), the heavy chunk is cached and there is no LCP left to
     // protect on the settled document — re-waiting would only delay
     // instrumentation for the new route.
-    if (idleReason !== 'interaction' && !hasPostHogBrowserInitialized()) {
-      await waitForLcpWindowEnd();
+    let yieldAfterImport = false;
+    if (
+      idleReason !== 'interaction' &&
+      !hasPostHogBrowserInitialized() &&
+      !abortSignal?.aborted &&
+      !hasPendingInstantClientEvents()
+    ) {
+      let interactedDuringLcpWait = false;
+      const markInteracted = () => {
+        interactedDuringLcpWait = true;
+      };
+      if (typeof window !== 'undefined') {
+        window.addEventListener('pointerdown', markInteracted, {
+          once: true,
+          passive: true,
+        });
+        window.addEventListener('keydown', markInteracted, { once: true });
+      }
+      try {
+        await waitForLcpWindowEnd(undefined, undefined, abortSignal);
+      } finally {
+        if (typeof window !== 'undefined') {
+          window.removeEventListener('pointerdown', markInteracted);
+          window.removeEventListener('keydown', markInteracted);
+        }
+      }
+      if (isCancelled()) {
+        return;
+      }
+      // Yield an extra idle turn past the UI island hydrations so PostHog's
+      // bundle parse/init does not collide with them in the same frame —
+      // unless the shopper already interacted or an instant funnel event arrived.
+      if (
+        !interactedDuringLcpWait &&
+        !abortSignal?.aborted &&
+        !hasPendingInstantClientEvents()
+      ) {
+        yieldAfterImport = true;
+        await waitForPostLcpTurn(POSTHOG_POST_LCP_STAGGER_MS, {
+          signal: abortSignal,
+          useIdleCallback: true,
+          cancelOnInteraction: true,
+        });
+      }
     }
     if (isCancelled()) {
       return;
@@ -70,6 +121,11 @@ async function bootPostHogForPathname(
     }
 
     const { initializePostHogBrowser } = await import('@/lib/posthog/browser');
+
+    // Give input a turn between SDK evaluation and synchronous setup.
+    if (yieldAfterImport && !isCancelled() && !hasPostHogBrowserInitialized()) {
+      await yieldToScheduler();
+    }
 
     if (isCancelled()) {
       return;
@@ -139,28 +195,69 @@ export function PostHogClientBootstrap() {
   // blocks first paint. The boot reads the latest pathname from a ref, so it
   // never needs to be a dependency here.
   useEffect(() => {
+    // A production build without a token cannot send events. Avoid pulling
+    // the entire SDK into the browser just to discover that it is disabled.
+    if (
+      postHogBrowserEnv.NODE_ENV === 'production' &&
+      !postHogBrowserEnv.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN?.trim()
+    ) {
+      return;
+    }
     cancelledRef.current = false;
+    const waitAbortController = new AbortController();
     const isCancelled = () => cancelledRef.current;
+    let bootStarted = false;
 
-    const cancelIdleBoot = scheduleIdleBoot((reason) => {
-      hasIdledRef.current = true;
+    const startBoot = (reason?: IdleBootReason) => {
+      if (bootStarted || isCancelled()) {
+        return;
+      }
       const currentPathname =
         pathnameRef.current ?? globalThis.location?.pathname;
-      if (!isCancelled() && currentPathname) {
-        void bootPostHogForPathname(
-          currentPathname,
-          isCancelled,
-          reason,
-          () => pathnameRef.current ?? globalThis.location?.pathname
-        );
+      if (!currentPathname) {
+        return;
       }
+      bootStarted = true;
+      hasIdledRef.current = true;
+      void bootPostHogForPathname(
+        currentPathname,
+        isCancelled,
+        reason,
+        () => pathnameRef.current ?? globalThis.location?.pathname,
+        waitAbortController.signal
+      );
+    };
+
+    const cancelIdleBoot = scheduleIdleBoot((reason) => {
+      startBoot(reason);
     });
+
+    const handleUrgentEvent = () => {
+      cancelIdleBoot();
+      waitAbortController.abort();
+      startBoot('interaction');
+    };
+
+    const unsubscribeUrgent = subscribeToUrgentClientEvent(handleUrgentEvent);
+    if (hasPendingInstantClientEvents()) {
+      handleUrgentEvent();
+    }
 
     return () => {
       cancelledRef.current = true;
+      unsubscribeUrgent();
+      waitAbortController.abort();
       cancelIdleBoot();
     };
   }, []);
+
+  // Layout phase on purpose: the recorder must stop before it receives the next
+  // route's DOM, which a passive effect would be too late for.
+  useLayoutEffect(() => {
+    if (pathname) {
+      stopCheckoutRecordingBeforeLeaving(pathname);
+    }
+  }, [pathname]);
 
   // Pathname-dependent boot, split out of the scheduling effect above. Once the
   // idle gate has elapsed, a client navigation (e.g. blog -> non-blog) can boot

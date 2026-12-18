@@ -4,6 +4,13 @@ const mockResolveFeedMerchant = vi.fn();
 const mockGenerateGoogleMerchantFeed = vi.fn();
 const mockGetCachedGoogleMerchantFeedData = vi.fn();
 const mockLoggerError = vi.fn();
+const mockCacheLife = vi.fn();
+const mockCacheTag = vi.fn();
+
+vi.mock('next/cache', () => ({
+  cacheLife: (...args: unknown[]) => mockCacheLife(...args),
+  cacheTag: (...args: unknown[]) => mockCacheTag(...args),
+}));
 
 vi.mock('@/lib/feed-identifier', () => {
   class _MerchantNotFoundError extends Error {
@@ -23,6 +30,11 @@ vi.mock('@/lib/feed-identifier', () => {
 vi.mock('./feed-data', () => ({
   getCachedGoogleMerchantFeedData: (...args: unknown[]) =>
     mockGetCachedGoogleMerchantFeedData(...args),
+}));
+
+vi.mock('./hydrate-google-feed-inventory', () => ({
+  hydrateGoogleMerchantFeedProducts: async (_id: string, products: unknown) =>
+    products,
 }));
 
 vi.mock('./feed-builder', () => ({
@@ -67,7 +79,16 @@ describe('generateGoogleMerchantFeedForIdentifier', () => {
       isBySlug: true,
     });
 
-    expect(result).toEqual({ success: true, xml: '<rss />' });
+    expect(result).toEqual({
+      success: true,
+      merchantId: 'merchant-1',
+      xml: '<rss />',
+    });
+    expect(mockCacheLife).toHaveBeenCalledWith('products');
+    expect(mockCacheTag).toHaveBeenCalledWith(
+      'google-merchant-feed',
+      'merchant-feed-merchant-1'
+    );
     expect(mockResolveFeedMerchant).toHaveBeenCalledWith('ogabassey', true);
     expect(mockGetCachedGoogleMerchantFeedData).toHaveBeenCalledWith(
       'merchant-1',
@@ -104,6 +125,7 @@ describe('generateGoogleMerchantFeedForIdentifier', () => {
 
     expect(result).toEqual({
       success: true,
+      merchantId: 'merchant-1',
       xml: '<rss><link>https://ogabassey.baci.app/phone</link></rss>',
     });
     expect(mockGenerateGoogleMerchantFeed).toHaveBeenCalledWith(
@@ -123,7 +145,11 @@ describe('generateGoogleMerchantFeedForIdentifier', () => {
       isBySlug: false,
     });
 
-    expect(result).toEqual({ success: true, xml: '<rss />' });
+    expect(result).toEqual({
+      success: true,
+      merchantId: 'merchant-1',
+      xml: '<rss />',
+    });
     expect(mockResolveFeedMerchant).toHaveBeenCalledWith(
       '00000000-0000-4000-8000-000000000001',
       false

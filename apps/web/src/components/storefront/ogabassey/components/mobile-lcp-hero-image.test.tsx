@@ -141,18 +141,20 @@ describe('MobileLcpHeroImage', () => {
   });
 
   it('omits sizes when image props return a single source candidate', () => {
-    mockGetImageProps.mockImplementationOnce((props: Record<string, unknown>) => ({
-      props: {
-        alt: props.alt,
-        decoding: props.decoding,
-        fetchPriority: props.fetchPriority,
-        height: props.height,
-        loading: props.loading,
-        sizes: props.sizes,
-        src: props.src,
-        width: props.width,
-      },
-    }));
+    mockGetImageProps.mockImplementationOnce(
+      (props: Record<string, unknown>) => ({
+        props: {
+          alt: props.alt,
+          decoding: props.decoding,
+          fetchPriority: props.fetchPriority,
+          height: props.height,
+          loading: props.loading,
+          sizes: props.sizes,
+          src: props.src,
+          width: props.width,
+        },
+      })
+    );
 
     const { container } = render(
       <MobileLcpHeroImage
@@ -188,6 +190,25 @@ describe('MobileLcpHeroImage', () => {
     expect(picture).not.toHaveClass('max-h-20', 'max-w-20');
     expect(lcpImage).toHaveClass('h-full', 'w-full');
     expect(lcpImage).not.toHaveClass('max-h-20', 'max-w-20');
+  });
+
+  it('does not eagerly fetch the product artwork below the homepage intro', () => {
+    render(
+      <MobileLcpHeroImage
+        alt="Samsung Galaxy A27 5G"
+        belowIntro
+        shouldPrioritizeImage
+        src={HERO_MOBILE_LCP_SRC}
+      />
+    );
+
+    const image = screen.getByRole('img', { name: 'Samsung Galaxy A27 5G' });
+    expect(image).toHaveAttribute('loading', 'lazy');
+    expect(image).toHaveAttribute('fetchpriority', 'low');
+    expect(image.getAttribute('src')).toContain(
+      'https://cdn.ogabassey.com/image/'
+    );
+    expect(image.closest('picture')?.innerHTML).not.toContain('/cdn-image/');
   });
 
   it('gives the img its real src while media-gating desktop to a transparent source', () => {

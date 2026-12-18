@@ -6,7 +6,7 @@ import {
 } from '@/lib/jumia/jumia-oauth-self-authorization-conflict';
 import { persistJumiaOAuthIntegrations } from '@/lib/jumia/persist-jumia-oauth-integrations';
 import { logger } from '@/lib/logger';
-import type { JumiaTokenResponse } from '@/schemas/jumia';
+import type { JumiaShop, JumiaTokenResponse } from '@/schemas/jumia';
 
 export type JumiaOAuthPersistenceResult =
   | { status: 'database_error' }
@@ -18,36 +18,46 @@ export async function persistJumiaOAuthConnection(args: {
   merchantId: string;
   supabase: SupabaseClient;
   tokens: JumiaTokenResponse;
+  freshDiscovery?: { shops: JumiaShop[]; tokenExpiresAt: Date };
 }): Promise<JumiaOAuthPersistenceResult> {
-  const { merchantId, supabase, tokens } = args;
-  const tokenExpiresAt = new Date(Date.now() + tokens.expires_in * 1000);
-  const tempClient = new JumiaClient({
-    integrationId: 'temp',
-    merchantId,
-    shopId: 'oauth',
-    marketplaceKey: 'oauth',
-    accessToken: tokens.access_token,
-    refreshToken: tokens.refresh_token || '',
-    tokenExpiresAt,
-    supabase,
-  });
+  const { merchantId, supabase, tokens, freshDiscovery } = args;
+  const tokenExpiresAt =
+    freshDiscovery?.tokenExpiresAt ??
+    new Date(Date.now() + tokens.expires_in * 1000);
 
-  let discoveredShops: Awaited<ReturnType<typeof tempClient.getShops>>;
-  try {
-    discoveredShops = await tempClient.getShops();
-  } catch (shopError) {
-    logger.error({
-      message: 'Jumia Callback Failed to fetch shops',
+  let discoveredShops: JumiaShop[];
+  if (freshDiscovery) {
+    if (freshDiscovery.shops.length === 0) {
+      return { status: 'shop_discovery_failed' };
+    }
+    discoveredShops = freshDiscovery.shops;
+  } else {
+    const tempClient = new JumiaClient({
+      integrationId: 'temp',
       merchantId,
-      error:
-        shopError instanceof Error
-          ? {
-              message: shopError.message,
-              code: (shopError as Error & { code?: string }).code,
-            }
-          : 'Unknown error',
+      shopId: 'oauth',
+      marketplaceKey: 'oauth',
+      accessToken: tokens.access_token,
+      refreshToken: tokens.refresh_token || '',
+      tokenExpiresAt,
+      supabase,
     });
-    return { status: 'shop_discovery_failed' };
+    try {
+      discoveredShops = await tempClient.getShops();
+    } catch (shopError) {
+      logger.error({
+        message: 'Jumia Callback Failed to fetch shops',
+        merchantId,
+        error:
+          shopError instanceof Error
+            ? {
+                message: shopError.message,
+                code: (shopError as Error & { code?: string }).code,
+              }
+            : 'Unknown error',
+      });
+      return { status: 'shop_discovery_failed' };
+    }
   }
 
   const { data: existingIntegrations, error: existingIntegrationsError } =
@@ -76,7 +86,7 @@ export async function persistJumiaOAuthConnection(args: {
   );
 
   let isFallbackShop = false;
-  if (discoveredShops.length === 0) {
+  if (!freshDiscovery && discoveredShops.length === 0) {
     logger.warn({
       message: 'Jumia Callback No shops discovered',
       merchantId,

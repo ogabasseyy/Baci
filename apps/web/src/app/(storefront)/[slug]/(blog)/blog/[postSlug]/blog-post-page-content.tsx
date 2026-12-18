@@ -8,23 +8,33 @@ import { InformationalClusterPanel } from '@/components/storefront/ogabassey/seo
 import { Button } from '@/components/ui/button';
 import { hasBlogAuthorPage } from '@/lib/blog-authors';
 import { getBlogPostRedirect } from '@/lib/blog-post-redirects';
+import { isTecnoSponsoredBlogUrl } from '@/lib/posthog/is-tecno-sponsored-blog-url';
 import { getRequestLocale } from '@/lib/request-locale';
+import { resolveBlogReadingTimeMinutes } from '@/lib/resolve-blog-reading-time';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { asRoute } from '@/lib/routes';
 import { generateSlug } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
 import { buildInformationalClusterModel } from '@/lib/storefront-content/build-informational-cluster-model';
 import { loadClassifiedClusterPosts } from '@/lib/storefront-content/load-classified-cluster-posts';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
 import { isDomainIdentifier } from '@/lib/validation';
 import { StorefrontRouteNotFoundContent } from '../../../storefront-route-not-found-content';
+import { isOgabasseyBlogStaticTenant } from '../blog-category-routing';
 import { getBlogStorefrontPathPrefix } from '../blog-storefront-path-prefix';
 import { BlogPostBody } from './BlogPostBody';
 import { BlogPostBodyFallback } from './BlogPostBodyFallback';
 import { buildCanonicalBlogPostUrl } from './blog-post-content';
 import { BlogPostShell } from './blog-post-shell';
-import { buildBlogPostStructuredData } from './blog-post-structured-data';
+import {
+  buildBlogPostSchemaGraph,
+  buildBlogPostStructuredData,
+  isOrganizationBlogAuthor,
+} from './blog-post-structured-data';
+import { BlogProductClickTracker } from './blog-product-click-tracker';
 import { getResolvedBlogPost } from './get-resolved-blog-post';
+import { TecnoBlogClickTracker } from './tecno-blog-click-tracker';
 import { ViewCounter } from './view-counter';
 
 interface BlogPostPageContentProps {
@@ -65,9 +75,7 @@ async function renderBlogPostContent({
 }) {
   const blogHref = isDomainIdentifier(slug) ? '/blog' : `/${slug}/blog`;
 
-  // Over-long / repeatedly-encoded bot slugs can never match a post; bail
-  // before getResolvedBlogPost (`'use cache'`) or getBlogPostRedirect
-  // (`'use cache: remote'`) runs with an unbounded key.
+  // Reject oversized or repeatedly encoded slugs before constructing cache keys.
   if (!evaluateStorefrontSlugSafety(postSlug).safe) {
     return renderBlogPostNotFound(blogHref);
   }
@@ -92,6 +100,9 @@ async function renderBlogPostContent({
   }
 
   const { merchant, post, relatedPosts, relatedProducts } = data;
+  if (isStorefrontUnpublished(merchant)) {
+    return null;
+  }
   const content = post.content || '';
   const baseUrl = buildStoreUrl(merchant);
   const blogIndexUrl = `${baseUrl}/blog`;
@@ -107,6 +118,12 @@ async function renderBlogPostContent({
   const hasAuthorHub = Boolean(
     post.author_name && hasBlogAuthorPage(post.author_name, merchant.slug)
   );
+  const isOrganizationAuthor = isOrganizationBlogAuthor({
+    authorName,
+    hasAuthorHub,
+    merchantBusinessName: merchant.business_name,
+    postAuthorName: post.author_name,
+  });
   const authorSlug =
     hasAuthorHub && post.author_name ? generateSlug(post.author_name) : null;
   const authorHref = authorSlug
@@ -119,6 +136,7 @@ async function renderBlogPostContent({
   const structuredData = buildBlogPostStructuredData({
     catalogPrices: { products: relatedProducts, currencySource: merchant },
     author: {
+      type: isOrganizationAuthor ? 'Organization' : 'Person',
       id: authorId,
       image: post.author_image_url ?? undefined,
       name: authorName,
@@ -174,19 +192,24 @@ async function renderBlogPostContent({
           </Button>
         </div>
       )}
-      <JsonLd data={structuredData.organizationSchema} />
-      <JsonLd data={structuredData.blogSchema} />
+      <JsonLd data={buildBlogPostSchemaGraph(structuredData)} />
       <JsonLd data={structuredData.breadcrumbSchema} />
       {structuredData.faqSchema && <JsonLd data={structuredData.faqSchema} />}
       {structuredData.videoMetadata?.schema && (
         <JsonLd data={structuredData.videoMetadata.schema} />
       )}
       <ViewCounter postId={post.id} />
+      {!isDraftMode && merchant.slug === 'ogabassey' && (
+        <BlogProductClickTracker />
+      )}
     </>
   );
 
   const body = (
     <>
+      {!isDraftMode && isTecnoSponsoredBlogUrl(postUrl) && (
+        <TecnoBlogClickTracker />
+      )}
       <Suspense fallback={<BlogPostBodyFallback />}>
         <BlogPostBody
           basePath={basePath}
@@ -197,15 +220,13 @@ async function renderBlogPostContent({
           }}
           content={content}
           locale={locale}
-          // Draft preview must keep draft-to-draft links intact: the dead-link
-          // resolver only treats published posts as live, so it would unwrap
-          // links an editor needs to validate. resolveContentLinks
-          // short-circuits when merchantId is undefined.
+          // Draft previews retain draft-to-draft links by skipping live link resolution.
           merchantId={isDraftMode ? undefined : merchant.id}
           merchantSlug={merchant.slug}
           postUrl={postUrl}
           post={{
             author_bio: post.author_bio,
+            category: post.category,
             id: post.id,
             slug: post.slug,
             tags: post.tags,
@@ -223,8 +244,7 @@ async function renderBlogPostContent({
   );
 
   if (heroHoisted) {
-    // The page-root static shell already rendered the hero + header + chrome
-    // from the cached post; stream only the body region into that shell.
+    // The static shell owns the header. Only stream the article body here.
     return (
       <>
         {beforeChrome}
@@ -237,6 +257,7 @@ async function renderBlogPostContent({
     <BlogPostShell
       beforeChrome={beforeChrome}
       blogHref={`${basePath}/blog`}
+      editorialTheme={isOgabasseyBlogStaticTenant(merchant.slug)}
       header={{
         author_bio: post.author_bio,
         author_name: post.author_name,
@@ -245,7 +266,15 @@ async function renderBlogPostContent({
         category: post.category,
         locale,
         published_at: post.published_at,
-        reading_time_minutes: post.reading_time_minutes,
+        reading_time_minutes: resolveBlogReadingTimeMinutes({
+          content,
+          reading_time_minutes: post.reading_time_minutes,
+          word_count: post.word_count,
+        }),
+        summary:
+          merchant.slug === 'ogabassey' && post.category === 'Smartphones'
+            ? post.excerpt
+            : undefined,
         title: post.title,
       }}
       hero={{

@@ -276,5 +276,10 @@ describe('getCachedBlogAuthor', () => {
       bio: 'Bassey writes buying guides.',
       imageUrl: 'https://cdn.example.com/bassey.jpg',
     });
+    expect(result?.merchant).toEqual(
+      expect.objectContaining({
+        is_published: true,
+      })
+    );
   });
 });

@@ -1,5 +1,5 @@
 import './page.test-support';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { Suspense } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CATEGORY_HUB_DEFAULTS } from '@/config/category-hub-defaults';
@@ -14,6 +14,7 @@ import {
 import type { CategoryHubModel } from '@/lib/storefront-category/category-hub-types';
 import { headphoneProducts, smartphoneHubProducts } from './page.test-fixtures';
 import {
+  categoryHubSectionsSpy,
   categoryPageData,
   categoryPageSpy,
   defaultCategoryPageImplementation,
@@ -39,6 +40,12 @@ const actualCategoryPageContentModule = await vi.importActual<
 >('./category-page-content');
 
 function getLastHubContent() {
+  const lastHubCall = categoryHubSectionsSpy.mock.calls.at(-1)?.[0] as
+    | { hub?: CategoryHubModel }
+    | undefined;
+  if (lastHubCall?.hub) {
+    return lastHubCall.hub;
+  }
   const lastCall = categoryPageSpy.mock.calls.at(-1)?.[0] as
     | { hubContent?: CategoryHubModel }
     | undefined;
@@ -64,6 +71,7 @@ describe('category page route', () => {
     vi.mocked(getCachedCategoryPageGraphicsOptionsStrict).mockReset();
     categoryPageSpy.mockClear();
     categoryPageSpy.mockImplementation(defaultCategoryPageImplementation);
+    categoryHubSectionsSpy.mockClear();
     notFound.mockClear();
     mockGenerateBreadcrumbSchema.mockClear();
     mockGenerateCollectionPageSchema.mockClear();
@@ -149,24 +157,54 @@ describe('category page route', () => {
     ).toBeInTheDocument();
     expect(screen.queryByText('Route loader fallback')).not.toBeInTheDocument();
     expect(screen.queryByText('Category page content')).not.toBeInTheDocument();
-    expect(mockConnection).toHaveBeenCalledOnce();
+    expect(mockConnection).not.toHaveBeenCalled();
   });
 
-  it('keeps category listings request-bound behind a static-shell fallback', async () => {
+  it('renders category listings without calling connection()', async () => {
     const ui = CategoryPageRoute({
       params: Promise.resolve({
         slug: 'test-store',
         category: 'smartphones',
       }),
       searchParams: Promise.resolve({}),
-    });
+    }) as {
+      type: unknown;
+      props: {
+        children: [
+          { type: unknown; props: { params: unknown } },
+          { type: unknown; props: { params: unknown } },
+          { type: unknown },
+          {
+            type: unknown;
+            props: {
+              children: {
+                type: (props: unknown) => Promise<React.ReactElement>;
+                props: unknown;
+              };
+            };
+          },
+        ];
+      };
+    };
 
-    render(ui);
+    expect(ui.type).toBe('div');
+    expect(ui.props).toHaveProperty('data-category-page-shell', '');
+    const [
+      preloadElement,
+      committedHeroElement,
+      markerSuspenseElement,
+      suspenseElement,
+    ] = ui.props.children;
+    expect(preloadElement.props).toHaveProperty('params');
+    expect(committedHeroElement.props).toHaveProperty('params');
+    expect(markerSuspenseElement.type).toBe(Suspense);
+    expect(suspenseElement.type).toBe(Suspense);
 
-    expect(
-      screen.getByRole('status', { name: 'Loading product listing' })
-    ).toBeInTheDocument();
-    await waitFor(() => expect(mockConnection).toHaveBeenCalledOnce());
+    const runtimeElement = suspenseElement.props.children;
+    render(await runtimeElement.type(runtimeElement.props));
+
+    expect(screen.getByText('Category page content')).toBeInTheDocument();
+    expect(mockConnection).not.toHaveBeenCalled();
   });
 
   it('renders curated smartphone hub content when merchant-authored SEO is absent', async () => {
@@ -378,14 +416,7 @@ describe('category page route', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('uses the request-scoped storefront host for category hub links', async () => {
-    mockHeaders.mockResolvedValue(
-      new Headers([['host', 'preview-ogabassey.vercel.app']])
-    );
-    mockBuildRequestScopedStoreUrl.mockReturnValue(
-      'https://preview-ogabassey.vercel.app'
-    );
-
+  it('uses the canonical storefront host for category hub links without reading headers', async () => {
     const ui = await actualCategoryPageContentModule.CategoryPageContent({
       params: Promise.resolve({ slug: 'test-store', category: 'smartphones' }),
       searchParams: Promise.resolve({ page: '1' }),
@@ -396,19 +427,19 @@ describe('category page route', () => {
     const hubContent = getLastHubContent();
 
     expect(hubContent?.bestForCards[0]?.href).toContain(
-      'https://preview-ogabassey.vercel.app/'
+      'https://test-store.usebaci.com/'
     );
     expect(hubContent?.brandCards[0]?.href).toContain(
-      'https://preview-ogabassey.vercel.app/'
+      'https://test-store.usebaci.com/'
     );
     expect(hubContent?.priceBandCards[0]?.href).toContain(
-      'https://preview-ogabassey.vercel.app/'
+      'https://test-store.usebaci.com/'
     );
     expect(hubContent?.comparisonLinks[0]?.href).toContain(
-      'https://preview-ogabassey.vercel.app/'
+      'https://test-store.usebaci.com/'
     );
     expect(hubContent?.guideLinks[0]?.href).toContain(
-      'https://preview-ogabassey.vercel.app/'
+      'https://test-store.usebaci.com/'
     );
   });
 
@@ -478,40 +509,40 @@ describe('category page route', () => {
     ]);
   });
 
-  it('returns category not-found metadata for a repeatedly percent-encoded slug before any cached lookup runs', async () => {
+  it('calls notFound() for a repeatedly percent-encoded slug before any cached lookup runs', async () => {
     let overEncodedSlug = 'x y';
     for (let index = 0; index < 10; index += 1) {
       overEncodedSlug = encodeURIComponent(overEncodedSlug);
     }
 
-    const metadata = await generateMetadata({
-      params: Promise.resolve({
-        slug: overEncodedSlug,
-        category: 'smartphones',
-      }),
-      searchParams: Promise.resolve({ page: '1' }),
-    });
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({
+          slug: overEncodedSlug,
+          category: 'smartphones',
+        }),
+        searchParams: Promise.resolve({ page: '1' }),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
 
-    expect(metadata.title).toBe('Category not found');
-    expect(metadata.robots).toMatchObject({ index: false, follow: true });
-    expect(metadata.alternates).toBeNull();
+    expect(notFound).toHaveBeenCalledOnce();
     expect(getCachedMerchant).not.toHaveBeenCalled();
     expect(getCachedMerchantByDomain).not.toHaveBeenCalled();
     expect(getCachedCategoryPageData).not.toHaveBeenCalled();
   });
 
-  it('returns category not-found metadata for an over-long category slug before any cached lookup runs', async () => {
-    const metadata = await generateMetadata({
-      params: Promise.resolve({
-        slug: 'test-store',
-        category: 'a'.repeat(4000),
-      }),
-      searchParams: Promise.resolve({ page: '1' }),
-    });
+  it('calls notFound() for an over-long category slug before any cached lookup runs', async () => {
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({
+          slug: 'test-store',
+          category: 'a'.repeat(4000),
+        }),
+        searchParams: Promise.resolve({ page: '1' }),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
 
-    expect(metadata.title).toBe('Category not found');
-    expect(metadata.robots).toMatchObject({ index: false, follow: true });
-    expect(metadata.alternates).toBeNull();
+    expect(notFound).toHaveBeenCalledOnce();
     expect(getCachedMerchant).not.toHaveBeenCalled();
     expect(getCachedCategoryPageData).not.toHaveBeenCalled();
   });
@@ -533,7 +564,7 @@ describe('category page route', () => {
     );
   });
 
-  it('returns noindex soft-404 metadata for inactive category slugs', async () => {
+  it('calls notFound() for inactive category slugs to return true HTTP 404', async () => {
     vi.mocked(getCachedCategoryPageData).mockResolvedValueOnce({
       isCollection: false,
       category: null,
@@ -543,36 +574,23 @@ describe('category page route', () => {
       isInactiveCategory: true,
     } as unknown as Awaited<ReturnType<typeof getCachedCategoryPageData>>);
 
-    const metadata = await generateMetadata({
-      params: Promise.resolve({
-        slug: 'test-store',
-        category: 'inactive-category',
-      }),
-      searchParams: Promise.resolve({ page: '1' }),
-    });
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({
+          slug: 'test-store',
+          category: 'inactive-category',
+        }),
+        searchParams: Promise.resolve({ page: '1' }),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
 
-    expect(metadata.title).toBe('Category not found');
-    expect(metadata.robots).toMatchObject({ index: false, follow: true });
-    expect(metadata.alternates).toBeNull();
-    expect(metadata).toMatchObject({
-      openGraph: {
-        description: 'This category is unavailable or has moved.',
-        title: 'Category not found',
-      },
-      twitter: {
-        card: 'summary',
-        description: 'This category is unavailable or has moved.',
-        title: 'Category not found',
-      },
-    });
-    expect(notFound).not.toHaveBeenCalled();
+    expect(notFound).toHaveBeenCalledOnce();
   });
 
-  it('returns noindex soft-404 metadata for unknown category slugs with no products (doorway stopgap)', async () => {
+  it('calls notFound() for unknown category slugs with no products to return true HTTP 404', async () => {
     // Unknown/typo slug: not a collection, no resolved category row, and the
-    // legacy fuzzy fallback matched nothing — previously rendered index,follow
-    // (the doorway trap). isInactiveCategory is FALSE here (distinct from the
-    // inactive-category case above), so only the doorway guard catches it.
+    // legacy fuzzy fallback matched nothing. Return a true HTTP 404 instead
+    // of a 200 soft-404 shell.
     vi.mocked(getCachedCategoryPageData).mockResolvedValueOnce({
       isCollection: false,
       category: null,
@@ -582,29 +600,59 @@ describe('category page route', () => {
       isInactiveCategory: false,
     } as unknown as Awaited<ReturnType<typeof getCachedCategoryPageData>>);
 
-    const metadata = await generateMetadata({
-      params: Promise.resolve({
-        slug: 'test-store',
-        category: 'totally-made-up-slug',
-      }),
-      searchParams: Promise.resolve({ page: '1' }),
-    });
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({
+          slug: 'test-store',
+          category: 'totally-made-up-slug',
+        }),
+        searchParams: Promise.resolve({ page: '1' }),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
 
-    expect(metadata.title).toBe('Category not found');
-    expect(metadata.robots).toMatchObject({ index: false, follow: true });
-    expect(metadata.alternates).toBeNull();
-    expect(metadata).toMatchObject({
-      openGraph: {
-        description: 'This category is unavailable or has moved.',
-        title: 'Category not found',
-      },
-      twitter: {
-        card: 'summary',
-        description: 'This category is unavailable or has moved.',
-        title: 'Category not found',
-      },
-    });
-    expect(notFound).not.toHaveBeenCalled();
+    expect(notFound).toHaveBeenCalledOnce();
+  });
+
+  it('calls notFound() in generateMetadata before Suspense on static OgaBassey PPR routes for inactive and unknown categories', async () => {
+    vi.mocked(getCachedCategoryPageData).mockResolvedValueOnce({
+      isCollection: false,
+      category: null,
+      products: [],
+      fallbackName: 'Inactive Category',
+      fallbackDescription: 'Inactive category',
+      isInactiveCategory: true,
+    } as unknown as Awaited<ReturnType<typeof getCachedCategoryPageData>>);
+
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({
+          slug: 'ogabassey.com',
+          category: 'inactive-category',
+        }),
+        searchParams: Promise.resolve({}),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
+
+    vi.mocked(getCachedCategoryPageData).mockResolvedValueOnce({
+      isCollection: false,
+      category: null,
+      products: [],
+      fallbackName: 'Totally Made Up',
+      fallbackDescription: 'Totally made up',
+      isInactiveCategory: false,
+    } as unknown as Awaited<ReturnType<typeof getCachedCategoryPageData>>);
+
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({
+          slug: 'ogabassey.com',
+          category: 'totally-made-up-slug',
+        }),
+        searchParams: Promise.resolve({}),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
+
+    expect(notFound).toHaveBeenCalledTimes(2);
   });
 
   it('does not notFound a real category that has products', async () => {
@@ -671,7 +719,7 @@ describe('category page route', () => {
     expect(notFound).not.toHaveBeenCalled();
   });
 
-  it('returns soft-not-found metadata for known out-of-range pages even when category lookup fails open', async () => {
+  it('calls notFound() for known out-of-range pages on dynamic tenants even when category lookup fails open', async () => {
     vi.mocked(getCachedCategoryPageData).mockResolvedValueOnce({
       ...categoryPageData,
       categoryQueryFailed: true,
@@ -680,10 +728,15 @@ describe('category page route', () => {
       productSlots: smartphoneHubProducts.slice(0, 20),
     } as unknown as Awaited<ReturnType<typeof getCachedCategoryPageData>>);
 
-    const metadata = await generateMetadata({
-      params: Promise.resolve({ slug: 'test-store', category: 'smartphones' }),
-      searchParams: Promise.resolve({ page: '2' }),
-    });
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({
+          slug: 'test-store',
+          category: 'smartphones',
+        }),
+        searchParams: Promise.resolve({ page: '2' }),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
 
     expect(getCachedCategoryPageData).toHaveBeenCalledWith(
       'merchant-1',
@@ -692,9 +745,7 @@ describe('category page route', () => {
       20,
       20
     );
-    expect(metadata.title).toBe('Category page not found');
-    expect(metadata.robots).toMatchObject({ index: false, follow: true });
-    expect(notFound).not.toHaveBeenCalled();
+    expect(notFound).toHaveBeenCalledOnce();
   });
 
   it('drops focused storefront filters from category canonical metadata until listing results are filtered', async () => {
@@ -738,29 +789,18 @@ describe('category page route', () => {
     expect(title.length).toBeLessThanOrEqual(60);
   });
 
-  it('returns noindex soft-404 metadata for out-of-range metadata pages', async () => {
-    const metadata = await generateMetadata({
-      params: Promise.resolve({
-        slug: 'test-store',
-        category: 'smartphones',
-      }),
-      searchParams: Promise.resolve({ page: '3' }),
-    });
+  it('calls notFound() for out-of-range metadata pages on dynamic tenants', async () => {
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({
+          slug: 'test-store',
+          category: 'smartphones',
+        }),
+        searchParams: Promise.resolve({ page: '3' }),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
 
-    expect(metadata.title).toBe('Category page not found');
-    expect(metadata.robots).toMatchObject({ index: false, follow: true });
-    expect(metadata.alternates).toBeNull();
-    expect(metadata).toMatchObject({
-      openGraph: {
-        description: 'This category page is unavailable or has moved.',
-        title: 'Category page not found',
-      },
-      twitter: {
-        card: 'summary',
-        description: 'This category page is unavailable or has moved.',
-        title: 'Category page not found',
-      },
-    });
+    expect(notFound).toHaveBeenCalledOnce();
   });
 
   it('fails open but noindexes out-of-range metadata pages when product ID pagination is unknown', async () => {
@@ -857,11 +897,27 @@ describe('category page route', () => {
     );
   });
 
-  it('renders stable noindex soft-not-found content for out-of-range category pages', async () => {
-    render(
-      await actualCategoryPageContentModule.CategoryPageContent({
+  it('calls notFound() for out-of-range category pages on dynamic tenants', async () => {
+    await expect(
+      actualCategoryPageContentModule.CategoryPageContent({
+        emitStaticQuerySeoTags: true,
         params: Promise.resolve({
           slug: 'test-store',
+          category: 'smartphones',
+        }),
+        searchParams: Promise.resolve({ page: '3' }),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
+
+    expect(notFound).toHaveBeenCalledOnce();
+  });
+
+  it('keeps stable noindex soft-not-found content for out-of-range pages on static OgaBassey PPR routes', async () => {
+    render(
+      await actualCategoryPageContentModule.CategoryPageContent({
+        emitStaticQuerySeoTags: true,
+        params: Promise.resolve({
+          slug: 'ogabassey.com',
           category: 'smartphones',
         }),
         searchParams: Promise.resolve({ page: '3' }),
@@ -873,7 +929,34 @@ describe('category page route', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: 'Continue shopping' })
-    ).toHaveAttribute('href', '/test-store');
+    ).toHaveAttribute('href', '/');
+  });
+
+  it('keeps hoisted noindex soft-not-found UI if a pre-flushed static OgaBassey PPR shell encounters an inactive category inside Suspense', async () => {
+    vi.mocked(getCachedCategoryPageData).mockResolvedValueOnce({
+      isCollection: false,
+      category: null,
+      products: [],
+      fallbackName: 'Inactive Category',
+      fallbackDescription: 'Inactive category',
+      isInactiveCategory: true,
+    } as unknown as Awaited<ReturnType<typeof getCachedCategoryPageData>>);
+
+    render(
+      await actualCategoryPageContentModule.CategoryPageContent({
+        emitStaticQuerySeoTags: true,
+        params: Promise.resolve({
+          slug: 'ogabassey.com',
+          category: 'inactive-category',
+        }),
+        searchParams: Promise.resolve({ page: '1' }),
+      })
+    );
+
+    expect(
+      screen.getByRole('heading', { name: 'Category page not found' })
+    ).toBeInTheDocument();
+    expect(notFound).not.toHaveBeenCalled();
     expect(notFound).not.toHaveBeenCalled();
   });
 

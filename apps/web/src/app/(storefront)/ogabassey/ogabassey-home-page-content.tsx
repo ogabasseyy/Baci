@@ -1,15 +1,12 @@
-import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
-import { connection } from 'next/server';
 import { Suspense } from 'react';
-import { Hero } from '@/components/storefront/ogabassey/components/Hero';
 import type { LaunchProductSlide } from '@/components/storefront/ogabassey/components/LaunchCarousel';
+import { Hero } from '@/components/storefront/ogabassey/redesign/access-home-hero';
 import { loadUnpublishedStorefront } from '@/components/storefront/unpublished-storefront';
 import { OGABASSEY_TITLE, OGABASSEY_URL } from '@/config/ogabassey';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
-import { resolveMerchantContextIdentifier } from '@/lib/storefront-route-identifier';
 import { OgabasseyHomeDynamicContent } from './ogabassey-home-dynamic-content';
 import { OgabasseyHomeHeroReserveFallback } from './ogabassey-home-hero-reserve-fallback';
 import { loadOgabasseyLaunchProducts } from './ogabassey-home-launch-products';
@@ -24,6 +21,8 @@ interface OgabasseyHomePageContentProps {
   canonicalDomain?: boolean;
   /** Skip Hero's H1 when a parent already committed the document title. */
   omitDocumentHeading?: boolean;
+  /** Skip Hero's AVIF illustration preload when the critical shell already emitted it. */
+  omitHeroIllustrationPreload?: boolean;
   /** Optional alternate layout: omit the mobile carousel while preserving
    *  the publication-checked desktop grid. */
   omitMobileCarousel?: boolean;
@@ -35,20 +34,15 @@ interface OgabasseyHomePageContentProps {
   shellSlides: LaunchProductSlide[] | null;
 }
 
-function resolveOgabasseyHomeMerchantIdentifier(headersList: Headers): string {
-  return resolveMerchantContextIdentifier(headersList) || OGABASSEY_TEMPLATE_ID;
-}
-
-export function resolveOgabasseyHomePathPrefix(
-  headersList: Headers,
-  staticPathPrefix: string
-): string {
-  return resolveMerchantContextIdentifier(headersList) ? '' : staticPathPrefix;
+function resolveOgabasseyHomeMerchantIdentifier(pathPrefix: string): string {
+  const slugFromPrefix = pathPrefix.replace(/^\/+/, '').split('/')[0]?.trim();
+  return slugFromPrefix || OGABASSEY_TEMPLATE_ID;
 }
 
 function renderPublishedOgabasseyHomePageContent({
   merchant,
   omitDocumentHeading,
+  omitHeroIllustrationPreload,
   omitMobileCarousel,
   resolvedPathPrefix,
   shellMerchantId,
@@ -56,12 +50,13 @@ function renderPublishedOgabasseyHomePageContent({
 }: {
   merchant: NonNullable<Awaited<ReturnType<typeof getRequestScopedMerchant>>>;
   omitDocumentHeading: boolean;
+  omitHeroIllustrationPreload: boolean;
   omitMobileCarousel: boolean;
   resolvedPathPrefix: string;
   shellMerchantId: string | null;
   shellSlides: LaunchProductSlide[] | null;
 }) {
-  // The static shell is built from the canonical OgaBassey record before
+  // The static shell is built from the canonical Ogabassey record before
   // request resolution. Bind it to that exact tenant so a reassigned domain or
   // stale identifier mapping can never render another merchant's catalog.
   const requestMerchantShellSlides =
@@ -71,8 +66,10 @@ function renderPublishedOgabasseyHomePageContent({
     <>
       {requestMerchantShellSlides ? (
         <Hero
+          basePath={resolvedPathPrefix}
           prioritizeMobileHeroImage
           omitDocumentHeading={omitDocumentHeading}
+          omitHeroIllustrationPreload={omitHeroIllustrationPreload}
           omitMobileCarousel={omitMobileCarousel}
           slides={requestMerchantShellSlides}
         />
@@ -110,6 +107,7 @@ function renderPublishedOgabasseyHomePageContent({
 async function renderOgabasseyHomePageContentAsync({
   canonicalDomain = false,
   omitDocumentHeading = false,
+  omitHeroIllustrationPreload = false,
   omitMobileCarousel = false,
   pathPrefix,
   shellMerchantId,
@@ -119,29 +117,23 @@ async function renderOgabasseyHomePageContentAsync({
   let resolvedPathPrefix: string;
 
   // On the canonical custom-domain route (`canonicalDomain && pathPrefix === ''`
-  // beneath `OgabasseyStaticHomePage`, which sets `omitDocumentHeading`), the
-  // route segment proved `ogabassey.com` and the link prefix is always
-  // root-relative (`''`). Resolving the cached merchant record directly here
-  // avoids `connection()` and `headers()`, which Next.js 16 delays until
-  // `RenderStage.Dynamic` (after ~146 KB of `<script>self.__next_f.push(...)`
-  // chunks). That allows `<Hero>` to flush in `RenderStage.Static` in the
-  // initial HTML chunk while preserving the publication (`!merchant.is_published`),
-  // 404 (`!merchant`), and tenant-id (`shellMerchantId === merchant.id`) guards
-  // bounded by the `merchant` `'use cache'` revalidation window (60s revalidate).
-  if (canonicalDomain && omitDocumentHeading && pathPrefix === '') {
+  // beneath `OgabasseyStaticHomePage`), the route segment proved `ogabassey.com`
+  // and the link prefix is always root-relative (`''`). Resolving the cached
+  // merchant record directly here avoids `connection()` and `headers()`, which
+  // Next.js 16 delays until `RenderStage.Dynamic` (after ~146 KB of
+  // `<script>self.__next_f.push(...)` chunks). That allows `<Hero>` to flush in
+  // `RenderStage.Static` in the initial HTML chunk while preserving the
+  // publication (`!merchant.is_published`), 404 (`!merchant`), and tenant-id
+  // (`shellMerchantId === merchant.id`) guards bounded by the `merchant`
+  // `'use cache'` revalidation window (60s revalidate).
+  if (canonicalDomain && pathPrefix === '') {
     merchant = await getRequestScopedMerchant(OGABASSEY_DOMAIN_IDENTIFIER);
     resolvedPathPrefix = '';
   } else {
-    await connection();
-
-    const headersList = await headers();
     merchant = await getRequestScopedMerchant(
-      resolveOgabasseyHomeMerchantIdentifier(headersList)
+      resolveOgabasseyHomeMerchantIdentifier(pathPrefix)
     );
-    resolvedPathPrefix = resolveOgabasseyHomePathPrefix(
-      headersList,
-      pathPrefix
-    );
+    resolvedPathPrefix = pathPrefix;
   }
 
   if (!merchant) {
@@ -158,6 +150,7 @@ async function renderOgabasseyHomePageContentAsync({
   return renderPublishedOgabasseyHomePageContent({
     merchant,
     omitDocumentHeading,
+    omitHeroIllustrationPreload,
     omitMobileCarousel,
     resolvedPathPrefix,
     shellMerchantId,
@@ -174,13 +167,14 @@ export function OgabasseyHomePageContent(props: OgabasseyHomePageContentProps) {
   const {
     canonicalDomain = false,
     omitDocumentHeading = false,
+    omitHeroIllustrationPreload = false,
     omitMobileCarousel = false,
     pathPrefix,
     shellMerchantId,
     shellSlides,
   } = props;
 
-  if (canonicalDomain && omitDocumentHeading && pathPrefix === '') {
+  if (canonicalDomain && pathPrefix === '') {
     const settled = peekSettledCanonicalOgabasseyHomeState();
     const isDevelopment = process.env.NODE_ENV === 'development';
     if (
@@ -191,6 +185,7 @@ export function OgabasseyHomePageContent(props: OgabasseyHomePageContentProps) {
       return renderPublishedOgabasseyHomePageContent({
         merchant: settled.merchant,
         omitDocumentHeading,
+        omitHeroIllustrationPreload,
         omitMobileCarousel,
         resolvedPathPrefix: '',
         shellMerchantId,

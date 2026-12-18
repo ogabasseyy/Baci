@@ -107,3 +107,57 @@ it('uses a red outline and the search-or-question prompt', () => {
     borderWidth: 2,
   });
 });
+
+it('keeps the submitted term separate from the follow-up input', () => {
+  const onSend = jest.fn();
+  const onEdit = jest.fn();
+  const onClearQuery = jest.fn();
+  renderHeader({
+    query: 'iphone 14',
+    onClearQuery,
+    followUp: {
+      term: 'iphone 14',
+      text: 'Which are under ₦600,000?',
+      canSend: true,
+      onChange: jest.fn(),
+      onSend,
+      onEdit,
+    },
+  });
+  expect(screen.getByDisplayValue('Which are under ₦600,000?')).toBeTruthy();
+  fireEvent.press(screen.getByLabelText('Send follow-up'));
+  expect(onSend).toHaveBeenCalledTimes(1);
+  fireEvent.press(screen.getByLabelText('Edit search: iphone 14'));
+  expect(onEdit).toHaveBeenCalledTimes(1);
+  fireEvent.press(screen.getByLabelText('Start a new search'));
+  expect(onClearQuery).toHaveBeenCalledTimes(1);
+});
+
+it('stops the searching spinner when trimmed input matches committedQuery with trailing whitespace', () => {
+  renderHeader({
+    query: '  iphone 14 ',
+    catalogActivity: { committedQuery: 'iphone 14 ', isLoading: false },
+  });
+
+  expect(screen.queryByLabelText('Searching catalog')).toBeNull();
+});
+
+it('marks Send follow-up disabled in accessibility state when canSend is false', () => {
+  const onSend = jest.fn();
+  renderHeader({
+    query: 'iphone 14',
+    followUp: {
+      term: 'iphone 14',
+      text: '',
+      canSend: false,
+      onChange: jest.fn(),
+      onSend,
+      onEdit: jest.fn(),
+    },
+  });
+
+  const sendButton = screen.getByLabelText('Send follow-up');
+  expect(sendButton.props.accessibilityState).toEqual({ disabled: true });
+  fireEvent.press(sendButton);
+  expect(onSend).not.toHaveBeenCalled();
+});

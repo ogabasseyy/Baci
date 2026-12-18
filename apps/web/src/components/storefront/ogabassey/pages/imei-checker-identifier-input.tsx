@@ -1,10 +1,11 @@
 'use client';
 
-import { ScanBarcode } from 'lucide-react';
 import {
-  isValidDeviceIdentifier,
   type ImeiIdentifierType,
+  isValidDeviceIdentifier,
 } from '@baci/shared/imei';
+import { ScanBarcode } from 'lucide-react';
+import { useId } from 'react';
 
 interface ImeiCheckerIdentifierInputProps {
   identifier: ImeiIdentifierType;
@@ -35,22 +36,27 @@ export function ImeiCheckerIdentifierInput({
   value,
   onChange,
 }: ImeiCheckerIdentifierInputProps) {
+  const inputId = useId();
   const isComplete = isValidDeviceIdentifier(value, identifier);
 
   return (
     <div className="relative flex-1">
+      <label className="sr-only" htmlFor={inputId}>
+        {LABEL_BY_IDENTIFIER[identifier]}
+      </label>
       <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4">
         <ScanBarcode
-          className={
-            isComplete ? 'text-[var(--store-primary)]' : 'text-gray-400'
-          }
+          aria-hidden="true"
+          className={isComplete ? 'text-store-primary' : 'text-gray-400'}
           size={20}
         />
       </div>
       <input
-        aria-label={LABEL_BY_IDENTIFIER[identifier]}
+        autoComplete="off"
         className="w-full rounded-2xl border border-transparent bg-gray-50 py-4 pl-12 pr-4 font-mono text-lg tracking-widest text-gray-900 outline-none transition-all placeholder:font-sans placeholder:tracking-normal hover:bg-white focus:border-[var(--store-primary)]/10 focus:bg-white focus:ring-4 focus:ring-[var(--store-primary)]/10"
+        id={inputId}
         inputMode={identifier === 'imei' ? 'numeric' : 'text'}
+        name={identifier === 'both' ? 'deviceIdentifier' : identifier}
         onChange={(event) => onChange(event.target.value)}
         placeholder={PLACEHOLDER_BY_IDENTIFIER[identifier]}
         type="text"

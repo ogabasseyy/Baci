@@ -1,4 +1,9 @@
 import type { BreadcrumbList, ItemList } from 'schema-dts';
+import { PreparedPriceGuide } from '../../prepared-price-guide';
+import { priceGuideRange } from '../../price-guide-range';
+import { priceGuideRows } from '../../price-guide-rows';
+import '@/app/(storefront)/[slug]/(catalog)/(listing)/ogabassey-index.css';
+import '@/app/(storefront)/[slug]/(catalog)/(listing)/ogabassey-discovery.css';
 import { ProductIndexCard } from '@/app/(storefront)/[slug]/(catalog)/(listing)/products/product-index-card';
 import { JsonLd, type JsonLdData } from '@/components/seo/json-ld';
 import { formatDisplayCurrency } from '@/lib/format-display-currency';
@@ -6,6 +11,8 @@ import type { NormalizedProduct } from '@/lib/normalize-product';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import type { brandAuthorityPageLoader } from '@/lib/storefront-category/load-brand-authority-page';
 import { buildPriceBandPageSchemas } from '@/lib/storefront-compare/compare-schema';
+import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
+import type { MerchantTrustProfileSource } from '@/lib/storefront-trust/merchant-trust-profile-types';
 
 type LoadedBrandAuthorityPage = NonNullable<
   Awaited<ReturnType<typeof brandAuthorityPageLoader.load>>
@@ -26,8 +33,9 @@ export type BrandAuthorityPageContentModel = Pick<
   brand: Pick<LoadedBrandAuthorityPage['brand'], 'displayName'>;
   merchant: Pick<
     LoadedBrandAuthorityPage['merchant'],
-    'country' | 'payout_currency'
-  >;
+    'country' | 'payout_currency' | 'slug' | 'trust_profile'
+  > &
+    MerchantTrustProfileSource;
   familyLinks?: Array<{
     href: string;
     label: string;
@@ -70,13 +78,22 @@ function toProductIndexCardModel(
 export function BrandAuthorityPageContent({
   page,
 }: BrandAuthorityPageContentProps) {
+  const isOgabassey = page.merchant.slug === 'ogabassey';
   const currency = resolveMerchantCurrencyConfig(page.merchant).code;
+  const priceRows =
+    isOgabassey && currency === 'NGN' ? priceGuideRows(page.products) : [];
+  const trustProfile = buildMerchantTrustProfile(
+    page.merchant,
+    new URL(page.canonicalUrl).origin
+  );
   const schemas = buildPriceBandPageSchemas({
     breadcrumbItems: page.breadcrumbItems,
     pageName: page.heading,
     pageUrl: page.canonicalUrl,
     currency,
+    country: page.merchant.country || 'NG',
     products: page.products,
+    trustProfile,
   });
 
   return (
@@ -85,9 +102,12 @@ export function BrandAuthorityPageContent({
         data={schemas.breadcrumb as unknown as JsonLdData<BreadcrumbList>}
       />
       <JsonLd data={schemas.itemList as unknown as JsonLdData<ItemList>} />
-      <main className="min-h-[70vh] bg-store-background text-store-background-text">
+      <main
+        data-ogabassey-index={isOgabassey ? 'brand' : undefined}
+        className="min-h-[70vh] bg-store-background text-store-background-text"
+      >
         <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-          <header className="space-y-3">
+          <header className="oga-index-heading oga-discovery-heading space-y-3">
             <p className="text-sm font-semibold uppercase tracking-wide text-store-primary">
               {page.categoryName}
             </p>
@@ -102,10 +122,21 @@ export function BrandAuthorityPageContent({
             </p>
             <a
               href={page.categoryUrl}
-              className="inline-flex text-sm font-semibold text-store-primary underline-offset-4 hover:underline"
+              className="oga-discovery-link inline-flex text-sm font-semibold text-store-primary underline-offset-4 hover:underline"
             >
               Browse all {page.categoryName.toLowerCase()}
             </a>
+            {priceRows.length >= 2 && (
+              <p>
+                <a
+                  className="oga-discovery-link text-sm font-semibold text-store-primary underline"
+                  href="#compare-listed-prices"
+                >
+                  Compare {priceRows.length} listings ·{' '}
+                  {priceGuideRange(priceRows)}
+                </a>
+              </p>
+            )}
           </header>
 
           {page.familyLinks && page.familyLinks.length > 0 ? (
@@ -118,7 +149,7 @@ export function BrandAuthorityPageContent({
                   <li key={family.href}>
                     <a
                       href={family.href}
-                      className="inline-flex rounded-full border border-store-border px-4 py-2 text-sm font-semibold text-store-primary underline-offset-4 hover:underline"
+                      className="oga-discovery-pill inline-flex rounded-full border border-store-border px-4 py-2 text-sm font-semibold text-store-primary underline-offset-4 hover:underline"
                     >
                       {family.label} ({family.productCount})
                     </a>
@@ -134,7 +165,7 @@ export function BrandAuthorityPageContent({
             </h2>
             {page.products.length > 0 ? (
               <ul className="mt-5 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
-                {page.products.map((product) => (
+                {page.products.map((product, index) => (
                   <li key={product.id}>
                     <ProductIndexCard
                       formattedPrice={formatDisplayCurrency(
@@ -146,6 +177,12 @@ export function BrandAuthorityPageContent({
                         }
                       )}
                       pathPrefix={page.pathPrefix}
+                      modern={isOgabassey}
+                      imagePriority={isOgabassey && index === 0}
+                      imageLoading={
+                        isOgabassey && index < 2 ? 'eager' : undefined
+                      }
+                      headingLevel="h3"
                       product={toProductIndexCardModel(product)}
                     />
                   </li>
@@ -158,6 +195,17 @@ export function BrandAuthorityPageContent({
             )}
           </section>
 
+          {priceRows.length >= 2 && (
+            <PreparedPriceGuide
+              label={page.brand.displayName}
+              prefix={page.pathPrefix}
+              products={priceRows}
+              redmi={new URL(page.canonicalUrl).pathname
+                .replace(/\/$/, '')
+                .endsWith('/smartphones/brands/xiaomi')}
+            />
+          )}
+
           {page.guideLinks.length > 0 ? (
             <section aria-labelledby="brand-guides" className="mt-12 space-y-4">
               <h2 id="brand-guides" className="text-2xl font-semibold">
@@ -167,7 +215,7 @@ export function BrandAuthorityPageContent({
                 {page.guideLinks.map((link) => (
                   <li
                     key={link.href}
-                    className="space-y-1 rounded-2xl border border-store-border p-4"
+                    className="oga-discovery-guide space-y-1 rounded-2xl border border-store-border p-4"
                   >
                     <a
                       href={link.href}

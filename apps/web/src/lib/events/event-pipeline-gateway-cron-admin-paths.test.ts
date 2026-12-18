@@ -3,7 +3,7 @@ import { eventPipelineGatewayCronAdminPaths } from './event-pipeline-gateway-cro
 
 describe('gateway reconciliation admin paths', () => {
   it('pins the admin-client chains to the cron and wedge sweep', () => {
-    expect(eventPipelineGatewayCronAdminPaths).toHaveLength(4);
+    expect(eventPipelineGatewayCronAdminPaths).toHaveLength(12);
     for (const path of eventPipelineGatewayCronAdminPaths.slice(0, 3)) {
       expect(path.slice(0, 3)).toEqual([
         'apps/web/src/app/api/cron/reconcile-gateway-paid-orders/route.ts',

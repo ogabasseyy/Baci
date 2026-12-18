@@ -18,6 +18,7 @@ vi.mock('./checkout/navigate-checkout-result', async (importOriginal) => {
 // whole storefront shell, so every heavy dependency is stubbed.
 vi.mock('next/navigation', () => ({
   useRouter: vi.fn(() => ({ push: vi.fn(), back: vi.fn(), replace: vi.fn() })),
+  usePathname: vi.fn(() => '/checkout'),
   useSearchParams: vi.fn(() => new URLSearchParams()),
 }));
 
@@ -112,6 +113,7 @@ vi.mock('@/lib/supabase/client', () => ({
       eq: vi.fn().mockReturnThis(),
       single: vi.fn().mockResolvedValue({ data: null, error: null }),
     })),
+    rpc: vi.fn().mockResolvedValue({ data: null, error: null }),
   })),
   calculateCommerce: vi.fn().mockResolvedValue({ total: 5000, taxAmount: 0 }),
 }));

@@ -32,6 +32,7 @@ function context(request: NextRequest) {
       resolveAlias: getCurrentSlugForAlias,
       rpcClient: createAnonClient(),
       loadMerchantFeatures: createAnonMerchantFeatureLookup(createAnonClient()),
+      requiredFeature: 'shared_cart',
     },
     requireScope: 'any',
     wrongScopeError: 'not_found',

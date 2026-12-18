@@ -46,8 +46,8 @@ export async function verifyPrivatePreview(ctx: BuilderContext, pool: Pool) {
   );
   if ('projection' in result) {
     expect(result.projection.catalog.products).toHaveLength(1);
-    expect(result.readiness.ready).toBe(false);
-    expect(result.readiness.missingItems.length).toBeGreaterThan(0);
+    expect(result.readiness.ready).toBe(true);
+    expect(result.readiness.missingItems).toEqual([]);
   }
   const after = await getStorefrontStatus(ctx);
   expect(after.draftVersion).toBe(status.draftVersion);

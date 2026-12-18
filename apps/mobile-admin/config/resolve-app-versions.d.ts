@@ -11,3 +11,8 @@ export function resolveIosBuildNumber(
 export function resolveAppVersion(
   environment?: Readonly<Record<string, string | undefined>>
 ): string | undefined;
+
+export function storeVersionMatchesBuildNumber(
+  version: string | undefined,
+  buildNumber: string | undefined
+): boolean;

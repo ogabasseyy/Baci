@@ -1,55 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { OgabasseyPdpCriticalVariantSelectors } from './critical-variant-selectors.client';
-
-const variants = [
-  {
-    attributes: { color: 'Graphite', ram: '4GB', storage: '128GB' },
-    id: 'variant-128-4',
-    merchant_id: 'merchant-1',
-    product_id: 'product-1',
-    stock_quantity: 10,
-  },
-  {
-    attributes: { color: 'Graphite', ram: '8GB', storage: '256GB' },
-    id: 'variant-256-8',
-    merchant_id: 'merchant-1',
-    product_id: 'product-1',
-    stock_quantity: 8,
-  },
-];
+import { variants } from './critical-variant-selectors.client.test-fixtures';
 
 describe('OgabasseyPdpCriticalVariantSelectors', () => {
-  it('renders selectable variant axes and reports option clicks', () => {
-    const onAttributeSelection = vi.fn();
-
-    render(
-      <OgabasseyPdpCriticalVariantSelectors
-        onAttributeSelection={onAttributeSelection}
-        renderableVariantAxes={['storage', 'ram']}
-        selectedAttributes={{ ram: '4GB', storage: '128GB' }}
-        variants={variants}
-      />
-    );
-
-    expect(
-      screen.queryByText('Choose options below before checkout.')
-    ).toBeNull();
-    expect(screen.getByText('Storage:')).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: /select 128gb storage/i })
-    ).toHaveAttribute('aria-pressed', 'true');
-    expect(
-      screen.getByRole('button', { name: /select 256gb storage/i })
-    ).toHaveAttribute('aria-pressed', 'false');
-
-    fireEvent.click(
-      screen.getByRole('button', { name: /select 256gb storage/i })
-    );
-
-    expect(onAttributeSelection).toHaveBeenCalledWith('storage', '256GB');
-  });
-
   it('shows placeholder text when an axis is not selected', () => {
     render(
       <OgabasseyPdpCriticalVariantSelectors
@@ -74,7 +28,9 @@ describe('OgabasseyPdpCriticalVariantSelectors', () => {
       />
     );
 
-    expect(screen.getByText('256GB', { selector: 'strong' })).toBeInTheDocument();
+    expect(
+      screen.getByText('256GB', { selector: 'strong' })
+    ).toBeInTheDocument();
     expect(screen.getByText('8GB', { selector: 'strong' })).toBeInTheDocument();
   });
 
@@ -103,7 +59,9 @@ describe('OgabasseyPdpCriticalVariantSelectors', () => {
       />
     );
 
-    expect(screen.getByText('128GB', { selector: 'strong' })).toBeInTheDocument();
+    expect(
+      screen.getByText('128GB', { selector: 'strong' })
+    ).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: /select 128gb storage/i })
     ).toHaveAttribute('aria-pressed', 'true');
@@ -130,7 +88,9 @@ describe('OgabasseyPdpCriticalVariantSelectors', () => {
     expect(
       screen.queryByText('Choose options below before checkout.')
     ).toBeNull();
-    expect(screen.getByText('512GB', { selector: 'strong' })).toBeInTheDocument();
+    expect(
+      screen.getByText('512GB', { selector: 'strong' })
+    ).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: /select 512gb storage/i })
     ).toHaveAttribute('aria-pressed', 'true');
@@ -271,5 +231,48 @@ describe('OgabasseyPdpCriticalVariantSelectors', () => {
     );
 
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('renders decorative color swatch dots inside color pills while preserving button names', () => {
+    render(
+      <OgabasseyPdpCriticalVariantSelectors
+        onAttributeSelection={vi.fn()}
+        renderableVariantAxes={['color']}
+        selectedAttributes={{ color: 'Midnight' }}
+        variants={[
+          {
+            attributes: { color: 'Midnight' },
+            id: 'variant-midnight',
+            merchant_id: 'merchant-1',
+            product_id: 'product-1',
+            stock_quantity: 4,
+          },
+          {
+            attributes: { color: 'Custom', color_hex: '#123456' },
+            id: 'variant-custom',
+            merchant_id: 'merchant-1',
+            product_id: 'product-1',
+            stock_quantity: 4,
+          },
+        ]}
+      />
+    );
+
+    const midnightBtn = screen.getByRole('button', {
+      name: /select midnight color/i,
+    });
+    const customBtn = screen.getByRole('button', {
+      name: /select custom color/i,
+    });
+    const midnightSwatch = midnightBtn.querySelector(
+      '[data-ogabassey-pdp-color-swatch]'
+    );
+    const customSwatch = customBtn.querySelector(
+      '[data-ogabassey-pdp-color-swatch]'
+    );
+
+    expect(midnightSwatch).toHaveAttribute('aria-hidden', 'true');
+    expect(midnightSwatch).toHaveStyle({ backgroundColor: '#1e293b' });
+    expect(customSwatch).toHaveStyle({ backgroundColor: '#123456' });
   });
 });

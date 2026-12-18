@@ -168,4 +168,23 @@ describe('StorefrontLcpCopyStyle', () => {
       expect(darkTokensCss).toContain(declaration);
     }
   });
+
+  it('compacts CSS comments and omits route-only LCP CSS slices from the shared layout style', () => {
+    render(<StorefrontLcpCopyStyle />);
+    const css =
+      document.querySelector('style[href="storefront-lcp-copy"]')
+        ?.textContent ??
+      document.querySelector('style')?.textContent ??
+      '';
+
+    expect(css).not.toContain('/*');
+    expect(css).not.toContain('*/');
+    expect(css).toContain('}\nhtml:has([data-storefront-shell])');
+    expect(css).not.toContain('[data-repair-booking-lcp-fold]');
+    expect(css).not.toContain('[data-cwv-lcp-copy="repair"]');
+    expect(css).not.toContain('[data-cwv-lcp-copy="authority-hub"]');
+    expect(css).not.toContain('.ogabassey-blog-lcp-hero');
+    expect(css).not.toContain('.ogabassey-blog-featured-story__media');
+    expect(css).not.toContain('[data-cwv-lcp-copy="blog-post"]');
+  });
 });

@@ -2,6 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { stripVolatileProductPriceSentences } from './storefront-product-description';
 
 describe('stripVolatileProductPriceSentences', () => {
+  it.each([
+    '&nbsp;',
+    '&#160;',
+    '&#xA0;',
+  ])('removes listed prices with encoded whitespace %s', (space) => {
+    expect(
+      stripVolatileProductPriceSentences(
+        `Portable tablet. Current${space}listed price is NGN${space}100,000. Keep creating.`
+      )
+    ).toBe('Portable tablet. Keep creating.');
+  });
   it('removes stale absolute listed-price sentences while preserving stable product copy', () => {
     expect(
       stripVolatileProductPriceSentences(
@@ -130,5 +141,25 @@ describe('stripVolatileProductPriceSentences edge cases', () => {
         'Line one.\nCurrent listed price is NGN 100.\nLine two with  extra spacing.'
       )
     ).toBe('Line one.\n\nLine two with extra spacing.');
+  });
+
+  it('removes legacy confirm-live-availability boilerplate sentences', () => {
+    expect(
+      stripVolatileProductPriceSentences(
+        'Flagship OLED display. Confirm selected variant price, colour, storage, device condition, and live availability before checkout. Official warranty included.'
+      )
+    ).toBe('Flagship OLED display. Official warranty included.');
+    expect(
+      stripVolatileProductPriceSentences(
+        '<p>Fast charging phone. Confirm live availability before checkout.</p>'
+      )
+    ).toBe('<p>Fast charging phone.</p>');
+    expect(
+      stripVolatileProductPriceSentences(
+        '<p><strong>USB-C </strong>charging and <em>fast </em>delivery.</p>'
+      )
+    ).toBe(
+      '<p><strong>USB-C </strong>charging and <em>fast </em>delivery.</p>'
+    );
   });
 });

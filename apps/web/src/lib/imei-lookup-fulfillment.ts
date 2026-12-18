@@ -29,6 +29,7 @@ export interface ImeiLookupSuccessBody {
 export interface ImeiLookupErrorBody {
   balance?: number;
   code: string;
+  currency?: 'NGN' | 'USDT';
   error: string;
   lookupId?: string;
   required?: number;
@@ -73,28 +74,7 @@ export async function resolveImeiCustomer({
   })) as ImeiCustomerRecord | null;
 }
 
-export async function readCustomerWalletBalance({
-  customerId,
-  merchantId,
-  supabase,
-}: {
-  customerId: string;
-  merchantId: string;
-  supabase: SupabaseClient;
-}): Promise<number> {
-  const { data, error } = await supabase
-    .from('customer_wallets')
-    .select('available_balance')
-    .eq('customer_id', customerId)
-    .eq('merchant_id', merchantId)
-    .maybeSingle();
-
-  if (error) {
-    throw new Error(`Failed to read customer wallet balance: ${error.message}`);
-  }
-
-  return coerceNumber(data?.available_balance);
-}
+export { readCustomerWalletBalance } from './read-customer-wallet-balance';
 
 export { redeemImeiWalletAndBeginProviderSubmission } from './redeem-imei-wallet-and-begin-provider-submission';
 export { redeemImeiWalletPayment } from './redeem-imei-wallet-payment';
@@ -274,9 +254,4 @@ function getProviderError(payload: Record<string, unknown>): string | null {
 
   const errorValue = payload.message ?? payload.error ?? result;
   return typeof errorValue === 'string' ? errorValue : 'Check failed';
-}
-
-function coerceNumber(value: unknown): number {
-  const numeric = Number(value);
-  return Number.isFinite(numeric) ? numeric : 0;
 }

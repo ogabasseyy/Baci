@@ -3,6 +3,8 @@ import {
   findBlogCategoryLabelBySlug,
   findOgabasseyBlogCategoryAliasLabel,
   getBlogCategorySlug,
+  getCanonicalBlogCategorySlug,
+  getOgabasseyBlogCategoryAliasSlug,
   isOgabasseyBlogStaticTenant,
 } from '@/app/(storefront)/[slug]/(blog)/blog/blog-category-routing';
 import { buildBlogListingRouteHref } from '@/app/(storefront)/[slug]/(blog)/blog/blog-listing-route';
@@ -125,12 +127,27 @@ function resolveListingPage(
 function resolveCategoryPage(
   row: StorefrontBlogListingStatusRow,
   categorySlug: string,
-  page: number
+  page: number,
+  identifier?: string | null
 ): StorefrontBlogListingStatusResolution {
+  if (!row.blog_enabled) return NOT_FOUND;
+
   const categories = filterPublicBlogCategories(row.categories);
-  const label = findBlogCategoryLabelBySlug(categories, categorySlug);
+  const canonicalSlug = getCanonicalBlogCategorySlug(categorySlug);
+  const label = findBlogCategoryLabelBySlug(categories, canonicalSlug);
   if (!label) {
-    // Unknown clean category — the route returns its own notFound().
+    const aliasSlug =
+      identifier && isOgabasseyBlogStaticTenant(identifier)
+        ? getOgabasseyBlogCategoryAliasSlug(categorySlug)
+        : null;
+    return aliasSlug && findBlogCategoryLabelBySlug(categories, aliasSlug)
+      ? redirect(`/blog/category/${aliasSlug}`, 308)
+      : NOT_FOUND;
+  }
+  if (categorySlug !== canonicalSlug) {
+    return redirect(`/blog/category/${canonicalSlug}`, 308);
+  }
+  if (page === 1) {
     return NOOP;
   }
   const count = countForCategory(row, label);
@@ -184,6 +201,14 @@ export function evaluateBlogListingRequest(
   if (opts.intent.kind === 'author') {
     return resolveAuthor(opts.row, opts.intent.authorSlug, opts.intent.page);
   }
+  if (opts.intent.kind === 'category-page') {
+    return resolveCategoryPage(
+      opts.row,
+      opts.intent.categorySlug,
+      opts.intent.page,
+      opts.identifier
+    );
+  }
   if (!opts.row.blog_enabled) {
     return NOOP;
   }
@@ -200,12 +225,6 @@ export function evaluateBlogListingRequest(
         opts.intent.page,
         opts.intent.category
       );
-    case 'category-page':
-      return resolveCategoryPage(
-        opts.row,
-        opts.intent.categorySlug,
-        opts.intent.page
-      );
     default:
       return NOOP;
   }
@@ -217,9 +236,8 @@ export function evaluateBlogListingRequest(
  * the routes render from. Only ever invoked for a published storefront (the
  * transport gates `storefront_status` first).
  *
- * The author branch owns its blog-disabled semantics (real 404, matching the
- * resolver's getCachedBlogAuthor); every other branch treats a disabled blog as
- * a NOOP, exactly as getCachedBlogListing returning null does.
+ * Author and clean category pages own their 404s on disabled blogs. Listing
+ * query variants still fall through to the App Router.
  */
 export function resolveBlogListingVerdict(
   intent: BlogListingStatusIntent,

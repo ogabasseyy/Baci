@@ -1,8 +1,10 @@
+import type { ProformaInvoiceDueDays } from '@baci/shared/lib';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { Text, View } from 'react-native';
 import type Colors from '@/constants/Colors';
 import { BRAND } from '@/constants/Colors';
 import { formatPrice } from '@/stores/cart-store';
+import { ProformaInvoiceFields } from './ProformaInvoiceFields';
 import { paymentMethodSelectorStyles as styles } from './styles';
 import {
   BNPL_MAX_AMOUNT,
@@ -15,9 +17,13 @@ import {
 type ThemeColors = (typeof Colors)['light'];
 
 interface PaymentMethodStatusPanelsProps {
+  billingCompanyName?: string;
   colors: ThemeColors;
   hasValidTotal: boolean;
+  invoiceDueDays?: ProformaInvoiceDueDays;
   isBNPLEligible: boolean;
+  onBillingCompanyNameChange?: (value: string) => void;
+  onInvoiceDueDaysChange?: (value: ProformaInvoiceDueDays) => void;
   orderTotal: number;
   selectedMethod: PaymentMethodType;
   selectedTab: PaymentTab;
@@ -29,9 +35,13 @@ interface PaymentMethodStatusPanelsProps {
 }
 
 export function PaymentMethodStatusPanels({
+  billingCompanyName = '',
   colors,
   hasValidTotal,
+  invoiceDueDays,
   isBNPLEligible,
+  onBillingCompanyNameChange,
+  onInvoiceDueDaysChange,
   orderTotal,
   selectedMethod,
   selectedTab,
@@ -156,6 +166,17 @@ export function PaymentMethodStatusPanels({
             Salary Earners Only. 30-40% downpayment.
           </Text>
         </View>
+      ) : null}
+
+      {selectedMethod === 'invoice' &&
+      (onBillingCompanyNameChange || onInvoiceDueDaysChange) ? (
+        <ProformaInvoiceFields
+          billingCompanyName={billingCompanyName}
+          colors={colors}
+          invoiceDueDays={invoiceDueDays}
+          onBillingCompanyNameChange={onBillingCompanyNameChange}
+          onInvoiceDueDaysChange={onInvoiceDueDaysChange}
+        />
       ) : null}
     </>
   );

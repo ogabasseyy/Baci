@@ -7,9 +7,11 @@ import {
 } from '@/app/api/quiz/_shared/route-auth';
 import { logger } from '@/lib/logger';
 import { mapQuizLeaderboardRows } from '@/lib/quiz/map-quiz-leaderboard-rows';
+import { readQuizManifestLeaderboard } from '@/lib/quiz/read-quiz-manifest-leaderboard';
 import {
   quizLeaderboardProjectionSchema,
   quizLeaderboardQuerySchema,
+  quizManifestLeaderboardReaderSchema,
 } from '@/schemas/quiz-leaderboard';
 
 export async function GET(request: NextRequest) {
@@ -45,6 +47,36 @@ export async function GET(request: NextRequest) {
       userId: auth.user.id,
     });
     return rpcErrorResponse();
+  }
+
+  if (data && typeof data === 'object' && 'manifest_reader' in data) {
+    const reader = quizManifestLeaderboardReaderSchema.safeParse(
+      data.manifest_reader
+    );
+    if (!reader.success) return rpcErrorResponse();
+
+    const board = await readQuizManifestLeaderboard({
+      ...reader.data,
+      eventId: parsed.data.eventId,
+      userId: auth.user.id,
+    });
+    return board
+      ? NextResponse.json(board, {
+          headers: { 'Cache-Control': 'private, no-store' },
+        })
+      : NextResponse.json(
+          {
+            code: 'QUIZ_LEADERBOARD_PENDING',
+            error: 'The leaderboard is temporarily unavailable',
+          },
+          {
+            status: 503,
+            headers: {
+              'Cache-Control': 'private, no-store',
+              'Retry-After': '5',
+            },
+          }
+        );
   }
 
   // Keep this endpoint as the compatibility path for existing storefronts.
@@ -94,30 +126,35 @@ export async function GET(request: NextRequest) {
     ? (mapQuizLeaderboardRows([projection.data.current_player])[0] ?? null)
     : null;
 
-  const participantCount = await auth.supabase.rpc(
-    'get_quiz_participant_count_public_v2',
-    { p_event_id: parsed.data.eventId }
-  );
-  if (participantCount.error) {
-    logger.warn({
-      error: participantCount.error,
-      event: 'get_quiz_participant_count',
-      eventId: parsed.data.eventId,
-      message:
-        'participant count unavailable; returning leaderboard without it',
-      userId: auth.user.id,
-    });
+  // The live projection already carries the count from its shared snapshot.
+  let participantCount = projection.data.participant_count;
+  if (participantCount === undefined) {
+    const countResponse = await auth.supabase.rpc(
+      'get_quiz_participant_count_public_v2',
+      { p_event_id: parsed.data.eventId }
+    );
+    if (countResponse.error) {
+      logger.warn({
+        error: countResponse.error,
+        event: 'get_quiz_participant_count',
+        eventId: parsed.data.eventId,
+        message:
+          'participant count unavailable; returning leaderboard without it',
+        userId: auth.user.id,
+      });
+    }
+    participantCount =
+      typeof countResponse.data === 'number' &&
+      Number.isInteger(countResponse.data) &&
+      countResponse.data >= 0
+        ? countResponse.data
+        : null;
   }
 
   return NextResponse.json({
     currentPlayer,
     entries: mapQuizLeaderboardRows(projection.data.entries),
-    participantCount:
-      typeof participantCount.data === 'number' &&
-      Number.isInteger(participantCount.data) &&
-      participantCount.data >= 0
-        ? participantCount.data
-        : null,
+    participantCount,
     status: projection.data.status,
   });
 }

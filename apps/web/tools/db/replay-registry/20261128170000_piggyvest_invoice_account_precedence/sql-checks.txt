@@ -1,0 +1,1 @@
+supabase/tests/piggyvest_invoice_account_precedence.sql

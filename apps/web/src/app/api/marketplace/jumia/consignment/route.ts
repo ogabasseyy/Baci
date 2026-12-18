@@ -14,6 +14,7 @@ import {
   getMerchantForApiRequest,
   toUserAccess,
 } from '@/lib/get-merchant-for-api-request';
+import { bindRetainedJumiaWebClient } from '@/lib/jumia/bind-retained-jumia-web-client';
 import {
   JumiaApiError,
   JumiaClient,
@@ -23,6 +24,7 @@ import {
   createConsignmentOrder,
   updateConsignmentOrder,
 } from '@/lib/jumia/consignment';
+import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
 import { logger } from '@/lib/logger';
 import { requireMerchantFeatureAccess } from '@/lib/merchant-feature-gates';
 import { sanitizeText } from '@/lib/sanitize-core';
@@ -34,6 +36,34 @@ import {
 import { resolveJumiaConsignmentBusinessClientCode } from './resolve-jumia-consignment-business-client-code';
 
 export { getJumiaConsignmentStock as GET } from './get-jumia-consignment-stock';
+
+function consignmentMutationError(
+  error: unknown,
+  operation: 'create' | 'update'
+): Response {
+  if (
+    error instanceof JumiaRetainedTransportError &&
+    error.phase === 'attempted'
+  ) {
+    const action = operation === 'create' ? 'creation' : 'update';
+    return NextResponse.json(
+      {
+        error: `Jumia did not confirm this consignment ${action}. Check Jumia before trying again.`,
+      },
+      { status: error.status }
+    );
+  }
+  if (error instanceof JumiaApiError) return jumiaErrorResponse(error);
+
+  logger.error({
+    message: `Jumia Consignment ${operation === 'create' ? 'POST' : 'PATCH'} Error`,
+    error,
+  });
+  return NextResponse.json(
+    { error: `Failed to ${operation} consignment order` },
+    { status: 500 }
+  );
+}
 
 /* ------------------------------------------------------------------ */
 /*  POST — Create a consignment order                                 */
@@ -127,6 +157,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    bindRetainedJumiaWebClient(
+      jumiaClient,
+      'consignment-create',
+      request.signal
+    );
     const result = await createConsignmentOrder(jumiaClient, {
       shopId: jumiaClient.shopId,
       businessClientCode: resolvedBusinessClientCode.businessClientCode,
@@ -139,14 +174,7 @@ export async function POST(request: NextRequest) {
       purchaseOrderNumber: result.purchaseOrderNumber,
     });
   } catch (error: unknown) {
-    if (error instanceof JumiaApiError) {
-      return jumiaErrorResponse(error);
-    }
-    logger.error({ message: 'Jumia Consignment POST Error', error });
-    return NextResponse.json(
-      { error: 'Failed to create consignment order' },
-      { status: 500 }
-    );
+    return consignmentMutationError(error, 'create');
   }
 }
 
@@ -249,6 +277,11 @@ export async function PATCH(request: NextRequest) {
       }),
     };
 
+    bindRetainedJumiaWebClient(
+      jumiaClient,
+      'consignment-update',
+      request.signal
+    );
     await updateConsignmentOrder(
       jumiaClient,
       purchaseOrderNumber,
@@ -257,13 +290,6 @@ export async function PATCH(request: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (error: unknown) {
-    if (error instanceof JumiaApiError) {
-      return jumiaErrorResponse(error);
-    }
-    logger.error({ message: 'Jumia Consignment PATCH Error', error });
-    return NextResponse.json(
-      { error: 'Failed to update consignment order' },
-      { status: 500 }
-    );
+    return consignmentMutationError(error, 'update');
   }
 }

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { OgabasseyFooter } from '@/components/storefront/ogabassey/layout/footer';
 
@@ -25,7 +25,7 @@ describe('OgabasseyFooter', () => {
     render(<OgabasseyFooter storeSlug="/ogabassey" />);
 
     const expectedProfiles = {
-      Instagram: 'https://instagram.com/ogabasseyy',
+      Instagram: 'https://www.instagram.com/ogabasseyy',
       Facebook: 'https://www.facebook.com/ogabasseyyy',
       TikTok: 'https://www.tiktok.com/@ogabasseyy',
       'X (formerly Twitter)': 'https://x.com/ogabasseyy',
@@ -36,5 +36,27 @@ describe('OgabasseyFooter', () => {
     for (const [name, href] of Object.entries(expectedProfiles)) {
       expect(screen.getByRole('link', { name })).toHaveAttribute('href', href);
     }
+  });
+
+  it('forwards navigationCategories into the Shop Categories footer landmark', () => {
+    render(
+      <OgabasseyFooter
+        navigationCategories={[
+          { name: 'Smartphones', slug: 'smartphones' },
+          { name: 'Laptops', slug: 'laptops' },
+        ]}
+        storeSlug="/ogabassey"
+      />
+    );
+
+    const categoryNav = screen.getByRole('navigation', {
+      name: 'Shop Categories',
+    });
+    expect(
+      within(categoryNav).getByRole('link', { name: 'Smartphones' })
+    ).toHaveAttribute('href', '/ogabassey/smartphones');
+    expect(
+      within(categoryNav).getByRole('link', { name: 'Laptops' })
+    ).toHaveAttribute('href', '/ogabassey/laptops');
   });
 });

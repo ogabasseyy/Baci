@@ -1,69 +1,46 @@
 import { render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getCachedMerchant } from '@/lib/cached-data';
+import { describe, expect, it, vi } from 'vitest';
 import { ImeiCheckPageContent } from './imei-check-page-content';
 
 vi.mock('@/components/storefront/ogabassey/pages/imei-checker', () => ({
-  OgabasseyImeiChecker: ({ omitHero }: { omitHero?: boolean }) => (
-    <div>
-      {omitHero ? null : <h1>Don't Get Scammed.</h1>}
-      <div>IMEI checker UI</div>
-    </div>
-  ),
+  OgabasseyImeiChecker: () => <div data-testid="imei-checker-island" />,
 }));
 
-vi.mock('@/lib/cached-data', () => ({
-  getCachedMerchant: vi.fn(),
-  getCachedMerchantByDomain: vi.fn(async () => null),
-}));
-
-vi.mock('@/lib/validation', () => ({
-  isDomainIdentifier: vi.fn(() => false),
-  isValidMerchantIdentifier: vi.fn(() => true),
-}));
-
-const notFound = vi.fn(() => {
-  throw new Error('NEXT_NOT_FOUND');
-});
-
-vi.mock('next/navigation', () => ({
-  notFound: () => notFound(),
-}));
-
-const { ImeiCheckResolvedContent } = await import('./page');
+vi.mock(
+  '@/components/storefront/ogabassey/components/deferred-ad-unit',
+  () => ({
+    DeferredAdUnit: ({
+      placementKey,
+      slotInstance,
+    }: {
+      placementKey: string;
+      slotInstance?: string;
+    }) => (
+      <div
+        data-placement={placementKey}
+        data-slot-instance={slotInstance}
+        data-testid="imei-sponsored-break"
+      />
+    ),
+  })
+);
 
 describe('ImeiCheckPageContent', () => {
-  beforeEach(() => {
-    vi.mocked(getCachedMerchant).mockReset();
-    notFound.mockClear();
+  it('renders the sponsored break for the ogabassey tenant', () => {
+    render(<ImeiCheckPageContent merchantSlug="ogabassey" omitHero />);
+
+    expect(screen.getByTestId('imei-checker-island')).toBeInTheDocument();
+    const ad = screen.getByTestId('imei-sponsored-break');
+    expect(ad).toHaveAttribute('data-placement', 'BLOG_SIDEBAR');
+    expect(ad).toHaveAttribute('data-slot-instance', 'imei-checker');
   });
 
-  it('renders crawler-visible verification guidance', () => {
-    render(<ImeiCheckPageContent />);
+  it('omits the sponsored break for third-party tenants', () => {
+    render(<ImeiCheckPageContent merchantSlug="other-merchant" omitHero />);
 
+    expect(screen.getByTestId('imei-checker-island')).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', {
-        name: 'What to confirm before running an IMEI check',
-      })
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('heading', { name: /Don't Get Scammed/i })
+      screen.queryByTestId('imei-sponsored-break')
     ).not.toBeInTheDocument();
-  });
-
-  it('restores branded IMEI copy when omitHero is false', () => {
-    render(<ImeiCheckPageContent omitHero={false} />);
-
-    expect(
-      screen.getByRole('heading', { name: /Don't Get Scammed/i })
-    ).toBeInTheDocument();
-  });
-
-  it('throws notFound when the merchant is missing', async () => {
-    vi.mocked(getCachedMerchant).mockResolvedValue(null);
-
-    await expect(
-      ImeiCheckResolvedContent({ params: Promise.resolve({ slug: 'missing' }) })
-    ).rejects.toThrow('NEXT_NOT_FOUND');
   });
 });

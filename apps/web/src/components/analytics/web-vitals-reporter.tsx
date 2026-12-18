@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { onCLS, onFCP, onINP, onLCP, onTTFB } from 'web-vitals/attribution';
 import { reportPostHogWebVital } from '@/lib/posthog/report-web-vital';
 import { armWebVitalsPageHideFlush } from '@/lib/posthog/web-vitals-pagehide-flush';
 import { extractWebVitalAttribution } from './web-vital-attribution';
@@ -11,8 +12,6 @@ import { buildWebVitalEndpointPayload } from './web-vital-endpoint-payload';
  *
  * Reports Core Web Vitals to Google Analytics 4 and console (in development).
  * These metrics are crucial for SEO and Google Search ranking.
- *
- * Uses dynamic imports for web-vitals to ensure proper bundling with Turbopack.
  *
  * Metrics tracked:
  * - CLS (Cumulative Layout Shift) - Visual stability
@@ -159,17 +158,10 @@ function handleWebVitalMetric(
   }
 }
 
-async function registerWebVitals(
-  debug: boolean,
-  endpoint: string | undefined
-): Promise<void> {
+function registerWebVitals(debug: boolean, endpoint: string | undefined): void {
   try {
-    // Dynamic import to avoid Turbopack bundling issues
-    // Attribution build: emits metric.attribution (LCP element, CLS shift
-    // target, INP target) so the FIELD reveals WHICH node is slow/shifting.
-    const { onCLS, onFCP, onINP, onLCP, onTTFB } = await import(
-      'web-vitals/attribution'
-    );
+    // Every visit needs attribution. Register with the reporter so short visits
+    // don't have to wait for another network request before observation starts.
     const handleMetric = (metric: WebVitalMetric) =>
       handleWebVitalMetric(metric, debug, endpoint);
 
@@ -181,7 +173,7 @@ async function registerWebVitals(
     onTTFB(handleMetric);
   } catch (err) {
     if (debug) {
-      console.warn('[Web Vitals] Failed to load:', err);
+      console.warn('[Web Vitals] Failed to register:', err);
     }
   }
 }
@@ -196,7 +188,9 @@ export function WebVitalsReporter({
     // Beacon queued vitals on page-hide so bounce-before-PostHog-boot
     // sessions (the slow cohort) stop dropping their metrics.
     armWebVitalsPageHideFlush();
-    void registerWebVitals(debug, endpoint);
+    // Start observation during hydration so short visits can enqueue metrics
+    // before the existing page-hide flush runs.
+    registerWebVitals(debug, endpoint);
   }, [debug, endpoint]);
 
   // This component doesn't render anything

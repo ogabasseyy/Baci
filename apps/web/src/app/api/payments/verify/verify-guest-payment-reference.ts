@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { logger } from '@/lib/logger';
+import { certifyUnboundPaystackCustomerFee } from '@/lib/payments/paystack-checkout-customer-fee';
 import type { GatewayVerificationResult } from '@/lib/payments/types';
 import { guestPaymentVerificationQuerySchema } from '@/schemas/guest-payment-verification-query';
 import {
@@ -165,11 +166,23 @@ export async function verifyGuestPaymentReference(
     });
   }
 
+  const verifiedGatewayResponse =
+    snapshot.gateway === 'paystack'
+      ? (() => {
+          const candidate = { ...verification.gatewayResponse };
+          certifyUnboundPaystackCustomerFee(
+            candidate,
+            snapshot.gatewayReference
+          );
+          return candidate;
+        })()
+      : verification.gatewayResponse;
+
   // Verify the gateway-confirmed amount matches the stored transaction
   // amount (mirrors the session path's partial-pay exploit guard).
   const verifiedAmount = getVerifiedAmount(
     snapshot.gateway,
-    verification.gatewayResponse
+    verifiedGatewayResponse
   );
 
   if (verifiedAmount) {

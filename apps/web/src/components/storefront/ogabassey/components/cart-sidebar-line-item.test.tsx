@@ -216,8 +216,11 @@ it('shows all saved variant details in the cart drawer', () => {
 
 it('shows a conditioned drawer item exactly once with a formatted label', () => {
   setup(makeItem({ condition: 'open_box' }));
-  expect(screen.getByText('Condition:')).toBeVisible();
-  expect(screen.getAllByText('Open Box')).toHaveLength(1);
+  expect(screen.getByText('Condition:')).toBeInTheDocument();
+  const conditionElements = screen.getAllByText('Open Box');
+  expect(conditionElements).toHaveLength(2);
+  expect(conditionElements.some((el) => el.getAttribute('aria-hidden') === 'true')).toBe(true);
+  expect(conditionElements.some((el) => el.classList.contains('sr-only'))).toBe(true);
   expect(screen.queryByText('open_box')).not.toBeInTheDocument();
 });
 
@@ -247,4 +250,48 @@ it('keeps the removal notice and add-back action available in the Ogabassey draw
   fireEvent.click(screen.getByRole('button', { name: 'Add Assurance back' }));
   expect(screen.getByRole('checkbox')).toBeChecked();
   expect(screen.getByRole('status')).toBeEmptyDOMElement();
+});
+
+it('keeps the opt-out control for already-assured accessories while hiding new opt-ins', () => {
+  const { rerender } = render(
+    <CartSidebarLineItem
+      item={makeItem({
+        name: '20W USB-C Charger',
+        category: 'Accessories',
+        hasAssurance: true,
+      })}
+      basePath=""
+      hasPriceNegotiation={false}
+      cartMerchantContextMatches
+      merchantSlug="ogabassey"
+      shippingInsuranceEnabled
+      onRemove={vi.fn()}
+      onUpdateQuantity={vi.fn()}
+      onNegotiate={vi.fn()}
+      onToggleAssurance={vi.fn()}
+    />
+  );
+
+  expect(screen.getByRole('checkbox')).toBeChecked();
+
+  rerender(
+    <CartSidebarLineItem
+      item={makeItem({
+        name: '20W USB-C Charger',
+        category: 'Accessories',
+        hasAssurance: false,
+      })}
+      basePath=""
+      hasPriceNegotiation={false}
+      cartMerchantContextMatches
+      merchantSlug="ogabassey"
+      shippingInsuranceEnabled
+      onRemove={vi.fn()}
+      onUpdateQuantity={vi.fn()}
+      onNegotiate={vi.fn()}
+      onToggleAssurance={vi.fn()}
+    />
+  );
+
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
 });

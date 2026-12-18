@@ -37,6 +37,7 @@ describe('trackQuizAdEvent', () => {
   it('records impression-level revenue in micros', () => {
     trackQuizAdEvent('quiz_ad_paid', {
       currency: 'NGN',
+      placement: 'quiz_results_inline',
       precision: 'estimated',
       valueMicros: 1500,
     });
@@ -44,7 +45,7 @@ describe('trackQuizAdEvent', () => {
     expect(mockTrackEvent).toHaveBeenCalledWith('quiz_ad_paid', {
       currency: 'NGN',
       format: 'banner',
-      placement: 'quiz_question_footer',
+      placement: 'quiz_results_inline',
       platform: Platform.OS === 'android' ? 'android' : 'ios',
       precision: 'estimated',
       valueMicros: 1500,

@@ -1,13 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, type TextInputInstance } from 'react-native';
-import { useShallow } from 'zustand/react/shallow';
 import type { LoginAuthMethod } from '@/components/auth/LoginEmailStep';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { useKeyboard } from '@/hooks/use-keyboard';
 import { createLogger } from '@/lib/logger';
-import { useAuthStore } from '@/stores/auth-store';
 import {
   getAuthLoginResumeState,
   saveAuthLoginResumeState,
@@ -18,10 +16,12 @@ import {
   getValidatedLoginEmailHint,
   getValidatedLoginMode,
   normalizeEmail,
+  resolveAuthMethodToggle,
   returnToEmailFromAuthStep,
   validateLoginEmailInput,
 } from './login-screen-controller.helpers';
-import { runLoginSocialSignIn } from './login-social-sign-in';
+import { createLoginSocialSignInHandler } from './login-social-sign-in';
+import { useLoginAuthStore } from './use-login-auth-store';
 import { useLoginEmailHintGuidance } from './use-login-email-hint-guidance';
 import { useLoginHardwareBackHandler } from './useLoginHardwareBackHandler';
 
@@ -33,10 +33,12 @@ export function useLoginScreenController() {
   const {
     email: emailParam,
     mode,
+    reauth,
     returnTo,
   } = useLocalSearchParams<{
     email?: string;
     mode?: string;
+    reauth?: string;
     returnTo?: string;
   }>();
   const resumeReturnTo = returnTo ?? null;
@@ -54,18 +56,7 @@ export function useLoginScreenController() {
     signInWithApple,
     user,
     isInitialized,
-  } = useAuthStore(
-    useShallow((state) => ({
-      signInWithOtp: state.signInWithOtp,
-      verifyOtp: state.verifyOtp,
-      signInWithGoogle: state.signInWithGoogle,
-      isLoading: state.isLoading,
-      signInWithPassword: state.signInWithPassword,
-      signInWithApple: state.signInWithApple,
-      user: state.user,
-      isInitialized: state.isInitialized,
-    }))
-  );
+  } = useLoginAuthStore();
 
   const [step, setStep] = useState<AuthStep>('email');
   const [authMethod, setAuthMethod] = useState<LoginAuthMethod>('otp');
@@ -80,7 +71,7 @@ export function useLoginScreenController() {
   const [showPassword, setShowPassword] = useState(false);
   const [_isAppleAvailable, setIsAppleAvailable] = useState(false);
 
-  const { withKeyboardDismiss } = useKeyboard();
+  const { dismissKeyboard, withKeyboardDismiss } = useKeyboard();
 
   const otpInputRef = useRef<TextInputInstance>(null);
   const isMountedRef = useRef(true);
@@ -94,10 +85,10 @@ export function useLoginScreenController() {
   }, []);
 
   useEffect(() => {
-    if (isInitialized && user) {
+    if (isInitialized && user && reauth !== '1') {
       dismissAuthenticatedLogin(returnTo);
     }
-  }, [isInitialized, user, returnTo]);
+  }, [isInitialized, user, reauth, returnTo]);
 
   const emailHintGuidance = useLoginEmailHintGuidance({
     currentEmail: email,
@@ -182,6 +173,17 @@ export function useLoginScreenController() {
     }
   });
 
+  const handleToggleAuthMethod = () => {
+    const next = resolveAuthMethodToggle(authMethod, email);
+    setAuthMethod(next.authMethod);
+    setEmailError(null);
+    if (!next.passwordEmail) return;
+    // Dismiss only when the step advances; else they still need to type.
+    dismissKeyboard();
+    setEmail(next.passwordEmail);
+    setStep('password');
+  };
+
   const handlePasswordSignIn = withKeyboardDismiss(async () => {
     if (!password) {
       setPasswordError('Password is required');
@@ -238,25 +240,23 @@ export function useLoginScreenController() {
     step,
   });
 
-  const handleGoogleSignIn = async () => {
-    await runLoginSocialSignIn({
-      errorMessage: 'Failed to sign in with Google',
-      loading: setIsGoogleLoading,
-      log,
-      provider: 'Google',
-      signIn: signInWithGoogle,
-    });
-  };
-
-  const handleAppleSignIn = async () => {
-    await runLoginSocialSignIn({
-      errorMessage: 'Failed to sign in with Apple',
-      loading: setIsAppleLoading,
-      log,
-      provider: 'Apple',
-      signIn: signInWithApple,
-    });
-  };
+  const onReauthSuccess = reauth === '1' ? dismissAndNavigate : undefined;
+  const handleGoogleSignIn = createLoginSocialSignInHandler({
+    errorMessage: 'Failed to sign in with Google',
+    loading: setIsGoogleLoading,
+    log,
+    onSuccess: onReauthSuccess,
+    provider: 'Google',
+    signIn: signInWithGoogle,
+  });
+  const handleAppleSignIn = createLoginSocialSignInHandler({
+    errorMessage: 'Failed to sign in with Apple',
+    loading: setIsAppleLoading,
+    log,
+    onSuccess: onReauthSuccess,
+    provider: 'Apple',
+    signIn: signInWithApple,
+  });
 
   return {
     authMethod,
@@ -272,6 +272,7 @@ export function useLoginScreenController() {
     handleGoogleSignIn,
     handlePasswordSignIn,
     handleResendOtp,
+    handleToggleAuthMethod,
     isAppleLoading,
     isGoogleLoading,
     isLoading,

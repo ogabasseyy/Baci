@@ -4,6 +4,9 @@ export interface OwnerRequestContext {
   merchantId: string;
   supabase: SupabaseClient;
   identity?: BuilderContext['identity'];
+  signal?: AbortSignal;
+  /** Internal pilot lifecycle hook. Never populated from tool input. */
+  onPilotClaimed?: () => void;
 }
 export interface ExperienceContext extends OwnerRequestContext {
   actorUserId: string;

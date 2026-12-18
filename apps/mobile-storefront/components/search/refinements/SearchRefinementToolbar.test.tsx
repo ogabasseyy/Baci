@@ -7,6 +7,7 @@ const props = {
   criteria: { brands: [], sort: 'relevance' as const },
   categories: [],
   processors: [],
+  brands: ['Apple', 'Samsung'],
   colors: Colors.light,
   chipsCount: 0,
   filtersExpandedKey: null,
@@ -23,7 +24,9 @@ describe('search refinement toolbar', () => {
       />
     );
     expect(view.getByText('Price: low to high')).toBeTruthy();
-    expect(view.getByText('Filters (2)')).toBeTruthy();
+    expect(view.getByLabelText('Filters')).toHaveAccessibilityValue({
+      text: '2 applied',
+    });
     expect(view.getByLabelText('Price')).toBeTruthy();
   });
   it('routes pill, sort, and filter presses to the panel opener', () => {
@@ -53,5 +56,32 @@ describe('search refinement toolbar', () => {
     expect(view.getByLabelText('Brand').props.accessibilityState.expanded).toBe(
       false
     );
+  });
+});
+
+it('shows shortcuts backed by meaningful facet choices and retains active filters', () => {
+  const view = render(
+    <SearchRefinementToolbar
+      {...props}
+      brands={['Apple']}
+      conditions={['used']}
+      processors={['Apple M4']}
+    />
+  );
+  expect(view.getByLabelText('Price')).toBeTruthy();
+  for (const label of ['Brand', 'Condition', 'Processor']) {
+    expect(view.queryByLabelText(label)).toBeNull();
+  }
+  view.rerender(
+    <SearchRefinementToolbar
+      {...props}
+      brands={['Apple']}
+      conditions={['new', 'used']}
+      criteria={{ ...props.criteria, processor: 'Apple M4' }}
+    />
+  );
+  expect(view.getByLabelText('Condition')).toBeTruthy();
+  expect(view.getByLabelText('Processor')).toHaveAccessibilityState({
+    selected: true,
   });
 });

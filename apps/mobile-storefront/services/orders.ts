@@ -1,6 +1,6 @@
-import NetInfo from '@react-native-community/netinfo';
 import Constants from 'expo-constants';
 import { DEFAULT_TIMEOUT, fetchWithRetry } from '@/lib/api';
+import { checkNetworkConnectivity } from '@/lib/api-core';
 import { resolveApiBaseUrl } from '@/lib/api-url';
 import { assertQueuedCreateOrderSendOwner } from '@/lib/assert-queued-create-order-send-owner';
 import { getCheckoutAttemptKey } from '@/lib/checkout-attempt-key';
@@ -23,13 +23,17 @@ import {
   CreateOrderRequestSchema,
 } from './orders.schemas';
 import { recordOrderCreatedAnalytics } from './orders-analytics';
-import { resolveCheckoutAuth } from './orders-auth';
+import { resolveCheckoutAnalyticsDistinctId } from './orders-analytics-distinct-id';
 import {
   cartBindingMatchesCurrentDevice,
   readSharedCartOrderProof,
 } from './orders-cart-binding';
 import { buildSnapshottedOrderPayload } from './orders-credit-freeze';
 import { releaseCreditAfterDefinitiveRejection } from './orders-credit-release';
+import {
+  resolveCheckoutOrderAuth,
+  verifyLiveCheckoutSendOwner,
+} from './orders-live-auth-owner';
 import {
   getCustomerOrders as getCustomerOrdersForMerchant,
   getOrder as getOrderForCustomer,
@@ -56,15 +60,11 @@ const MERCHANT_ID =
   Constants.expoConfig?.extra?.merchantId ||
   '6b5cb8a4-5575-456c-b936-8cdfae30db74';
 
-async function checkNetwork(): Promise<boolean> {
-  const state = await NetInfo.fetch();
-  return state.isConnected === true && state.isInternetReachable !== false;
-}
-
 export type CreateOrderOptions = {
   checkoutGeneration?: string;
   analyticsPaymentMethod?: string;
   expectedOwner?: string;
+  expectedMerchantId?: string;
   queuedReplay?: boolean;
 };
 
@@ -72,6 +72,14 @@ export async function createOrder(
   request: CreateOrderRequest,
   options?: CreateOrderOptions
 ): Promise<CreateOrderResult> {
+  if (
+    options?.expectedMerchantId !== undefined &&
+    options.expectedMerchantId !== MERCHANT_ID
+  )
+    throw new OrderError(
+      'This order does not match the verified staging merchant',
+      'VALIDATION_ERROR'
+    );
   const startTime = Date.now();
   const frozenCheckoutGeneration = options?.checkoutGeneration;
   const checkoutGeneration =
@@ -102,7 +110,7 @@ export async function createOrder(
     );
   }
 
-  const isOnline = await checkNetwork();
+  const isOnline = await checkNetworkConnectivity();
   if (!isOnline) {
     throw new OrderError(
       'No internet connection. Please check your network and try again.',
@@ -116,22 +124,26 @@ export async function createOrder(
     supabaseAuthStorage,
     supabaseAuthStorageKey
   );
-  const storedSession = initialSession.session;
   // A persisted token can still be accepted by Auth while the Data API no
   // longer has a compatible signing key for it. Refresh before the money/order
   // boundary so PostgREST receives a token minted by the active signing key.
-  const checkoutAuth = await resolveCheckoutAuth(
-    supabase.auth,
+  const {
+    outcome: authOutcome,
     storedSession,
-    undefined,
-    () => getCheckoutStoredSession(supabaseAuthStorage, supabaseAuthStorageKey)
-  );
-  const { session } = checkoutAuth;
+    usedActiveSessionRecovery,
+  } = await resolveCheckoutOrderAuth({
+    auth: supabase.auth,
+    expectedOwner: options?.expectedOwner,
+    initialStoredSession: initialSession.session,
+    readCurrentStoredSession: () =>
+      getCheckoutStoredSession(supabaseAuthStorage, supabaseAuthStorageKey),
+  });
+  const { session } = authOutcome.result;
   const {
     data: { user },
     error: authError,
   } =
-    checkoutAuth.canValidateUser && session?.access_token
+    authOutcome.result.canValidateUser && session?.access_token
       ? await validateCheckoutUser(supabase.auth, session.access_token)
       : { data: { user: null }, error: null };
 
@@ -149,10 +161,14 @@ export async function createOrder(
     const attemptKeyOptions = resolvedGeneration.attemptKeyOptions;
     // The snapshotted payload can reject on storage failures, so it is built
     // inside the try block: every failure maps to an OrderError below.
+    const posthogDistinctId = resolveCheckoutAnalyticsDistinctId(
+      !authError ? user?.id : null
+    );
     const orderPayload = await buildSnapshottedOrderPayload(
       {
         merchantId: MERCHANT_ID,
         request: validatedRequest,
+        ...(posthogDistinctId && { posthogDistinctId }),
         ...(!authError && user?.id && { userId: user.id }),
       },
       effectiveCheckoutGeneration
@@ -166,7 +182,7 @@ export async function createOrder(
     const authPartition = await resolveCheckoutAuthPartition(
       effectiveCheckoutGeneration,
       storedSession?.user?.id,
-      { sessionReadInconclusive: initialSession.timedOut }
+      { sessionReadInconclusive: initialSession.timedOut && !storedSession }
     );
     const idempotencyKey =
       validatedRequest.idempotency_key ??
@@ -184,11 +200,21 @@ export async function createOrder(
       supabaseAuthStorage,
       supabaseAuthStorageKey
     );
-    assertQueuedCreateOrderSendOwner(options?.expectedOwner, {
-      resolvedUserIds: [user?.id, session?.user?.id],
-      storageReadInconclusive: sendSession.timedOut,
-      storageUserId: sendSession.session?.user?.id,
-    });
+    if (options?.queuedReplay === true) {
+      assertQueuedCreateOrderSendOwner(options?.expectedOwner, {
+        resolvedUserIds: [user?.id, session?.user?.id],
+        storageReadInconclusive: sendSession.timedOut,
+        storageUserId: sendSession.session?.user?.id,
+      });
+    } else {
+      await verifyLiveCheckoutSendOwner(options?.expectedOwner, {
+        auth: supabase.auth,
+        authFailureReason: authOutcome.failureReason,
+        resolvedUserIds: [user?.id, session?.user?.id],
+        sendSession,
+        usedActiveSessionRecovery,
+      });
+    }
 
     log.info('Submitting order request', {
       apiUrl: API_URL,
@@ -215,7 +241,7 @@ export async function createOrder(
           'Content-Type': 'application/json',
           'Idempotency-Key': idempotencyKey,
           ...(cartProof ? { 'x-cart-proof': cartProof } : {}),
-          ...checkoutAuth.authorizationHeaders,
+          ...authOutcome.result.authorizationHeaders,
         },
         body: JSON.stringify(orderPayload),
       },

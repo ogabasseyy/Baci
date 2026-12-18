@@ -47,6 +47,7 @@ const NON_CACHEABLE_STOREFRONT_FIRST_SEGMENTS = new Set<string>([
   'delete-account',
   'receipts',
   'order-success',
+  'gift-cards',
   'member-status',
   'imei-check',
   'quiz',
@@ -106,9 +107,22 @@ const STOREFRONT_ROUTE_FIRST_SEGMENTS = new Set<string>([
 // the strip, so it preserves the exact page path; the page checks for a matching
 // retired alias and redirects non-OgaBassey stores to their home. A suffixed
 // `/unlock-orders/<path>` remains eligible for the proxy's retired-alias redirect.
+//
+// `app`, `black-friday` and `santa-savings` follow the same rule. Each page owns
+// its exact path and falls back to the category listing for other stores.
+// Suffixed paths stay eligible for retired-alias redirects or categorized PDPs.
+const RETIRED_SLUG_STRIP_EXACT_LIVE_PAGE_SEGMENTS = new Set<string>([
+  'app',
+  'black-friday',
+  'business',
+  'gift-cards',
+  'santa-savings',
+  'unlock-orders',
+]);
+
 const RETIRED_SLUG_STRIP_LIVE_PAGE_SEGMENTS = new Set<string>([
   ...STOREFRONT_ROUTE_FIRST_SEGMENTS,
-  'unlock-orders',
+  ...RETIRED_SLUG_STRIP_EXACT_LIVE_PAGE_SEGMENTS,
 ]);
 
 // First URL segments that are PLATFORM/app routes reachable on a custom domain
@@ -133,7 +147,10 @@ function shouldStripRetiredSlugPrefix(
 ): boolean {
   const livePageCollision =
     RETIRED_SLUG_STRIP_LIVE_PAGE_SEGMENTS.has(firstSegment) &&
-    !(firstSegment === 'unlock-orders' && pathSegmentCount > 1);
+    !(
+      RETIRED_SLUG_STRIP_EXACT_LIVE_PAGE_SEGMENTS.has(firstSegment) &&
+      pathSegmentCount > 1
+    );
 
   return (
     !livePageCollision &&
@@ -145,6 +162,7 @@ export const storefrontRouteSegments = {
   CUSTOM_DOMAIN_APP_ROUTE_FIRST_SEGMENTS,
   NON_CACHEABLE_STOREFRONT_FIRST_SEGMENTS,
   RESERVED_STOREFRONT_SEGMENTS,
+  RETIRED_SLUG_STRIP_EXACT_LIVE_PAGE_SEGMENTS,
   RETIRED_SLUG_STRIP_LIVE_PAGE_SEGMENTS,
   STOREFRONT_ROUTE_FIRST_SEGMENTS,
   shouldStripRetiredSlugPrefix,

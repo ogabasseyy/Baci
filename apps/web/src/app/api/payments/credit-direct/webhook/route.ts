@@ -10,6 +10,7 @@ import {
 } from '@/lib/credit-direct';
 import { notifyNewOrder, notifyPaymentReceived } from '@/lib/expo-push';
 import { logger } from '@/lib/logger';
+import { captureCreditDirectWebhookPaymentCompleted } from '@/lib/payments/capture-webhook-order-payment-completed';
 import {
   ensurePaidOrderInventoryConfirmed,
   rollbackOrderStatusAfterInventoryConfirmationFailure,
@@ -272,7 +273,7 @@ export async function POST(request: NextRequest) {
     const { data: orders, error: orderError } = await supabase
       .from('orders')
       .select(
-        'id, merchant_id, total, amount_paid, wallet_amount_used, payment_status, shipping_status, payment_method, customer_email, customer_name, order_number, notes'
+        'id, merchant_id, customer_id, total, amount_paid, wallet_amount_used, currency, payment_status, shipping_status, payment_method, cancelled_at, ad_tracking, source, external_source, import_job_id, recorded_by_user_id, created_at, updated_at, customer_email, customer_name, order_number, notes'
       )
       .in('payment_method', ['credit_direct', 'klump'])
       .ilike('notes', `%${payload.checkoutTransactionId}%`);
@@ -293,12 +294,22 @@ export async function POST(request: NextRequest) {
     let order: {
       id: string;
       merchant_id: string;
+      customer_id?: string | null;
       total: number;
       amount_paid: number | string | null;
       wallet_amount_used: number | string | null;
+      currency?: string | null;
       payment_status: string;
       shipping_status: string | null;
       payment_method: string | null;
+      cancelled_at?: string | null;
+      ad_tracking?: unknown;
+      source?: string | null;
+      external_source?: string | null;
+      import_job_id?: string | null;
+      recorded_by_user_id?: string | null;
+      created_at?: string | null;
+      updated_at?: string | null;
       customer_email: string;
       customer_name: string;
       order_number: string | null;
@@ -309,7 +320,7 @@ export async function POST(request: NextRequest) {
       const { data: orderById } = await supabase
         .from('orders')
         .select(
-          'id, merchant_id, total, amount_paid, wallet_amount_used, payment_status, shipping_status, payment_method, customer_email, customer_name, order_number, notes'
+          'id, merchant_id, customer_id, total, amount_paid, wallet_amount_used, currency, payment_status, shipping_status, payment_method, cancelled_at, ad_tracking, source, external_source, import_job_id, recorded_by_user_id, created_at, updated_at, customer_email, customer_name, order_number, notes'
         )
         .eq('id', payload.metaData)
         .single();
@@ -511,6 +522,15 @@ export async function POST(request: NextRequest) {
             previousShippingStatus: order.shipping_status ?? null,
             gatewayReference: payload.checkoutTransactionId ?? null,
             inventoryError,
+          });
+        }
+
+        if (!customerPaymentAlreadyApproved) {
+          await captureCreditDirectWebhookPaymentCompleted({
+            order,
+            paidAt: payload.timeStamp,
+            paymentStatus: 'bnpl_approved',
+            reference: payload.checkoutTransactionId,
           });
         }
 
@@ -990,6 +1010,17 @@ export async function POST(request: NextRequest) {
             { error: 'Payment reconciliation review unavailable' },
             { status: 500 }
           );
+        }
+
+        if (order.payment_status !== 'bnpl_approved') {
+          await captureCreditDirectWebhookPaymentCompleted({
+            cancelledAt: updatedOrder.cancelled_at,
+            order,
+            paidAt: payload.timeStamp,
+            paymentStatus: updatedOrder.payment_status ?? 'paid',
+            reference: payload.checkoutTransactionId,
+            shippingStatus: updatedOrder.shipping_status,
+          });
         }
 
         // Notify merchant of new order and payment (non-blocking)

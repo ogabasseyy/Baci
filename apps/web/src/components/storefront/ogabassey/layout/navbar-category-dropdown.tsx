@@ -12,6 +12,7 @@ import {
 import Link from 'next/link';
 import { useEffect } from 'react';
 import { normalizeStorefrontCategorySlug } from '@/lib/normalize-storefront-category-slug';
+import styles from './navbar-category-dropdown.module.css';
 
 interface NavigationCategory {
   name: string;
@@ -75,11 +76,10 @@ export function NavbarCategoryDropdown({
 
   return (
     <section
-      className="ogabassey-navbar-secondary__dropdown"
+      className={styles.panel}
       id={dropdownId}
       aria-label="Category navigation"
     >
-      <div className="ogabassey-navbar-secondary__dropdown-caret" />
       {categories.length > 0 ? (
         categories.map((category) => {
           const Icon = getCategoryIcon(category.name);
@@ -97,21 +97,21 @@ export function NavbarCategoryDropdown({
               href={`${basePath}/${encodeURIComponent(normalizedCategorySlug)}` as `/${string}`}
               prefetch={false}
               onClick={onClose}
-              className="ogabassey-navbar-secondary__dropdown-link"
+              className={styles.link}
             >
               <Icon
                 size={18}
-                className="ogabassey-navbar-secondary__dropdown-icon"
+                className={styles.icon}
                 aria-hidden="true"
               />
-              <span className="ogabassey-navbar-secondary__dropdown-label">
+              <span className={styles.label}>
                 {category.name}
               </span>
             </Link>
           );
         })
       ) : (
-        <div className="ogabassey-navbar-secondary__dropdown-empty">
+        <div className={styles.empty}>
           Loading categories…
         </div>
       )}

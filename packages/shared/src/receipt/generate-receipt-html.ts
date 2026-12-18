@@ -21,7 +21,14 @@ import {
   renderVatBreakdownHtml,
 } from './receipt-sections';
 import { buildSocialItems } from './receipt-social';
-import { getReceiptStatusConfig } from './receipt-status';
+import {
+  getReceiptStatusConfig,
+  resolveReceiptDocumentKind,
+} from './receipt-status';
+import {
+  renderOptionalReceiptPolicyLinks,
+  renderProformaPolicyLinks,
+} from './receipt-terms';
 import type { ReceiptMerchant, ReceiptOptions, ReceiptOrder } from './types';
 
 function normalizeAddressPart(value: string | null | undefined) {
@@ -96,6 +103,14 @@ function appendAddressPart(
   parts.push(displayValue);
 }
 
+const INVOICE_TITLES = new Map([
+  ['381', 'Credit Note'],
+  ['383', 'Debit Note'],
+  ['384', 'Corrected Invoice'],
+  ['386', 'Prepayment Invoice'],
+  ['389', 'Self-billed Invoice'],
+]);
+
 export function generateReceiptHtml(
   order: ReceiptOrder,
   merchant: ReceiptMerchant,
@@ -107,18 +122,20 @@ export function generateReceiptHtml(
     brandPrimary
   );
   const brandLight = hexToRgba(brandPrimary, 0.06);
-  const brandCardBorder = hexToRgba(brandPrimary, 0.12);
+  const brandCardBorder = hexToRgba(brandPrimary, 0.6);
 
   const isPaid = order.payment_status === 'paid';
   const statusConfig = getReceiptStatusConfig(order.payment_status);
-  // A proforma is by definition unpaid; a paid order always renders the
-  // commercial receipt even if a stale proforma kind travels with it.
-  const isProforma = options.documentKind === 'proforma' && !isPaid;
-  const docTitle = isPaid
-    ? 'Receipt'
-    : isProforma
-      ? 'Proforma Invoice'
-      : 'Invoice';
+  const documentKind = resolveReceiptDocumentKind(isPaid, options.documentKind);
+  const isReceipt = documentKind === 'receipt';
+  const isProforma = documentKind === 'proforma';
+  const invoiceTitle =
+    INVOICE_TITLES.get(options.invoiceTypeCode ?? '') ?? 'Invoice';
+  const docTitle = isProforma
+    ? 'Proforma Invoice'
+    : isReceipt
+      ? 'Receipt'
+      : invoiceTitle;
 
   const currencyCode = order.currency || 'NGN';
   const formatMoney = createMoneyFormatter(currencyCode);
@@ -127,23 +144,26 @@ export function generateReceiptHtml(
   const hasIssueDate = Boolean(order.invoice_issue_date);
   const dateStr = order.invoice_issue_date
     ? formatReceiptCalendarDate(order.invoice_issue_date)
-    : orderDate.toLocaleDateString('en-GB', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        timeZone: 'Africa/Lagos',
-      });
+    : Number.isNaN(orderDate.getTime())
+      ? '—'
+      : orderDate.toLocaleDateString('en-GB', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          timeZone: 'Africa/Lagos',
+        });
   // A persisted issue date is a legal calendar date with no time component.
   // Pairing it with the Lagos transaction time mixes two different moments
   // for backdated invoices and two timezones for non-Nigerian merchants, so
   // render the issue date without a time.
-  const timeStr = hasIssueDate
-    ? ''
-    : orderDate.toLocaleTimeString('en-GB', {
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZone: 'Africa/Lagos',
-      });
+  const timeStr =
+    hasIssueDate || Number.isNaN(orderDate.getTime())
+      ? ''
+      : orderDate.toLocaleTimeString('en-GB', {
+          hour: '2-digit',
+          minute: '2-digit',
+          timeZone: 'Africa/Lagos',
+        });
 
   const storeName =
     merchant.legal_entity_name || merchant.business_name || 'Store';
@@ -163,9 +183,32 @@ export function generateReceiptHtml(
   appendAddressPart(addressParts, addr?.postal_code);
   appendAddressPart(addressParts, addr?.country, { isCountry: true });
 
+  const registeredAddress = merchant.registered_address;
+  const invoiceAddress = registeredAddress
+    ? [
+        registeredAddress.street,
+        registeredAddress.city,
+        registeredAddress.state,
+        registeredAddress.postal_code,
+        registeredAddress.country,
+      ]
+        .filter(Boolean)
+        .join(', ')
+    : '';
+  const displayMerchant =
+    isReceipt || !invoiceAddress
+      ? merchant
+      : { ...merchant, business_address: invoiceAddress };
+
+  const policyLinksHtml = isProforma
+    ? renderProformaPolicyLinks(options.proformaPolicyLinks)
+    : isReceipt
+      ? renderOptionalReceiptPolicyLinks(options.receiptPolicyLinks)
+      : '';
   return renderReceiptDocument({
     order,
-    merchant,
+    merchant: displayMerchant,
+    complianceNote: options.complianceNote,
     addressParts,
     bankDetailsHtml: renderBankDetailsHtml({
       order,
@@ -186,16 +229,11 @@ export function generateReceiptHtml(
     docTitle,
     isPaid,
     isProforma,
-    // The effective kind mirrors docTitle above: VAT detail lines render
-    // for invoices and proformas only, like the emailed PDF.
-    itemRows: renderItemRows(
-      order,
-      formatMoney,
-      isPaid ? 'receipt' : isProforma ? 'proforma' : 'invoice'
-    ),
+    isReceipt,
+    itemRows: renderItemRows(order, formatMoney),
     logoHtml: renderLogoHtml(merchant, storeName, options.svgXml),
-    invoiceTermsHtml: renderInvoiceTermsHtml(order, isPaid),
-    vatBreakdownHtml: renderVatBreakdownHtml(order, formatMoney, isPaid),
+    invoiceTermsHtml: renderInvoiceTermsHtml(order, isReceipt),
+    vatBreakdownHtml: renderVatBreakdownHtml(order, formatMoney, isReceipt),
     paymentHistoryHtml: renderPaymentHistoryHtml(order, formatMoney),
     qrHtml: renderQrHtml(options, isPaid),
     socialItems: buildSocialItems(merchant.social_media),
@@ -205,9 +243,18 @@ export function generateReceiptHtml(
       merchant,
       formatMoney,
       statusConfig.color,
-      isPaid
+      isPaid,
+      isReceipt
     ),
-    termsHtml: renderTermsHtml(merchant, options),
+    policyLinksHtml,
+    termsHtml:
+      isProforma &&
+      renderProformaPolicyLinks({ terms: options.proformaPolicyLinks?.terms })
+        ? ''
+        : renderTermsHtml(
+            merchant,
+            isProforma ? { ...options, storeUrl: undefined } : options
+          ),
     timeStr,
   });
 }

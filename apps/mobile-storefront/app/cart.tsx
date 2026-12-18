@@ -14,14 +14,15 @@ import { SharedCartStatusPanel } from '@/components/cart/SharedCartStatusPanel';
 import { unavailableCartActions } from '@/components/cart/unavailable-cart-actions';
 import { useCartCheckoutFlow } from '@/components/cart/use-cart-checkout-flow';
 import { useCartNegotiation } from '@/components/cart/use-cart-negotiation';
+import { useCartPodSplit } from '@/components/cart/use-cart-pod-split';
 import { useCartReprice } from '@/components/cart/use-cart-reprice';
 import { useCartScreenItemHandlers } from '@/components/cart/use-cart-screen-item-handlers';
 import { useCartStatusOnly } from '@/components/cart/use-cart-status-only';
-import { usePriceChangeDismissal } from '@/components/cart/use-price-change-dismissal';
 import { warmCheckoutEntry } from '@/components/checkout/checkout-entry-prefetch';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { useAuthStatus } from '@/hooks/use-auth-guard';
+import { useCart } from '@/hooks/use-cart';
 import { useHaptics } from '@/hooks/use-haptics';
 import { useWarmMerchantPaymentSettings } from '@/hooks/use-warm-merchant-payment-settings';
 import { isValidCartStore } from '@/lib/cart-validation';
@@ -42,7 +43,7 @@ export default function CartScreen({
   const queryClient = useQueryClient();
   const colorScheme = (useColorScheme() ?? 'light') as 'light' | 'dark';
   const colors = Colors[colorScheme];
-  const { light: triggerHaptic } = useHaptics();
+  const { light: triggerHaptic, medium: triggerMediumHaptic } = useHaptics();
   const [isRetryingCartLoad, setIsRetryingCartLoad] = useState(false);
 
   const cartStore = useCartStore(
@@ -50,6 +51,7 @@ export default function CartScreen({
       items: state.items,
       itemCount: state.itemCount,
       subtotal: state.subtotal,
+      addItem: state.addItem,
       updateQuantity: state.updateQuantity,
       removeItem: state.removeItem,
       clearCart: state.clearCart,
@@ -98,6 +100,7 @@ export default function CartScreen({
     ? unavailableCartActions.toggleAssurance
     : cartStore.toggleAssurance;
   const { isAuthenticated } = useAuthStatus();
+  const { addToCart } = useCart();
   const enableNegotiationModal =
     getTemplateConfig(CONFIG.BUSINESS_TYPE, CONFIG.TEMPLATE_ID).features
       ?.negotiationModal ?? true;
@@ -106,6 +109,12 @@ export default function CartScreen({
     updateQuantity,
     removeItem,
     triggerHaptic,
+  });
+
+  const podSplit = useCartPodSplit({
+    items,
+    addItem: hasCartLoadError ? undefined : cartStore.addItem,
+    removeItem,
   });
 
   const handleReturnHome = () => {
@@ -126,7 +135,6 @@ export default function CartScreen({
     );
   }, 0);
   const grandTotal = subtotal + assuranceTotal;
-  const statusOnly = useCartStatusOnly(items.length);
   const {
     showNegotiateWarning,
     setShowNegotiateWarning,
@@ -145,24 +153,23 @@ export default function CartScreen({
     unavailableLines,
     dismissPriceChanges,
   } = useCartReprice();
+  const statusOnly = useCartStatusOnly(items.length);
   const isPriceChangeVisible =
     priceChanges.length > 0 ||
     conditionChanges.length > 0 ||
     unavailableLines.length > 0;
+
   const {
-    isDismissed: priceChangeDismissed,
-    markDismissed: dismissPriceChangeModal,
-  } = usePriceChangeDismissal(isPriceChangeVisible);
-  const { isIdentityModalOpen, isPreparing, recoverCheckout } =
-    useCartCheckoutFlow({
-      isAuthenticated,
-      isPriceChangeVisible,
-      hasCart: !hasCartLoadError && !statusOnly && items.length > 0,
-    });
-  const handleCheckout = () => {
-    triggerHaptic();
-    void recoverCheckout();
-  };
+    isIdentityModalOpen,
+    isPreparing,
+    handleCheckout,
+    handleCheckoutGroup,
+  } = useCartCheckoutFlow({
+    isAuthenticated,
+    triggerHaptic,
+    isPriceChangeVisible,
+    hasCart: !hasCartLoadError && !statusOnly && items.length > 0,
+  });
 
   const handleRetryCartLoad = () => {
     setIsRetryingCartLoad(true);
@@ -186,6 +193,7 @@ export default function CartScreen({
         colorScheme={colorScheme}
         colors={colors}
         isRetrying={isRetryingCartLoad}
+        onBack={handleReturnHome}
         onRetry={handleRetryCartLoad}
         onStartShopping={onStartShopping}
       />
@@ -199,6 +207,7 @@ export default function CartScreen({
       <CartEmptyState
         colorScheme={colorScheme}
         colors={colors}
+        onBack={handleReturnHome}
         onRetry={handleRetryCartLoad}
         onStartShopping={onStartShopping}
       />
@@ -210,6 +219,7 @@ export default function CartScreen({
       <SharedCartStatusPanel />
       <NativeCartAccountPanel />
       <CartLoadedView
+        addToCart={addToCart}
         colorScheme={colorScheme}
         colors={colors}
         enableNegotiationModal={enableNegotiationModal}
@@ -217,6 +227,7 @@ export default function CartScreen({
         grandTotal={grandTotal}
         isPreparingCheckout={isPreparing}
         handleCheckout={handleCheckout}
+        handleCheckoutGroup={handleCheckoutGroup}
         handleClearCart={() => {
           // Intent-to-open fencing: a confirmed clear must never land
           // under an in-flight checkout, even at the cost of one
@@ -232,8 +243,6 @@ export default function CartScreen({
         handleRemoveItem={handleRemoveItem}
         hasNonNegotiableCartItem={hasNonNegotiableCartItem}
         insetsTop={insets.top}
-        isIdentityModalOpen={isIdentityModalOpen}
-        isPriceChangeModalOpen={isPriceChangeVisible || !priceChangeDismissed}
         itemCount={itemCount}
         items={items}
         onBulkNegotiate={openTotalNegotiation}
@@ -255,6 +264,7 @@ export default function CartScreen({
           openItemNegotiation(item);
         }}
         pendingNegotiateItem={pendingNegotiateItem}
+        podSplit={podSplit}
         removeClippedSubviews={Platform.OS === 'android'}
         showNegotiateWarning={showNegotiateWarning}
         toggleAssurance={(itemId) => {
@@ -262,16 +272,15 @@ export default function CartScreen({
           toggleAssurance(itemId);
         }}
         triggerHaptic={triggerHaptic}
+        triggerMediumHaptic={triggerMediumHaptic}
         updateQuantity={updateQuantity}
       />
       <PriceChangeModal
         visible={isPriceChangeVisible && !isIdentityModalOpen}
-        isDeferred={isIdentityModalOpen}
         changes={priceChanges}
         conditionChanges={conditionChanges}
         unavailableLines={unavailableLines}
         onClose={dismissPriceChanges}
-        onDismissed={dismissPriceChangeModal}
         colors={colors}
       />
     </>

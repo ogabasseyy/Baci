@@ -1,5 +1,8 @@
 import { QUIZ_FREE_ENTRY_MODE } from '@baci/shared/constants';
-import { quizV2EventsResponseSchema } from '@baci/shared/schemas';
+import {
+  type QuizV2Event,
+  quizV2EventsResponseSchema,
+} from '@baci/shared/schemas';
 import { type NextRequest, NextResponse } from 'next/server';
 import {
   requireQuizV2Contract,
@@ -13,6 +16,13 @@ import {
 } from '@/app/api/quiz/_shared/route-auth';
 import { logger } from '@/lib/logger';
 import { quizEventsQuerySchema } from '@/schemas/quiz';
+import { listCurrentQuizEventsV2 } from './list-current-quiz-events-v2';
+import {
+  omitDefaultQuizEventFields,
+  parseQuizClientFeatures,
+  QUIZ_CLIENT_FEATURES_HEADER,
+  type QuizClientFeatureFlags,
+} from './omit-default-quiz-event-fields';
 
 function merchantIdFromRow(value: unknown): string | null {
   if (!value || typeof value !== 'object') return null;
@@ -26,6 +36,20 @@ function normalizeEventsProjection(value: unknown): unknown {
     ...(value as Record<string, unknown>),
     entryMode: QUIZ_FREE_ENTRY_MODE,
   };
+}
+
+function publicQuizEvents(
+  events: QuizV2Event[],
+  includeAdmission: boolean,
+  clientFeatures: QuizClientFeatureFlags
+) {
+  const wireEvents = events.map((event) =>
+    omitDefaultQuizEventFields(event, clientFeatures)
+  );
+  if (includeAdmission) return wireEvents;
+  return wireEvents.map(
+    ({ edgeAdmissionEnabled: _admission, ...event }) => event
+  );
 }
 
 export async function getQuizEventsV2(request: NextRequest) {
@@ -44,7 +68,12 @@ export async function getQuizEventsV2(request: NextRequest) {
   const runtimeResponse = await requireQuizV2Runtime(auth.supabase);
   if (runtimeResponse) return runtimeResponse;
 
-  const { limit, merchantId, merchantSlug, offset } = parsedQuery.data;
+  const includeAdmission =
+    request.headers.get('X-Baci-Quiz-Pass-Version') === 'bqp1';
+  const clientFeatures = parseQuizClientFeatures(
+    request.headers.get(QUIZ_CLIENT_FEATURES_HEADER)
+  );
+  const { current, limit, merchantId, merchantSlug, offset } = parsedQuery.data;
   let merchantQuery = auth.supabase.from('merchants').select('id');
   if (merchantId) merchantQuery = merchantQuery.eq('id', merchantId);
   if (merchantSlug) merchantQuery = merchantQuery.eq('slug', merchantSlug);
@@ -55,6 +84,30 @@ export async function getQuizEventsV2(request: NextRequest) {
   const resolvedMerchantId = merchantIdFromRow(merchant);
   if (!resolvedMerchantId) {
     return NextResponse.json({ error: 'Store not found' }, { status: 404 });
+  }
+
+  if (current) {
+    const result = await listCurrentQuizEventsV2(
+      auth.supabase,
+      resolvedMerchantId
+    );
+    if (!result.ok) {
+      const clientResponse = quizRpcClientErrorResponse(result.error);
+      if (clientResponse) return clientResponse;
+      logger.error({
+        event: 'list_current_quiz_events_v2_failed',
+        message: 'Current quiz events could not be listed',
+        merchantId: resolvedMerchantId,
+        userId: auth.user.id,
+      });
+      return rpcErrorResponse();
+    }
+    return NextResponse.json({
+      contractVersion: 2,
+      entryMode: QUIZ_FREE_ENTRY_MODE,
+      events: publicQuizEvents(result.events, includeAdmission, clientFeatures),
+      serverNow: result.serverNow,
+    });
   }
 
   const { data, error } = await auth.supabase.rpc('list_quiz_events_v2', {
@@ -80,5 +133,12 @@ export async function getQuizEventsV2(request: NextRequest) {
     return rpcErrorResponse();
   }
 
-  return NextResponse.json(parsed.data);
+  return NextResponse.json({
+    ...parsed.data,
+    events: publicQuizEvents(
+      parsed.data.events,
+      includeAdmission,
+      clientFeatures
+    ),
+  });
 }

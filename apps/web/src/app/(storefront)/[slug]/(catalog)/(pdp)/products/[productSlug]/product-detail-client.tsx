@@ -1,10 +1,17 @@
 'use client';
 
+// Keep these styles with the generic detail implementation. Importing them
+// from its server wrapper puts the sheet in the shared category PDP entry.
+import '@/app/(storefront)/storefront-pdp.css';
+
 import { normalizeCanonicalProductCondition } from '@baci/shared/lib';
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { Breadcrumbs } from '@/components/storefront/breadcrumbs';
 import { DeferredStickyAddToCart } from '@/components/storefront/deferred-sticky-add-to-cart';
 import { useCart } from '@/hooks/cart';
+import { MerchantContext } from '@/hooks/merchant/merchant-context';
+import { StorefrontMerchantProvider } from '@/hooks/merchant/storefront-merchant-provider';
+import type { MerchantData, RoutingMode } from '@/hooks/merchant/types';
 import { useCurrency } from '@/hooks/use-currency';
 import { useMerchant } from '@/hooks/use-merchant-client';
 import { useRecentlyViewed } from '@/hooks/use-recently-viewed';
@@ -23,6 +30,40 @@ import { useProductOfferSelection } from './use-product-offer-selection';
 
 export default function ProductDetailClient({
   product,
+  faqs,
+  initialMerchant,
+  initialRoutingMode = 'path',
+}: {
+  product: Product;
+  faqs?: FAQItem[];
+  initialMerchant?: MerchantData;
+  initialRoutingMode?: RoutingMode;
+}) {
+  const existingMerchantContext = useContext(MerchantContext);
+
+  if (initialMerchant) {
+    return (
+      <StorefrontMerchantProvider
+        initialMerchant={existingMerchantContext?.merchant ?? initialMerchant}
+        initialRoutingMode={
+          existingMerchantContext?.merchant
+            ? existingMerchantContext.routingMode
+            : initialRoutingMode
+        }
+        slug={
+          existingMerchantContext?.merchant?.slug || initialMerchant.slug || ''
+        }
+      >
+        <ProductDetailClientContent product={product} faqs={faqs} />
+      </StorefrontMerchantProvider>
+    );
+  }
+
+  return <ProductDetailClientContent product={product} faqs={faqs} />;
+}
+
+function ProductDetailClientContent({
+  product,
   // biome-ignore lint/correctness/noUnusedFunctionParameters: Reserved for future FAQ section implementation
   faqs,
 }: {
@@ -32,7 +73,7 @@ export default function ProductDetailClient({
   const { merchant, basePath } = useMerchant();
   const getHref = (path: string) =>
     path.startsWith('http') ? path : `${basePath || ''}${path}`;
-  const { cart, updateQuantity } = useCart();
+  const { awaitingTenantBinding = false, cart, updateQuantity } = useCart();
   const { formatCurrency, currencyCode } = useCurrency();
   const { addToRecentlyViewed } = useRecentlyViewed();
   const [quantity, setQuantity] = useState(product.minimum_order_quantity || 1);
@@ -85,12 +126,13 @@ export default function ProductDetailClient({
     quantity,
   });
 
-  // Product is guaranteed to exist by server component, but guard against archived status
-  // Note: Can't call notFound() after hooks in client components, so we render null
-  // The server component already handles the notFound() case for missing products
-  if (!product || product.status === 'archived') {
+  if (!product) {
     return null;
   }
+  const isArchivedProduct = product.status === 'archived';
+  const effectiveIsOutOfStock = isArchivedProduct || isOutOfStock;
+  const effectiveIsStockManaged = isArchivedProduct || isStockManaged;
+  const effectiveCurrentStock = isArchivedProduct ? 0 : currentStock;
 
   const handleQuantityChange = (newQuantity: number) => {
     const moq = product.minimum_order_quantity || 1;
@@ -198,21 +240,22 @@ export default function ProductDetailClient({
 
               <ProductDetailStockPanel
                 product={product}
-                isOutOfStock={isOutOfStock}
-                isStockManaged={isStockManaged}
-                currentStock={currentStock}
+                isOutOfStock={effectiveIsOutOfStock}
+                isStockManaged={effectiveIsStockManaged}
+                currentStock={effectiveCurrentStock}
               />
 
               <ProductDetailPurchasePanel
+                awaitingTenantBinding={awaitingTenantBinding}
                 product={product}
-                cartItem={cartItem}
+                cartItem={isArchivedProduct ? undefined : cartItem}
                 hasEffectiveVariant={Boolean(effectiveVariant)}
                 effectiveVariantId={effectiveVariantId}
                 quantity={quantity}
                 onQuantityChange={handleQuantityChange}
                 updateQuantity={updateQuantity}
                 getHref={getHref}
-                isOutOfStock={isOutOfStock}
+                isOutOfStock={effectiveIsOutOfStock}
                 routeOfferMissing={routeOfferMissing}
                 routeVariantMissing={routeVariantMissing}
                 hasCurrentVariantSelection={Boolean(currentVariantSelection)}
@@ -234,9 +277,11 @@ export default function ProductDetailClient({
         }
         selectedOfferId={selectedOffer?.id}
         selectedPrice={currentPrice}
-        selectedStock={currentStock}
+        selectedStock={effectiveCurrentStock}
         selectedVariant={currentVariantSelection?.variant ?? effectiveVariant}
-        purchaseDisabled={routeOfferMissing || routeVariantMissing}
+        purchaseDisabled={
+          isArchivedProduct || routeOfferMissing || routeVariantMissing
+        }
       />
     </>
   );

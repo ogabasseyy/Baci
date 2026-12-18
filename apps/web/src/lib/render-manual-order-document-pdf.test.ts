@@ -8,13 +8,19 @@ import {
 import { renderManualOrderDocumentPdf } from './render-manual-order-document-pdf';
 
 vi.mock('@/lib/receipt-pdf-generator', () => ({
-  generateReceiptPDF: vi.fn(() => ({ output: () => 'pdf-bytes' })),
+  generateReceiptBlob: vi.fn(async () => new Blob(['pdf-bytes'])),
   resolveReceiptLogoDataUri: vi.fn(async () => null),
 }));
 
-import { generateReceiptPDF } from '@/lib/receipt-pdf-generator';
+vi.mock('@/lib/storefront-trust/receipt-policy-links', () => ({
+  loadPublicReceiptPolicyLinks: vi.fn(async () => undefined),
+  loadPublicProformaPolicyLinks: vi.fn(async () => undefined),
+}));
 
-const mockedPdf = vi.mocked(generateReceiptPDF);
+import { generateReceiptBlob } from '@/lib/receipt-pdf-generator';
+import { loadPublicReceiptPolicyLinks } from '@/lib/storefront-trust/receipt-policy-links';
+
+const mockedPdf = vi.mocked(generateReceiptBlob);
 
 describe('render manual order document pdf', () => {
   beforeEach(() => {
@@ -57,6 +63,11 @@ describe('render manual order document pdf', () => {
     });
     const merchant = manualDocumentMerchantSchema.parse(merchantFixture);
 
+    const receiptPolicyLinks = { warranty: 'https://example.com/warranty' };
+    vi.mocked(loadPublicReceiptPolicyLinks).mockResolvedValueOnce(
+      receiptPolicyLinks
+    );
+
     const rendered = await renderManualOrderDocumentPdf({
       taxRows: taxRows,
       transactionRows: transactionRows,
@@ -81,6 +92,7 @@ describe('render manual order document pdf', () => {
       },
     ]);
     const [receiptOrder, , options] = mockedPdf.mock.calls[0];
+    expect(options?.receiptPolicyLinks).toEqual(receiptPolicyLinks);
     expect(receiptOrder.transactions).toHaveLength(2);
     expect(receiptOrder.transactions?.[0]).toMatchObject({
       amount: 500000,

@@ -1,143 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { processAiStorefrontJobs } from './process-ai-storefront-jobs';
+import { createRunnerSupabaseMock } from './storefront-runner-mock.test-helpers';
+
 const mocks = vi.hoisted(() => ({
   processStorefrontLayoutJob: vi.fn(),
-  privateStorage: false,
 }));
 
 vi.mock('@/lib/ai-storefront/process-storefront-layout-job', () => ({
   processStorefrontLayoutJob: mocks.processStorefrontLayoutJob,
 }));
 
-vi.mock('@/config/builder-private-storage', () => ({ get BUILDER_PRIVATE_STORAGE_ENABLED() { return mocks.privateStorage; } }));
-
 vi.mock('@/env', () => ({
   getOllamaStorefrontModel: () => 'gemma4:e4b',
 }));
-interface RunnerSupabaseMockOptions {
-  queryError?: Error;
-  claimError?: Error;
-  completeError?: Error;
-  completeLostLease?: boolean;
-  failError?: Error;
-  failLostLease?: boolean;
-  initialAttempts?: number;
-  initialError?: string | null;
-  privateSnapshot?: unknown;
-  initialStatus?: 'pending' | 'processing';
-}
-
-function createRunnerSupabaseMock(options: RunnerSupabaseMockOptions = {}) {
-  const updates: unknown[] = [];
-  const limits: number[] = [];
-  const selectedEqCalls: unknown[][] = [];
-  const updateEqCalls: unknown[][] = [];
-  const updateLteCalls: unknown[][] = [];
-  const updateOrCalls: unknown[][] = [];
-  let updateCount = 0;
-  const job = {
-    id: 'job-1',
-    merchant_id: 'merchant-1',
-    input: {
-      pageSlug: 'home',
-      businessName: 'Bassey Phones',
-      businessType: 'electronics',
-      brandColors: null,
-      createdPageConfigUpdatedAt: null,
-      ...(options.privateSnapshot === undefined ? {} : { starterConfig: options.privateSnapshot }),
-    },
-    attempts: options.initialAttempts ?? 0,
-    max_attempts: 3,
-    created_at: '2026-04-28T10:00:00.000Z',
-    error: options.initialError ?? null,
-    metadata: {},
-    status: options.initialStatus ?? 'pending',
-  };
-
-  const supabase = {
-    limits,
-    updates,
-    selectedEqCalls,
-    updateEqCalls,
-    updateLteCalls,
-    updateOrCalls,
-    from: vi.fn((table: string) => {
-      if (table !== 'ai_jobs') throw new Error(`Unexpected table ${table}`);
-
-      return {
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn(function eq(this: unknown, ...args: unknown[]) {
-          selectedEqCalls.push(args);
-          return this;
-        }),
-        or: vi.fn().mockReturnThis(),
-        order: vi.fn().mockReturnThis(),
-        limit: vi.fn((limit: number) => {
-          limits.push(limit);
-          return {
-            returns: vi.fn().mockResolvedValue({
-              data: options.queryError ? null : [job],
-              error: options.queryError ?? null,
-            }),
-          };
-        }),
-        update: vi.fn((payload: unknown) => {
-          updates.push(payload);
-          updateCount += 1;
-          const isClaimUpdate = updateCount === 1;
-          const isFailureUpdate =
-            typeof payload === 'object' &&
-            payload !== null &&
-            'error' in payload &&
-            (!('status' in payload) || payload.status !== 'completed');
-          const updateError = isClaimUpdate
-            ? options.claimError
-            : isFailureUpdate
-              ? options.failError
-              : options.completeError;
-          const lostLease = isClaimUpdate
-            ? false
-            : isFailureUpdate
-              ? options.failLostLease
-              : options.completeLostLease;
-          const returnedJob =
-            isClaimUpdate &&
-            typeof payload === 'object' &&
-            payload !== null &&
-            'attempts' in payload
-              ? { ...job, attempts: (payload as { attempts: number }).attempts }
-              : job;
-          return {
-            eq: vi.fn(function eq(this: unknown, ...args: unknown[]) {
-              updateEqCalls.push(args);
-              return this;
-            }),
-            lte: vi.fn(function lte(this: unknown, ...args: unknown[]) {
-              updateLteCalls.push(args);
-              return this;
-            }),
-            or: vi.fn(function or(this: unknown, ...args: unknown[]) {
-              updateOrCalls.push(args);
-              return this;
-            }),
-            select: vi.fn().mockReturnThis(),
-            maybeSingle: vi.fn().mockResolvedValue({
-              data: updateError || lostLease ? null : returnedJob,
-              error: updateError ?? null,
-            }),
-          };
-        }),
-      };
-    }),
-  };
-
-  return supabase;
-}
 
 describe('processAiStorefrontJobs', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.privateStorage = false;
     mocks.processStorefrontLayoutJob.mockResolvedValue({
       generatedConfig: { content: [], root: { title: 'Home' }, zones: {} },
       applied: false,
@@ -149,15 +28,14 @@ describe('processAiStorefrontJobs', () => {
     vi.unstubAllEnvs();
   });
 
-  it('preserves server-captured private snapshots only with private storage enabled', async () => {
+  it('consumes both captured and pre-cutover jobs during deployment', async () => {
     const snapshot = { content: [], root: { title: 'Private' } };
-    mocks.privateStorage = true;
     await processAiStorefrontJobs({ supabase: createRunnerSupabaseMock({ privateSnapshot: snapshot }), workerId: 'private-worker' });
     expect(mocks.processStorefrontLayoutJob).toHaveBeenCalledWith(expect.objectContaining({ input: expect.objectContaining({ starterConfig: snapshot }) }));
     mocks.processStorefrontLayoutJob.mockClear();
-    mocks.privateStorage = false;
-    await processAiStorefrontJobs({ supabase: createRunnerSupabaseMock({ privateSnapshot: snapshot }), workerId: 'private-worker' });
-    expect(mocks.processStorefrontLayoutJob).not.toHaveBeenCalled();
+    await processAiStorefrontJobs({ supabase: createRunnerSupabaseMock({ legacy: true }), workerId: 'private-worker' });
+    expect(mocks.processStorefrontLayoutJob).toHaveBeenCalledTimes(1);
+    expect(mocks.processStorefrontLayoutJob.mock.calls[0]?.[0].input).not.toHaveProperty('starterConfig');
   });
 
   it('claims only storefront generation jobs with the default batch size', async () => {

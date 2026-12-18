@@ -108,4 +108,45 @@ describe('loadGamingGraphicsHub', () => {
       })
     ).resolves.toBeNull();
   });
+
+  it('returns null before headers flush when the parent category is inactive even with matching products', async () => {
+    mockGetData.mockResolvedValue({
+      isCollection: false,
+      isInactiveCategory: true,
+      productCount: 12,
+      products: [{ id: 'product-1' }],
+      productsQueryFailed: false,
+    });
+
+    await expect(
+      loadGamingGraphicsHub({
+        categorySlug: 'gaming-laptops',
+        currentPage: 1,
+        graphicsSlug: 'rtx-4070',
+        merchantSlug: 'ogabassey.com',
+      })
+    ).resolves.toBeNull();
+  });
+
+  it('surfaces category lookup failures as errors rather than false 404s', async () => {
+    mockGetData.mockResolvedValue({
+      categoryQueryFailed: true,
+      isCollection: false,
+      isInactiveCategory: false,
+      productCount: 12,
+      products: [{ id: 'product-1' }],
+      productsQueryFailed: false,
+    });
+
+    await expect(
+      loadGamingGraphicsHub({
+        categorySlug: 'gaming-laptops',
+        currentPage: 1,
+        graphicsSlug: 'rtx-4070',
+        merchantSlug: 'ogabassey.com',
+      })
+    ).rejects.toThrow(
+      'Gaming graphics hub inventory is temporarily unavailable'
+    );
+  });
 });

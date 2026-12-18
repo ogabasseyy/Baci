@@ -49,11 +49,11 @@ describe('preloadOgabasseyHomeHeroResources', () => {
     vi.clearAllMocks();
   });
 
-  it('preconnects the CDN and emits a mobile-scoped responsive preload for the slide-0 hero', () => {
+  it('prefetches CDN DNS and emits a mobile-scoped responsive preload for the slide-0 hero', () => {
     preloadOgabasseyHomeHeroResources(CDN_HERO);
 
     expect(prefetchDNS).toHaveBeenCalledWith(CDN_ORIGIN);
-    expect(preconnect).toHaveBeenCalledWith(CDN_ORIGIN);
+    expect(preconnect).not.toHaveBeenCalled();
     expect(preload).toHaveBeenCalledTimes(1);
     const [href, options] = vi.mocked(preload).mock.calls[0];
     if (!options) {
@@ -102,7 +102,7 @@ describe('preloadOgabasseyHomeHeroResources', () => {
 
     expect(() => preloadOgabasseyHomeHeroResources(CDN_HERO)).not.toThrow();
 
-    // prefetchDNS/preconnect run BEFORE getImageProps and may still fire —
+    // prefetchDNS runs BEFORE getImageProps and may still fire —
     // what matters is that the throw itself never escapes and preload (which
     // depends on getImageProps' output) never runs with bad data.
     expect(preload).not.toHaveBeenCalled();

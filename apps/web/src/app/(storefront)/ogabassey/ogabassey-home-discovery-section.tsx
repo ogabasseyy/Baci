@@ -1,3 +1,4 @@
+import { resolveCatalogProductAvailability } from '@baci/shared/lib/product-inventory';
 import { selectLaunchProducts } from '@baci/shared/storefront';
 import Link from 'next/link';
 import { mapHomeProductsToTemplateProducts } from '@/app/(storefront)/ogabassey/ogabassey-home-product-adapter';
@@ -19,6 +20,8 @@ import { buildStoreUrl } from '@/lib/store-url';
 import { OGABASSEY_ENTITY } from '@/lib/storefront/ogabassey-entity';
 import { canonicalizeCategorySlug } from '@/lib/storefront-canonical-url';
 import { buildStorefrontHomeSemanticGraph } from '@/lib/storefront-home-semantic-graph';
+import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
+import { enrichMerchantReviewAuthority } from '@/lib/storefront-trust/enrich-merchant-review-authority';
 import type { loadOgabasseyLaunchProducts } from './ogabassey-home-launch-products';
 import {
   buildOrganizationGraphSchema,
@@ -56,11 +59,17 @@ export async function OgabasseyHomeDiscoverySection({
   categoriesPromise,
   launchProductsPromise,
 }: OgabasseyHomeDiscoverySectionProps) {
-  const [products, categories, launchProducts] = await Promise.all([
-    productsPromise,
-    categoriesPromise,
-    launchProductsPromise,
-  ]);
+  const baseUrl = buildStoreUrl(merchant);
+  const baseTrustProfile = buildMerchantTrustProfile(merchant, baseUrl);
+  const [products, categories, launchProducts, trustProfile] =
+    await Promise.all([
+      productsPromise,
+      categoriesPromise,
+      launchProductsPromise,
+      baseTrustProfile.merchantReviewAuthority
+        ? enrichMerchantReviewAuthority(baseTrustProfile)
+        : Promise.resolve(baseTrustProfile),
+    ]);
   // Yield one macrotask after the discovery legs resolve so that when
   // 'use cache' resolves in memory during PPR resume or SSR, the above-fold
   // <Hero> boundary flushes to the wire before ~29 KB of JSON-LD and
@@ -77,12 +86,47 @@ export async function OgabasseyHomeDiscoverySection({
       .map((product) => [product.slug, product] as const)
   );
   // Schema product list: prepend the visible launch items (deduped) so every
-  // carousel slide is represented even when it falls outside the top-8 window.
-  const schemaProducts = selectLaunchProducts(
+  // carousel slide is represented, then prioritize in-stock products ahead of
+  // out-of-stock products so #featured-products positions 1-5 aren't sold-out.
+  const dedupedSchemaCandidates = selectLaunchProducts(
     [...launchProducts, ...merchantProducts],
-    { limit: OGABASSEY_HOME_SCHEMA_PRODUCT_LIMIT }
+    { limit: launchProducts.length + merchantProducts.length }
+  ).map((product) => {
+    const inventory = product.slug
+      ? merchantInventoryBySlug.get(product.slug)
+      : undefined;
+    const fallbackManageStock =
+      'manage_stock' in product ? product.manage_stock : undefined;
+    const fallbackStock = 'stock' in product ? product.stock : undefined;
+
+    return {
+      ...product,
+      id: String(product.id),
+      price:
+        typeof product.price === 'number'
+          ? product.price
+          : 'rawPrice' in product && typeof product.rawPrice === 'number'
+            ? product.rawPrice
+            : 0,
+      manage_stock: inventory?.manage_stock ?? fallbackManageStock,
+      stock: inventory?.stock ?? fallbackStock,
+    };
+  });
+  const isHomeCandidatePurchasable = (
+    candidate: (typeof dedupedSchemaCandidates)[number]
+  ) =>
+    resolveCatalogProductAvailability({ ...candidate, status: 'active' })
+      .isPurchasable;
+  const inStockSchemaProducts = dedupedSchemaCandidates.filter(
+    isHomeCandidatePurchasable
   );
-  const baseUrl = buildStoreUrl(merchant);
+  const outOfStockSchemaProducts = dedupedSchemaCandidates.filter(
+    (product) => !isHomeCandidatePurchasable(product)
+  );
+  const schemaProducts = [
+    ...inStockSchemaProducts,
+    ...outOfStockSchemaProducts,
+  ].slice(0, OGABASSEY_HOME_SCHEMA_PRODUCT_LIMIT);
   const merchantCurrency = resolveMerchantCurrencyConfig(merchant);
   const homeDescription = generateMetaDescription(
     merchant.site_description ||
@@ -95,31 +139,11 @@ export async function OgabasseyHomeDiscoverySection({
           name: `${merchant.business_name} featured products`,
           description: homeDescription,
           url: baseUrl,
-          // The launch items are display-shaped (price as a formatted string);
-          // the schema needs a numeric price + string id, so normalize both
-          // union members before building the JSON-LD product list. Restore
-          // inventory from the template row so availability is correct even when
-          // a display-shaped launch copy won the slug dedupe.
-          products: schemaProducts.map((product) => {
-            const inventory = product.slug
-              ? merchantInventoryBySlug.get(product.slug)
-              : undefined;
-            return {
-              ...product,
-              id: String(product.id),
-              price:
-                typeof product.price === 'number'
-                  ? product.price
-                  : 'rawPrice' in product &&
-                      typeof product.rawPrice === 'number'
-                    ? product.rawPrice
-                    : 0,
-              manage_stock: inventory?.manage_stock,
-              stock: inventory?.stock,
-            };
-          }),
+          products: schemaProducts,
           merchantName: merchant.business_name,
+          country: merchant.country || 'NG',
           currency: merchantCurrency.code,
+          trustProfile,
         })
       : null;
   const categoryDiscoveryLinks = Array.from(
@@ -165,7 +189,7 @@ export async function OgabasseyHomeDiscoverySection({
     categories: categoryDiscoveryLinks,
     collectionSchema: homeCollectionSchema,
     description: homeDescription,
-    identityGraph: buildOrganizationGraphSchema(merchant),
+    identityGraph: buildOrganizationGraphSchema(merchant, trustProfile),
     merchantName: merchant.business_name,
     products: merchantProducts,
     topicalFocus: OGABASSEY_ENTITY.topicalFocus,

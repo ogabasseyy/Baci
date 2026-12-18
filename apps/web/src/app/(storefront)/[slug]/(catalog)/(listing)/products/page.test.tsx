@@ -9,9 +9,9 @@ vi.mock(
   })
 );
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import type React from 'react';
-import { Suspense } from 'react';
+import { Fragment, Suspense } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getRequestScopedMerchant,
@@ -31,7 +31,8 @@ const { mockProductsPageContent, mockConnection } = vi.hoisted(() => ({
   mockConnection: vi.fn(),
 }));
 
-vi.mock('next/image', () => ({
+vi.mock('next/image', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/image')>()),
   default: ({
     fill: _fill,
     ...props
@@ -84,6 +85,10 @@ vi.mock('@/lib/store-url', () => ({
 vi.mock('@/lib/validation', () => ({
   isDomainIdentifier: (v: string) => v.includes('.'),
   isValidMerchantIdentifier: (v: string) => v !== 'images' && v !== 'product',
+}));
+
+vi.mock('./products-lead-image-preload', () => ({
+  ProductsLeadImagePreload: () => null,
 }));
 
 vi.mock('./products-page-content', async (importOriginal) => {
@@ -196,12 +201,8 @@ describe('products index page', () => {
     expect(screen.getByText('Store description')).toBeInTheDocument();
   });
 
-  it('does not prepend the merchant slug on subdomain storefront links', async () => {
-    mockHeaders.mockResolvedValue(
-      new Headers([['x-merchant-slug', 'test-store']])
-    );
-
-    await renderProductsPageContent('2');
+  it('does not prepend the merchant slug on domain-routed storefront links', async () => {
+    await renderProductsPageContent('2', 'test-store.com');
 
     expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute(
       'href',
@@ -227,6 +228,12 @@ describe('products index page', () => {
     ).rejects.toThrow('NEXT_NOT_FOUND');
 
     expect(notFound).toHaveBeenCalled();
+  });
+
+  it('leaves the canonical for the static tenant to the metadata API', async () => {
+    await renderProductsPageContent('2', 'ogabassey.com');
+    const links = document.head.querySelectorAll('link[rel="canonical"]');
+    expect(links).toHaveLength(0);
   });
 
   it('calls notFound when the slug is invalid before lookup', async () => {
@@ -269,21 +276,30 @@ describe('products index page', () => {
     ).toBeInTheDocument();
     expect(screen.queryByText('Route loader fallback')).not.toBeInTheDocument();
     expect(screen.queryByText('Products page content')).not.toBeInTheDocument();
-    expect(mockConnection).toHaveBeenCalledOnce();
+    expect(mockConnection).not.toHaveBeenCalled();
   });
 
-  it('keeps product listings request-bound behind a static-shell fallback', async () => {
-    render(
-      ProductsPage({
-        params: Promise.resolve({ slug: 'test-store' }),
-        searchParams: Promise.resolve({}),
-      })
-    );
+  it('renders product listings without calling connection()', async () => {
+    const ui = ProductsPage({
+      params: Promise.resolve({ slug: 'test-store' }),
+      searchParams: Promise.resolve({}),
+    });
+    const element = ui as unknown as {
+      type: unknown;
+      props: {
+        children: [{ props: { params: unknown } }, { type: unknown }];
+      };
+    };
+    expect(element.type).toBe(Fragment);
+    expect(element.props.children[0].props).toHaveProperty('params');
+    expect(element.props.children[1].type).toBe(Suspense);
 
-    expect(
-      screen.getByRole('status', { name: 'Loading product listing' })
-    ).toBeInTheDocument();
-    await waitFor(() => expect(mockConnection).toHaveBeenCalledOnce());
+    await act(async () => {
+      render(ui);
+    });
+
+    expect(screen.getByText('Products page content')).toBeInTheDocument();
+    expect(mockConnection).not.toHaveBeenCalled();
   });
 
   it('renders a placeholder when a catalog item is missing an image', async () => {

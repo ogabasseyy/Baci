@@ -18,6 +18,7 @@ export type MerchantRow = z.infer<typeof MerchantRowSchema>;
 
 export const CustomerRowSchema = z.object({
   id: z.uuid(),
+  merchant_id: z.uuid().optional(),
   user_id: z.uuid().nullable().optional(),
   email: z.email(),
   first_name: z.string().nullable().optional(),
@@ -31,14 +32,26 @@ export const CustomerRowSchema = z.object({
 
 export type CustomerRow = z.infer<typeof CustomerRowSchema>;
 
+const NumericFieldSchema = z.union([
+  z.number(),
+  z
+    .string()
+    .regex(/^-?\d+(?:\.\d+)?$/)
+    .transform(Number),
+]);
+
 export const OrderRowSchema = z.object({
   id: z.uuid(),
   order_number: z.string().nullable().optional(),
-  total: z.number().optional(),
+  total: NumericFieldSchema.optional(),
+  amount_paid: NumericFieldSchema.nullable().optional(),
+  wallet_amount_used: NumericFieldSchema.nullable().optional(),
   payment_status: z.string().optional(),
+  payment_method: z.string().nullable().optional(),
   shipping_status: z.string().optional(),
   tracking_number: z.string().nullable().optional(),
   shipping_provider: z.string().nullable().optional(),
+  cancelled_at: z.string().nullable().optional(),
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
 });

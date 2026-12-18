@@ -4,9 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { ProductIndexCard } from './product-index-card';
 import { makeProduct } from './product-index-card.test-fixtures';
 
-vi.mock('next/image', () => ({
-  default: ({ alt, src }: { alt: string; src: string }) => (
-    // biome-ignore lint/performance/noImgElement: test stub for next/image
+vi.mock('@/components/storefront/cdn-format-image', () => ({
+  CdnFormatImage: ({ alt, src }: { alt: string; src: string }) => (
+    // biome-ignore lint/performance/noImgElement: test stub for CdnFormatImage
     <img alt={alt} src={src} />
   ),
 }));
@@ -48,7 +48,7 @@ describe('ProductIndexCard search match rel="nofollow"', () => {
     );
 
     const link = screen.getByRole('link', {
-      name: 'Choose iPhone 13 Pro to buy',
+      name: 'Buy iPhone 13 Pro',
     });
     expect(link).toHaveAttribute(
       'href',
@@ -68,7 +68,7 @@ describe('ProductIndexCard search match rel="nofollow"', () => {
     );
 
     const link = screen.getByRole('link', {
-      name: 'Choose iPhone 13 Pro to buy',
+      name: 'Buy iPhone 13 Pro',
     });
     expect(link).not.toHaveAttribute('rel');
   });

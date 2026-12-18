@@ -4,7 +4,7 @@ import { Filter } from 'lucide-react';
 import React from 'react';
 import { asRoute } from '@/lib/routes';
 import { STOREFRONT_CRAWL_DISCOVERY_CATEGORY_PAGE_LIMIT } from '@/lib/storefront-pagination';
-import { AdUnit } from '../components/AdUnit';
+import { DeferredAdUnit } from '../components/deferred-ad-unit';
 import {
   CategoryFiltersSidebar,
   type FilterState,
@@ -12,7 +12,9 @@ import {
 import { ProductCard } from '../components/ProductCard';
 import { StorefrontPagination } from '../components/StorefrontPagination';
 import type { Product } from '../types';
+import styles from './category-page.module.css';
 import type { AvailableFilterOptions } from './category-page-derivations';
+import { serializeCategoryAdRefreshKey } from './serialize-category-ad-refresh-key';
 
 // content-visibility reservations applied to product cards ONLY in FILTERED mode
 // — the one unbounded render (ALL matching products on a single page, the
@@ -67,6 +69,7 @@ interface CategoryPageResultsProps {
   pageTitle: string;
   categoryPath: string;
   prioritizeFirstRowImages?: boolean;
+  preloadFirstCard?: boolean;
 }
 
 /**
@@ -97,6 +100,7 @@ export function CategoryPageResults({
   pageTitle,
   categoryPath,
   prioritizeFirstRowImages = false,
+  preloadFirstCard = false,
 }: CategoryPageResultsProps) {
   // Filtered mode renders every matching product in one page (unbounded) — defer
   // offscreen card work with a correctly-sized reservation per view mode.
@@ -108,28 +112,41 @@ export function CategoryPageResults({
     : '';
 
   return (
-    <div className="max-w-[1400px] mx-auto px-4 md:px-6">
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
+    <div className="mx-auto px-4 md:px-6">
+      <div
+        className={canShowFilters ? styles.catalogWithFilters : styles.catalog}
+      >
         {/* Sidebar Filters (Desktop) */}
         {canShowFilters && (
-          <div className="hidden lg:block lg:col-span-1">
-            <div className="sticky top-24">
-              <CategoryFiltersSidebar
-                filters={filters}
-                availableOptions={availableOptions}
-                onFilterChange={onFilterChange}
-                onClearFilters={onClearFilters}
-                showPriceFilter={showPriceFilter}
-              />
-              <div className="mt-6">
-                <AdUnit placementKey="PRODUCT_SIDEBAR" />
+          <div className="hidden lg:block">
+            <CategoryFiltersSidebar
+              filters={filters}
+              availableOptions={availableOptions}
+              onFilterChange={onFilterChange}
+              onClearFilters={onClearFilters}
+              showPriceFilter={showPriceFilter}
+            />
+            {hasVisibleProducts && (
+              <div className="mt-6 hidden xl:sticky xl:top-24 xl:block">
+                <DeferredAdUnit
+                  activateOnInteraction
+                  activateOnScroll
+                  placementKey="SIDEBAR_HALF_PAGE"
+                  refreshKey={serializeCategoryAdRefreshKey(
+                    filters,
+                    currentPageNumber,
+                    viewMode
+                  )}
+                  slotInstance="category-sidebar"
+                  timeoutMs={0}
+                />
               </div>
-            </div>
+            )}
           </div>
         )}
 
         {/* Product Grid */}
-        <div className={canShowFilters ? 'lg:col-span-3' : 'lg:col-span-4'}>
+        <div className={styles.results}>
           <h2 className="sr-only">{pageTitle} Product Catalog</h2>
           {!hasKnownProducts ? (
             <div className="text-center py-20 bg-store-background rounded-2xl border border-store-background-text/10 shadow-sm">
@@ -153,9 +170,7 @@ export function CategoryPageResults({
           ) : hasVisibleProducts ? (
             <div
               className={
-                viewMode === 'grid'
-                  ? 'grid grid-cols-2 md:grid-cols-3 gap-4 md:gap-6'
-                  : 'flex flex-col gap-4'
+                viewMode === 'grid' ? styles.productGrid : 'flex flex-col gap-4'
               }
             >
               {visibleProducts.map((product, index) => {
@@ -163,25 +178,45 @@ export function CategoryPageResults({
                 return (
                   <React.Fragment key={product.id}>
                     <ProductCard
+                      appearance="category"
                       product={product}
                       onAddToCart={onAddToCart}
                       isAdded={isAdded}
                       viewMode={viewMode}
-                      imagePriority={
-                        prioritizeFirstRowImages &&
-                        index < (viewMode === 'grid' ? 2 : 1)
+                      imagePriority={prioritizeFirstRowImages && index === 0}
+                      preloadImage={
+                        preloadFirstCard && !hasActiveFilters && index === 0
                       }
-                      contentVisibilityClassName={cardContentVisibilityClassName}
+                      imageLoading={
+                        prioritizeFirstRowImages && viewMode === 'grid' && index === 1
+                          ? 'eager'
+                          : undefined
+                      }
+                      contentVisibilityClassName={
+                        cardContentVisibilityClassName
+                      }
                     />
                     {/* Ad insertion logic */}
                     {viewMode === 'grid' && (index === 5 || index === 11) && (
-                      <div className="col-span-2 md:col-span-3 my-4">
-                        <AdUnit placementKey="PRODUCT_GRID_IN_FEED" />
+                      <div className={styles.gridAd}>
+                        <DeferredAdUnit
+                          activateOnInteraction
+                          activateOnScroll
+                          placementKey="PRODUCT_GRID_MPU"
+                          slotInstance={`category-${index + 1}`}
+                          timeoutMs={0}
+                        />
                       </div>
                     )}
                     {viewMode === 'list' && (index === 3 || index === 7) && (
                       <div className="w-full my-4">
-                        <AdUnit placementKey="PRODUCT_GRID_IN_FEED" />
+                        <DeferredAdUnit
+                          activateOnInteraction
+                          activateOnScroll
+                          placementKey="PRODUCT_GRID_MPU"
+                          slotInstance={`category-${index + 1}`}
+                          timeoutMs={0}
+                        />
                       </div>
                     )}
                   </React.Fragment>

@@ -101,3 +101,39 @@ it('forwards overlay close and change callbacks to crypto state', () => {
   expect(crypto.setShowCryptoSelection).toHaveBeenNthCalledWith(2, true);
   expect(crypto.setCryptoPayment).toHaveBeenNthCalledWith(2, null);
 });
+
+it('renders and resolves OpenOxygenConflictModal when oxygenConflict has an open order', () => {
+  const resolveChoice = jest.fn();
+  const crypto = {
+    cryptoPayment: null,
+    showCryptoSelection: false,
+    setCryptoPayment: jest.fn(),
+    setShowCryptoSelection: jest.fn(),
+    setPendingOrder: jest.fn(),
+    handleCryptoConfirm: jest.fn(),
+  };
+
+  render(
+    <CheckoutPaymentOverlays
+      crypto={crypto}
+      oxygenConflict={{
+        openOrder: {
+          orderId: '11111111-1111-4111-8111-111111111111',
+          orderNumber: 'ORD-261208-0001',
+          total: 120_000,
+          currency: 'NGN',
+        },
+        requestChoice: jest.fn(),
+        resolveChoice,
+      }}
+      clearCart={jest.fn()}
+      colors={Colors.light}
+      isProcessing={false}
+    />
+  );
+
+  fireEvent.press(
+    screen.getByRole('button', { name: 'Resume Existing Order' })
+  );
+  expect(resolveChoice).toHaveBeenCalledWith('resume');
+});

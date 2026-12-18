@@ -1,5 +1,10 @@
 import { render, screen } from '@testing-library/react';
+import { Fragment, Suspense } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('./price-band-lead-image-preload', () => ({
+  PriceBandLeadImagePreload: () => null,
+}));
 
 const {
   mockConnection,
@@ -112,6 +117,13 @@ describe('price-band page metadata', () => {
         priceBandSlug: 'under-500k',
       }),
     });
+    const element = page as unknown as {
+      type: unknown;
+      props: { children: [{ props: { params: unknown } }, { type: unknown }] };
+    };
+    expect(element.type).toBe(Fragment);
+    expect(element.props.children[0].props).toHaveProperty('params');
+    expect(element.props.children[1].type).toBe(Suspense);
     expect(mockLoadPriceBandPage).not.toHaveBeenCalled();
 
     render(page);
@@ -158,6 +170,22 @@ describe('price-band page metadata', () => {
       'max-image-preview': 'large',
       'max-snippet': -1,
       'max-video-preview': -1,
+    });
+    expect(metadata.openGraph).toMatchObject({
+      title: priceBandPageModel.metaTitle,
+      description: priceBandPageModel.metaDescription,
+      url: priceBandPageModel.canonicalUrl,
+      type: 'website',
+      images: [
+        {
+          url: 'https://cdn.example.com/a56.jpg',
+          alt: priceBandPageModel.metaTitle,
+        },
+      ],
+    });
+    expect(metadata.twitter).toMatchObject({
+      card: 'summary_large_image',
+      images: ['https://cdn.example.com/a56.jpg'],
     });
   });
 

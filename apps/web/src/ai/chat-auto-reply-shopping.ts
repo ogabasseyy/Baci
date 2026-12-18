@@ -1,0 +1,246 @@
+import 'server-only';
+
+import { requiresProductSelection } from '@baci/shared/lib';
+import { withCartLimit, withNarrowDownNudge } from '@/ai/chat-auto-reply-nudge';
+import type { ChatAutoReplyTurn } from '@/ai/chat-auto-reply-prompt';
+import type { handleSearchProducts } from '@/ai/chat-catalog-handlers';
+import type { ChatProductResult } from '@/ai/chat-product-result';
+import type { EkaetteToolCollector } from '@/ai/ekaette-chatwoot-tools';
+import { findNamedEkaetteProduct } from '@/ai/ekaette-product-research';
+import {
+  CHAT_AUTO_REPLY_MIN_CONFIDENCE,
+  type ChatAutoReply,
+} from '@/schemas/chat-auto-reply';
+import type { ChatAutoReplyResult } from './chat-auto-reply';
+import {
+  enrichChatAutoReplyCard,
+  resolveAutoReplyCardsAndComparison,
+} from './chat-auto-reply-rich-cards';
+import {
+  INLINE_CHECKOUT_GUIDANCE,
+  resolveShoppingReply,
+} from './chat-auto-reply-shopping-copy';
+import { projectChatProductCard } from './project-chat-product-card';
+
+const CART_ACTION_MIN_CONFIDENCE = 0.85;
+export const LOOKUP_DEADLINE_MS = 10_000;
+
+export function withLookupDeadline<T>(
+  promise: Promise<T>,
+  ms = LOOKUP_DEADLINE_MS
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Lookup timed out')), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+export async function buildShoppingAutoReplyOutcome(input: {
+  object: ChatAutoReply;
+  search: { products: readonly ChatProductResult[] };
+  namedProduct?: ChatProductResult;
+  merchantSlug: string;
+  currency?: string;
+  history: readonly ChatAutoReplyTurn[];
+  shoppingEnabled: boolean;
+  checkoutEnabled: boolean;
+  canGuidePaySmallSmall: boolean;
+  toolCollector?: EkaetteToolCollector;
+  searchCatalog: typeof handleSearchProducts;
+}): Promise<Extract<ChatAutoReplyResult, { ok: true }>> {
+  const {
+    object,
+    search,
+    namedProduct,
+    merchantSlug,
+    currency,
+    history,
+    shoppingEnabled,
+    checkoutEnabled,
+    canGuidePaySmallSmall,
+    toolCollector,
+  } = input;
+  const isFirstTurn = !history.some((turn) => turn.role === 'assistant');
+  const discoveredList = toolCollector
+    ? [...toolCollector.discoveredProducts.values()]
+    : [];
+  const allKnownProducts =
+    discoveredList.length > 0 ? discoveredList : search.products;
+  const inspectedProducts = toolCollector?.inspectedProducts;
+  const specHighlights = toolCollector?.specHighlights ?? [];
+  const deliveryQuote = toolCollector?.deliveryQuote ?? undefined;
+
+  if (checkoutEnabled && object.checkoutHelp && !object.needsHuman) {
+    return {
+      ok: true,
+      reply: {
+        ...object,
+        reply: INLINE_CHECKOUT_GUIDANCE,
+      },
+      suggestions: ['review_checkout'],
+    };
+  }
+  if (checkoutEnabled && object.orderHelp && !object.needsHuman) {
+    return {
+      ok: true,
+      reply: {
+        ...object,
+        reply: resolveShoppingReply({
+          aiReply: object.reply,
+          kind: 'order_help',
+          isFirstTurn,
+        }),
+      },
+      suggestions: ['orders'],
+    };
+  }
+  if (
+    checkoutEnabled &&
+    object.intent === 'add_to_cart' &&
+    !object.needsHuman &&
+    object.confidence >= CHAT_AUTO_REPLY_MIN_CONFIDENCE
+  ) {
+    const query = object.cartProductQuery;
+    const initialProduct = query
+      ? findNamedEkaetteProduct(query, allKnownProducts)
+      : undefined;
+    const fallbackProduct =
+      query && !initialProduct
+        ? findNamedEkaetteProduct(
+            query,
+            (await input.searchCatalog({ query })).products
+          )
+        : undefined;
+    const product = initialProduct ?? fallbackProduct;
+    const foundAfterGeneration = Boolean(fallbackProduct);
+    const projectedCard =
+      product && currency
+        ? projectChatProductCard(product, merchantSlug, currency)
+        : null;
+    const card = projectedCard
+      ? enrichChatAutoReplyCard(
+          projectedCard,
+          inspectedProducts?.get(projectedCard.slug.toLowerCase())
+        )
+      : null;
+    const needsOptionsFirst =
+      Boolean(product && requiresProductSelection(product)) &&
+      (object.cartOptions?.length ?? 0) === 0;
+    const cartAction =
+      object.cartAdd &&
+      object.confidence >= CART_ACTION_MIN_CONFIDENCE &&
+      card &&
+      !card.storefrontOnly &&
+      !needsOptionsFirst
+        ? { slug: card.slug, options: object.cartOptions ?? [] }
+        : undefined;
+    const kind = cartAction
+      ? 'cart_action'
+      : card
+        ? card.storefrontOnly
+          ? 'storefront_only'
+          : 'choose_options'
+        : 'missing_model';
+    return {
+      ok: true,
+      reply: {
+        ...object,
+        reply: resolveShoppingReply({
+          aiReply: object.reply,
+          kind,
+          isFirstTurn,
+          productName: card?.name,
+          forceFallback: foundAfterGeneration,
+        }),
+      },
+      ...(card ? { cards: [card] } : {}),
+      ...(cartAction ? { cartAction } : {}),
+      ...(specHighlights.length ? { specHighlights } : {}),
+      ...(deliveryQuote ? { deliveryQuote } : {}),
+    };
+  }
+
+  const canShowCards =
+    shoppingEnabled &&
+    !object.needsHuman &&
+    object.intent &&
+    object.intent !== 'other';
+  const recommended =
+    object.intent === 'discover' || object.intent === 'recommend';
+  const { catalogCategory } = object;
+  const catalog =
+    shoppingEnabled &&
+    recommended &&
+    catalogCategory &&
+    !allKnownProducts.some(
+      (product) => product.category?.toLowerCase() === catalogCategory
+    )
+      ? await input.searchCatalog({ query: '', category: catalogCategory })
+      : search;
+  const { cards, comparisonCard } = resolveAutoReplyCardsAndComparison({
+    canShowCards: Boolean(canShowCards),
+    currency,
+    merchantSlug,
+    catalogProducts: catalog.products,
+    discoveredProducts: discoveredList,
+    canSelectSlugs: recommended || object.intent === 'details',
+    productSlugs: object.productSlugs,
+    namedProduct,
+    preferCatalogFallback: catalog !== search,
+    inspectedProducts,
+    specHighlights,
+  });
+  const draft =
+    cards.some((card) => !card.storefrontOnly) &&
+    object.intent === 'add_to_cart'
+      ? {
+          ...object,
+          reply: resolveShoppingReply({
+            aiReply: object.reply,
+            kind: 'choose_options',
+            isFirstTurn,
+            productName: cards[0]?.name,
+          }),
+        }
+      : withCartLimit(object);
+  const shopping = recommended || cards.length > 0;
+  const recentCard = history.slice(-4).findLast((turn) => turn.productCard);
+  const suggestions =
+    shoppingEnabled && !object.needsHuman
+      ? [...new Set(object.suggestions)].filter((suggestion) => {
+          switch (suggestion) {
+            case 'browse_phones':
+              return recommended && cards.length === 0;
+            case 'compare_products':
+              return cards.length > 1;
+            case 'pay_small_small':
+              return canGuidePaySmallSmall && shopping;
+            case 'add_to_cart':
+              return (
+                checkoutEnabled &&
+                cards.length === 0 &&
+                !!recentCard &&
+                new Set(recentCard.content.split('\n').filter(Boolean)).size ===
+                  1
+              );
+            case 'orders':
+              return false;
+            case 'repair_quote':
+              return checkoutEnabled;
+            default:
+              return false;
+          }
+        })
+      : [];
+  const productCount = Math.max(catalog.products.length, discoveredList.length);
+  return {
+    ok: true,
+    ...(suggestions.length ? { suggestions: suggestions.slice(0, 2) } : {}),
+    reply: withNarrowDownNudge(draft, productCount),
+    ...(cards.length ? { cards } : {}),
+    ...(comparisonCard ? { comparisonCard } : {}),
+    ...(specHighlights.length ? { specHighlights } : {}),
+    ...(deliveryQuote ? { deliveryQuote } : {}),
+  };
+}

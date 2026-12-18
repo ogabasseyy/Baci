@@ -187,4 +187,38 @@ describe('buildStoreLaunchReadiness', () => {
       result.completedRequired === result.totalRequired
     );
   });
+
+  it('allows store launch before KYC and bank account setup are completed', () => {
+    const result = buildStoreLaunchReadiness({
+      ...BASE_FACTS,
+      kycRequired: true,
+      hasVerifiedIdentity: false,
+      paymentRequirement: {
+        ...BANK_ACCOUNT_REQUIREMENT,
+        completed: false,
+      },
+    });
+
+    expect(result.isReady).toBe(true);
+    expect(result.totalRequired).toBe(4);
+    expect(result.completedRequired).toBe(4);
+    expect(result.items.slice(0, 4).map((item) => item.priority)).toEqual([
+      'required',
+      'required',
+      'required',
+      'required',
+    ]);
+    expect(result.items.find((item) => item.id === 'verify_kyc')).toMatchObject(
+      {
+        completed: false,
+        priority: 'recommended',
+      }
+    );
+    expect(
+      result.items.find((item) => item.id === 'bank_account')
+    ).toMatchObject({
+      completed: false,
+      priority: 'recommended',
+    });
+  });
 });

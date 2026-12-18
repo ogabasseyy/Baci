@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { Children, isValidElement } from 'react';
+import { Children, isValidElement, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { SavingsScreen } from '@/components/storefront/piggyvest-savings/savings-screen';
 
@@ -24,9 +24,20 @@ vi.mock('@/components/storefront/ogabassey/pages/wallet', () => ({
       data-initial-usdt-reference={String(initialUsdtReference ?? '')}
       data-usdt-wallet-enabled={String(usdtWalletEnabled ?? false)}
     >
+      <h1 id="wallet-page-title">Wallet</h1>
       Wallet UI
     </div>
   ),
+}));
+
+vi.mock('next/link', () => ({
+  default: ({ href, children }: { href: string; children: ReactNode }) => (
+    <a href={href}>{children}</a>
+  ),
+}));
+
+vi.mock('@/contexts/customer-auth-context', () => ({
+  useCustomerAuth: () => ({ isLoading: false, isAuthenticated: false }),
 }));
 
 import { WalletContentSection } from './wallet-content-section';
@@ -136,6 +147,9 @@ describe('WalletContentSection', () => {
       />
     );
     expect(await screen.findByText('256 GB / Blue')).toBeVisible();
+    expect(screen.getAllByRole('heading', { level: 1 })).toEqual([
+      screen.getByRole('heading', { level: 1, name: 'Staging savings' }),
+    ]);
     expect(screen.getByRole('checkbox')).toBeDisabled();
     expect(screen.queryByText('Wallet UI')).toBeNull();
     expect(
@@ -147,13 +161,31 @@ describe('WalletContentSection', () => {
 
     const heading = screen.getByRole('heading', {
       level: 1,
-      name: 'Wallet Balance',
+      name: 'Wallet',
     });
     const section = heading.closest('section');
 
-    expect(heading).toHaveClass('sr-only');
+    expect(screen.getAllByRole('heading', { level: 1 })).toEqual([heading]);
     expect(section).toHaveAttribute('aria-labelledby', 'wallet-page-title');
-    expect(screen.getByText('Wallet UI')).toBeInTheDocument();
+    expect(heading).toBeVisible();
+  });
+
+  it('gives the local savings wallet a single page heading', () => {
+    render(
+      <WalletContentSection
+        localSavings={{
+          merchantId: 'fixture-merchant',
+          merchantSlug: 'ogabassey',
+        }}
+      />
+    );
+
+    expect(screen.getAllByRole('heading', { level: 1 })).toEqual([
+      screen.getByRole('heading', { level: 1, name: 'Wallet and savings' }),
+    ]);
+    expect(
+      screen.getByRole('link', { name: 'Sign in to test savings' })
+    ).toBeVisible();
   });
 
   it('forwards USDT capability and redirected funding reference', () => {

@@ -1,0 +1,1 @@
+supabase/tests/jumia_order_cache_payload_binding.sql

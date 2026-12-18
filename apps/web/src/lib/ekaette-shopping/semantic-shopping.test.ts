@@ -439,7 +439,10 @@ it('requests a new amount when an earlier ceiling has been superseded but cannot
   expect(result?.state?.coaching?.missingDecisionInput).toBe('budget');
 });
 
-it('clears only explicitly withdrawn coaching requirements', async () => {
+it.each([
+  'Any colour is fine.',
+  'Any colour is fine 😊',
+])('clears explicitly withdrawn coaching requirements for %s', async (correction) => {
   mock.plan.mockResolvedValue({
     ...plan,
     targets: [],
@@ -465,7 +468,7 @@ it('clears only explicitly withdrawn coaching requirements', async () => {
       { role: 'assistant', content: 'How much would you like to spend?' },
       user('₦400k'),
       { role: 'assistant', content: 'Which models are you deciding between?' },
-      user('Any colour is fine.'),
+      user(correction),
     ],
   });
   expect(result?.state?.coaching?.requirements?.storage).toEqual([256]);
@@ -703,4 +706,35 @@ it('keeps each consecutive answer attached to its initiating prompt', async () =
   });
   expect(mock.plan.mock.lastCall?.[0].admissionMessages).toEqual(messages);
   expect(result?.state?.budget?.amount).not.toBe(400000);
+});
+
+it('keeps consecutive payment fragments outside recovery and coaching', async () => {
+  const { publicShoppingScope } = await import('./public-shopping-scope');
+  const messages = [user('I just paid'), user('₦400k')];
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    continuesDecision: true,
+    budget: { amount: 400000, currency: 'NGN', exclusive: false },
+    missingDecisionInput: 'candidates',
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    messages,
+    checkpoint: await (await import('./shopping-checkpoint'))
+      .shoppingCheckpoint(options().tenant.merchantId)
+      .write({
+        version: 1,
+        targets: [],
+        budget: null,
+        coaching: { priority: 'battery', missingDecisionInput: 'budget' },
+      }),
+  });
+  const input = mock.plan.mock.lastCall?.[0];
+  if (!input?.admissionMessages) throw new Error('Missing disclosure context');
+  expect
+    .soft(publicShoppingScope(input.admissionMessages, input.prior))
+    .toBe(false);
+  expect(result?.state?.budget).toBeNull();
 });

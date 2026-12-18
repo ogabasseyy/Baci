@@ -20,16 +20,9 @@ export function discoveryChoices(
         : undefined;
       return target ? { model: target.model, productId: id } : null;
     });
-  const coaching =
-    continuing && prior?.coaching ? { ...prior.coaching } : undefined;
-  if (coaching && clear.length) {
-    const requirements = { ...coaching.requirements };
-    for (const axis of clear) delete requirements[axis];
-    coaching.requirements = requirements;
-    coaching.pendingAxes = coaching.pendingAxes?.filter(
-      (axis) => !clear.includes(axis)
-    );
-  }
+  const coaching = continuing
+    ? withdrawRequirements(prior?.coaching, clear)
+    : undefined;
   const cards = displayed.some(Boolean);
   if (!cards && !prior?.journey && !(continuing && prior?.coaching)) return;
   return {
@@ -40,4 +33,20 @@ export function discoveryChoices(
     ...(cards ? { displayed } : {}),
     ...(prior?.journey ? { journey: prior.journey } : {}),
   };
+}
+
+export function withdrawRequirements(
+  previous: ShoppingState['coaching'],
+  clear: ('storage' | 'colors' | 'conditions')[] = []
+) {
+  const coaching = previous ? { ...previous } : undefined;
+  if (coaching && clear.length) {
+    const requirements = { ...coaching.requirements };
+    for (const axis of clear) delete requirements[axis];
+    coaching.requirements = requirements;
+    coaching.pendingAxes = coaching.pendingAxes?.filter(
+      (axis) => !clear.includes(axis)
+    );
+  }
+  return coaching;
 }

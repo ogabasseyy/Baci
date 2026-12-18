@@ -137,6 +137,8 @@ export function safeShoppingConversation(
     if (turn.role !== 'user') continue;
     const before = messages[index - 1];
     const answering = turn === users.at(-1);
+    // Local writes only read the current turn. Keep the preceding role to bind a budget reply.
+    if (local && !answering) continue;
     const budgetContext = answering
       ? prior?.coaching?.missingDecisionInput === 'budget'
       : true; // The original rendered prompt, never today's ceiling, binds history.

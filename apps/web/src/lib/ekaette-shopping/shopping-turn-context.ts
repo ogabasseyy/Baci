@@ -12,7 +12,7 @@ export function shoppingTurnContext(source: OgabasseyChatTurn[]) {
   const current = transcript.at(-1);
   // One prompt can elicit multiple messages, including corrections.
   const origin = transcript.findLastIndex((t) => t.role === 'assistant');
-  const exchange = origin < 0 ? transcript.slice(-1) : transcript.slice(origin);
+  const exchange = origin < 0 ? transcript : transcript.slice(origin);
   let start = boundary;
   const prompt = transcript[boundary - 1];
   if (

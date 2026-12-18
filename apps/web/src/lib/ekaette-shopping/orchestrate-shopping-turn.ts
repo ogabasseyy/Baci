@@ -20,7 +20,7 @@ import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { santaLetterPlan } from '@/schemas/santa-letter-plan';
 import { decisionGuidance } from './decision-guidance';
-import { discoveryChoices } from './discovery-choices';
+import { discoveryChoices, withdrawRequirements } from './discovery-choices';
 import { independentChoice } from './independent-choice';
 import { merchantJourney } from './merchant-journey';
 import { paymentPreference } from './payment-preference';
@@ -159,22 +159,37 @@ export async function orchestrateShoppingTurn(input: {
       !plan.targets.length
     ) {
       if (!safeShoppingConversation(exchange, prior, true)) {
-        if (
-          plan.continuesDecision &&
-          prior?.coaching &&
-          plan.budget &&
-          !sameBudget(plan.budget, prior.budget)
-        ) {
-          const state: ShoppingState = {
-            ...prior,
-            budget: null,
-            coaching: { ...prior.coaching, missingDecisionInput: 'budget' },
-          };
-          return {
-            state,
-            checkpoint: await store.write(state),
-            reply: { events: [], text: decisionGuidance(plan, 'budget') },
-          };
+        // A withdrawal needs no permission to store new evidence. Never
+        // import new values or criteria from a restricted clarification.
+        if (plan.continuesDecision && prior?.coaching) {
+          const clear = plan.clearRequirements?.filter(
+            (axis) => !plan.requirements?.[axis]?.length
+          );
+          const confirmBudget =
+            !plan.clearBudget &&
+            plan.budget &&
+            !sameBudget(plan.budget, prior.budget);
+          if (confirmBudget || plan.clearBudget || clear?.length) {
+            const coaching = withdrawRequirements(prior.coaching, clear);
+            const state: ShoppingState = {
+              ...prior,
+              budget: confirmBudget || plan.clearBudget ? null : prior.budget,
+              coaching: confirmBudget
+                ? { ...coaching, missingDecisionInput: 'budget' }
+                : coaching,
+            };
+            return {
+              state,
+              checkpoint: await store.write(state),
+              reply: {
+                events: [],
+                text: decisionGuidance(
+                  plan,
+                  confirmBudget ? 'budget' : plan.missingDecisionInput
+                ),
+              },
+            };
+          }
         }
         return {
           reply: {

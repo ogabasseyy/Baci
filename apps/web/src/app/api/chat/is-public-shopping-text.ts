@@ -147,44 +147,26 @@ pick earlier original former latter first last recommendation recommended useful
     .trim()
     .split(/\s+/u)
 );
-// When part of a message is opaque, detached values have no reliable
-// owner. Only independently grounded product statements can supply evidence.
-function shoppingStatements(question: string) {
-  const statements = question
-    .split(/(?<=[?!;]|\.(?!\d))\s*|\n+/u)
-    .map((sentence) => {
-      const projection = projectTokens(sentence);
-      return { sentence, projection };
-    });
-  if (!statements.some((t) => t.projection.includes('…'))) return statements;
-  return statements.filter(
-    (t) =>
-      hasCatalogProductCue(t.sentence) ||
-      matchOgabasseyPhoneModels(t.sentence).length
-  );
+// Opaque, unbound attributes can introduce identifiers in later messages.
+// Decide ownership across the exchange before projecting any one answer.
+export function hasUnboundAttribute(text: string) {
+  return text.split(/(?<=[?!;]|\.(?!\d))\s*|\n+/u).some((statement) => {
+    const projection = projectTokens(statement);
+    if (!projection.includes('…')) return false;
+    // Public shopping fields never use an unknown personal attribute as a key.
+    return (
+      /\b(?:my|our|your)\s+…/iu.test(projection) ||
+      (!hasCatalogProductCue(statement) &&
+        /\b(?:my|our|i['’]m|i am)\b/iu.test(statement))
+    );
+  });
 }
 export function publicQuestionProjection(question: string) {
-  return (
-    shoppingStatements(question)
-      .map(({ sentence, projection }) => {
-        if (!projection.includes('…')) return projection;
-        const models = matchOgabasseyPhoneModels(
-          expandVerifiedFamily(sentence)
-        );
-        return models.length ? models.map((m) => m.model).join(' ') : '…';
-      })
-      .join(' ')
-      .trim() || '…'
-  );
+  if (hasUnboundAttribute(question)) return '…';
+  return projectTokens(question);
 }
 export function localConfigurationEvidence(question: string) {
-  // Keep unknown workloads local while retaining independently measured
-  // attributes. Bare numbers never establish a storage requirement.
-  return shoppingStatements(question)
-    .map(({ sentence }) =>
-      projectTokens(sentence).replace(/\b\d+\b(?!\s*(?:gb|tb)\b)/giu, ' ')
-    )
-    .join(' ');
+  return projectTokens(question).replace(/\b\d+\b(?!\s*(?:gb|tb)\b)/giu, ' ');
 }
 function projectTokens(question: string) {
   // Numeric tokens require their own provenance. A plausible capacity or

@@ -219,3 +219,14 @@ it('isolates unanchored text across the entire request after an unknown referenc
   );
   expect(JSON.stringify(request.mock.calls)).not.toContain('midnight');
 });
+it('keeps identity fragments private across separate messages', async () => {
+  const request = setup();
+  const { privateAdvice } = await import('./private-interpretation');
+  const { publicShoppingScope } = await import('./public-shopping-scope');
+  const messages = ['Which phone should I buy? my kik', 'midnight'].map(
+    (content) => ({ role: 'user' as const, content })
+  );
+  await privateAdvice(merchantId, messages, new AbortController().signal);
+  expect.soft(request).not.toHaveBeenCalled();
+  expect(publicShoppingScope(messages)).toBe(false);
+});

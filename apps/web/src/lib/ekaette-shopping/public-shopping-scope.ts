@@ -4,6 +4,7 @@ import {
 } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { hasCatalogProductCue } from '@/app/api/chat/fast-catalog-language';
 import {
+  hasUnboundAttribute,
   isPublicShoppingText,
   isUnambiguousProductText,
 } from '@/app/api/chat/is-public-shopping-text';
@@ -143,7 +144,11 @@ export function safeShoppingConversation(
   local = false
 ) {
   const users = messages.filter((t) => t.role === 'user');
-  if (!users.length) return false;
+  if (
+    !users.length ||
+    hasUnboundAttribute(users.map((t) => t.content).join(' '))
+  )
+    return false;
   if (
     users.length > 1 &&
     !screenNumbers(

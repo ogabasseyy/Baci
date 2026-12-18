@@ -1003,3 +1003,21 @@ it('isolates contact values following an opaque statement', async () => {
   });
   expect(result?.state?.coaching?.requirements?.colors).toBeUndefined();
 });
+it.each([
+  ['Which phone should I buy for vlogging? Blue only.'],
+  ['Which phone should I buy for vlogging?', 'Blue only.'],
+])('keeps explicit corrections after workload descriptions %s', async (...values) => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    priority: 'camera',
+    missingDecisionInput: 'budget',
+    requirements: { colors: ['blue'] },
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    messages: values.map((content) => user(content)),
+  });
+  expect(result?.state?.coaching?.requirements?.colors).toEqual(['blue']);
+});

@@ -595,3 +595,25 @@ it('never restores payment amounts or mixed identifiers into recovery', async ()
           .not.toMatch(/500|midnight/);
   }
 });
+it('preserves shopping constraints around an unfamiliar workload for the recovery providers', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'fake');
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
+  run.mockClear().mockResolvedValue({
+    object: { intent: 'other', targets: [], priority: null, budget: null },
+  });
+  await planShoppingTurn({
+    currency: 'NGN',
+    messages: [
+      {
+        role: 'user',
+        content: 'Which new blue phone should I buy for vlogging?',
+      },
+    ],
+    timeoutMs: 4800,
+  });
+  const opts = run.mock.lastCall?.[0];
+  for (const provider of ['qwen:test', 'google:test'])
+    expect(JSON.parse(opts.promptForProvider(provider)).question).toContain(
+      'new blue phone'
+    );
+});

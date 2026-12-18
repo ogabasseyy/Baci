@@ -196,6 +196,7 @@ it('supplies the initial candidate contract before there is a recommendation to 
 });
 
 it.each([
+  'Which phone should I buy? Use my zoom handle blue-camera.',
   'Which phone should I buy? I live on 12 the green.',
   'Which phone should I buy? my PO box 128',
   'Which phone should I buy? My phone is 08 03',
@@ -336,4 +337,34 @@ it.each([
     'at least 256GB'
   );
   expect(result?.missingDecisionInput).toBe('candidates');
+});
+
+it('normalizes a budget-only answer to a continuing buying decision', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'fake');
+  const budget = { currency: 'NGN', amount: 400000, exclusive: false };
+  run.mockResolvedValue({
+    object: {
+      intent: 'clarify',
+      targets: [],
+      priority: null,
+      budget,
+      continuesDecision: true,
+    },
+  });
+  const result = await planShoppingTurn({
+    currency: 'NGN',
+    messages: [{ role: 'user', content: '₦400k' }],
+    prior: {
+      version: 1,
+      targets: [],
+      budget: null,
+      coaching: { priority: 'battery', missingDecisionInput: 'budget' },
+    },
+    timeoutMs: 4000,
+  });
+  expect(result).toMatchObject({
+    missingDecisionInput: 'candidates',
+    budget,
+    continuesDecision: true,
+  });
 });

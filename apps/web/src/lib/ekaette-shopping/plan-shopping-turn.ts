@@ -284,7 +284,10 @@ export async function planShoppingTurn(input: {
     const object =
       (decision.intent === 'recommend' ||
         (decision.intent === 'clarify' &&
-          (decision.priority ||
+          (decision.budget ||
+            decision.clearBudget ||
+            (decision.continuesDecision && previous?.coaching) ||
+            decision.priority ||
             decision.requirements ||
             decision.researchFocus))) &&
       !decision.targets.length &&
@@ -296,7 +299,8 @@ export async function planShoppingTurn(input: {
               decision.missingDecisionInput ??
               (decision.budget ||
               (decision.continuesDecision && previous?.budget)
-                ? decision.priority
+                ? decision.priority ||
+                  (decision.continuesDecision && previous?.coaching?.priority)
                   ? ('candidates' as const)
                   : ('priority' as const)
                 : ('budget' as const)),

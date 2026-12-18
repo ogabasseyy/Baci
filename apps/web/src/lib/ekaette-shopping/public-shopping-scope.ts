@@ -99,7 +99,7 @@ function screened(text: string) {
   // Refuse financial/account data and opaque numeric identifiers even
   // alongside public products. Never interpret them as purchase preferences.
   if (
-    /\b(?:user\s*(?:name|id)|(?:my|our|social|user) handle|handle (?:is|was|on)|profile|social media|(?:ring|message|find|follow|ping|add|chat|connect|write|dm|reach|call|meet|locate) (?:with |to )?(?:me|us)|instagram|facebook|twitter|tiktok|snapchat|linkedin|wechat|signal|discord|messenger|skype|facetime|gmail|hotmail|yahoo|outlook|icloud|e-mail|mailbox|mailing)\b/iu.test(
+    /\b(?:user\s*(?:name|id)|(?:my|our|social|user|via|using|the) (?:[\p{L}\p{N}-]+ ){0,4}(?:handle|alias|screen name|nickname|number|line|location|residence|contact|details)|handle (?:is|was|on|for|at)|alias|profile|social media|(?:ring|message|find|follow|ping|add|chat|connect|write|dm|reach|call|meet|locate) (?:with |to )?(?:me|us)|instagram|facebook|twitter|tiktok|snapchat|linkedin|wechat|signal|discord|messenger|skype|facetime|gmail|hotmail|yahoo|outlook|icloud|e-mail|mailbox|mailing)\b/iu.test(
       visible
     ) ||
     /\b(?:auth\w*|login|log in|sign in|pass\w*|verification|code|token|reference|ref|balance|statement|credentials?|check\s*out|cart|basket|voucher\w*|coupon\w*|promo\w*|discount\w*|redeem\w*|accounts?|wallet|bank\w*|cards?|bnpl|loans?|password|pin|otp|bvn|nin|address|email|contact|recipient|delivery|orders?|invoice|tracking|refund|checkout|cvv|phone number)\b/iu.test(

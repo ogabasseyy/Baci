@@ -106,6 +106,8 @@ export async function orchestrateShoppingTurn(input: {
     input.santaLetters && tenant.merchantSlug === 'ogabassey'
       ? getSantaHolidayState().phase
       : 'off';
+  const start = messages.findIndex((turn) => turn.role === 'user');
+  const shoppingMessages = isolated ? messages.slice(start) : messages;
   const { admitted, plan, search } = await requestShoppingDecision({
     // Only a fresh, public storefront conversation may speculate on catalogue identifiers.
     prefetchPublicModels: !isolated && !input.checkpoint && !input.prior,
@@ -115,9 +117,7 @@ export async function orchestrateShoppingTurn(input: {
     deadlineMs,
     // Preserve the shopping discussion alongside the saved choices. After a
     // privacy boundary, skip any trailing acknowledgement of the private turn.
-    messages: isolated
-      ? messages.slice(messages.findIndex((turn) => turn.role === 'user'))
-      : messages,
+    messages: shoppingMessages,
     prior,
   });
   if (signal.aborted) return null;
@@ -158,7 +158,17 @@ export async function orchestrateShoppingTurn(input: {
       plan.missingDecisionInput &&
       !plan.targets.length
     ) {
-      if (!safeShoppingConversation(input.messages, prior, true)) {
+      if (
+        !safeShoppingConversation(
+          isolated &&
+            shoppingMessages.length === 1 &&
+            input.messages.at(-2)?.role === 'assistant'
+            ? input.messages.slice(-2)
+            : shoppingMessages,
+          prior,
+          true
+        )
+      ) {
         if (
           plan.continuesDecision &&
           prior?.coaching &&

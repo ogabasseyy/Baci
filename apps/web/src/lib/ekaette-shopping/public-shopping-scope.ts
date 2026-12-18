@@ -52,7 +52,7 @@ function screenedShoppingInput(text: string, pendingBudget = false) {
       normalized
     ) ||
     /[\p{L}\p{N}]\.[\p{L}]|\p{L}\.\p{N}/u.test(normalized) ||
-    /\b(?:(?<!iphone )x|(?:i am|i['’]m|find me|reach me) on|on [\p{L}\p{N}]+ (?:as|under)|fb|tiktok|threads|reddit|bluesky|mastodon|wechat|tg|(?:me|us) (?:on|at|via|through|using)|on zoom|via zoom|invite\w*|join|add|chat|meet\w*|zoom id|channel|direct|username|dm|pm|insta|message|reach|email|follow|contact|subscribe|ping|call|ring|connect|write|text|whatsapp|snap|tweet|username|social|tag|access|paypal|visa|amex|mastercard|verve|expir\w*|ending|valid (?:thru|through)|mfa|2fa|mail|dot|cvc|cvv|cid|security code|id|identifier|ig|socials?|login|secret|pin|otp|password|passcode|contact)\b/iu.test(
+    /\b(?:(?<!iphone )x|(?:i am|i['’]m|find me|reach me) on|on [\p{L}\p{N}]+ (?:as|under)|fb|tiktok|threads|reddit|bluesky|mastodon|wechat|tg|(?:me|us) (?:on|at|via|through|using)|on zoom|via zoom|invite\w*|join|add|chat|meet\w*|zoom id|channel|direct|username|dm|pm|insta|message|reach|email|follow|contact|subscribe|ping|call|ring|connect|write|text|whatsapp|snap|tweet|username|social|tag|access|send|cash|money to|funds?|payouts?|receipts?|payee|beneficiary|venmo|paypal|visa|amex|mastercard|verve|expir\w*|ending|valid (?:thru|through)|mfa|2fa|mail|dot|cvc|cvv|cid|security code|id|identifier|ig|socials?|login|secret|pin|otp|password|passcode|contact)\b/iu.test(
       normalized
     ) ||
     /\b(?!ngn\d{5,8}\b)[a-z]{3,}\d{3,}\b/iu.test(normalized)
@@ -60,7 +60,7 @@ function screenedShoppingInput(text: string, pendingBudget = false) {
     return false;
   // Do not project compound identifiers or labelled contact fragments.
   if (
-    /\b(?:my|our)\s+\S+(?:\s+\S+){0,2}\s+[-=]|\b(?:my|our|via|on|at) (?:[\p{L}]+ ){0,2}[\p{L}]+-[\p{L}]+\b|\b(?:github|viber|slack|teams|discord|signal|mastodon|telegram)\b/iu.test(
+    /\b(?:my|our)\s+\S+(?:\s+\S+){0,2}\s+[-=]|\b(?!brand-new\b|open-box\b|second-hand\b|low-light\b|long-lasting\b|high-end\b|mid-range\b|water-resistant\b|pre-owned\b|dual-sim\b|all-day\b|value-for-money\b)[\p{L}]+-[\p{L}]+\b|\b(?:github|viber|slack|teams|discord|signal|mastodon|telegram)\b/iu.test(
       normalized
     )
   )

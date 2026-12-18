@@ -567,3 +567,25 @@ it('does not carry an incidental identifier as a budget and accepts a condition 
   });
   expect(next?.state?.coaching?.requirements?.conditions).toEqual(['new']);
 });
+
+it('starts an isolated shopping decision after a private conversation', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    missingDecisionInput: 'budget',
+    requirements: { conditions: ['used'], colors: ['blue'], storage: [256] },
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    messages: [
+      user('My account was charged.'),
+      user('Which used blue 256GB phone should I buy for filming?'),
+    ],
+  });
+  expect(result?.state?.coaching?.requirements).toEqual({
+    conditions: ['used'],
+    colors: ['blue'],
+    storage: [256],
+  });
+});

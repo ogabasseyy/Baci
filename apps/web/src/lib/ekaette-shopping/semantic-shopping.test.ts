@@ -843,3 +843,20 @@ it('preserves budget provenance across a second answer to the same prompt', asyn
   expect(result?.state?.coaching?.requirements?.storage).toEqual([256]);
   expect(result?.state?.budget?.amount).toBe(500000);
 });
+it('checks an explicit ISO limit using the merchant currency before projection', async () => {
+  const budget = { currency: 'USD', amount: 500, exclusive: true };
+  mock.plan.mockResolvedValue({
+    ...plan,
+    budget,
+    targets: [],
+    intent: 'clarify',
+    priority: 'camera',
+    missingDecisionInput: 'candidates',
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    tenant: { ...options().tenant, currencyCode: 'USD' },
+    messages: [user('Which phone under USD 500 should I buy?')],
+  });
+  expect(result?.state?.budget).toEqual(budget);
+});

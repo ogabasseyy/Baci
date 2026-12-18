@@ -167,14 +167,21 @@ it.each([
   expect(result[1].content).toContain(name);
   expect(result[1].content).toContain('performance');
 });
-it('does not authorize an unrelated trailing request with a product question', async () => {
+it.each([
+  '?',
+  '.',
+  '',
+  ',',
+  ';',
+  '!',
+])('isolates contact details irrespective of punctuation %s', async (separator) => {
   const request = setup();
   const { privateAdvice } = await import('./private-interpretation');
   const { publicShoppingScope } = await import('./public-shopping-scope');
   const messages = [
     {
       role: 'user' as const,
-      content: 'Which phone should I buy? hit me up on kik midnight',
+      content: `Which phone should I buy${separator} hit me up on kik midnight`,
     },
   ];
   await privateAdvice(merchantId, messages, new AbortController().signal);

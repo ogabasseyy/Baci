@@ -277,9 +277,12 @@ export async function orchestrateShoppingTurn(input: {
         plan.budget &&
         plan.budget.currency === tenant.currencyCode &&
         (sameBudget(plan.budget, priorLimit) ||
+          // The currency parser verifies local evidence. A provider-facing
+          // projection has no authority over the merchant's currency.
           readShoppingAmounts(
-            prior?.coaching?.missingDecisionInput === 'budget' &&
-              /^[1-9]\d{4,7}$/u.test(last.content.trim())
+            tenant.currencyCode !== 'NGN' ||
+              (prior?.coaching?.missingDecisionInput === 'budget' &&
+                /^[1-9]\d{4,7}$/u.test(last.content.trim()))
               ? last.content
               : publicQuestionProjection(last.content),
             tenant.currencyCode

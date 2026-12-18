@@ -6,7 +6,6 @@ import { hasCatalogProductCue } from '@/app/api/chat/fast-catalog-language';
 import {
   isPublicShoppingText,
   isUnambiguousProductText,
-  publicQuestionProjection,
 } from '@/app/api/chat/is-public-shopping-text';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { canonicalPhoneModel } from './canonical-phone-model';
@@ -50,18 +49,6 @@ function screenNumbers(normalized: string) {
 function screenedShoppingInput(text: string, pendingBudget = false) {
   // Keep declarations of private attributes local regardless of the
   // service name. Product budgets are already screened as amounts below.
-  // The authority of a product request stops at its boundary. A second
-  // request needs independent catalog evidence or a fully public refinement.
-  const [, ...additionalRequests] = text.split(/[?;!\n]+/u);
-  if (
-    additionalRequests.some(
-      (part) =>
-        part.trim() &&
-        !hasCatalogProductCue(part) &&
-        publicQuestionProjection(part).includes('…')
-    )
-  )
-    return false;
   const normalized = text.normalize('NFKC').replace(/\s+/gu, ' ');
   if (
     /\b(?:my|our) (?!(?:budget|priority|priorities|preference|preferences|choice|limit|(?:current |old |new )?(?:phone|device|laptop|tablet)) (?:is|are|was)\b)(?:[\p{L}\p{N}-]+ ){1,4}(?:is|are|was|number)\b/iu.test(
@@ -71,7 +58,7 @@ function screenedShoppingInput(text: string, pendingBudget = false) {
       normalized
     ) ||
     /[\p{L}\p{N}]\.[\p{L}]|\p{L}\.\p{N}/u.test(normalized) ||
-    /\b(?:(?<!iphone )x|(?:i am|i['’]m|find me|reach me) on|on [\p{L}\p{N}]+ (?:as|under)|fb|tiktok|threads|reddit|bluesky|mastodon|wechat|tg|(?:me|us) (?:on|at|via|through|using)|on zoom|via zoom|invite\w*|join|add|chat|meet\w*|zoom id|channel|direct|username|dm|pm|insta|message|reach|email|follow|contact|subscribe|ping|call|ring|connect|write|text|whatsapp|snap|tweet|username|social|tag|access|send|cash|money to|funds?|payouts?|receipts?|payee|beneficiary|venmo|paypal|visa|amex|mastercard|verve|expir\w*|ending|valid (?:thru|through)|mfa|2fa|mail|dot|cvc|cvv|cid|security code|id|identifier|ig|socials?|login|secret|pin|otp|password|passcode|contact)\b/iu.test(
+    /\b(?:(?<!iphone )x|(?:i am|i['’]m|find me|reach me) on|on [\p{L}\p{N}]+ (?:as|under)|fb|tiktok|threads|reddit|bluesky|mastodon|wechat|tg|(?:me|us)(?: [\p{L}-]+){0,2} (?:on|at|via|through|using)|on zoom|via zoom|invite\w*|join|add|chat|meet\w*|zoom id|channel|direct|username|dm|pm|insta|message|reach|email|follow|contact|subscribe|ping|call|ring|connect|write|text|whatsapp|snap|tweet|username|social|tag|access|send|cash|money to|funds?|payouts?|receipts?|payee|beneficiary|venmo|paypal|visa|amex|mastercard|verve|expir\w*|ending|valid (?:thru|through)|mfa|2fa|mail|dot|cvc|cvv|cid|security code|id|identifier|ig|socials?|login|secret|pin|otp|password|passcode|contact)\b/iu.test(
       normalized
     ) ||
     /\b(?!ngn\d{5,8}\b)[a-z]{3,}\d{3,}\b/iu.test(normalized)

@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest';
-import { isPublicShoppingText as eligible } from './is-public-shopping-text';
+import {
+  isPublicShoppingText as eligible,
+  publicQuestionProjection,
+} from './is-public-shopping-text';
 
 it('limits the pilot to public product vocabulary and rejects unknown text, including personal locations', () => {
   for (const q of [
@@ -61,4 +64,11 @@ it('retains labelled shopping amounts while masking unlabelled identifiers', asy
   );
   expect(publicQuestionProjection('under ₦300,000')).toBe('under ₦300,000');
   expect(publicQuestionProjection('phone 123456')).not.toContain('123456');
+});
+
+it('preserves complete monetary tokens without forwarding arbitrary prefixes', () => {
+  expect(publicQuestionProjection('ngn 300000 NGN400000 ₦500,000 1.5m')).toBe(
+    'ngn 300000 NGN400000 ₦500,000 1.5m'
+  );
+  expect(publicQuestionProjection('ngnshopper42')).toBe('…');
 });

@@ -22,7 +22,7 @@ function screened(text: string) {
       normalized
     ) ||
     /[\p{L}\p{N}]\.[\p{L}]|\p{L}\.\p{N}/u.test(normalized) ||
-    /\b(?:dm|pm|insta|message|reach|email|text me|access|paypal|visa|amex|mastercard|verve|expir\w*|ending|valid (?:thru|through)|mfa|2fa|mail|dot|cvc|cvv|cid|security code|id|identifier|ig|socials?|login|secret|pin|otp|password|passcode|contact)\b/iu.test(
+    /\b(?:on [\p{L}\p{N}]+ as|dm|pm|insta|message|reach|email|text me|access|paypal|visa|amex|mastercard|verve|expir\w*|ending|valid (?:thru|through)|mfa|2fa|mail|dot|cvc|cvv|cid|security code|id|identifier|ig|socials?|login|secret|pin|otp|password|passcode|contact)\b/iu.test(
       normalized
     ) ||
     /\b[a-z]{3,}\d{3,}\b/iu.test(normalized)

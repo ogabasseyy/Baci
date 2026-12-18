@@ -45,7 +45,10 @@ export function resolveShoppingAction(
     candidates[0] && candidates.every((t) => sameBudget(t, candidates[0]))
       ? candidates[0]
       : undefined;
-  const previousLimit = common ?? prior?.budget;
+  const previousLimit =
+    prior?.coaching && action?.targets.every((item) => item.anchor === 'named')
+      ? prior.budget
+      : (common ?? prior?.budget);
   if (
     !action ||
     action.readAnchor ||

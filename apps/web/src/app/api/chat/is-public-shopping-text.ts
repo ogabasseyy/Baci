@@ -140,16 +140,15 @@ export function publicQuestionProjection(question: string) {
   return question
     .replace(/[’‘]/gu, "'")
     .replace(
-      /(?:₦|\bNGN)\s*\d{5,8}\b|\b\d{1,6}(?:\.\d{1,2})?[kmKM]\b|\b\d{1,3}(?:,\d{3}){1,2}\b|[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu,
-      (part) => {
+      /((?:₦|\bNGN)\s*\d{5,8}\b|\b\d{1,6}(?:\.\d{1,2})?[kmKM]\b|\b\d{1,3}(?:,\d{3}){1,2}\b)|[\p{L}\p{N}]+(?:['’][\p{L}]+)?/giu,
+      (part, amount: string | undefined) => {
+        if (amount) return part;
         const word = part.toLowerCase();
         if (word.endsWith("n't") && !recoveryTerms.has(word)) return 'not';
         return publicWords.has(word) ||
           recoveryTerms.has(word) ||
           number.test(word) ||
-          galaxyModel.test(word) ||
-          /^\d{1,6}(?:\.\d{1,2})?[km]$/u.test(word) ||
-          /^(?:₦|ngn\s*|\d{1,3},)/u.test(word)
+          galaxyModel.test(word)
           ? part
           : '…';
       }

@@ -219,7 +219,7 @@ it('retains a confirmed coaching limit for newly named candidates until explicit
   const budget = { currency: 'NGN', amount: 300000, exclusive: true };
   const state: ShoppingState = {
     version: 1,
-    targets: [],
+    targets: [{ ...phone, budget: { ...budget, amount: 500000 } }],
     budget,
     coaching: { priority: 'battery', missingDecisionInput: 'candidates' },
   };

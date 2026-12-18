@@ -196,6 +196,7 @@ it('supplies the initial candidate contract before there is a recommendation to 
 });
 
 it.each([
+  "Which phone should I buy? I'm on X as ngnshopper42.",
   'Which phone should I buy? dm camera.pro on insta.',
   'Which phone should I buy? camera.pro',
   'Which phone should I buy? use 4821 to access my paypal.',

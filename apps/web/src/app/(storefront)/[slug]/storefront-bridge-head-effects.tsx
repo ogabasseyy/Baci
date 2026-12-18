@@ -32,6 +32,7 @@ export function StorefrontBridgeHeadEffects({
   const pixelSettings = {
     ...analyticsSettings,
     chatgpt_pixel_id: shellSnapshot.chatgptPixelId,
+    chatgptMerchantId: merchant.id,
   };
   const isOgabassey = merchant.template_id === OGABASSEY_TEMPLATE_ID;
   const basePath = isOgabassey

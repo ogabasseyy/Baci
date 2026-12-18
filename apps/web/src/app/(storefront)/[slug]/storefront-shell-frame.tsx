@@ -37,6 +37,7 @@ export function StorefrontShellFrame({
   const pixelSettings = {
     ...analyticsSettings,
     chatgpt_pixel_id: shellSnapshot.chatgptPixelId,
+    chatgptMerchantId: merchant.id,
   };
   const Layout = getExperienceStorefrontRuntime()
     ? ExperienceStorefrontLayout

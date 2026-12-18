@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, Loader2, Tag, X } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,7 +15,8 @@ import { useCurrencyWithCountry } from '@/hooks/use-currency';
 import { useToast } from '@/hooks/use-toast';
 import { buildCsrfHeaders } from '@/lib/csrf';
 import { isImeComposing } from '@/lib/is-ime-composing';
-import { giftHandle, previewGift } from '@/lib/share-earn';
+import { giftHandle } from '@/lib/share-earn';
+import { useShareGiftCode } from './use-share-gift-code';
 
 export interface DiscountResult {
   valid: boolean;
@@ -39,7 +40,7 @@ interface DiscountTargeting {
   categoryIds?: string[];
 }
 
-interface DiscountCodeInputProps extends DiscountTargeting {
+export interface DiscountCodeInputProps extends DiscountTargeting {
   shareEarn?: boolean;
   merchantId: string;
   cartTotal: number;
@@ -114,49 +115,24 @@ async function requestDiscountValidation(
   }
 }
 
-export function DiscountCodeInput({
-  shareEarn,
-  merchantId,
-  cartTotal,
-  onApply,
-  onRemove,
-  appliedDiscount,
-  productIds,
-  categoryIds,
-  currencyCountryCode,
-  payoutCurrency,
-}: DiscountCodeInputProps) {
+export function DiscountCodeInput(props: DiscountCodeInputProps) {
+  const {
+    shareEarn,
+    merchantId,
+    cartTotal,
+    onApply,
+    onRemove,
+    appliedDiscount,
+  } = props;
   const { toast } = useToast();
   const { formatCurrencyCompact } = useCurrencyWithCountry(
-    currencyCountryCode ?? 'NG',
-    payoutCurrency ?? null
+    props.currencyCountryCode ?? 'NG',
+    props.payoutCurrency ?? null
   );
   const discountInputId = useId();
-  const [code, setCode] = useState('');
+  const { code, setCode, validateGift } = useShareGiftCode(props);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!shareEarn || appliedDiscount) return;
-    const invite = document.cookie
-      .split('; ')
-      .find((part) => part.startsWith('oga_gift='))
-      ?.slice(9);
-    if (invite && giftHandle(`@${invite}`)) {
-      setCode((current) => current || `@${invite}`);
-      // biome-ignore lint/suspicious/noDocumentCookie: one-time invite on browsers without Cookie Store support
-      document.cookie = 'oga_gift=; Max-Age=0; Path=/; SameSite=Lax; Secure';
-    }
-  }, [shareEarn, appliedDiscount]);
-
-  const giftCart = JSON.stringify([merchantId, productIds, cartTotal]);
-  useEffect(() => {
-    if (
-      appliedDiscount?.giftCart &&
-      (!shareEarn || appliedDiscount.giftCart !== giftCart)
-    )
-      onRemove();
-  }, [giftCart, appliedDiscount, shareEarn, onRemove]);
 
   const handleApply = async () => {
     if (!code.trim()) {
@@ -167,21 +143,9 @@ export function DiscountCodeInput({
     setLoading(true);
     setError(null);
 
-    const handle = shareEarn && giftHandle(code.trim());
-    const result = handle
-      ? await previewGift(
-          merchantId,
-          handle,
-          productIds ?? [],
-          async (args) => {
-            const { createClient } = await import('@/lib/supabase/client');
-            return createClient().rpc('share_gift', args);
-          }
-        ).catch(() => null)
-      : await requestDiscountValidation(merchantId, code, cartTotal, {
-          productIds,
-          categoryIds,
-        });
+    const result = validateGift
+      ? await validateGift()
+      : await requestDiscountValidation(merchantId, code, cartTotal, props);
     setLoading(false);
 
     if (!result) {
@@ -199,13 +163,13 @@ export function DiscountCodeInput({
       return;
     }
 
-    onApply(handle ? { ...result, giftCart } : result);
+    onApply(result);
     setCode('');
     toast({
-      title: handle ? 'Gift applied' : 'Discount Applied',
-      description: handle
+      title: validateGift ? 'Gift applied' : 'Discount Applied',
+      description: validateGift
         ? result.description
-        : `${result.discount_type === 'percentage' ? `${result.discount_value}% off` : `${formatCurrencyCompact(result.discount_value)} off`} applied to your order`,
+        : `${formatDiscount(result)} applied to your order`,
     });
   };
 

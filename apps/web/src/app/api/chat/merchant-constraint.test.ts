@@ -47,3 +47,20 @@ it('uses the same merchant identity for a sanitized query and the original listi
     false
   );
 });
+
+it.each([
+  'Cotton shirt size M width wide',
+  'Cotton shirt width wide size M',
+  'Cotton shirt size M width wide fit loose',
+])('retrieves the parent of %s and checks all axes on one offer', async (query) => {
+  const { parentSearchTerms } = await import('./merchant-constraint');
+  const terms = parentSearchTerms(query);
+  expect(terms.map((t) => t.toLowerCase())).toContain('cotton shirt');
+  expect(terms.length).toBeLessThanOrEqual(3);
+  const matches = merchantConstraint(query);
+  const parent = { brand: null, category: 'Shirts', name: 'Cotton shirt' };
+  const attributes = { Size: 'M', Width: 'Wide', Fit: 'Loose' };
+  expect(matches(parent, attributes)).toBe(true);
+  expect(matches(parent, { ...attributes, Size: 'S' })).toBe(false);
+  expect(matches(parent, { ...attributes, Width: 'Narrow' })).toBe(false);
+});

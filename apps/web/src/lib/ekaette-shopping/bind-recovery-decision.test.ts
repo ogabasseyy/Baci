@@ -20,3 +20,35 @@ it('binds storage to its own model without relying on returned display order', (
     }).compatible
   ).toBe(false);
 });
+
+it.each([
+  true,
+  false,
+])('respects continuation %s after a budget-only discovery with no cards', async (continuesDecision) => {
+  const { discoveryChoices } = await import('./discovery-choices');
+  const { bindRecoveryDecision } = await import('./bind-recovery-decision');
+  const prior = discoveryChoices({
+    events: [],
+    text: 'No matches',
+    searchBudget: { currency: 'NGN', amount: 300000, exclusive: true },
+  });
+  const brief = shoppingBrief('Help me choose something for photos', 'NGN', {
+    action: 'recommend',
+    priority: null,
+    subject: null,
+  });
+  const next = bindRecoveryDecision(
+    {
+      intent: 'clarify',
+      budget: null,
+      priority: null,
+      targets: [],
+      continuesDecision,
+    },
+    brief,
+    prior
+  );
+  expect(next.continuesDecision).toBe(continuesDecision);
+  if (continuesDecision) expect(next.missingDecisionInput).not.toBe('budget');
+  else expect(next.missingDecisionInput).toBe('budget');
+});

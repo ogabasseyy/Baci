@@ -76,19 +76,25 @@ function withoutVerifiedAttributes(
 }
 
 // A parent index need not contain its SKUs' attributes. Try a bounded
-// set of parent candidates with the option values or a trailing attribute
-// pair removed. Only the full, original operand can validate an offer.
+// set of parent candidates by peeling off trailing attribute pairs.
+// The search budget stays fixed regardless of the number of axes. Only the full, original operand can validate an offer.
 export function parentSearchTerms(query: string) {
   const full = catalogSearchTerms(query, true);
   const base = omitPhoneOptions(full).replace(/\s+/gu, ' ').trim();
   const terms = new Set<string>();
-  for (const operand of [base, full]) {
-    const words = operand.split(' ');
-    if (words.length > 2) terms.add(words.slice(0, -2).join(' '));
-    terms.add(operand);
+  const add = (term: string) => {
+    if (terms.size < 3 && term !== query && /[\p{N}\p{L}]/u.test(term))
+      terms.add(term);
+  };
+  const operands = [...new Set([base, full])];
+  for (const operand of operands) add(operand);
+  const fields = operands.map((operand) => operand.split(' '));
+  for (let depth = 2; depth <= 6 && terms.size < 3; depth += 2) {
+    for (const words of fields) {
+      if (words.length > depth) add(words.slice(0, -depth).join(' '));
+    }
   }
-  terms.delete(query);
-  return [...terms].filter((term) => /[\p{N}\p{L}]/u.test(term)).slice(0, 3);
+  return [...terms];
 }
 
 export function merchantConstraint(query: string) {

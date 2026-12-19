@@ -4,12 +4,12 @@ import { shoppingBrief } from '@/lib/ekaette-shopping/shopping-evidence';
 import { finishChatTurn } from './finish-chat-turn';
 import { pendingMerchantLookup } from './pending-merchant-lookup';
 
+type PrivateInterpreter =
+  typeof import('@/lib/ekaette-shopping/private-interpretation');
 vi.mock(
   '@/lib/ekaette-shopping/private-interpretation',
   async (importOriginal) => ({
-    ...(await importOriginal<
-      typeof import('@/lib/ekaette-shopping/private-interpretation')
-    >()),
+    ...(await importOriginal<PrivateInterpreter>()),
     privateWorkerUnconfigured: () => true,
   })
 );

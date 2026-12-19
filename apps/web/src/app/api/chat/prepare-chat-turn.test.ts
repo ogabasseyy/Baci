@@ -12,12 +12,12 @@ const tenant = {
 vi.mock('@/app/api/chat/ogabassey-preferred-response', () => ({
   tryOgabasseyPreferredResponse: vi.fn().mockResolvedValue(null),
 }));
+type PrivateInterpreter =
+  typeof import('@/lib/ekaette-shopping/private-interpretation');
 vi.mock(
   '@/lib/ekaette-shopping/private-interpretation',
   async (importOriginal) => ({
-    ...(await importOriginal<
-      typeof import('@/lib/ekaette-shopping/private-interpretation')
-    >()),
+    ...(await importOriginal<PrivateInterpreter>()),
     privateAdvice: vi
       .fn()
       .mockResolvedValue({ action: 'handoff', priority: null, subject: null }),

@@ -156,6 +156,7 @@ export function bindRecoveryDecision(
   const continuesDecision =
     continuing &&
     !!(
+      prior?.budget ||
       prior?.coaching ||
       prior?.displayed?.some(Boolean) ||
       prior?.targets.length

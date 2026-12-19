@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { humanChat } from './human-chat';
+import { humanChat, storefrontConversation } from './human-chat';
 
 it('bypasses providers for a second message and releases only after the final reply', async () => {
   const json = (value: unknown) =>
@@ -357,4 +357,29 @@ it('does not silently release the shopper to AI on throttled replay', async () =
   );
   await expect(chat.poll()).rejects.toThrow();
   expect(chat.active()).toBe(true);
+});
+it('keeps decisions separate from support-only text even after an acknowledgement', () => {
+  const reply = {
+    role: 'model',
+    text: 'handover',
+    shoppingState: 'updated',
+    supportOnly: true,
+  };
+  const { previous, transcript } = storefrontConversation(
+    [
+      { role: 'model', text: 'old', shoppingState: 'old' },
+      reply,
+      { role: 'model', text: 'Staff response', supportOnly: true },
+      { role: 'user', text: 'thanks' },
+      { role: 'model', text: 'welcome' },
+    ],
+    () => false,
+    () => false
+  );
+  expect(previous?.shoppingState).toBe('updated');
+  expect(transcript.map((message) => message.text)).toEqual([
+    'old',
+    'thanks',
+    'welcome',
+  ]);
 });

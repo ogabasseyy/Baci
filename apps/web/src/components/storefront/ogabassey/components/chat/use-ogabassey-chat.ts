@@ -97,7 +97,7 @@ export function useOgabasseyChat({
     if (!messageText.trim() || isLoading) return;
 
     const newMessage: ChatMessage = { role: 'user', text: messageText, ...(channel?.active() ? { supportOnly: true } : {}) };
-    const history = takeHistory(messagesRef.current).filter((turn) => !turn.supportOnly);
+    const history = takeHistory(messagesRef.current);
     setMessages((prev) => [...prev, newMessage]);
     setInput('');
     setIsLoading(true);

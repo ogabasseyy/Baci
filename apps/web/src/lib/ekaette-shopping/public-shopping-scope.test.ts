@@ -401,3 +401,38 @@ it.each([
   expect(brief.selections).toBeUndefined();
   expect(brief.options).toEqual({ storage: [], colors: [], conditions: [] });
 });
+
+it.each([
+  ['brand new', 'new'],
+  ['pre-owned', 'used'],
+  ['second hand', 'used'],
+  ['open box', 'open_box'],
+])('keeps a connector-supported %s condition with its model', (condition, expected) => {
+  const brief = shoppingBrief(`How much is a ${condition} iPhone 13?`, 'NGN', {
+    action: 'price',
+    priority: null,
+    subject: null,
+  });
+  expect(brief.models).toEqual(['iphone 13']);
+  expect(brief.options.conditions).toEqual([expected]);
+});
+it('binds an explicit spending reply to its open question and leaves unrelated money alone', () => {
+  const state = {
+    version: 1 as const,
+    targets: [],
+    budget: null,
+    coaching: {
+      priority: 'camera' as const,
+      missingDecisionInput: 'budget' as const,
+    },
+  };
+  expect(
+    shoppingBrief('My budget is ₦400k', 'NGN', undefined, state).budget?.amount
+  ).toBe(400000);
+  for (const text of [
+    'My rent is under ₦400k',
+    'I paid under ₦400k for school',
+    'I transferred 5000 for the phone yesterday.',
+  ])
+    expect(shoppingBrief(text, 'NGN', undefined, state).budget).toBeUndefined();
+});

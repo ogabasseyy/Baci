@@ -1,4 +1,5 @@
 import { storefrontChatCardContext } from '@baci/shared/storefront';
+import { chatRequestHistory, supportHistory } from './chat-request-history';
 import { requestChatReply } from './request-chat-reply';
 import { request } from './request-chat-reply.fixture';
 import type { ChatMessage } from './types';
@@ -161,4 +162,36 @@ it.each([
     updatedState ?? previous
   );
   expect(payload.body).not.toContain('couldn’t check the catalog');
+});
+
+it('resumes the handover checkpoint while excluding every staff-only turn from requests', () => {
+  const checkpoint = 'ek1.02020202-2222-4444-8888-123456789012';
+  const entry = { timestamp: new Date(), role: 'model' as const };
+  const history: ChatMessage[] = [
+    { ...entry, id: 'ai-1', text: 'Your pick', shoppingState: 'old' },
+    {
+      ...entry,
+      id: 'ai-2',
+      text: 'Staff handover',
+      supportOnly: true,
+      shoppingState: checkpoint,
+    },
+    {
+      ...entry,
+      id: 'user-3',
+      role: 'user',
+      text: 'Private comment',
+      supportOnly: true,
+    },
+    { ...entry, id: 'ai-4', text: 'Staff answer', supportOnly: true },
+  ];
+  const { previous, requestBody } = chatRequestHistory(
+    history,
+    'How much now?'
+  );
+  expect(previous).toBe(checkpoint);
+  expect(JSON.stringify(requestBody)).not.toMatch(/Staff|Private/);
+  expect(JSON.stringify(supportHistory(history, 'How much now?'))).not.toMatch(
+    /Staff|Private/
+  );
 });

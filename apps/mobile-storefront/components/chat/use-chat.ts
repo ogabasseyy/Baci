@@ -169,10 +169,7 @@ export function useChat(
     };
 
     // An edited first letter replaces any failed attempt in Santa's context.
-    const history =
-      santaMode && newLetter
-        ? []
-        : messages.filter((turn) => !turn.supportOnly);
+    const history = santaMode && newLetter ? [] : messages;
     setMessages((prev) =>
       santaMode && newLetter ? [userMessage] : [...prev, userMessage]
     );

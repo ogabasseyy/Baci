@@ -394,7 +394,11 @@ it('keeps financing consent and verified requirements when only the budget is be
     saved.coaching.requirements
   );
 });
-it('consumes a seven digit amount only in the receipted spending slot without calling a planner', async () => {
+it.each([
+  ['1000000', 1000000],
+  ['My budget is ₦400k', 400000],
+  ['Budget: ₦350,000', 350000],
+] as const)('consumes an amount only in the receipted spending slot without calling a planner: %s', async (answer, amount) => {
   const { shoppingCheckpoint } = await import('./shopping-checkpoint');
   const prompt = 'How much would you like to spend?';
   const checkpoint = await shoppingCheckpoint(
@@ -415,9 +419,9 @@ it('consumes a seven digit amount only in the receipted spending slot without ca
   const next = await orchestrateShoppingTurn({
     ...options(),
     checkpoint,
-    messages: [{ role: 'assistant', content: prompt }, user('1000000')],
+    messages: [{ role: 'assistant', content: prompt }, user(answer)],
   });
-  expect(next?.state?.budget?.amount).toBe(1000000);
+  expect(next?.state?.budget?.amount).toBe(amount);
   expect(mock.plan).not.toHaveBeenCalled();
 });
 it.each([

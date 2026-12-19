@@ -290,4 +290,20 @@ describe('requestOgabasseyChatReply', () => {
       'x-baci-shopping-state': checkpoint,
     });
   });
+
+  it('resumes the revised checkpoint without sending the support transcript', async () => {
+    const token = 'ek1.02020202-2222-4444-8888-123456789012';
+    vi.mocked(global.fetch).mockResolvedValueOnce(new Response('Welcome back', {
+      headers: { 'x-baci-santa-merchant-slug': 'ogabassey' }
+    }));
+    await requestOgabasseyChatReply(false, [
+      { role: 'model', text: 'Your pick', merchantSlug:'ogabassey', shoppingState:'old' },
+      { role:'model', text:'Staff handover', supportOnly:true, merchantSlug:'ogabassey', shoppingState: token },
+      { role:'user', text:'Private comment', supportOnly:true },
+      { role:'model', text:'Staff answer', supportOnly:true }
+    ], 'How much now?', 'ogabassey');
+    const init = vi.mocked(global.fetch).mock.lastCall?.[1];
+    expect(init?.headers).toMatchObject({'x-baci-shopping-state':token});
+    expect(init?.body).not.toMatch(/Staff|Private/);
+  });
 });

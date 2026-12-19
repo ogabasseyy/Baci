@@ -382,6 +382,7 @@ describe('POST /api/chat', () => {
     'My card was charged twice',
     'What is my wallet balance?',
     'Hello',
+    'Where is my order?',
   ])('offers an actionable handover after abstention without sending a transcript on %s', async (content) => {
     chatProvider = 'gemini';
     if (!mockTenant) throw new Error('Missing tenant fixture');
@@ -404,7 +405,10 @@ describe('POST /api/chat', () => {
       );
       expect(response.headers.get('x-baci-chat-fallback')).toBeNull();
       const answer = await response.text();
-      expect(answer).toContain('I want to speak to a human agent');
+      const workflow = content === 'Where is my order?';
+      expect(answer).toContain(
+        workflow ? 'Orders' : 'I want to speak to a human agent'
+      );
       vi.mocked(fetch).mockResolvedValueOnce(
         Response.json({ action: 'handoff', subject: null, priority: null })
       );
@@ -434,7 +438,14 @@ describe('POST /api/chat', () => {
         })
       );
       expect(declined.headers.get('x-baci-chat-fallback')).toBeNull();
-      expect(fetch).toHaveBeenCalledTimes(3);
+      expect(fetch).toHaveBeenCalledTimes(workflow ? 2 : 3);
+      expect(
+        JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.body))
+      ).toEqual({
+        task: 'frame',
+        merchantId: mockTenant.merchantId,
+        text: 'No thanks, I prefer to stay with the assistant.',
+      });
       expect(generateText).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();

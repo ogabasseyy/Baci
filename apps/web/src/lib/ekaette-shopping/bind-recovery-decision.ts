@@ -15,6 +15,7 @@ function candidates(brief: Brief, prior?: ShoppingState): Target[] {
     return brief.models.map((model, i) => ({
       anchor: 'named',
       ...(brief.selections?.[i] ?? brief.options),
+      ...(brief.clear ? { clear: brief.clear } : {}),
       model,
     }));
   const pickIndex = prior?.suggestion?.index;
@@ -26,12 +27,16 @@ function candidates(brief: Brief, prior?: ShoppingState): Target[] {
         anchor: 'recommendation',
         reference: pickIndex,
         model: pick.model,
-        storage: brief.options.storage.length
-          ? brief.options.storage
-          : pick.storage,
+        storage:
+          brief.options.storage.length || brief.clear?.includes('storage')
+            ? brief.options.storage
+            : pick.storage,
+        ...(brief.clear ? { clear: brief.clear } : {}),
         colors: brief.options.colors,
         conditions: brief.options.conditions,
-        reuse: ['storage', 'conditions'],
+        reuse: (['storage', 'conditions'] as const).filter(
+          (axis) => !brief.clear?.includes(axis)
+        ),
       },
     ];
   }
@@ -52,7 +57,15 @@ function candidates(brief: Brief, prior?: ShoppingState): Target[] {
     return [];
   return items.flatMap((item, reference): Target[] =>
     item && (focus === undefined || reference === focus)
-      ? [{ anchor: 'saved', reference, model: item.model, ...brief.options }]
+      ? [
+          {
+            anchor: 'saved',
+            reference,
+            model: item.model,
+            ...brief.options,
+            ...(brief.clear ? { clear: brief.clear } : {}),
+          },
+        ]
       : []
   );
 }
@@ -102,6 +115,9 @@ export function bindRecoveryDecision(
     continuesDecision,
     researchFocus: proposal.researchFocus,
     unverifiedRequirements: brief.requiresOptionClarification || undefined,
+    ...(!targets.length && continuesDecision && brief.clear
+      ? { clearRequirements: brief.clear }
+      : {}),
   };
   if (brief.requiresBudgetClarification)
     return {
@@ -131,6 +147,9 @@ export function bindRecoveryDecision(
       priority: null,
       continuesDecision,
       requirements: brief.options,
+      ...(continuesDecision && brief.clear
+        ? { clearRequirements: brief.clear }
+        : {}),
     };
   if (brief.action === 'inspection' && proposal.checks?.length)
     return {

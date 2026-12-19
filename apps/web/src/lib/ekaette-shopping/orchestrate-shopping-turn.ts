@@ -25,7 +25,7 @@ import { paymentPreference } from './payment-preference';
 import { pendingContact } from './pending-contact';
 import { phoneInspectionAdvice } from './phone-inspection-advice';
 import { canInterpret } from './public-shopping-scope';
-import { verifiedBudget } from './read-shopping-amounts';
+import { spendingAnswer } from './read-shopping-amounts';
 import { recheckShoppingSelection } from './recheck-shopping-selection';
 import { requestShoppingDecision } from './request-shopping-decision';
 import { resolveFocusedPhone } from './resolve-focused-phone';
@@ -100,10 +100,9 @@ export async function orchestrateShoppingTurn(input: {
   if (
     saved?.coaching?.missingDecisionInput === 'budget' &&
     hasPendingReceipt(saved) &&
-    /^\d{1,9}$/u.test(last.content.trim()) &&
     !isolated
   ) {
-    const amount = verifiedBudget(last.content, tenant.currencyCode, true);
+    const amount = spendingAnswer(last.content, tenant.currencyCode);
     if (amount) {
       const plan = {
         intent: 'clarify' as const,

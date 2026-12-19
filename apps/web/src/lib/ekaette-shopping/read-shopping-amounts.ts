@@ -1,4 +1,8 @@
 import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
+import {
+  getFastCatalogBudgetCues,
+  isBudgetRemainder,
+} from '@/app/api/chat/get-fast-catalog-budget-cues';
 import { isStandaloneNairaBudget } from '@/app/api/chat/is-standalone-naira-budget';
 import { NUMERIC_FEATURE_TOKEN } from '@/app/api/chat/ogabassey-catalog-agent-grounding-tokens';
 import { readFastCatalogCurrencySuffix } from '@/app/api/chat/read-fast-catalog-currency-suffix';
@@ -155,4 +159,18 @@ export function verifiedBudget(
       return { amount: Array.from(candidates)[0], currency, exclusive: false };
   }
   return undefined;
+}
+
+// Call only in a verified spending slot. The money parser must account
+// for the entire answer before it can advance a decision on its own.
+export function spendingAnswer(text: string, currency: string) {
+  const amount = verifiedBudget(text, currency, true);
+  if (!amount) return;
+  const { cues } = getFastCatalogBudgetCues(text);
+  if (!cues.length) return amount;
+  if (
+    cues.length === 1 &&
+    isBudgetRemainder(analyzeFastCatalogBudget(text, currency).searchText)
+  )
+    return amount;
 }

@@ -251,23 +251,13 @@ it('keeps an earlier savings preference while coaching a fresh buying decision',
   });
   expect(result?.reply.text).toContain('recording outside');
   expect(result?.state?.coaching?.researchFocus).toBe('video');
-  mock.plan.mockResolvedValueOnce({
-    ...plan,
-    intent: 'clarify',
-    targets: [],
-    priority: null,
-    continuesDecision: true,
-    requirements: { storage: [], colors: [], conditions: [] },
-    researchFocus: undefined,
-    missingDecisionInput: 'candidates',
-    budget: { amount: 400000, currency: 'NGN', exclusive: false },
-  });
+  expect(result?.state?.budget).toBeNull();
   const second = await orchestrateShoppingTurn({
     ...options(),
     checkpoint: result?.checkpoint,
     messages: [user('₦400k')],
   });
-  expect(mock.plan.mock.lastCall?.[0].prior.budget).toBeNull();
+  expect(mock.plan).toHaveBeenCalledOnce();
   expect(second?.state?.coaching?.researchFocus).toBe('video');
   expect(second?.state?.coaching?.requirements).toEqual({
     storage: [256],

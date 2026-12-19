@@ -1315,3 +1315,40 @@ it('cannot substitute generic planner advice for feature evidence', async () => 
   expect(result.intent).toBe('recommend');
   expect(result.practicalAdvice).toBeUndefined();
 });
+
+it('withdraws only a locally cleared requirement on a saved phone during recovery', async () => {
+  const { shoppingBrief } = await import('./shopping-evidence');
+  const { bindRecoveryDecision } = await import('./bind-recovery-decision');
+  const { resolveShoppingAction } = await import('./resolve-shopping-action');
+  const { asShoppingOperation } = await import('./as-shopping-operation');
+  const prior = {
+    version: 1 as const,
+    budget: null,
+    targets: ['iphone 12', 'iphone 13'].map((model) => ({
+      model,
+      storage: [128],
+      colors: [],
+      conditions: ['used' as const],
+    })),
+  };
+  const text = 'How much is the second one in blue, any storage?';
+  const decision = bindRecoveryDecision(
+    { intent: 'lookup', targets: [], priority: null, budget: null },
+    shoppingBrief(
+      text,
+      'NGN',
+      { action: 'price', subject: 'second', priority: null },
+      prior
+    ),
+    prior
+  );
+  const resolved = resolveShoppingAction(
+    asShoppingOperation(decision, prior),
+    text,
+    'NGN',
+    prior
+  );
+  expect(resolved?.query).toMatchObject([
+    { model: 'iphone 13', colors: ['blue'], storage: [], conditions: ['used'] },
+  ]);
+});

@@ -12,13 +12,14 @@ import { hasNegatedPhoneSelection } from '@/app/api/chat/has-negated-phone-selec
 import { hasUnsupportedPhoneSelection } from '@/app/api/chat/has-unsupported-phone-selection';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
+import { omitPhoneConditions } from '@/app/api/chat/omit-phone-options';
 import { readPhoneStorageBounds } from '@/app/api/chat/read-phone-storage-bounds';
 import { ekaettePhoneOptionPatterns } from '@/config/ekaette-phone-option-patterns';
 
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import type { DecisionEvidence } from './advance-coaching';
 import type { Advice } from './private-interpretation';
-import { verifiedBudget } from './read-shopping-amounts';
+import { spendingAnswer, verifiedBudget } from './read-shopping-amounts';
 import { expandVerifiedFamily } from './verifies-family-suffix';
 
 // Only connector identifiers can be proposed. Matching a word in a message
@@ -50,7 +51,7 @@ function optionTerm(part: string) {
   );
 }
 function optionTerms(text: string) {
-  const terms = catalogSearchTerms(text.replace(/\bbrand-new\b/giu, 'new'))
+  const terms = catalogSearchTerms(omitPhoneConditions(text))
     .toLowerCase()
     .replace(ekaettePhoneOptionPatterns.color, ' ')
     .replace(/\b(\d+)\s+(gb|tb)\b/gu, '$1$2');
@@ -183,7 +184,7 @@ function collectEvidence(
     (prefix
       ? merchantLimit || isCatalogueSelection(prefix)
       : pending || isCatalogueSelection(text));
-  const standalone = pending && !cues.length && amount;
+  const standalone = pending && amount && spendingAnswer(text, currency);
   // Only a primary planner sees prose and can independently confirm a
   // complex limit. It cannot authorize disclosure on this recovery turn.
   const confirmed =
@@ -254,7 +255,12 @@ function collectEvidence(
   };
 }
 
-function emptyOptions() {
+function emptyOptions(): {
+  storage: number[];
+  colors: string[];
+  conditions: Condition[];
+  clear?: ReturnType<typeof parsePhoneOptions>['cleared'];
+} {
   return {
     storage: [] as number[],
     colors: [] as string[],
@@ -264,7 +270,7 @@ function emptyOptions() {
 function validatedOptions(
   requested: Pick<
     ReturnType<typeof parsePhoneOptions>,
-    'storage' | 'colors' | 'conditions'
+    'storage' | 'colors' | 'conditions' | 'cleared'
   >
 ) {
   const { storage, colors, conditions } = requested;
@@ -276,7 +282,8 @@ function validatedOptions(
     )
   )
     return null;
-  return { storage, colors, conditions };
+  const clear = requested.cleared;
+  return { storage, colors, conditions, ...(clear?.length ? { clear } : {}) };
 }
 
 // Category modifiers belong to the catalogue operand, not to a later
@@ -316,7 +323,8 @@ export function decisionEvidence(
     prior,
     proposal
   );
-  return { budget, options, category };
+  const { storage, colors, conditions } = options;
+  return { budget, options: { storage, colors, conditions }, category };
 }
 
 // Build a new object from scalar slots. Do not spread a message, planner
@@ -353,7 +361,12 @@ export function shoppingBrief(
     priority: advice?.priority,
     models,
     selections,
-    options: selections ? { storage: [], conditions: [], colors: [] } : options,
+    clear: options.clear,
+    options: {
+      storage: options.storage,
+      colors: options.colors,
+      conditions: options.conditions,
+    },
     requiresBudgetClarification: requiresBudgetClarification || undefined,
     requiresOptionClarification: unresolved || undefined,
     budget,

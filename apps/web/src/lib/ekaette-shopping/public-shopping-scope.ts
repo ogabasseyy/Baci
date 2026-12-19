@@ -39,7 +39,21 @@ export function protectedExchange(messages: readonly OgabasseyChatTurn[]) {
 // Free-form chat is classified inside the isolated worker, before we know
 // its topic. This route never authorizes a public model to read a turn.
 export function canInterpret(messages: readonly OgabasseyChatTurn[]) {
-  return turnBoundary(messages) !== 'workflow';
+  if (turnBoundary(messages) !== 'workflow') return true;
+  // Prior commerce history remains protected. Once a service response
+  // has finished, a new untyped message can still ask for a person.
+  const last = messages.at(-1);
+  const prior = messages.at(-2);
+  if (last?.role !== 'user' || prior?.role !== 'assistant') return false;
+  const previous = classifyOgabasseyChatTurn(prior);
+  const current = classifyOgabasseyChatTurn(last);
+  // Only a completed service notice, never a pending private question.
+  return (
+    previous.isolatesShoppingHistory &&
+    !previous.sensitiveContext &&
+    !current.currentCommerce &&
+    !current.currentPersonal
+  );
 }
 
 export function safeShoppingState(prior?: ShoppingState) {

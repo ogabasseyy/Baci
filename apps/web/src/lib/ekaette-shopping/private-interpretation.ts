@@ -5,8 +5,8 @@ import { z } from 'zod';
 
 import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
-import { canInterpret } from './public-shopping-scope';
-import { verifiedBudget } from './read-shopping-amounts';
+import { canInterpret, turnBoundary } from './public-shopping-scope';
+import { spendingAnswer } from './read-shopping-amounts';
 
 // A successful non-shopping conversation is neither a shopping hint
 // nor an unresolved support case. In particular, respect a refusal.
@@ -149,11 +149,15 @@ function adviseTurn(
   // parser. No assistant history, identity or checkpoint goes to the worker.
   if (
     prior?.coaching?.missingDecisionInput === 'budget' &&
-    verifiedBudget(current.content, prior.budget?.currency ?? 'NGN', true) &&
-    current.content.trim().split(/\s+/u).length === 1
+    spendingAnswer(current.content, prior.budget?.currency ?? 'NGN')
   )
     return;
-  return interpretPrivately(merchantId, current.content, signal);
+  const result = interpretPrivately(merchantId, current.content, signal);
+  // A protected exchange can change ownership only. Shopping hints
+  // cannot reopen the preceding account or payment conversation.
+  return turnBoundary(messages) === 'workflow'
+    ? result.then((frame) => (frame?.action === 'handoff' ? frame : undefined))
+    : result;
 }
 
 // Existing primary conversations keep their original permissions and context.

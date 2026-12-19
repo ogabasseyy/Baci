@@ -1,4 +1,4 @@
-import { type HumanChat, isStorefrontShoppingAcknowledgement } from '@baci/shared/storefront';
+import { type HumanChat, storefrontConversation } from '@baci/shared/storefront';
 import { directChatEnabled } from '@/components/storefront/direct-chat-enabled';
 import { readSantaMerchantSlug } from '@/components/storefront/santa-chat/read-santa-merchant-slug';
 import { readShoppingStateHeader } from '@/lib/ekaette-shopping/read-shopping-state-header';
@@ -74,15 +74,11 @@ export async function requestOgabasseyChatReply(
   const endpoint = isSanta ? '/api/chat/santa' : '/api/chat';
   const expectedSlug = storefrontSlug?.trim();
   const useShoppingState = Boolean(expectedSlug && (!isSanta || expectedSlug === 'ogabassey'));
-  const previous = useShoppingState ? history.findLast((message, index) => {
-    if (message.role !== 'model' || message.requestFailed) return false;
-    const preceding = history[index - 1];
-    return Boolean(message.shoppingState || message.uiEvents?.length ||
-      preceding?.role !== 'user' || !isStorefrontShoppingAcknowledgement(preceding.text));
-  }) : undefined;
-  const candidate = previous?.merchantSlug === expectedSlug ? previous?.shoppingState : undefined;
+  const {previous, transcript} = storefrontConversation(history,
+    (message) => !!message.requestFailed, (message) => !!message.uiEvents?.length);
+  const candidate = useShoppingState && previous?.merchantSlug === expectedSlug ? previous?.shoppingState : undefined;
   const stateToSend = expectedSlug==='ogabassey' || checkpointSchema.safeParse(candidate).success ? candidate : undefined;
-  const validHistory = history.filter((message) => !message.requestFailed && !message.localGreeting);
+  const validHistory = transcript.filter((message) => !message.requestFailed && !message.localGreeting);
   // The route validates the request before choosing a backend. Reserve one slot for this question.
   const turns = !isSanta && useShoppingState
     ? validHistory.slice(1 - MAX_CHAT_MESSAGES)

@@ -88,7 +88,7 @@ function withoutVerifiedAttributes(
 }
 
 // A parent index need not contain its SKUs' attributes. Try a bounded
-// set of parent candidates by peeling off trailing attribute pairs.
+// set of title prefixes. Neither axis labels nor values have a fixed width.
 // Only the original operand can validate an offer.
 export function parentSearchTerms(query: string) {
   const full = catalogSearchTerms(query, true);
@@ -98,13 +98,15 @@ export function parentSearchTerms(query: string) {
     if (terms.size < 3 && term !== query && /[\p{N}\p{L}]/u.test(term))
       terms.add(term);
   };
-  const operands = [...new Set([base, full])];
-  for (const operand of operands) add(operand);
-  const fields = operands.map((operand) => operand.split(' '));
-  for (let depth = 2; depth <= 6 && terms.size < 3; depth += 2) {
-    for (const words of fields) {
-      if (words.length > depth) add(words.slice(0, -depth).join(' '));
-    }
+  const words = (base || full).split(' ');
+  add(base);
+  add(full);
+  // Rank the most specific possible parent first. Include the next
+  // boundary and a short title for multiple axes. The search budget
+  // remains three calls regardless of the length of the shopper's text.
+  const longest = words.length - 2;
+  for (const count of [longest, longest - 1, 2, 1]) {
+    if (count > 0 && count <= longest) add(words.slice(0, count).join(' '));
   }
   return [...terms];
 }

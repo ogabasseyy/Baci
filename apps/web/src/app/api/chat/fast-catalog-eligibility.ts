@@ -15,6 +15,8 @@ import {
 export interface FastCatalogVariant {
   id: string;
   product_id: string;
+  primary_image?: string | null;
+  images?: unknown;
   attributes?: Record<string, unknown> | null;
   price_override?: number | string | null;
   stock_quantity?: number | null;

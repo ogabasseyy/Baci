@@ -1,4 +1,7 @@
-import { normalizeCanonicalProductCondition } from '@baci/shared/lib';
+import {
+  getImagePayloadUrl,
+  normalizeCanonicalProductCondition,
+} from '@baci/shared/lib';
 import { resolveCatalogVariantAvailability } from '@baci/shared/lib/product-inventory';
 import { z } from 'zod';
 import { hasVariantInventory } from '@/ai/chat-catalog-inventory';
@@ -195,6 +198,12 @@ export function merchantOffer(
     }
     const candidate = {
       ...product,
+      // The card presents this as a selected configuration. Parent media
+      // can belong to an entirely different SKU.
+      image_url:
+        [variant.primary_image, ...(variant.images ?? [])]
+          .map(getImagePayloadUrl)
+          .find(Boolean) ?? null,
       variant_id: z.guid().safeParse(variant.id).data,
       has_variants: true,
       wifi_only: offerWifiOnly(product, attrs),

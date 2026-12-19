@@ -70,6 +70,8 @@ export function getFastCatalogBudgetCues(text: string) {
       cues: [
         {
           phrase: '',
+          between: false,
+          label: false,
           start: 0,
           exclusive: false,
           amountSpan: () => ({ start: 0, end: text.length }),
@@ -119,14 +121,18 @@ export function getFastCatalogBudgetCues(text: string) {
     const tail = text.slice(amountStart);
     if (NON_MONETARY_LIMIT.test(tail)) return [];
     // A comparison has no monetary range unless the lower bound starts here.
-    if (cue.toLowerCase() === 'between' && !startsBudgetAmount(tail)) return [];
+    const between = cue.toLowerCase() === 'between';
+    if (between && !startsBudgetAmount(tail)) return [];
+    const label = /^budget\b/i.test(phrase);
     return [
       {
         phrase,
         start,
+        label,
+        between,
         exclusive:
           /^(?:under|below|less\s+than)$/i.test(phrase) ||
-          (/^budget\b/i.test(phrase) &&
+          (label &&
             STRICT_REFERENCE_PREFIX.test(
               text.slice(Math.max(0, start - 64), start)
             )),
@@ -142,5 +148,28 @@ export function getFastCatalogBudgetCues(text: string) {
       },
     ];
   });
-  return { cues, referenceSpans };
+  // A label followed immediately by a comparator describes one operand.
+  // Keep its complete span for search, and the inner comparator for price
+  // checks and currency corrections. A value between cues separates them.
+  const bounds: typeof cues = [];
+  for (const cue of cues) {
+    const previous = bounds.at(-1);
+    if (
+      previous?.label &&
+      !text.slice(previous.start + previous.phrase.length, cue.start).trim() &&
+      !cue.between
+    ) {
+      const start = previous.start;
+      bounds[bounds.length - 1] = {
+        ...cue,
+        start,
+        phrase: text.slice(start, cue.start + cue.phrase.length),
+        amountSpan: (consumed: number) => ({
+          ...cue.amountSpan(consumed),
+          start,
+        }),
+      };
+    } else bounds.push(cue);
+  }
+  return { cues: bounds, referenceSpans };
 }

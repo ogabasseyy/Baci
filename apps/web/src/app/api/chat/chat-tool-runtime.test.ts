@@ -425,6 +425,7 @@ it('uses one validated offer for recovery search, details, recommendations and p
   const row = {
     id: 'valid',
     name: 'Phone',
+    image_url: 'https://example.org/red.png',
     status: 'active',
     has_variants: true,
     manage_stock: true,
@@ -435,6 +436,7 @@ it('uses one validated offer for recovery search, details, recommendations and p
   const offer = {
     id: 'a',
     product_id: 'valid',
+    primary_image: 'https://example.org/blue.png',
     attributes: { Colour: 'Blue', Storage: '128 GB' },
     price_override: 250000,
     stock_quantity: 2,
@@ -455,7 +457,12 @@ it('uses one validated offer for recovery search, details, recommendations and p
   });
   mocks.handleGetProductDetails.mockResolvedValueOnce(row);
   mocks.handleGetRecommendations.mockResolvedValueOnce([bad, row]);
-  const expected = { ...row, price: 250000, stock: 2 };
+  const expected = {
+    ...row,
+    image_url: offer.primary_image,
+    price: 250000,
+    stock: 2,
+  };
   const found = JSON.parse(
     await tools.searchProducts.execute({ query: 'Phone' })
   );

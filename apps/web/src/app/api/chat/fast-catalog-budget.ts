@@ -65,7 +65,7 @@ function isProductModelMax(text: string, index: number): boolean {
 
 // The same cue classification applies before and after a currency
 // clarification. A product edition cannot introduce a second ceiling.
-export function modelNameBudgetCue(
+function modelNameBudgetCue(
   text: string,
   cue: { phrase: string; start: number }
 ) {
@@ -139,6 +139,7 @@ export function analyzeFastCatalogBudget(
 ): {
   price?: { amount: number; exclusive: boolean };
   priceStart?: number;
+  singleStrictBound?: true;
   searchText: string;
   hasBudget: boolean;
   referencesPriorBudget: boolean;
@@ -151,13 +152,15 @@ export function analyzeFastCatalogBudget(
 } {
   // A verified pending question already supplies the role of this
   // operand. Keep every unconsumed character visible to the caller.
-  const { cues, referenceSpans } =
+  const { cues, referenceSpans }: ReturnType<typeof getFastCatalogBudgetCues> =
     source === 'operand'
       ? {
           cues: [
             {
               start: 0,
               phrase: '',
+              between: false,
+              label: false,
               exclusive: false,
               amountSpan: (end: number) => ({ start: 0, end }),
             },
@@ -170,6 +173,7 @@ export function analyzeFastCatalogBudget(
   let price: { amount: number; exclusive: boolean } | undefined;
   let priceStart: number | undefined;
   let monetarySpans = 0;
+  let strictBound = false;
   let hasBudget = false;
   let invalid = false;
   let hasRange = false;
@@ -178,7 +182,7 @@ export function analyzeFastCatalogBudget(
   let ambiguousCurrency = false;
   let unsupportedCurrency = false;
 
-  for (const { amountSpan, phrase, start, exclusive } of cues) {
+  for (const { amountSpan, phrase, start, exclusive, between } of cues) {
     const tail = operands.slice(start + phrase.length);
     const prefixCurrency = currencyToken(tail);
     const amountTail = tail.slice(prefixCurrency?.length ?? 0);
@@ -187,7 +191,6 @@ export function analyzeFastCatalogBudget(
     const suffix = amount
       ? readFastCatalogCurrencySuffix(afterAmount)
       : undefined;
-    const between = /^between\b/i.test(phrase);
     const upper = (suffix?.boundaries ?? [0])
       .map((boundary) => {
         const length = rangeLength(afterAmount.slice(boundary), between);
@@ -229,6 +232,7 @@ export function analyzeFastCatalogBudget(
       continue;
     }
     monetarySpans++;
+    strictBound = exclusive;
     priceStart = start;
     hasBudget = true;
     // A later stated amount supersedes an incomplete budget.
@@ -305,6 +309,9 @@ export function analyzeFastCatalogBudget(
   return {
     price,
     ...(price && monetarySpans === 1 ? { priceStart } : {}),
+    ...(strictBound && monetarySpans === 1 && !hasRange
+      ? { singleStrictBound: true }
+      : {}),
     searchText: fragments.join(''),
     hasBudget,
     referencesPriorBudget: referenceSpans.length > 0,

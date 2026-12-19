@@ -83,3 +83,19 @@ it.each([
     merchantConstraint(`${name} ${key} ${other} ${key} ${value}`)(parent, attrs)
   ).toBe(false);
 });
+
+it.each([
+  'Hoodie',
+  'Cotton Shirt',
+  'Summer Cotton Shirt',
+])('discovers %s without assuming that an option value is one word', async (name) => {
+  const { parentSearchTerms } = await import('./merchant-constraint');
+  const query = `${name} size extra large`;
+  const terms = parentSearchTerms(query);
+  expect(terms.map((term) => term.toLowerCase())).toContain(name.toLowerCase());
+  expect(terms.length).toBeLessThanOrEqual(3);
+  const matches = merchantConstraint(query);
+  const parent = { brand: null, category: 'Clothing', name };
+  expect(matches(parent, { Size: 'Extra Large' })).toBe(true);
+  expect(matches(parent, { Size: 'Large' })).toBe(false);
+});

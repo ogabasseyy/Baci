@@ -239,6 +239,11 @@ it.each([
   expect(spendingAnswer(text, 'NGN')).toBeUndefined();
 });
 it.each([
+  ['My budget is under USD 500', true],
+  ['My budget is below USD 500', true],
+  ['My budget is up to USD 500', false],
+  ['My budget is under USD 500 and below USD 400', false],
+  ['My budget is under USD 400-500', false],
   ['iPhone 15 Pro Max under USD 500', true],
   ['iPhone 15 Pro Max below USD 500', true],
   ['iPhone 15 Pro Max up to USD 500', false],
@@ -272,4 +277,13 @@ it.each([
       expect(spendingAnswer(`${operand} 60fps`, currency)).toBeUndefined();
     }
   }
+});
+
+it('checks the complete currency and comparator as a single spending answer', async () => {
+  const { spendingAnswer } = await import('./read-shopping-amounts');
+  expect(spendingAnswer('My budget is under ₦400,000', 'NGN')).toEqual({
+    currency: 'NGN',
+    amount: 400000,
+    exclusive: true,
+  });
 });

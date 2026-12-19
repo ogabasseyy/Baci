@@ -77,3 +77,35 @@ it.each([
     )
   ).toMatchObject({ price: 1000 });
 });
+
+it.each([
+  [
+    ' https://example.org/blue.png ',
+    ['https://example.org/blue2.png'],
+    'https://example.org/blue.png',
+  ],
+  [
+    '  ',
+    [' ', 'https://example.org/blue2.png'],
+    'https://example.org/blue2.png',
+  ],
+  [null, [], null],
+] as const)('keeps the selected SKU and its own image together for %j', (primary_image, images, expected) => {
+  const parent = {
+    ...item,
+    has_variants: true,
+    image_url: 'https://example.org/red.png',
+  };
+  const variant = {
+    id: crypto.randomUUID(),
+    product_id: item.id,
+    stock_quantity: 1,
+    price_override: 1800,
+    attributes: { Color: 'Blue' },
+    primary_image,
+    images,
+  };
+  expect(
+    merchantOffer(parent, [variant], { variantId: variant.id })
+  ).toMatchObject({ variant_id: variant.id, price: 1800, image_url: expected });
+});

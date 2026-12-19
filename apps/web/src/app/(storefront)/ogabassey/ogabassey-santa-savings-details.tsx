@@ -59,8 +59,11 @@ export function OgabasseySantaSavingsDetails({
                 Sign in to the Ogabassey app and open the challenge in Wallet.
               </li>
               <li>
-                Choose your device and savings target, then make manual
-                contributions.
+                Choose your device and savings target, then create your plan.
+              </li>
+              <li>
+                Verify your wallet if prompted. Transfer money to your savings
+                wallet, then open your plan and confirm how much to save.
               </li>
               <li>
                 Saving a little each day is one way to show Santa the effort
@@ -83,7 +86,10 @@ export function OgabasseySantaSavingsDetails({
         }
       >
         <div className="flex flex-wrap items-center gap-3">
-          <Button asChild>
+          <Button
+            asChild
+            className="min-h-12 w-full rounded-full border-2 border-store-background-text bg-store-primary font-bold text-store-on-primary shadow-[3px_3px_0_var(--store-background-text)] hover:bg-store-primary/90 sm:w-auto"
+          >
             <a
               aria-describedby="santa-savings-download-help"
               href={
@@ -104,8 +110,8 @@ export function OgabasseySantaSavingsDetails({
           </Button>
         </div>
         <p className="text-sm" id="santa-savings-download-help">
-          If the app doesn’t open, download it from the App Store or Google Play
-          and try again.
+          If the app doesn’t open, install it, then return to this page and tap
+          “Open challenge in the app” again.
         </p>
         <Link
           className="inline-block font-medium underline"

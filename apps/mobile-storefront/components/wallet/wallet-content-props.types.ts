@@ -49,6 +49,7 @@ export interface WalletContentProps {
   loyaltyTier?: string | null;
   needsPhone: boolean;
   primaryReady?: boolean;
+  primarySetupRequired?: boolean;
   walletPrimaryUnsettled?: boolean;
   /** The PiggyVest read failed: balance and account can't be checked. */
   primaryUnreadable?: boolean;
@@ -69,6 +70,7 @@ export interface WalletContentProps {
   onResolveSavingsVariant: (
     variantId: string
   ) => Promise<SavingsVariantResolveResult>;
+  onGoalCancelled?: (goalId: string) => void;
   onCloseSavingsProgress: () => void;
   onManageCards: () => void;
   onFundSavingsWallet: () => void;

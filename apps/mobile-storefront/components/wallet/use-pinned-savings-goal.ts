@@ -40,6 +40,7 @@ export function usePinnedSavingsGoal(
     if (sheetOpen && goal) setPinned(goal.id);
   });
   return {
+    sheetOpen,
     routeGoalId,
     goalId: routeGoalId ?? pinned ?? undefined,
     /** Records the goal on screen after this render (no state change). */

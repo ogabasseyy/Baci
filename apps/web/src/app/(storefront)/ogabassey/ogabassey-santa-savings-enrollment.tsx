@@ -56,6 +56,7 @@ export function OgabasseySantaSavingsEnrollment({
         {heroArt}
       </div>
       <div className="mt-7 space-y-4">
+        {children}
         {phase !== 'closed' && (
           <>
             <h2 className="font-semibold text-xl">
@@ -87,7 +88,6 @@ export function OgabasseySantaSavingsEnrollment({
             </p>
           </div>
         )}
-        {children}
       </div>
     </>
   );

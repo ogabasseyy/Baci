@@ -278,3 +278,23 @@ describe('in-sheet goal cancel with the server off', () => {
     expect(result.current.goal).toBeNull();
   });
 });
+
+it('releases only the confirmed cancelled link before the wallet refresh', () => {
+  const cancelled = jest.fn();
+  const refresh = jest.fn();
+  const { result, rerender } = renderHook(() =>
+    useInSheetGoalCancel(goal, refresh, true, cancelled)
+  );
+  act(() => result.current.start());
+  mockStep.current = 'needs_review';
+  rerender({});
+  expect(cancelled).not.toHaveBeenCalled();
+  refresh.mockClear();
+  mockStep.current = 'done';
+  rerender({});
+  expect(cancelled).toHaveBeenCalledWith(goal.id);
+  expect(cancelled.mock.invocationCallOrder[0]).toBeLessThan(
+    refresh.mock.invocationCallOrder[0]
+  );
+  expect(result.current.goal?.id).toBe(goal.id);
+});

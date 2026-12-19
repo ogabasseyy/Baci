@@ -1,4 +1,4 @@
-// Public batch labels, never a per-recipient identifier. Do not pass through
+// Public batch and button labels, never a per-recipient identifier. Do not pass through
 // unrelated search parameters from the browser or arbitrary incoming app links.
 const santaBatches = new Set([
   '1a_02c0b105',
@@ -33,6 +33,14 @@ export function santaEmailAttribution(params: Record<string, unknown>) {
     typeof utm_content === 'string' &&
     santaBatches.has(utm_content)
   )
-    return { utm_source, utm_medium, utm_campaign, utm_content };
+    return {
+      utm_source,
+      utm_medium,
+      utm_campaign,
+      utm_content,
+      ...(params.cta === 'top' || params.cta === 'bottom'
+        ? { cta: params.cta }
+        : {}),
+    };
   return undefined;
 }

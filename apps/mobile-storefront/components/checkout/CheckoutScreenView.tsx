@@ -68,6 +68,7 @@ export function CheckoutScreenView({
       merchantSlug: merchant?.slug,
       prizeSimulation,
     });
+  const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
   const isOrderInFlight = useRef(false);
   const mobileCheckoutIdempotencyRef =
     useRef<MobileCheckoutIdempotencyState | null>(null);
@@ -218,7 +219,7 @@ export function CheckoutScreenView({
           <CheckoutStepper
             step={step}
             setStep={setStep}
-            itemCount={items.reduce((acc, item) => acc + item.quantity, 0)}
+            itemCount={itemCount}
             colors={colors}
             isDark={isDark}
             isPrizeSimulation={Boolean(prizeSimulation)}
@@ -265,7 +266,7 @@ export function CheckoutScreenView({
             )}
             insetsBottom={insets.bottom}
             isProcessing={isProcessing}
-            itemCount={items.length}
+            itemCount={itemCount}
             onContinue={handleContinue}
             onPlaceOrder={handlePlaceOrder}
             scopedGroupBlocked={podScope.scopedGroupBlocked}

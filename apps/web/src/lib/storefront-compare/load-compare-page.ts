@@ -59,6 +59,7 @@ import {
 } from './get-cached-compare-category-inventory';
 import { getCompareRouteApproval } from './get-compare-route-approval';
 import { prevalidateCompareRequest } from './prevalidate-compare-request';
+import { selectRelatedCompareRoutes } from './select-related-compare-routes';
 
 interface CompareBreadcrumbItem {
   name: string;
@@ -244,6 +245,7 @@ interface ProductCompareOverlayContext {
   rightProduct: CompareCategoryInventoryProduct;
   leftProductSlug: string;
   rightProductSlug: string;
+  maintainedRoutes: string[];
   candidateIsIndexable: boolean;
   isMaintainedCanonicalSlug: boolean;
   guideLoadContext: BuildCommercialGuideLinksContext | null;
@@ -465,6 +467,7 @@ async function applyComparePageOverlay(
     categorySlug: overlay.categorySlug,
     categoryName: overlay.categoryName,
     products: routeApprovalProducts,
+    maintainedRoutes: overlay.maintainedRoutes,
     leftProductSlug: overlay.leftProductSlug,
     rightProductSlug: overlay.rightProductSlug,
     currentComparisonSlug: overlay.canonicalSlug,
@@ -803,6 +806,11 @@ async function getCachedComparePageModel(
         rightProduct,
         leftProductSlug: leftDetails.slug || parsed.leftKey,
         rightProductSlug: rightDetails.slug || parsed.rightKey,
+        maintainedRoutes: selectRelatedCompareRoutes(
+          approval.maintainedRoutes,
+          leftDetails.slug || parsed.leftKey,
+          rightDetails.slug || parsed.rightKey
+        ),
         candidateIsIndexable: candidate.isIndexable,
         isMaintainedCanonicalSlug: true,
         // Faithful to the pre-overlay contexts: the guide LOAD used the raw

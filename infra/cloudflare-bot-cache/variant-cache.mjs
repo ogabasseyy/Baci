@@ -3,6 +3,7 @@ import {
   OGABASSEY_CACHEABLE_CATEGORY_SEGMENTS,
 } from './bot-cache-policy.mjs';
 import { isValidVariantDocument } from './variant-document.mjs';
+import { selectionKey } from './variant-selection-key.mjs';
 
 // Price-bearing HTML must not outlive the product data refresh window.
 // No SWR, no shared browser caching and no merging of variant URLs.
@@ -33,8 +34,6 @@ const VARIANT_CATEGORIES = new Set([
   'tripod-stands',
   'vlogging-cameras',
 ]);
-const QUERY =
-  /^\?variantId=([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/;
 const BYPASS = [
   'cookie',
   'authorization',
@@ -65,8 +64,12 @@ const SAFE_VARY = new Set([
 ]);
 
 function candidate(request, url) {
-  const id = QUERY.exec(url.search)?.[1];
-  if (!id || request.method !== 'GET' || url.origin !== 'https://ogabassey.com')
+  const selection = selectionKey(url);
+  if (
+    !selection ||
+    request.method !== 'GET' ||
+    url.origin !== 'https://ogabassey.com'
+  )
     return null;
   const [, category, slug, extra] = url.pathname.split('/');
   if (
@@ -96,7 +99,7 @@ function candidate(request, url) {
     return null;
   const dest = h.get('sec-fetch-dest');
   if (dest && dest !== 'document') return null;
-  return { id, slug, category, bucket, agent };
+  return { ...selection, slug, category, bucket, agent };
 }
 
 function eligibleResponse(response) {
@@ -193,7 +196,7 @@ async function lookup(url, selection) {
     generation,
     selection.category,
     selection.bucket,
-    selection.id,
+    selection.key,
   ].join('/');
   const hit = await cache.match(key);
   if (!hit) return { cache, key };

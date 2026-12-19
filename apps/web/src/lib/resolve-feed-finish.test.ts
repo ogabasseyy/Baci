@@ -3,7 +3,7 @@ import { resolveFeedFinish } from './resolve-feed-finish';
 
 it('recognizes only supported swatches and usable names across aliases', () => {
   const finish = (attributes: Record<string, unknown>) => {
-    const { name, hex } = resolveFeedFinish({ id: 'sku', attributes });
+    const { name, hex } = resolveFeedFinish({ attributes });
     return Boolean(name || hex);
   };
   expect(finish({ 'Colour HEX': '#123456', color: 'Unknown' })).toBe(true);

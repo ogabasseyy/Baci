@@ -1412,6 +1412,78 @@ describe('POST /api/chat', () => {
       vi.mocked(handleGetProductDetails).mockReset();
     }
   });
+  it.each([
+    ['Is the linen dress available?', 0, 1, false, undefined],
+    ['Is the linen dress available?', 1, 2, false, undefined],
+    ['Is the linen dress available?', 3, 2, true, undefined],
+    ['How much is the linen dress under ₦50,000?', 2, 1, true, 50000],
+    ['How much is the linen dress under ₦50,000?', 2, 2, false, 50000],
+  ] as const)('preserves local offer constraints without an interpreter: %s %i/%i', async (content, quantity, minimum, expected, maxPrice) => {
+    chatProvider = 'gemini';
+    if (!mockTenant) throw new Error('Missing tenant fixture');
+    mockTenant.merchantId = crypto.randomUUID();
+    vi.stubEnv('EKAETTE_PRIVATE_SIGNING_KEY', '');
+    const { handleSearchProducts } = await import('@/ai/chat-tool-handlers');
+    try {
+      vi.mocked(handleSearchProducts)
+        .mockReset()
+        .mockResolvedValueOnce({
+          total: 1,
+          products: [
+            {
+              id: crypto.randomUUID(),
+              name: 'Sky Linen Dress',
+              brand: 'Sky',
+              category: 'Dresses',
+              status: 'active',
+              stock: quantity,
+              price: 38000,
+              minimum_order_quantity: minimum,
+              slug: 'sky-linen-dress',
+              has_variants: false,
+              manage_stock: true,
+              description: null,
+              image_url: null,
+            },
+          ],
+        });
+      const response = await POST(
+        makeRequest({ messages: [{ role: 'user', content }] })
+      );
+      const reply = await response.text();
+      expect(handleSearchProducts).toHaveBeenCalledOnce();
+      if (maxPrice)
+        expect(
+          vi.mocked(handleSearchProducts).mock.calls[0]?.[0]
+        ).toMatchObject({ maxPrice });
+      expect(reply.includes('Sky Linen Dress')).toBe(expected);
+      expect(generateText).not.toHaveBeenCalled();
+      expect(response.headers.get('x-baci-chat-fallback')).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+      vi.mocked(handleSearchProducts).mockReset();
+    }
+  });
+  it('keeps a complete catalogue comparison when the interpreter is unconfigured', async () => {
+    chatProvider = 'gemini';
+    if (!mockTenant) throw new Error('Missing tenant fixture');
+    mockTenant.merchantId = crypto.randomUUID();
+    vi.stubEnv('EKAETTE_PRIVATE_SIGNING_KEY', '');
+    try {
+      const response = await POST(
+        makeRequest({
+          messages: [{ role: 'user', content: 'iPhone 13 vs iPhone 14' }],
+        })
+      );
+      expect(response.headers.get('x-baci-chat-fallback')).toBeNull();
+      const sent = JSON.stringify(vi.mocked(generateText).mock.calls);
+      expect(sent).toContain('Candidate 1');
+      expect(sent).toContain('Candidate 2');
+      expect(sent).not.toContain('iPhone 13 vs iPhone 14');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it('preserves handover when a store has no private signing configuration', async () => {
     chatProvider = 'gemini';
     if (!mockTenant) throw new Error('missing fixture');

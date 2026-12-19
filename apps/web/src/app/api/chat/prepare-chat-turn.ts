@@ -1,10 +1,15 @@
 import { tryOgabasseyPreferredResponse } from '@/app/api/chat/ogabassey-preferred-response';
 import type { AiChatProvider } from '@/env';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
+import {
+  isCatalogueSelection,
+  ownedProducts,
+} from '@/lib/ekaette-shopping/catalogue-operands';
 import { pendingContact } from '@/lib/ekaette-shopping/pending-contact';
 import {
   interpretPrivately,
   privateAdvice,
+  privateWorkerUnconfigured,
   withAdvice,
 } from '@/lib/ekaette-shopping/private-interpretation';
 import { turnBoundary } from '@/lib/ekaette-shopping/public-shopping-scope';
@@ -18,8 +23,26 @@ import { withChatTenantHeader } from './chat-tenant';
 import type { OgabasseyChatTurn } from './classify-ogabassey-chat-turn';
 import { classifyOgabasseyChatTurn } from './classify-ogabassey-chat-turn';
 import { createAdvisoryRecovery } from './create-advisory-recovery';
+import {
+  getPhoneLookupSubject,
+  merchantLookupSubject,
+} from './get-phone-lookup-subject';
 import { negotiateChatAgentUiResponse } from './negotiate-chat-agent-ui-response';
 import { pendingMerchantLookup } from './pending-merchant-lookup';
+
+// Without private interpretation, admit only the existing catalogue
+// connector's structured operations. Parse the operation before deriving
+// limits so initial requests and signed resumptions use the same contract.
+function catalogueOperation(text: string, currency: string) {
+  const subject = merchantLookupSubject(text, currency);
+  if (!subject && !isCatalogueSelection(text)) return;
+  const { spans, overflow } = ownedProducts(text);
+  if (overflow || spans.length === 2) return 'compare' as const;
+  // A listing without a specific price request must be sellable.
+  return getPhoneLookupSubject(text)?.kind === 'price'
+    ? ('price' as const)
+    : ('stock' as const);
+}
 
 export async function prepareChatTurn(
   req: Request,
@@ -111,6 +134,12 @@ export async function prepareChatTurn(
   // Construct this projection even on abstention and unknown categories.
   // A generic provider never inherits a primary provider's transcript.
   const latest = exchange.at(-1);
+  const catalogueAction =
+    boundary === 'conversation' &&
+    latest?.role === 'user' &&
+    privateWorkerUnconfigured(tenant.merchantId)
+      ? catalogueOperation(latest.content, tenant.currencyCode)
+      : undefined;
   const brief = shoppingBrief(
     latest?.role === 'user' &&
       boundary !== 'workflow' &&
@@ -118,10 +147,13 @@ export async function prepareChatTurn(
       ? latest.content
       : '',
     tenant.currencyCode,
-    advice
+    catalogueAction
+      ? { action: catalogueAction, priority: null, subject: null }
+      : advice
   );
   return {
     providerMessages,
+    catalogueAction,
     privateOnly,
     boundary,
     previous,

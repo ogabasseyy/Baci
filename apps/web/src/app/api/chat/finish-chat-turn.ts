@@ -24,6 +24,7 @@ interface ChatTurn {
   req: Request;
   tenant: AgenticChatTenant;
   primaryFailed: boolean;
+  catalogueAction: 'stock' | 'price' | 'compare' | undefined;
   boundary: ReturnType<typeof turnBoundary>;
   previous: OgabasseyChatTurn | undefined;
   latest: OgabasseyChatTurn | undefined;
@@ -37,6 +38,7 @@ export async function finishChatTurn({
   req,
   tenant,
   primaryFailed,
+  catalogueAction,
   boundary,
   previous,
   latest,
@@ -57,13 +59,10 @@ export async function finishChatTurn({
   // lookup can still use the merchant's local catalogue. A configured
   // service failing mid-turn retains the outage and handover policy.
   const catalogueOnly =
-    unconfigured &&
-    boundary === 'conversation' &&
-    latest?.role === 'user' &&
-    (!!lookupSubject || isCatalogueSelection(latest.content));
+    catalogueAction === 'price' || catalogueAction === 'stock';
   const offline =
     privateWorkerUnavailable(tenant.merchantId) ||
-    (unconfigured && !catalogueOnly);
+    (unconfigured && !catalogueAction);
   // Legacy contact-page guidance is a fallback for an abstention.
   // It must not overwrite the classified objective of a mixed question.
   const businessQuestion =
@@ -149,11 +148,12 @@ export async function finishChatTurn({
     catalogueOnly || (!privateOnly && usesMerchantLookup(brief));
   if (brief.requiresBudgetClarification && !(localLookup && brief.offerLimit)) {
     const prompt = budgetClarification(tenant.currencyCode);
-    const objective =
-      advice &&
-      (advice.action === 'recommend' ||
-        advice.action === 'compare' ||
-        advice.action === 'stock')
+    const objective = catalogueAction
+      ? { action: catalogueAction, priority: null, subject: null }
+      : advice &&
+          (advice.action === 'recommend' ||
+            advice.action === 'compare' ||
+            advice.action === 'stock')
         ? advice
         : undefined;
     const pending =

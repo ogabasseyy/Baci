@@ -4,7 +4,7 @@ import { actionSchema } from './ekaette-shopping-action';
 // The model always proposes an editable target. A bare read is an internal
 // optimization. A model cannot select a path which discards option edits.
 export const proposedActionSchema = actionSchema
-  .omit({ readAnchor: true, selectionIndex: true })
+  .omit({ readAnchor: true, selectionIndex: true, technicalTopic: true })
   .extend({
     // Google accepts string enums only. Express the same two numeric slots
     // with bounds on the wire and preserve the narrow index type in code.

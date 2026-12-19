@@ -12,7 +12,7 @@ import {
   searchProductsSchema,
   TOOL_DESCRIPTIONS,
 } from '@/ai/chat-tools';
-import { catalogPhoneTitle } from './catalog-phone-title';
+import { verifiedOfferModel } from './catalog-phone-title';
 import type { CreateAiSdkAgenticChatToolsOptions } from './chat-tool-runtime';
 import { listingFamily, resolveMerchantOffers } from './merchant-offer';
 import { constrainSearchParamsWithBudget } from './ogabassey-catalog-agent-budget';
@@ -28,7 +28,7 @@ function orderForComparison<T extends { name: string }>(
   const leading = new Set<T>();
   for (const model of models) {
     const first = products.find(
-      (product) => catalogPhoneTitle(product.name)?.model === model
+      (product) => verifiedOfferModel(product.name) === model
     );
     if (first) leading.add(first);
   }

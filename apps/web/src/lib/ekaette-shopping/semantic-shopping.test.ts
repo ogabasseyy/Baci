@@ -1651,3 +1651,52 @@ it.each([
   expect(brief.offerLimit).toBeUndefined();
   expect(brief.requiresBudgetClarification).toBe(true);
 });
+
+it.each([
+  ['Recommend a laptop with 512GB storage for video editing', [512]],
+  ['Recommend a 256GB laptop for my work', [256]],
+  ['Recommend a laptop for editing. My other phone has 128GB.', []],
+  ['Recommend a laptop for backing up my 256GB phone', []],
+] as const)('keeps only storage attached to the category for %s', async (text, storage) => {
+  const { shoppingBrief } = await import('./shopping-evidence');
+  const result = shoppingBrief(text, 'NGN', {
+    action: 'recommend',
+    priority: 'performance',
+    subject: null,
+    categoryGoal: true,
+  });
+  expect(result.options.storage).toEqual(storage);
+});
+
+it.each([
+  ['nfc', 'wireless connectivity'],
+  ['wireless_charging', 'battery and charging specifications'],
+  ['usb_c', 'ports and connectors'],
+] as const)('compiles the verified %s topic into technical research without a planner priority', async (topic, research) => {
+  const { shoppingBrief } = await import('./shopping-evidence');
+  const { bindRecoveryDecision } = await import('./bind-recovery-decision');
+  const { resolveCatalogueAction } = await import('./resolve-shopping-action');
+  const { compileResolvedAction } = await import('./compile-resolved-action');
+  const text = 'Does the iPhone 13 support this feature?';
+  const brief = shoppingBrief(text, 'NGN', {
+    action: 'technical',
+    priority: null,
+    subject: null,
+    topic,
+  });
+  const proposed = bindRecoveryDecision(
+    { intent: 'lookup', priority: null, targets: [], budget: null },
+    brief
+  );
+  const { asShoppingOperation } = await import('./as-shopping-operation');
+  const resolved = resolveCatalogueAction(
+    asShoppingOperation(proposed),
+    undefined,
+    text,
+    'NGN'
+  );
+  expect(resolved).toBeDefined();
+  if (!resolved) throw new Error('missing research operation');
+  const intent = compileResolvedAction(resolved.action, resolved.prior, text);
+  expect(intent).toMatchObject({ outcome: 'technical', topic: research });
+});

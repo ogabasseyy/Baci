@@ -186,11 +186,19 @@ export function categoryOptions(input: string) {
     granularity: 'word',
   }).segment(input)) {
     if (!isWordLike || !hasCatalogProductCue(segment)) continue;
-    const prefix = input.slice(0, index);
-    if (!optionTerms(prefix)) return emptyOptions();
-    return validatedOptions(
-      parsePhoneOptions(input.slice(0, index + segment.length))
+    // Use the same attachment rules as a reference to a displayed
+    // product. Keep both sides of the subject, only in its own sentence.
+    const sentence = new Intl.Segmenter('en', { granularity: 'sentence' })
+      .segment(input)
+      .containing(index);
+    if (!sentence) return emptyOptions();
+    const prefix = input.slice(sentence.index, index);
+    const suffix = input.slice(
+      index + segment.length,
+      sentence.index + sentence.segment.length
     );
+    const operand = `${optionTerms(prefix) ? prefix : ''}it${suffix}`;
+    return validatedOptions(parsePhoneOptions(operand, true));
   }
   return emptyOptions();
 }

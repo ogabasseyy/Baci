@@ -104,7 +104,7 @@ export function bindRecoveryDecision(
   proposal: Proposal,
   brief: Brief,
   prior?: ShoppingState
-): Proposal {
+): Proposal & { technicalTopic?: Brief['topic'] } {
   const { previousCategory, compatible } = recoveryScope(brief, prior);
   // A question about a named item's price or stock owns an independent
   // lookup when the planner resets. A shortlist is a different operation.
@@ -271,6 +271,9 @@ export function bindRecoveryDecision(
     intent,
     targets,
     technicalDiscussion: brief.action === 'technical' || undefined,
+    ...(brief.action === 'technical' && brief.topic
+      ? { technicalTopic: brief.topic }
+      : {}),
     // Slots carry no evidence of which device is better. Rank on verified facts only.
     // A comparison of features needs the evidence ranking step. Generic
     // planner guidance would otherwise select a winner before that step.

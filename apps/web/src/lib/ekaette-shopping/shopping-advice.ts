@@ -1,16 +1,7 @@
 import { z } from 'zod';
+import { technicalTopic } from '@/schemas/ekaette-technical-topic';
 export const advice = z.strictObject({
-  topic: z
-    .enum([
-      'nfc',
-      'wireless_charging',
-      'bluetooth',
-      'wifi',
-      'fast_charging',
-      'usb_c',
-      'cellular_5g',
-    ])
-    .optional(),
+  topic: technicalTopic.optional(),
   categoryGoal: z.literal(true).optional(),
   action: z.enum([
     'handoff',

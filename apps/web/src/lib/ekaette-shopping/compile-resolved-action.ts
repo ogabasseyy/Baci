@@ -3,7 +3,10 @@ import { readBatteryHealthIntent } from '@/app/api/chat/read-battery-health-inte
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { carryTechnicalSuggestion } from './carry-technical-suggestion';
-import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
+import {
+  capabilityTopics,
+  phoneShoppingSpecTopics,
+} from './phone-shopping-spec-topics';
 import type { ResolvedAction } from './resolve-shopping-action';
 import { sameBudget } from './same-budget';
 import { sameOptions } from './same-options';
@@ -26,14 +29,16 @@ export function compileResolvedAction(
     (plan.intent === 'compare' && targets.length < 2);
   if (!clarify && !targets.length) return null;
   const topic =
-    plan.priority &&
-    plan.priority in phoneShoppingSpecTopics &&
-    (semantic ||
-      !(plan.priority === 'battery' && readBatteryHealthIntent(latest)))
-      ? phoneShoppingSpecTopics[
-          plan.priority as keyof typeof phoneShoppingSpecTopics
-        ]
-      : undefined;
+    plan.technicalDiscussion && plan.technicalTopic
+      ? capabilityTopics[plan.technicalTopic]
+      : plan.priority &&
+          plan.priority in phoneShoppingSpecTopics &&
+          (semantic ||
+            !(plan.priority === 'battery' && readBatteryHealthIntent(latest)))
+        ? phoneShoppingSpecTopics[
+            plan.priority as keyof typeof phoneShoppingSpecTopics
+          ]
+        : undefined;
 
   const { priorIndices, pins } = selectionPins(plan, prior, targets, semantic);
   const carriedSuggestion = carryTechnicalSuggestion(

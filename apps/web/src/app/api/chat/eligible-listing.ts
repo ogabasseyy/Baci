@@ -3,7 +3,7 @@ import {
   requiresProductSelection,
 } from '@baci/shared/lib';
 import type { ChatProductResult } from '@/ai/chat-product-result';
-import { catalogPhoneTitle } from './catalog-phone-title';
+import { verifiedOfferModel } from './catalog-phone-title';
 import { hasAccessorySignal } from './fast-catalog-language';
 import {
   type CatalogBudgetLimit,
@@ -28,11 +28,11 @@ export function eligibleListing(options: {
     if (!isProductWithinBudget(minimumPurchaseCost(item), options.limit))
       return false;
     if (models.length) {
-      const phone = catalogPhoneTitle(item.name);
+      const phone = verifiedOfferModel(item.name);
       const category = item.category?.trim().toLowerCase() ?? '';
       if (
         !phone ||
-        !models.includes(phone.model) ||
+        !models.includes(phone) ||
         category === 'accessories' ||
         hasAccessorySignal(category)
       )

@@ -1,4 +1,5 @@
 import z from 'zod';
+import { technicalTopic } from './ekaette-technical-topic';
 
 const budget = z.strictObject({
   currency: z.string().regex(/^[A-Z]{3}$/),
@@ -73,6 +74,7 @@ export const shoppingPlanSchema = z.strictObject({
   missingDecisionInput: z
     .enum(['candidates', 'budget', 'use', 'priority'])
     .optional(),
+  technicalTopic: technicalTopic.optional(),
   technicalDiscussion: z.boolean().optional(),
   decisionNeed: z.string().trim().min(1).max(300).optional(),
   researchFocus: z

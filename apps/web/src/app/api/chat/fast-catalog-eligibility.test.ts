@@ -446,3 +446,22 @@ it('applies the requested connectivity to verified options instead of the title'
     ).toBe(price);
   }
 });
+
+it('keeps the model identity of explicitly qualified Wi-Fi-only devices', async () => {
+  const { merchantOffer } = await import('./merchant-offer');
+  const named = {
+    ...phone,
+    name: 'iPhone 16 Wi-Fi Only',
+    has_variants: false,
+    variant_model: 'legacy',
+  };
+  const models = ['iphone 16'];
+  expect(merchantOffer(named, [], { models, wifiOnly: true })).toBe(named);
+  expect(merchantOffer(named, [], { models })).toBeUndefined();
+  expect(
+    merchantOffer({ ...named, name: 'iPhone 16 Wi-Fi Only Case' }, [], {
+      models,
+      wifiOnly: true,
+    })
+  ).toBeUndefined();
+});

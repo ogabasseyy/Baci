@@ -47,12 +47,7 @@ export function activeWorkflowMessages(source: OgabasseyChatTurn[]) {
     while (cursor > 0 && turns[cursor - 1]?.role === 'user') cursor--;
     const prompt = turns[cursor - 1];
     if (prompt?.role !== 'assistant') break;
-    const classification = classifyOgabasseyChatTurn(prompt);
-    if (
-      !classification.collectsContact &&
-      !(classification.sensitiveContext && prompt.content.includes('?'))
-    )
-      break;
+    if (!classifyOgabasseyChatTurn(prompt).workflowPrompt) break;
     start = --cursor;
   }
   if (start === turns.length) return shoppingTurnContext(source).messages;

@@ -11,6 +11,18 @@ const BETWEEN =
   /^(?:[\s,/:+–-]*\b(?:a|an|the|apple|and|or|but|in|with|on|is|are|that|must|should|be|has|have|available|come|comes|stock|currently|still|only|please|storage|colou?rs?|condition|capacity|version|option|finish|of|preferably|ideally|(?:i|we)(?:\s+(?:want|need|prefer)|(?:\s+would|['’]d)\s+(?:like|prefer)))\b)*[\s,/:+–-]*$/i;
 const AFTER =
   /^(?:(?:\s+(?:in|with)\b)?\s*(?:[.,!?;:]|$)|\s+(?:and|or|but|thanks|please|instead|now|today|currently|in stock|available|(?:of )?storage|capacity|version|variant|finish|colou?rs?|condition|under|below|within|cost|price)\b)/i;
+// A complete trailing availability modifier belongs to the predicate.
+// Never discard the remainder if it carries a further option value.
+export function availabilityRemainder(remainder: string) {
+  const boundary = AFTER.exec(remainder);
+  return boundary &&
+    !remainder
+      .slice(boundary[0].length)
+      .replace(/[.,!?;:]/gu, '')
+      .trim()
+    ? ''
+    : remainder;
+}
 /** Recognize a selection from its attachment to the model or active choice. */
 export function getPhoneOptionAttachment(
   text: string,

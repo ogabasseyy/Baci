@@ -1413,6 +1413,8 @@ describe('POST /api/chat', () => {
     }
   });
   it.each([
+    ['Is the linen dress available now?', 2, 1, true, undefined],
+    ['Is the linen dress in stock today?', 2, 1, true, undefined],
     ['Is the linen dress available?', 0, 1, false, undefined],
     ['Is the linen dress available?', 1, 2, false, undefined],
     ['Is the linen dress available?', 3, 2, true, undefined],
@@ -1553,14 +1555,16 @@ describe('POST /api/chat', () => {
         makeRequest({ messages: [{ role: 'user', content }] })
       );
       const answer = await response.text();
-      expect(handleSearchProducts).toHaveBeenCalledWith(
-        expect.objectContaining({
-          query: expect.stringMatching(new RegExp(`^${name}$`, 'i')),
-        }),
-        expect.objectContaining({ merchantId: mockTenant.merchantId }),
-        expect.any(AbortSignal),
-        'ranked-option-price'
-      );
+      const calls = vi.mocked(handleSearchProducts).mock.calls;
+      expect(
+        calls.some(
+          ([params, store, signal, source]) =>
+            params.query?.toLowerCase() === name.toLowerCase() &&
+            store?.merchantId === mockTenant?.merchantId &&
+            signal instanceof AbortSignal &&
+            source === 'ranked-option-price'
+        )
+      ).toBe(true);
       expect(answer).not.toMatch(/19,?000/);
       if (broken) {
         expect(response.headers.get('x-baci-chat-fallback')).toBe(
@@ -1591,6 +1595,9 @@ describe('POST /api/chat', () => {
         })
       );
       expect(response.headers.get('x-baci-chat-fallback')).toBe('handoff');
+      const fallback = await response.text();
+      expect(fallback).not.toMatch(/connect you|connecting/i);
+      expect(fallback).toMatch(/contact page/i);
       expect(generateText).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllEnvs();
@@ -1659,6 +1666,9 @@ describe('POST /api/chat', () => {
         })
       );
       expect(response.headers.get('x-baci-chat-fallback')).toBe('handoff');
+      const fallback = await response.text();
+      expect(fallback).not.toMatch(/connect you|connecting/i);
+      expect(fallback).toMatch(/contact page/i);
       expect(generateText).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
@@ -1819,6 +1829,35 @@ describe('POST /api/chat', () => {
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();
     }
+  });
+  it('retains a pending order prompt through the next contact request on the authorized primary', async () => {
+    chatProvider = 'llm';
+    llmServerUrl = TEST_LLM_SERVER_URL;
+    llmServerBearer = TEST_LLM_SERVER_BEARER;
+    const messages = [
+      { role: 'user', content: 'Cancel my order' },
+      { role: 'assistant', content: 'Please enter your order number.' },
+      { role: 'user', content: 'OGB-48291' },
+    ];
+    await POST(makeRequest({ messages }));
+    await POST(
+      makeRequest({
+        messages: [
+          ...messages,
+          { role: 'assistant', content: 'Please confirm your email address.' },
+          { role: 'user', content: 'buyer@example.invalid' },
+        ],
+      })
+    );
+    const calls = vi.mocked(createLlmChatResponse).mock.calls;
+    expect(calls).toHaveLength(2);
+    for (const [request] of calls) {
+      const prompt = JSON.stringify(request.messages);
+      expect(prompt).toContain('Cancel my order');
+      expect(prompt).toContain('Please enter your order number.');
+      expect(prompt).toContain('OGB-48291');
+    }
+    expect(generateText).not.toHaveBeenCalled();
   });
   it('ends private disclosure on every later primary conversation turn', async () => {
     llmServerUrl = TEST_LLM_SERVER_URL;

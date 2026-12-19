@@ -5,8 +5,10 @@ import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context
 const WARRANTY_POLICY = /\bwarrant(?:y|ies)\b/i;
 // Older channels have no typed checkout step. Recognize a direct request
 // for a contact field, never a pair of disconnected words in a reply.
-const CONTACT_REQUEST =
-  /\b(?:provide|send|share|enter|give|tell|confirm|collect|(?:can|could|may) (?:i|we) (?:have|get)|what(?:['’]s| is| are)|who(?:['’]s| is)|(?:i|we) need)\s+(?:(?:me|us|with us)\s+)?(?:your|the)\s+(?:(?:full|first|last|delivery|recipient|contact|billing|shipping|home)\s+){0,2}(?:name(?!\s+of\b)|surname|address|email|(?:phone|mobile)(?: number|(?=\s*(?:[.,?!:]|$)))|number|recipient|beneficiary|contact details)\b/iu;
+const FIELD_REQUEST =
+  /\b(?:provide|send|share|enter|give|tell|confirm|collect|(?:can|could|may) (?:i|we) (?:have|get)|what(?:['’]s| is| are)|who(?:['’]s| is)|(?:i|we) need)\s+(?:(?:me|us|with us)\s+)?(?:your|the)\s+/giu;
+const CONTACT_VALUE =
+  /^(?:(?:full|first|last|delivery|recipient|contact|billing|shipping|home)\s+){0,2}(?:name(?!\s+of\b)|surname|address|email|(?:phone|mobile)(?: number|(?=\s*(?:[.,?!:]|$)))|number|recipient|beneficiary|contact details)\b/iu;
 const CONTACT_FIELD =
   /\b(?:phone number|email address|delivery address|full name|first name|last name|recipient|beneficiary)\b[^.!?\n]*\?/iu;
 const LIKELY_PERSONAL =
@@ -71,6 +73,7 @@ export function classifyOgabasseyChatTurn({
     const personal = isLikelyPersonal(content);
     return {
       collectsContact: false,
+      workflowPrompt: false,
       sensitiveContext: commerce,
       isolatesShoppingHistory: commerce || personal,
       currentCommerce: commerce || WARRANTY_POLICY.test(content),
@@ -84,16 +87,19 @@ export function classifyOgabasseyChatTurn({
   }
   const text = role === 'assistant' ? assistantText(content) : '';
   const commerce = hasOgabasseyTransactionalIntent(text);
+  const fields = [...text.matchAll(FIELD_REQUEST)];
   const collectsContact =
     checkoutNameRequested === true ||
-    CONTACT_REQUEST.test(text) ||
+    fields.some((request) =>
+      CONTACT_VALUE.test(text.slice(request.index + request[0].length))
+    ) ||
     CONTACT_FIELD.test(text);
-  const sensitiveContext =
-    collectsContact ||
-    isSensitiveAssistantText(text) ||
-    (commerce && text.includes('?'));
+  const workflowPrompt =
+    collectsContact || (commerce && (fields.length > 0 || text.includes('?')));
+  const sensitiveContext = workflowPrompt || isSensitiveAssistantText(text);
   return {
     collectsContact,
+    workflowPrompt,
     sensitiveContext,
     isolatesShoppingHistory: sensitiveContext || commerce,
     currentCommerce: false,

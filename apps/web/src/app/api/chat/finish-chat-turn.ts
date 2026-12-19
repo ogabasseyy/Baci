@@ -7,6 +7,7 @@ import {
   privateWorkerUnconfigured,
 } from '@/lib/ekaette-shopping/private-interpretation';
 import type { turnBoundary } from '@/lib/ekaette-shopping/public-shopping-scope';
+import { supportUnavailable } from '@/lib/ekaette-shopping/service-guidance';
 import type { turnReceipt } from '@/lib/ekaette-shopping/shopping-checkpoint';
 import {
   isCatalogueSelection,
@@ -84,7 +85,7 @@ export async function finishChatTurn({
     // Workflow ownership only restricts data access. Transferring the
     // conversation requires a shopper request (above) or a real outage.
     const message = offline
-      ? 'I’m having trouble answering here. I’ll connect you with store support. Please keep payment details out of chat.'
+      ? supportUnavailable
       : unresolved
         ? 'What would you like help with? For store support, say “I want to speak to a human agent”.'
         : businessQuestion

@@ -12,7 +12,10 @@ import { merchantSearchTerms } from './fast-catalog-intent';
 import { renderCatalogResponse } from './fast-catalog-response';
 import { fillMissingOptions } from './fill-ogabassey-phone-options';
 import { getPhoneLookupSubject } from './get-phone-lookup-subject';
-import { merchantChoiceOperand } from './get-phone-option-attachment';
+import {
+  availabilityRemainder,
+  merchantChoiceOperand,
+} from './get-phone-option-attachment';
 import {
   merchantConstraint,
   merchantOptions,
@@ -89,7 +92,9 @@ export async function recoverMerchantLookup(
   const limit = brief.budget ?? brief.offerLimit;
   // The lookup parser owns its whole request. Only unconsumed refinements
   // can impose additional requirements on the same catalogue offer.
-  const remainder = subject ? text.slice(subject.requestEnd) : text;
+  const tail = subject ? text.slice(subject.requestEnd) : text;
+  const remainder =
+    subject?.kind === 'availability' ? availabilityRemainder(tail) : tail;
   const {
     query,
     reference,

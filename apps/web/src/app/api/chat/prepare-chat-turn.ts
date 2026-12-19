@@ -13,6 +13,7 @@ import {
   withAdvice,
 } from '@/lib/ekaette-shopping/private-interpretation';
 import { turnBoundary } from '@/lib/ekaette-shopping/public-shopping-scope';
+import { supportUnavailable } from '@/lib/ekaette-shopping/service-guidance';
 import { turnReceipt } from '@/lib/ekaette-shopping/shopping-checkpoint';
 import { shoppingBrief } from '@/lib/ekaette-shopping/shopping-evidence';
 import {
@@ -92,16 +93,13 @@ export async function prepareChatTurn(
     ? await interpretPrivately(tenant.merchantId, current.content, req.signal)
     : undefined;
   const connectToStaff = async () => {
-    const handoff = new Response(
-      'I’ll connect you with store support. Please keep private details out of chat.',
-      {
-        headers: {
-          'Content-Type': 'text/plain; charset=utf-8',
-          'Cache-Control': 'no-store',
-          'x-baci-chat-fallback': 'handoff',
-        },
-      }
-    );
+    const handoff = new Response(supportUnavailable, {
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'x-baci-chat-fallback': 'handoff',
+      },
+    });
     return withChatTenantHeader(
       await negotiateChatAgentUiResponse(req, handoff),
       tenant.merchantSlug

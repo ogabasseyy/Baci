@@ -112,14 +112,6 @@ export function verifiedBudget(
         ...getFastCatalogBudgetCues(input).cues,
       ])
     : input;
-  if (
-    pending &&
-    text
-      .trim()
-      .split(/\s+/u)
-      .filter((t) => /\d/u.test(t)).length > 1
-  )
-    return;
   if (!pending && isStandaloneNairaBudget(text)) return;
   // A pending question supplies the missing budget cue, never a missing
   // operand. Parse the entire response with the catalogue's money grammar
@@ -127,6 +119,14 @@ export function verifiedBudget(
   const explicit = analyzeFastCatalogBudget(text, currency);
   const standalone =
     pending && !explicit.hasBudget && !explicit.referencesPriorBudget;
+  if (
+    standalone &&
+    text
+      .trim()
+      .split(/\s+/u)
+      .filter((t) => /\d/u.test(t)).length > 1
+  )
+    return;
   const limit = standalone
     ? analyzeFastCatalogBudget(text, currency, 'operand')
     : explicit;

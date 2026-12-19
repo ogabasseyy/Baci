@@ -4,6 +4,7 @@ import {
   resolveWifiOnly,
 } from '@/app/api/chat/fast-catalog-language';
 import { getOgabasseyComparisonOptions } from '@/app/api/chat/get-ogabassey-comparison-options';
+import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
 import {
   COMPARISON_REQUEST,
   getReferencedPhoneComparisonClauses,
@@ -86,7 +87,7 @@ function collectEvidence(
     ((spans.length > 0 || saved) &&
       hasUnsupportedPhoneSelection(
         text,
-        undefined,
+        getOgabasseyPhoneSpecTopic(text) ?? undefined,
         action === 'compare' || action === 'stock' || action === 'price'
           ? true
           : undefined

@@ -225,3 +225,16 @@ it.each([
   const { spendingAnswer } = await import('./read-shopping-amounts');
   expect(spendingAnswer(text, 'NGN')).toBeUndefined();
 });
+
+it.each([
+  ['Recommend an iPhone 13 under 500k', 500000],
+  ['iPhone 14 128GB below ₦600,000', 600000],
+] as const)('resolves an explicit ceiling even with other catalogue numbers pending: %s', async (text, amount) => {
+  const { verifiedBudget, spendingAnswer } = await import(
+    './read-shopping-amounts'
+  );
+  const limit = { currency: 'NGN', amount, exclusive: true };
+  expect(verifiedBudget(text, 'NGN')).toEqual(limit);
+  expect(verifiedBudget(text, 'NGN', true)).toEqual(limit);
+  expect(spendingAnswer(text, 'NGN')).toBeUndefined();
+});

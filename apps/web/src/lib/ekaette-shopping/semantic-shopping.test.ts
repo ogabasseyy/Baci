@@ -1621,3 +1621,17 @@ it.each([
   });
   expect(JSON.stringify(question)).not.toMatch(/midnight|iphone/i);
 });
+
+it.each([
+  ['Do you have iPhone 15 dual SIM?', 'stock'],
+  ['How much is the iPhone 15 with eSIM?', 'price'],
+  ['Is the Galaxy S24 with a microSD card available?', 'stock'],
+] as const)('keeps unverified capability requirements out of offer recovery: %s', async (text, action) => {
+  const { shoppingBrief } = await import('./shopping-evidence');
+  const result = shoppingBrief(text, 'NGN', {
+    action,
+    priority: null,
+    subject: null,
+  });
+  expect(result.requiresOptionClarification).toBe(true);
+});

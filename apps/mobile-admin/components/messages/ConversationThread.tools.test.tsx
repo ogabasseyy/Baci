@@ -165,6 +165,39 @@ describe('ConversationThread business tools', () => {
     }
   });
 
+  it.each([
+    'POST',
+    'PATCH',
+  ])('never closes or navigates a replacement merchant session during %s', async (method) => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const thread = mocks.thread();
+    mocks.api.mockImplementation(async (_url: string, init: RequestInit) => {
+      if (init.method === method) await gate;
+      return init.method === 'POST'
+        ? { message: { ...messages[2], id: 4, text: 'Store A' } }
+        : { conversation: { ...thread.conversation, status: 'resolved' } };
+    });
+    const { refresh } = renderThread();
+    fireEvent.change(screen.getByLabelText('Reply'), {
+      target: { value: 'Store A' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send reply' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() =>
+      expect(mocks.api.mock.calls.at(-1)?.[1].method).toBe(method)
+    );
+    mocks.thread.mockReturnValue({ ...thread, merchantId: 'm2' });
+    refresh();
+    await act(async () => {
+      release();
+    });
+    expect(mocks.api).toHaveBeenCalledTimes(method === 'POST' ? 1 : 2);
+    expect(mocks.back).not.toHaveBeenCalled();
+  });
+
   it('marks the chat Done and goes back to the list', async () => {
     mocks.api.mockResolvedValue({
       conversation: {

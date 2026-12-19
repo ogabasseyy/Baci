@@ -253,3 +253,15 @@ it('finishes Done after the server commits while slow list refreshes run in the 
     });
   }
 });
+
+it('cancels a stale thread refresh before each optimistic update', async () => {
+  const cancel = vi.spyOn(client, 'cancelQueries');
+  const write = vi.spyOn(client, 'setQueryData');
+  const { result } = render();
+  await act(() => result.current.update({ priority: 'high' }));
+  await act(() => result.current.update({ addTags: ['test'] }));
+  expect(cancel).toHaveBeenCalledWith({ queryKey: ['inbox-thread', 'm1', 9] });
+  expect(cancel.mock.invocationCallOrder[1]).toBeLessThan(
+    write.mock.invocationCallOrder[1]
+  );
+});

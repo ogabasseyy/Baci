@@ -26,7 +26,7 @@ import {
   searchProductsSchema,
   TOOL_DESCRIPTIONS,
 } from '@/ai/chat-tools';
-import { eligibleListing } from './eligible-listing';
+import { resolveMerchantOffers } from './merchant-offer';
 import {
   type CatalogBudgetLimit,
   constrainSearchParamsWithBudget,
@@ -71,6 +71,8 @@ function didAiSdkToolCreateSideEffect(
 }
 
 export interface CreateAiSdkAgenticChatToolsOptions {
+  catalogTenant?: { merchantId: string };
+  abortSignal?: AbortSignal;
   limit?: CatalogBudgetLimit;
   models?: string[];
   selection?: { storage: number[]; colors: string[]; conditions: string[] };
@@ -185,8 +187,19 @@ export function createAiSdkAgenticChatTools(
   // returning a tool result. A configurable parent cannot prove its SKU.
   const selected = options.selection;
   const models = options.models ?? [];
-  const constrained = !!options.limit || !!selected || models.length > 0;
-  const eligible = eligibleListing(options);
+  const { catalogTenant, abortSignal } = options;
+  const constrained =
+    !!catalogTenant || !!options.limit || !!selected || models.length > 0;
+  const offers = (
+    items: Parameters<typeof resolveMerchantOffers>[0],
+    limit = options.limit,
+    minPrice?: number
+  ) =>
+    resolveMerchantOffers(
+      items,
+      () => ({ limit, minPrice, models, selection: selected }),
+      abortSignal
+    );
   const tools: AgenticChatToolMap = {
     searchProducts: {
       description: TOOL_DESCRIPTIONS.searchProducts,
@@ -198,11 +211,20 @@ export function createAiSdkAgenticChatTools(
           ? models.map((query) => ({ query }))
           : [params];
         const results = await Promise.all(
-          queries.map((query) =>
-            handleSearchProducts(
-              constrainSearchParamsWithBudget(query, options.limit)
-            )
-          )
+          queries.map((query) => {
+            const bounded = constrainSearchParamsWithBudget(
+              query,
+              options.limit
+            );
+            return constrained
+              ? handleSearchProducts(
+                  bounded,
+                  catalogTenant,
+                  abortSignal,
+                  'ranked-option-price'
+                )
+              : handleSearchProducts(bounded);
+          })
         );
         const found =
           results.length === 1
@@ -217,8 +239,18 @@ export function createAiSdkAgenticChatTools(
                 ],
                 total: 0,
               };
+        const limit =
+          !models.length &&
+          params.maxPrice !== undefined &&
+          (!options.limit || params.maxPrice < options.limit.amount)
+            ? { amount: params.maxPrice, exclusive: false }
+            : options.limit;
         const products = constrained
-          ? found.products.filter(eligible)
+          ? await offers(
+              found.products,
+              limit,
+              models.length ? undefined : params.minPrice
+            )
           : found.products;
         const result = constrained
           ? { products, total: products.length }
@@ -231,8 +263,16 @@ export function createAiSdkAgenticChatTools(
       description: TOOL_DESCRIPTIONS.getProductDetails,
       inputSchema: getProductDetailsSchema,
       execute: async (params: GetProductDetailsParams) => {
-        const item = await handleGetProductDetails(params);
-        const result = constrained && item && !eligible(item) ? null : item;
+        const item = constrained
+          ? await handleGetProductDetails(
+              params,
+              catalogTenant,
+              abortSignal,
+              'throw'
+            )
+          : await handleGetProductDetails(params);
+        const result =
+          constrained && item ? ((await offers([item]))[0] ?? null) : item;
         options.onToolResult?.('getProductDetails', result);
         return JSON.stringify(result);
       },
@@ -289,8 +329,10 @@ export function createAiSdkAgenticChatTools(
       description: TOOL_DESCRIPTIONS.getRecommendations,
       inputSchema: getRecommendationsSchema,
       execute: async (params: GetRecommendationsParams) => {
-        const items = await handleGetRecommendations(params);
-        const result = constrained ? items.filter(eligible) : items;
+        const items = constrained
+          ? await handleGetRecommendations(params, catalogTenant, abortSignal)
+          : await handleGetRecommendations(params);
+        const result = constrained ? await offers(items) : items;
         options.onToolResult?.('getRecommendations', result);
         return JSON.stringify(result);
       },

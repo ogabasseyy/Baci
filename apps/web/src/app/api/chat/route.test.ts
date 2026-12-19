@@ -603,6 +603,41 @@ describe('POST /api/chat', () => {
         }
       }
       if (name === 'MacBook Air M2') {
+        for (const [action, content] of [
+          ['price', 'How much is the MacBook Air M2?'],
+          ['stock', 'Is the MacBook Air M2 available?'],
+        ]) {
+          vi.mocked(fetch).mockResolvedValueOnce(
+            Response.json({ action, priority: null, subject: null })
+          );
+          vi.mocked(handleSearchProducts).mockResolvedValueOnce({
+            total: 2,
+            products: ['MacBook Air M1', 'MacBook Air M2'].map(
+              (name, index) => ({
+                id: `eeeeeeee-3333-4333-8333-33333333333${index}`,
+                has_variants: false,
+                manage_stock: true,
+                slug: `matching-${index}`,
+                name,
+                price: 500000,
+                image_url: null,
+                brand: 'Apple',
+                category: 'Laptops',
+                stock: 4,
+                status: 'active',
+                description: null,
+              })
+            ),
+          });
+          const answer = await POST(
+            makeRequest({ messages: [{ role: 'user', content }] })
+          );
+          const text = await answer.text();
+          expect(text).toContain('MacBook Air M2');
+          expect(text).not.toContain('MacBook Air M1');
+        }
+      }
+      if (name === 'MacBook Air M2') {
         const { appendStorefrontChatCardContext } = await import(
           '@baci/shared/storefront'
         );

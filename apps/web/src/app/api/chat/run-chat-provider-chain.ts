@@ -50,6 +50,7 @@ interface AgenticChatProviderResult extends ChainTextResult {
  * Gemini quota is exhausted.
  */
 export async function runChatProviderChain({
+  catalogTenant,
   limit,
   models,
   selection,
@@ -62,6 +63,7 @@ export async function runChatProviderChain({
   sessionId,
   timeoutMs,
 }: {
+  catalogTenant?: { merchantId: string };
   models?: string[];
   selection?: CreateAiSdkAgenticChatToolsOptions['selection'];
   limit?: CreateAiSdkAgenticChatToolsOptions['limit'];
@@ -87,6 +89,8 @@ export async function runChatProviderChain({
     presentationCollector = collector;
     presentationProviderName = providerName;
     const tools = createAiSdkAgenticChatTools(sessionId, {
+      catalogTenant,
+      abortSignal,
       limit,
       models,
       selection,

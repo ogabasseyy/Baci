@@ -1,8 +1,10 @@
 import { hasVariantInventory } from '@/ai/chat-catalog-inventory';
 import type { ChatProductResult } from '@/ai/chat-product-result';
 import { isProductStockManaged } from '@/lib/chatwoot/product-card-is-stock-managed';
+import { getNormalizedVariantAttribute } from '@/lib/product-schema-attribute';
 import { resolvePublicProductOption } from '@/lib/resolve-public-product-option';
 import { resolveVariantInventory } from '@/lib/resolve-variant-inventory';
+import { createPublicClient } from '@/lib/supabase/public';
 import { eligibleListing } from './eligible-listing';
 import {
   catalogVariantChoices,
@@ -10,6 +12,7 @@ import {
 } from './fast-catalog-eligibility';
 import { matchesPhoneFinish } from './matches-phone-finish';
 import { parsePhoneOptions } from './ogabassey-phone-options';
+import { readChatCatalogVariants } from './read-chat-catalog-variants';
 
 type Constraints = Parameters<typeof eligibleListing>[0] & {
   checkStock?: boolean;
@@ -56,13 +59,16 @@ export function merchantOffer(
     if (
       selection?.colors.length &&
       !selection.colors.some((c) =>
-        matchesPhoneFinish(attrs.color ?? attrs.colour ?? '', c)
+        matchesPhoneFinish(
+          getNormalizedVariantAttribute(attrs, ['color', 'colour']) ?? '',
+          c
+        )
       )
     )
       continue;
     if (selection?.storage.length) {
       const storage = parsePhoneOptions(
-        attrs.storage ?? attrs.capacity ?? ''
+        getNormalizedVariantAttribute(attrs, ['storage', 'capacity']) ?? ''
       ).storage;
       if (storage.length !== 1 || !selection.storage.includes(storage[0]))
         continue;
@@ -85,4 +91,28 @@ export function merchantOffer(
     if (eligible(candidate)) best = candidate;
   }
   return best;
+}
+
+// This is the last catalogue boundary for direct answers and every
+// recovery tool. Hydrate only rows returned by a tenant-scoped read,
+// then project the same eligible offers into model output and cards.
+export async function resolveMerchantOffers(
+  products: ChatProductResult[],
+  constraints: (item: ChatProductResult) => Constraints,
+  signal?: AbortSignal
+) {
+  const ids = products.filter(hasVariantInventory).map((item) => item.id);
+  const variants = ids.length
+    ? await readChatCatalogVariants(
+        createPublicClient({
+          clientInfo: 'baci-chat-catalog',
+          ...(signal ? { signal } : {}),
+        }),
+        ids
+      )
+    : [];
+  return products.flatMap((item) => {
+    const offer = merchantOffer(item, variants, constraints(item));
+    return offer ? [offer] : [];
+  });
 }

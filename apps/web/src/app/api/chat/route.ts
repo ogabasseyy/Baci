@@ -188,6 +188,7 @@ async function respondToTurn(req: Request) {
         null;
       try {
         result = await runChatProviderChain({
+          catalogTenant: { merchantId: tenant.merchantId },
           messages: recoveryMessages,
           limit: brief.budget,
           models: brief.models,

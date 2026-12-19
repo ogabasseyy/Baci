@@ -13,12 +13,15 @@ import { parsePhoneOptions } from './ogabassey-phone-options';
 // tool results and product cards. Never turn a parent into a verified SKU.
 export function eligibleListing(options: {
   limit?: CatalogBudgetLimit;
+  minPrice?: number;
   models?: string[];
   selection?: { storage: number[]; colors: string[]; conditions: string[] };
 }) {
   const selected = options.selection;
   const models = options.models ?? [];
   return (item: ChatProductResult) => {
+    if (options.minPrice !== undefined && item.price < options.minPrice)
+      return false;
     if (!isProductWithinBudget(minimumPurchaseCost(item), options.limit))
       return false;
     if (models.length) {

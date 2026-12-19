@@ -10,7 +10,6 @@ import { spendingAnswer } from '@/lib/ekaette-shopping/read-shopping-amounts';
 import type { Advice } from '@/lib/ekaette-shopping/shopping-advice';
 import { turnReceipt } from '@/lib/ekaette-shopping/shopping-checkpoint';
 import { shoppingBrief } from '@/lib/ekaette-shopping/shopping-evidence';
-import { createPublicClient } from '@/lib/supabase/public';
 import type { OgabasseyChatTurn } from './classify-ogabassey-chat-turn';
 import { createChatPresentationEventCollector } from './create-chat-presentation-event-collector';
 import { catalogSearchTerms, merchantSearchTerms } from './fast-catalog-intent';
@@ -20,10 +19,9 @@ import { fillMissingOptions } from './fill-ogabassey-phone-options';
 import { getPhoneLookupSubject } from './get-phone-lookup-subject';
 import { readChoiceReference } from './get-phone-option-attachment';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
-import { merchantOffer } from './merchant-offer';
+import { resolveMerchantOffers } from './merchant-offer';
 import { minimumPurchaseCost } from './ogabassey-catalog-agent-budget';
 import { parsePhoneOptions } from './ogabassey-phone-options';
-import { readChatCatalogVariants } from './read-chat-catalog-variants';
 import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context';
 import { readPhoneOrdinals } from './read-phone-ordinals';
 
@@ -161,48 +159,35 @@ export async function recoverMerchantLookup(
         ).products;
     const recommending = brief.action === 'recommend';
     const checkStock = brief.action === 'stock' || recommending;
-    const compatible =
-      !reference &&
-      (recommending ||
-        brief.category === 'accessories' ||
-        brief.category === 'earbuds')
-        ? merchantConstraint(query)
-        : undefined;
-    const matched = candidates.filter(
-      (item) => !compatible || compatible(item)
+    // Ranked results are candidates, never proof of the requested identity.
+    const matched = reference
+      ? candidates
+      : candidates.filter(merchantConstraint(query));
+    const available = await resolveMerchantOffers(
+      matched,
+      (item) => {
+        const titleMatch =
+          !reference &&
+          !brief.models.length &&
+          includesIdentity(item.name, query);
+        const requirements = titleMatch ? suffix : selection;
+        return {
+          models: brief.models,
+          limit: brief.budget,
+          checkStock,
+          selection:
+            requirements &&
+            [
+              requirements.colors,
+              requirements.conditions,
+              requirements.storage,
+            ].some((values) => values.length)
+              ? requirements
+              : undefined,
+        };
+      },
+      request.signal
     );
-    const ids = matched.filter(hasVariantInventory).map((item) => item.id);
-    const variants = ids.length
-      ? await readChatCatalogVariants(
-          createPublicClient({
-            clientInfo: 'baci-chat-catalog',
-            signal: request.signal,
-          }),
-          ids
-        )
-      : [];
-    const available = matched.flatMap((item) => {
-      const titleMatch =
-        !reference &&
-        !brief.models.length &&
-        includesIdentity(item.name, query);
-      const requirements = titleMatch ? suffix : selection;
-      const offer = merchantOffer(item, variants, {
-        models: brief.models,
-        limit: brief.budget,
-        checkStock,
-        selection:
-          requirements &&
-          [
-            requirements.colors,
-            requirements.conditions,
-            requirements.storage,
-          ].some((values) => values.length)
-            ? requirements
-            : undefined,
-      });
-      return offer ? [offer] : [];
-    });
     const comparable = available.toSorted(
       (a, b) => minimumPurchaseCost(a) - minimumPurchaseCost(b)
     );

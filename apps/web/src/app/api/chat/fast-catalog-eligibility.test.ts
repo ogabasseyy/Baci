@@ -240,7 +240,7 @@ describe('merchant offer selection', () => {
   const parent = { ...phone, manage_stock: true, price: 980000, stock: 0 };
   const first = {
     ...variants[0],
-    attributes: { color: 'Blue', storage: '128GB' },
+    attributes: { Color: 'Blue', Storage: '128GB' },
     price_override: '105000',
     stock_quantity: 3,
   };

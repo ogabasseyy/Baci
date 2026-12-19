@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
   handleSearchProducts: vi.fn(),
   handleGetProductDetails: vi.fn(),
   handleCreateVirtualAccount: vi.fn(),
@@ -11,6 +12,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/ai/chat-tool-handlers', () => mocks);
+vi.mock('@/lib/supabase/public', () => ({
+  createPublicClient: () => ({ rpc: mocks.rpc }),
+}));
 vi.mock('@/ai/chat-order-cancellation', () => ({
   handleCancelOrder: mocks.handleCancelOrder,
 }));
@@ -288,8 +292,8 @@ it('enforces a local ceiling before the model and cards see any catalog tool out
     limit: { amount: 300000, exclusive: true },
   });
   const products = [
-    { id: 'inside', price: 200000 },
-    { id: 'outside', price: 300000 },
+    { id: 'inside', status: 'active', stock: 2, price: 200000 },
+    { id: 'outside', status: 'active', stock: 2, price: 300000 },
   ];
   mocks.handleSearchProducts.mockResolvedValueOnce({ products, total: 2 });
   mocks.handleGetProductDetails.mockResolvedValueOnce(products[1]);
@@ -299,10 +303,15 @@ it('enforces a local ceiling before the model and cards see any catalog tool out
     maxPrice: 600000,
   });
   expect(JSON.parse(result)).toEqual({ products: [products[0]], total: 1 });
-  expect(mocks.handleSearchProducts).toHaveBeenCalledWith({
-    query: 'phone',
-    maxPrice: 300000,
-  });
+  expect(mocks.handleSearchProducts).toHaveBeenCalledWith(
+    {
+      query: 'phone',
+      maxPrice: 300000,
+    },
+    undefined,
+    undefined,
+    'ranked-option-price'
+  );
   expect(
     await tools.getProductDetails.execute({ productId: 'outside' })
   ).not.toContain('outside');
@@ -324,6 +333,8 @@ it('does not present a different configuration or a variant parent as an exact o
   });
   const item = {
     id: 'ok',
+    status: 'active',
+    stock: 2,
     name: 'iPhone 13 Blue 256GB',
     price: 100,
     condition: 'used',
@@ -348,7 +359,13 @@ it('does not present a different configuration or a variant parent as an exact o
 });
 it('binds a private candidate to the matching merchant catalogue search and results', async () => {
   const tools = createAiSdkAgenticChatTools('local', { models: ['iphone 13'] });
-  const phone = { id: 'ok', name: 'iPhone 13 Blue 256GB', price: 100 };
+  const phone = {
+    id: 'ok',
+    status: 'active',
+    stock: 2,
+    name: 'iPhone 13 Blue 256GB',
+    price: 100,
+  };
   const products = [
     phone,
     { ...phone, id: 'other', name: 'iPhone 13 Pro' },
@@ -359,9 +376,14 @@ it('binds a private candidate to the matching merchant catalogue search and resu
     total: products.length,
   });
   const result = await tools.searchProducts.execute({ query: 'Candidate 1' });
-  expect(mocks.handleSearchProducts).toHaveBeenCalledWith({
-    query: 'iphone 13',
-  });
+  expect(mocks.handleSearchProducts).toHaveBeenCalledWith(
+    {
+      query: 'iphone 13',
+    },
+    undefined,
+    undefined,
+    'ranked-option-price'
+  );
   expect(JSON.parse(result)).toEqual({ products: [phone], total: 1 });
 });
 it('checks the minimum payable cost at and either side of a spending limit', async () => {
@@ -387,4 +409,110 @@ it('checks the minimum payable cost at and either side of a spending limit', asy
     expect(eligibleListing({ limit: { amount, exclusive } })(candidate)).toBe(
       expected
     );
+});
+
+it('uses one validated offer for recovery search, details, recommendations and presentation', async () => {
+  const onToolResult = vi.fn();
+  const options = {
+    limit: { amount: 300000, exclusive: true },
+    onToolResult,
+    selection: { storage: [128], conditions: [], colors: ['blue'] },
+  };
+  const tools = createAiSdkAgenticChatTools('public', options);
+  const row = {
+    id: 'valid',
+    name: 'Phone',
+    status: 'active',
+    has_variants: true,
+    manage_stock: true,
+    stock: 0,
+    price: 400000,
+  };
+  const bad = { ...row, id: 'unaffordable', price: 1000, stock: 20 };
+  const offer = {
+    id: 'a',
+    product_id: 'valid',
+    attributes: { Colour: 'Blue', Storage: '128 GB' },
+    price_override: 250000,
+    stock_quantity: 2,
+  };
+  const other = {
+    ...offer,
+    id: 'b',
+    product_id: 'unaffordable',
+    price_override: 310000,
+  };
+  mocks.rpc.mockResolvedValue({ data: [offer, other], error: null });
+  mocks.handleSearchProducts.mockResolvedValueOnce({
+    products: [row, bad],
+    total: 2,
+  });
+  mocks.handleGetProductDetails.mockResolvedValueOnce(row);
+  mocks.handleGetRecommendations.mockResolvedValueOnce([bad, row]);
+  const expected = { ...row, price: 250000, stock: 2 };
+  const found = JSON.parse(
+    await tools.searchProducts.execute({ query: 'Phone' })
+  );
+  expect(found).toEqual({ products: [expected], total: 1 });
+  expect(
+    JSON.parse(await tools.getProductDetails.execute({ productId: row.id }))
+  ).toEqual(expected);
+  expect(
+    JSON.parse(
+      await tools.getRecommendations.execute({
+        productId: 'another',
+        type: 'upsell',
+      })
+    )
+  ).toEqual([expected]);
+  expect(onToolResult).toHaveBeenCalledTimes(3);
+  expect(JSON.stringify(onToolResult.mock.calls)).not.toContain('unaffordable');
+  mocks.rpc.mockResolvedValueOnce({
+    data: null,
+    error: new Error('inventory unavailable'),
+  });
+  mocks.handleSearchProducts.mockResolvedValueOnce({
+    products: [row],
+    total: 1,
+  });
+  await expect(
+    tools.searchProducts.execute({ query: 'Phone' })
+  ).rejects.toThrow('Catalog options unavailable');
+  expect(onToolResult).toHaveBeenCalledTimes(3);
+});
+
+it('applies a search price floor before choosing between variants', async () => {
+  const tools = createAiSdkAgenticChatTools('read-only', {
+    catalogTenant: { merchantId: 'merchant' },
+  });
+  const row = {
+    id: 'item',
+    status: 'active',
+    name: 'Dress',
+    price: 10000,
+    has_variants: true,
+    manage_stock: true,
+    stock: 0,
+  };
+  mocks.handleSearchProducts.mockResolvedValueOnce({
+    products: [row],
+    total: 1,
+  });
+  mocks.rpc.mockResolvedValueOnce({
+    data: [10000, 30000].map((price) => ({
+      id: String(price),
+      product_id: 'item',
+      price_override: price,
+      stock_quantity: 2,
+    })),
+    error: null,
+  });
+  const result = JSON.parse(
+    await tools.searchProducts.execute({
+      query: 'Dress',
+      minPrice: 20000,
+      maxPrice: 40000,
+    })
+  );
+  expect(result.products).toMatchObject([{ id: 'item', price: 30000 }]);
 });

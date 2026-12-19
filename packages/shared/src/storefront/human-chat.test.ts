@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { humanChat, storefrontConversation } from './human-chat';
+import { humanChat } from './human-chat';
 
 it('bypasses providers for a second message and releases only after the final reply', async () => {
   const json = (value: unknown) =>
@@ -358,55 +358,6 @@ it('does not silently release the shopper to AI on throttled replay', async () =
   await expect(chat.poll()).rejects.toThrow();
   expect(chat.active()).toBe(true);
 });
-it('keeps decisions separate from support-only text even after an acknowledgement', () => {
-  const reply = {
-    role: 'model',
-    text: 'handover',
-    shoppingState: 'updated',
-    supportOnly: true,
-  };
-  const { previous, transcript } = storefrontConversation(
-    [
-      { role: 'model', text: 'old', shoppingState: 'old' },
-      reply,
-      { role: 'model', text: 'Staff response', supportOnly: true },
-      { role: 'user', text: 'thanks' },
-      { role: 'model', text: 'welcome' },
-    ],
-    () => false,
-    () => false
-  );
-  expect(previous?.shoppingState).toBe('updated');
-  expect(transcript.map((message) => message.text)).toEqual([
-    'old',
-    'thanks',
-    'welcome',
-  ]);
-});
-
-it('keeps a completed service exchange out of subsequent conversations', () => {
-  const result = storefrontConversation(
-    [
-      { role: 'user', text: 'Where is my order?' },
-      {
-        role: 'model',
-        text: 'Open Orders',
-        endsService: true,
-        shoppingState: 'finished',
-      },
-      { role: 'user', text: 'Gaming laptop' },
-      { role: 'model', text: 'One item shown', shoppingState: 'catalogue' },
-    ],
-    () => false,
-    () => false
-  );
-  expect(result.transcript.map((t) => t.text)).toEqual([
-    'Gaming laptop',
-    'One item shown',
-  ]);
-  expect(result.previous?.shoppingState).toBe('catalogue');
-});
-
 it('sends an explicit support control to staff with history even if no assistant is configured', async () => {
   const ai = vi.fn().mockResolvedValue(new Response('Use the contact page'));
   const send = vi

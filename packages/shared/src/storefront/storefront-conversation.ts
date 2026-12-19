@@ -18,22 +18,19 @@ export function storefrontConversation<
   const transcript: T[] = [];
   let previous: T | undefined;
   for (const turn of history) {
-    if (
-      turn.role === 'model' &&
-      turn.endsService &&
-      !turn.supportOnly &&
-      !failed(turn)
-    ) {
+    // Catalogue lookup can fail after the server has accepted a choice.
+    // Preserve its attested checkpoint while excluding the failure notice.
+    if (turn.role === 'model' && turn.shoppingState) previous = turn;
+    if (failed(turn)) continue;
+    if (turn.role === 'model' && turn.endsService && !turn.supportOnly) {
       transcript.length = 0;
       previous = undefined;
       continue;
     }
-    if (turn.role === 'model' && turn.shoppingState) previous = turn;
     if (turn.supportOnly) continue;
     const before = transcript[transcript.length - 1];
     if (
       turn.role === 'model' &&
-      !failed(turn) &&
       (hasCards(turn) ||
         before?.role !== 'user' ||
         !isStorefrontShoppingAcknowledgement(before.text))

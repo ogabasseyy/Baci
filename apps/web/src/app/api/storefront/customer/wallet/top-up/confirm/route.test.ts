@@ -174,6 +174,38 @@ describe('POST /api/storefront/customer/wallet/top-up/confirm', () => {
     });
   });
 
+  it.each([
+    2500, 2499.99,
+  ])('only credits the exact Kora principal of 2500, verified %s', async (amount) => {
+    const { verifyPayment } = await import('@/lib/korapay');
+    const reference = 'WAL-KC-ABCDEFGHIJKL';
+    vi.mocked(verifyPayment).mockResolvedValueOnce({
+      success: true,
+      data: {
+        amount,
+        fee: 25,
+        amount_paid: amount + 25,
+        reference,
+        currency: 'NGN',
+        status: 'success',
+      },
+    });
+    const original = defaultTransaction.gateway;
+    defaultTransaction.gateway = 'korapay';
+    try {
+      const response = await POST(
+        makeRequest({ gateway: 'korapay', merchantSlug: 'example', reference })
+      );
+      expect(response.status).toBe(amount === 2500 ? 200 : 400);
+      if (amount === 2500)
+        expect(mockCreditWalletTopUp).toHaveBeenCalledWith(
+          expect.objectContaining({ amount: 2500 })
+        );
+      else expect(mockCreditWalletTopUp).not.toHaveBeenCalled();
+    } finally {
+      defaultTransaction.gateway = original;
+    }
+  });
   it('returns 401 when the request is not authenticated', async () => {
     mockAuthenticateApiRequest.mockResolvedValueOnce({
       error: 'Unauthorized',

@@ -236,3 +236,64 @@ it('fails closed with amount_mismatch when an unbound Paystack surcharge splits 
   expect(body.code).toBe('amount_mismatch');
   expect(finalize).not.toHaveBeenCalled();
 });
+it('uses the stored merchant and order for direct Kora verification', async () => {
+  const reference = 'BAC-OGK-ABCDEFGHIJKL-0bafe22156d2698c';
+  const builder = {
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn().mockResolvedValue({ data: null }),
+  };
+  const load = vi.fn().mockResolvedValue({
+    ok: true,
+    supabase: { from: () => builder },
+    transaction: {
+      gateway: 'korapay',
+      gateway_reference: reference,
+      amount: '5000',
+      merchant_id: 'store',
+      order_id: 'order-1',
+      status: 'pending',
+    },
+  });
+  vi.mocked(verifyGatewayPayment).mockResolvedValueOnce({
+    success: false,
+    error: 'unconfirmed',
+  });
+  await verifyPaymentReference(reference, { load, finalize: vi.fn() });
+  expect(verifyGatewayPayment).toHaveBeenCalledWith('korapay', reference, {
+    merchantId: 'store',
+    orderId: 'order-1',
+    amount: 5000,
+  });
+});
+it('requires an exact shared Kora amount before finalizing a signed-in order', async () => {
+  const reference = 'BAC-ABCDEFGHIJKL';
+  const builder = {
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn().mockResolvedValue({ data: null }),
+  };
+  const load = vi.fn().mockResolvedValue({
+    ok: true,
+    supabase: { from: () => builder },
+    transaction: {
+      gateway: 'korapay',
+      gateway_reference: reference,
+      amount: 1000,
+      currency: 'NGN',
+      merchant_id: 'store',
+      order_id: 'order-1',
+      status: 'pending',
+    },
+  });
+  vi.mocked(verifyGatewayPayment).mockResolvedValueOnce({
+    success: true,
+    status: 'success',
+    gatewayResponse: { amount: 999.99, currency: 'NGN', fee: 15 },
+  });
+  const finalize = vi.fn();
+  expect(
+    await (await verifyPaymentReference(reference, { load, finalize })).json()
+  ).toMatchObject({ code: 'amount_mismatch' });
+  expect(finalize).not.toHaveBeenCalled();
+});

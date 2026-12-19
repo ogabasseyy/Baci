@@ -1,3 +1,4 @@
+import { koraMoney } from '@/schemas/kora-money';
 import { readPaystackCheckoutCustomerFeeMinor } from './paystack-checkout-customer-fee';
 
 export type SupportedGateway = 'paystack' | 'korapay' | 'juicyway';
@@ -6,6 +7,13 @@ export function extractVerifiedGatewayFeeNgn(
   gateway: SupportedGateway,
   gatewayResponse: unknown
 ): number {
+  if (gateway === 'korapay') {
+    const fee = koraMoney.safeParse(
+      (gatewayResponse as { fee?: unknown } | null)?.fee
+    );
+    if (!fee.success) throw new Error('Invalid verified Kora processing fee');
+    return fee.data;
+  }
   if (gateway !== 'paystack') {
     return 0;
   }

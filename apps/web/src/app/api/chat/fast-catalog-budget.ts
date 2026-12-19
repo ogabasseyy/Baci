@@ -47,6 +47,7 @@ export function analyzeFastCatalogBudget(
   currencyCode?: string
 ): {
   price?: { amount: number; exclusive: boolean };
+  priceStart?: number;
   searchText: string;
   hasBudget: boolean;
   referencesPriorBudget: boolean;
@@ -59,6 +60,8 @@ export function analyzeFastCatalogBudget(
   const { cues, referenceSpans } = getFastCatalogBudgetCues(text);
   const spans: { start: number; end: number }[] = [...referenceSpans];
   let price: { amount: number; exclusive: boolean } | undefined;
+  let priceStart: number | undefined;
+  let monetarySpans = 0;
   let hasBudget = false;
   let invalid = false;
   let hasRange = false;
@@ -111,6 +114,8 @@ export function analyzeFastCatalogBudget(
         ambiguousMax = true;
       continue;
     }
+    monetarySpans++;
+    priceStart = start;
     hasBudget = true;
     // A later stated amount supersedes an incomplete budget.
     price = undefined;
@@ -177,6 +182,7 @@ export function analyzeFastCatalogBudget(
   fragments.push(text.slice(end));
   return {
     price,
+    ...(price && monetarySpans === 1 ? { priceStart } : {}),
     searchText: fragments.join(''),
     hasBudget,
     referencesPriorBudget: referenceSpans.length > 0,

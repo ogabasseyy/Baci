@@ -82,11 +82,11 @@ export function shoppingCheckpoint(
   };
 }
 
-// The server explicitly closes an informational workflow response. A
-// shopping checkpoint, a different store or a different assistant prompt
-// cannot attest completion. Keep service and shopping records disjoint.
-export function serviceNotice(merchantId: string) {
-  const key = (token: string) => `ekaette:service:v1:${merchantId}:${token}`;
+// Bind a server transition to the store, purpose and exact preceding
+// exchange. Redis sees only a digest, never the buyer's original message.
+export function turnReceipt(merchantId: string, purpose: 'service' | 'lookup') {
+  const key = (token: string) =>
+    `ekaette:turn:v1:${purpose}:${merchantId}:${token}`;
   return {
     async issue(notice: string) {
       try {

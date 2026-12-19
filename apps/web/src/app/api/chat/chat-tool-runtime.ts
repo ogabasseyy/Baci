@@ -1,6 +1,4 @@
-import { requiresProductSelection } from '@baci/shared/lib';
 import { handleCancelOrder } from '@/ai/chat-order-cancellation';
-import type { ChatProductResult } from '@/ai/chat-product-result';
 import {
   handleAddToCart,
   handleCheckPaymentStatus,
@@ -28,14 +26,11 @@ import {
   searchProductsSchema,
   TOOL_DESCRIPTIONS,
 } from '@/ai/chat-tools';
-import { hasAccessorySignal } from './fast-catalog-language';
-import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
+import { eligibleListing } from './eligible-listing';
 import {
   type CatalogBudgetLimit,
   constrainSearchParamsWithBudget,
-  isProductWithinBudget,
 } from './ogabassey-catalog-agent-budget';
-import { parsePhoneOptions } from './ogabassey-phone-options';
 
 function didAiSdkToolCreateSideEffect(
   toolName: string,
@@ -191,29 +186,7 @@ export function createAiSdkAgenticChatTools(
   const selected = options.selection;
   const models = options.models ?? [];
   const constrained = !!options.limit || !!selected || models.length > 0;
-  const eligible = (item: ChatProductResult) => {
-    if (!isProductWithinBudget(item.price, options.limit)) return false;
-    if (models.length) {
-      const matches = matchOgabasseyPhoneModels(item.name);
-      if (
-        matches.length !== 1 ||
-        !models.includes(matches[0].model) ||
-        hasAccessorySignal(item.name)
-      )
-        return false;
-    }
-    if (!selected) return true;
-    if (requiresProductSelection(item)) return false;
-    const facts = parsePhoneOptions(item.name);
-    return (
-      (!selected.colors.length ||
-        selected.colors.some((color) => facts.colors.includes(color))) &&
-      (!selected.storage.length ||
-        selected.storage.some((gb) => facts.storage.includes(gb))) &&
-      (!selected.conditions.length ||
-        (!!item.condition && selected.conditions.includes(item.condition)))
-    );
-  };
+  const eligible = eligibleListing(options);
   const tools: AgenticChatToolMap = {
     searchProducts: {
       description: TOOL_DESCRIPTIONS.searchProducts,

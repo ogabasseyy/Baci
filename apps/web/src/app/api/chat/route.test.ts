@@ -498,6 +498,7 @@ describe('POST /api/chat', () => {
   it.each([
     ['linen dress', ''],
     ['gaming laptop', ''],
+    ['black laptop', ''],
     ['laptops', ''],
     ['camera', ''],
     ['gaming laptop', ' under ₦50,000'],
@@ -630,16 +631,42 @@ describe('POST /api/chat', () => {
       vi.unstubAllEnvs();
     }
   });
-  it('never exposes a generic priced result when the currency cannot be applied', async () => {
+  it.each([
+    ['iPhone 13', 'iPhone 13'],
+    ['linen dress', 'linen dress'],
+  ])('resumes the attested %s lookup after the shopper corrects the currency', async (name, query) => {
     chatProvider = 'gemini';
-    const response = await POST(
-      makeRequest({
+    const original = {
+      role: 'user',
+      content: `How much is the ${name} under USD 500?`,
+    };
+    const response = await POST(makeRequest({ messages: [original] }));
+    const prompt = await response.text();
+    expect(prompt).toMatch(/budget|limit|NGN/i);
+    expect(generateText).not.toHaveBeenCalled();
+    const token = response.headers.get('x-baci-shopping-state');
+    expect(token).toMatch(/^ek1/);
+    const { handleSearchProducts } = await import('@/ai/chat-tool-handlers');
+    const correct = (content: string) => {
+      const request = makeRequest({
         messages: [
-          { role: 'user', content: 'How much is the iPhone 13 under USD 500?' },
+          { ...original, content },
+          { role: 'assistant', content: prompt },
+          { role: 'user', content: '₦400,000' },
         ],
-      })
+      });
+      request.headers.set('x-baci-shopping-state', String(token));
+      return POST(request);
+    };
+    await correct('How much is a different item?');
+    expect(handleSearchProducts).not.toHaveBeenCalled();
+    const answer = await correct(original.content);
+    expect(answer.headers.get('x-baci-chat-catalog')).toBe('checked');
+    expect(handleSearchProducts).toHaveBeenCalledWith(
+      { query, maxPrice: 400000 },
+      expect.objectContaining({ merchantId: mockTenant?.merchantId }),
+      expect.any(AbortSignal)
     );
-    expect(await response.text()).toMatch(/budget|limit|NGN/i);
     expect(generateText).not.toHaveBeenCalled();
   });
   it('retains the human route for a general store during a private worker outage', async () => {

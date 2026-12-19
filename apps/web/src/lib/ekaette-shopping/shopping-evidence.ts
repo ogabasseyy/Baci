@@ -4,7 +4,6 @@ import {
   hasCatalogProductCue,
   resolveCatalogCategory,
 } from '@/app/api/chat/fast-catalog-language';
-import { getFastCatalogBudgetCues } from '@/app/api/chat/get-fast-catalog-budget-cues';
 import { getOgabasseyComparisonOptions } from '@/app/api/chat/get-ogabassey-comparison-options';
 import { merchantLookupSubject } from '@/app/api/chat/get-phone-lookup-subject';
 import { COMPARISON_REQUEST } from '@/app/api/chat/get-referenced-phone-comparison-clauses';
@@ -162,9 +161,11 @@ function collectEvidence(
   // A semantic topic is never evidence of what a number measures.
   // Only the catalogue expression immediately owning the currency span,
   // or a standalone answer to a pending question, can disclose a limit.
-  const cues = amount ? getFastCatalogBudgetCues(text).cues : [];
+  const limit = analyzeFastCatalogBudget(text, currency);
   const prefix =
-    cues.length === 1 ? text.slice(0, cues[0].start).trim() : undefined;
+    amount && limit.priceStart !== undefined
+      ? text.slice(0, limit.priceStart).trim()
+      : undefined;
   // The merchant's local search can own a price span even when the
   // device connector has no identifier for the requested item.
   const merchantSubject =
@@ -195,7 +196,6 @@ function collectEvidence(
     Array.from(
       new Intl.Segmenter('en', { granularity: 'sentence' }).segment(text)
     ).length === 1;
-  const limit = analyzeFastCatalogBudget(text, currency);
   // A reference binds to the saved merchant-currency ceiling, independently
   // of coaching. An unresolved replacement never revives an old amount.
   const inherited =
@@ -251,10 +251,16 @@ function collectEvidence(
         })
       : undefined;
   const attached = parsePhoneOptions(input, true);
+  // The active decision can own a connector-recognized correction before
+  // the shopper picks a model. Do not claim arbitrary free-standing names.
+  const correction =
+    !!prior?.coaching &&
+    (!!attached.cleared?.length ||
+      (attached.conditions.length > 0 && optionTerms(input)));
   const options =
     unresolved || selections
       ? emptyOptions()
-      : spans.length || saved || (prior?.coaching && attached.cleared?.length)
+      : spans.length || saved || correction
         ? validatedOptions(attached)
         : categoryOptions(input);
   const rejected = options === null || selections?.includes(null);

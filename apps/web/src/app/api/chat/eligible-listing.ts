@@ -1,0 +1,43 @@
+import { requiresProductSelection } from '@baci/shared/lib';
+import type { ChatProductResult } from '@/ai/chat-product-result';
+import { hasAccessorySignal } from './fast-catalog-language';
+import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
+import {
+  type CatalogBudgetLimit,
+  isProductWithinBudget,
+} from './ogabassey-catalog-agent-budget';
+import { parsePhoneOptions } from './ogabassey-phone-options';
+
+// Apply exactly the same catalogue facts to direct merchant recovery,
+// tool results and product cards. Never turn a parent into a verified SKU.
+export function eligibleListing(options: {
+  limit?: CatalogBudgetLimit;
+  models?: string[];
+  selection?: { storage: number[]; colors: string[]; conditions: string[] };
+}) {
+  const selected = options.selection;
+  const models = options.models ?? [];
+  return (item: ChatProductResult) => {
+    if (!isProductWithinBudget(item.price, options.limit)) return false;
+    if (models.length) {
+      const matches = matchOgabasseyPhoneModels(item.name);
+      if (
+        matches.length !== 1 ||
+        !models.includes(matches[0].model) ||
+        hasAccessorySignal(item.name)
+      )
+        return false;
+    }
+    if (!selected) return true;
+    if (requiresProductSelection(item)) return false;
+    const facts = parsePhoneOptions(item.name);
+    return (
+      (!selected.colors.length ||
+        selected.colors.some((color) => facts.colors.includes(color))) &&
+      (!selected.storage.length ||
+        selected.storage.some((gb) => facts.storage.includes(gb))) &&
+      (!selected.conditions.length ||
+        (!!item.condition && selected.conditions.includes(item.condition)))
+    );
+  };
+}

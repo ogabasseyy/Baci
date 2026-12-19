@@ -436,3 +436,32 @@ it('binds an explicit spending reply to its open question and leaves unrelated m
   ])
     expect(shoppingBrief(text, 'NGN', undefined, state).budget).toBeUndefined();
 });
+
+it('binds a price span independently of a Max model suffix', () => {
+  const brief = shoppingBrief(
+    'How much is the iPhone 13 Pro Max under ₦500,000?',
+    'NGN',
+    { action: 'price', subject: null, priority: null }
+  );
+  expect(brief.models).toEqual(['iphone 13 pro max']);
+  expect(brief.budget).toMatchObject({ amount: 500000, exclusive: true });
+});
+it.each([
+  ['Brand new please.', 'new'],
+  ['Pre-owned please.', 'used'],
+  ['Open box please.', 'open_box'],
+])('attaches a standalone condition correction when coaching: %s', (text, condition) => {
+  const prior = {
+    version: 1 as const,
+    budget: null,
+    targets: [],
+    coaching: {
+      priority: 'camera' as const,
+      missingDecisionInput: 'candidates' as const,
+      requirements: { conditions: ['used' as const] },
+    },
+  };
+  expect(
+    shoppingBrief(text, 'NGN', undefined, prior).options.conditions
+  ).toEqual([condition]);
+});

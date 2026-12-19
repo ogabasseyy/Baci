@@ -1,3 +1,4 @@
+import { merchantLookupSubject } from './get-phone-lookup-subject';
 /**
  * Agentic Chat API Route
  *
@@ -61,7 +62,7 @@ import {
   withPrivateInterpretation,
 } from '@/lib/ekaette-shopping/private-interpretation';
 import { turnBoundary } from '@/lib/ekaette-shopping/public-shopping-scope';
-import { serviceNotice } from '@/lib/ekaette-shopping/shopping-checkpoint';
+import { turnReceipt } from '@/lib/ekaette-shopping/shopping-checkpoint';
 import {
   advisoryQuestion,
   isCatalogueSelection,
@@ -73,7 +74,10 @@ import { agenticChatRequestSchema } from '@/schemas/agentic-chat-request';
 import { storefrontAgentUiContract } from '@/schemas/storefront-agent-ui-contract';
 import { catalogOnlyResponse } from './catalog-only-response';
 import { isBusinessFactRequest } from './fast-catalog-language';
-import { recoverMerchantLookup } from './recover-merchant-lookup';
+import {
+  pendingMerchantLookup,
+  recoverMerchantLookup,
+} from './recover-merchant-lookup';
 
 export const maxDuration = 120; // VPS-hosted Gemma can be slower on cold starts
 
@@ -170,7 +174,10 @@ async function respondToTurn(req: Request) {
       );
     }
 
-    const terminal = serviceNotice(tenant.merchantId);
+    const lookup = pendingMerchantLookup(tenant);
+    const resumed = await lookup.resume(req, sanitizedMessages);
+    if (resumed) return resumed;
+    const terminal = turnReceipt(tenant.merchantId, 'service');
     const previous = sanitizedMessages.at(-2);
     const current = sanitizedMessages.at(-1);
     const completed =
@@ -316,11 +323,22 @@ async function respondToTurn(req: Request) {
     }
 
     if (brief.requiresBudgetClarification) {
+      const prompt = budgetClarification(tenant.currencyCode);
+      const pending =
+        boundary === 'conversation' &&
+        latest?.role === 'user' &&
+        (brief.models.length === 1 ||
+          brief.action === 'price' ||
+          brief.action === 'stock' ||
+          !!merchantLookupSubject(latest.content, tenant.currencyCode))
+          ? await lookup.issue(latest.content, prompt)
+          : undefined;
       return withChatTenantHeader(
         await negotiateChatAgentUiResponse(
           req,
-          new Response(budgetClarification(tenant.currencyCode), {
+          new Response(prompt, {
             headers: {
+              ...(pending ? { 'x-baci-shopping-state': pending } : {}),
               'Content-Type': 'text/plain; charset=utf-8',
               'Cache-Control': 'no-store',
             },

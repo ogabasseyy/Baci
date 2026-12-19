@@ -23,6 +23,7 @@ import {
   shouldHideKlumpPaymentMethod,
 } from '@/lib/klump-checkout';
 import type { WalletSelection } from '@/lib/wallet-payment-helpers';
+import { trackCheckoutPaymentMethodSelected } from '@/services/analytics';
 import type { useCartStore } from '@/stores/cart-store';
 import { useNativeSharedCartStore } from '@/stores/native-shared-cart-store';
 import { computeCheckoutDisplayAndKlumpGateTotals } from './checkout-store-credit';
@@ -133,6 +134,7 @@ export function useCheckoutPaymentController({
   };
   const transferMode = useTransferModeAtSelection(setSelectedPaymentState);
   const handleSelectPaymentMethod = (method: PaymentMethodType) => {
+    trackCheckoutPaymentMethodSelected(method);
     transferMode.capture(method, walletFundedBankTransferOptionEnabled);
     setSelectedPaymentState(method);
     setPaymentTab(getPaymentTabForMethod(method));

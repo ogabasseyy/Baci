@@ -130,6 +130,7 @@ it('opens over checkout, preserves fields on close/reopen, and reports interrupt
   );
   expect(capture.mock.calls.map(([event]) => event)).toEqual([
     'oxygen_application_opened',
+    'payment_started',
     'oxygen_application_closed',
     'oxygen_application_opened',
   ]);

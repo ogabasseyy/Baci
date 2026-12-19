@@ -1,5 +1,6 @@
 'use client';
-import { type RefObject, useEffect } from 'react';
+import { type RefObject, useEffect, useRef } from 'react';
+import { captureBnplPaymentStarted } from '@/components/storefront/ogabassey/pages/checkout/capture-bnpl-payment-started';
 import {
   type OxygenJourneyStage,
   trackOxygenJourney,
@@ -20,12 +21,18 @@ export function useOxygenDialogLifecycle({
   orderId: string;
   stage: RefObject<OxygenJourneyStage>;
 }) {
+  const startedOrder = useRef<string | null>(null);
   useEffect(() => {
     if (!open || embedded) return;
     dialog.current?.showModal();
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     trackOxygenJourney('opened', orderId, stage.current);
+    // Reopening the same dialog continues the existing financing application.
+    if (startedOrder.current !== orderId) {
+      startedOrder.current = orderId;
+      captureBnplPaymentStarted({ orderId, paymentMethod: 'oxygen' });
+    }
     const leave = () => trackOxygenJourney('page_left', orderId, stage.current);
     window.addEventListener('pagehide', leave);
     return () => {

@@ -45,7 +45,12 @@ export function CheckoutDeliveryStep({
       title="Delivery Method"
     >
       <DeliveryAddressFields {...addressFields} />
-      {deliveryOptions && <DeliveryOptions {...deliveryOptions} />}
+      {deliveryOptions && (
+        <DeliveryOptions
+          {...deliveryOptions}
+          door={{ ...deliveryOptions.door, active }}
+        />
+      )}
       <div className="pt-2">
         {!isDeliveryValid && (
           <p

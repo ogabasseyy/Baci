@@ -1,3 +1,4 @@
+import { trackCheckoutProgress } from '@/lib/posthog/checkout-progress';
 import { loadNigeriaRecoveryPin } from '@/lib/shipping/load-nigeria-recovery-pin';
 import { normalizeShippingQuoteResponse } from '@/lib/shipping/quote-response';
 import {
@@ -32,10 +33,7 @@ interface QuoteReceiver {
   country: string;
   /** Merchant-country ISO code (e.g. 'NG', 'IN'), drives country-aware merchant zone matching. */
   countryCode: string;
-  /**
-   * Catalog subtotal (merchant-currency major units) forwarded as `cart_subtotal`
-   * so the route can evaluate free-over/price-tier merchant rate conditions.
-   */
+  /** Merchant-currency subtotal used for free and price-tier shipping rates. */
   cartSubtotal: number;
 }
 
@@ -121,15 +119,14 @@ export async function loadCheckoutShippingQuotes(
     abortController.abort();
   }, CHECKOUT_QUOTE_TIMEOUT_MS);
 
-  // Drop the prior selection as soon as cart/address economics change so
-  // checkout cannot submit a stale quote while the replacement fetch is in
-  // flight. Preferred IDs stay on `state` for post-response restoration.
+  // Clear stale prices during refresh. Preferred IDs remain available for restoration.
   if (requestKeyChanged) {
     state.setSelectedQuoteId('');
     state.setSelectedProviderRateId?.('');
   }
 
   state.setIsLoadingQuotes(true);
+  trackCheckoutProgress('quote_requested');
 
   try {
     let merchantRatesOnly = requestReceiver.merchantRatesOnly;
@@ -221,6 +218,7 @@ export async function loadCheckoutShippingQuotes(
       const data: unknown = await response.json();
       if (!isLatestRequest()) return;
       const { quotes } = normalizeShippingQuoteResponse(data);
+      trackCheckoutProgress(quotes.length ? 'quote_received' : 'quote_empty');
       state.setShippingQuotes(quotes);
       state.setResolvedQuoteRequestKey(requestKey);
       const preferredQuote = findQuoteByStableIdentity(quotes, {
@@ -261,8 +259,11 @@ export async function loadCheckoutShippingQuotes(
         }
       }
     } else {
-      console.warn('Failed to fetch quotes:', await response.text());
-      if (isLatestRequest()) clearQuotes(state);
+      console.warn('Failed to fetch quotes:', response.status);
+      if (isLatestRequest()) {
+        trackCheckoutProgress('quote_failed', { reason: 'http' });
+        clearQuotes(state);
+      }
     }
   } catch (error) {
     const isAbortError =
@@ -275,7 +276,12 @@ export async function loadCheckoutShippingQuotes(
     } else {
       console.error('Error fetching shipping quotes:', error);
     }
-    if (isLatestRequest()) clearQuotes(state);
+    if (isLatestRequest()) {
+      trackCheckoutProgress('quote_failed', {
+        reason: didTimeout ? 'timeout' : 'request',
+      });
+      clearQuotes(state);
+    }
   } finally {
     clearTimeout(timeoutId);
     if (state.activeAbortController.current === abortController) {

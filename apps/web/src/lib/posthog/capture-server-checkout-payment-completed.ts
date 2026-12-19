@@ -213,6 +213,8 @@ export async function captureServerCheckoutPaymentCompleted(
       $insert_id: insertId,
       app_surface: isMobileApp ? 'mobile-storefront' : 'web',
       capture_source: 'server',
+      // Keep the legacy normalized status and expose which verified state triggered it.
+      verified_payment_status: input.paymentStatus?.trim().toLowerCase(),
       merchant_id: merchantId,
     };
 

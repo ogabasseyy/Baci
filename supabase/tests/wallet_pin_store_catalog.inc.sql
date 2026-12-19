@@ -166,13 +166,13 @@ BEGIN
 
   -- The purpose domain: the three spend surfaces plus the goal funding,
   -- cancel and complete purposes added by 20261103044600, and the PiggyVest
-  -- wallet payment purpose added by 20261112161500.
+  -- wallet payment (20261112161500) and bank refund (20261217150100) purposes.
   PERFORM pg_temp.wp_assert(
     (SELECT pg_catalog.array_agg(purpose ORDER BY purpose)
        FROM wallet_pin_private.proof_purposes)
-      = ARRAY['checkout', 'goal_cancel', 'goal_complete', 'goal_fund', 'imei', 'vtu',
-              'wallet_pay'],
-    'proof purposes are checkout, goal_cancel, goal_complete, goal_fund, imei, vtu and wallet_pay'
+      = ARRAY['bank_refund', 'checkout', 'goal_cancel', 'goal_complete',
+              'goal_fund', 'imei', 'vtu', 'wallet_pay'],
+    'proof purposes are bank_refund, checkout, goal_cancel, goal_complete, goal_fund, imei, vtu and wallet_pay'
   );
 
   -- A PIN row records the account that set it, as a foreign key with an

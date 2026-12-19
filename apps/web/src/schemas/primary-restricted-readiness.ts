@@ -41,7 +41,9 @@ const role = roleAttributes.extend({
   schemaUsage: z.boolean(),
   directTableAccess: z.boolean(),
   publicFunctionExecution: z.boolean(),
-  executableFunctions: z.array(z.string().min(1).max(200)).max(20),
+  // Accept the 23 onboarding functions plus one unexpected signature so
+  // the exact role check can report an excess grant against that role.
+  executableFunctions: z.array(z.string().min(1).max(200)).max(24),
   databaseName: database.name,
   databaseHost: database.host,
   databasePort: database.port,

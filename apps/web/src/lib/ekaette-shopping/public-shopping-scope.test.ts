@@ -1,11 +1,21 @@
 import { expect, it } from 'vitest';
-import { decisionGuidance } from './decision-guidance';
 import { publicShoppingScope } from './public-shopping-scope';
+import { shoppingProvider } from './shopping-provider';
 
+function interpreted(...args: Parameters<typeof publicShoppingScope>) {
+  return shoppingProvider.run(() => {
+    shoppingProvider.setAdvice({
+      action: 'recommend',
+      priority: 'camera',
+      subject: null,
+    });
+    return publicShoppingScope(...args);
+  });
+}
 const user = (content: string) => ({ role: 'user' as const, content });
 it('requires a public product reference and checks every preceding user turn', () => {
   const product = user('Compare the iPhone 13 and iPhone 12 for photos');
-  expect(publicShoppingScope([product])).toBe(true);
+  expect(interpreted([product])).toBe(true);
   expect(publicShoppingScope([user('My address is private'), product])).toBe(
     false
   );
@@ -22,19 +32,13 @@ it('respects admitted public uses across the entire discussion without allowing 
   const second = user(
     'What’s new in the iPhone 13 camera compared with the iPhone 12?'
   );
-  expect(publicShoppingScope([first])).toBe(true);
+  expect(interpreted([first])).toBe(true);
   expect(
-    publicShoppingScope([
-      first,
-      second,
-      user('How much is the one you recommended?'),
-    ])
+    interpreted([first, second, user('How much is the one you recommended?')])
   ).toBe(true);
   expect(publicShoppingScope([user('iPhone 13 for max white')])).toBe(false);
   expect(publicShoppingScope([user('iPhone 13 for Will Green')])).toBe(false);
-  expect(publicShoppingScope([user('Show phones for recording videos')])).toBe(
-    true
-  );
+  expect(interpreted([user('Show phones for recording videos')])).toBe(true);
 });
 
 it.each([
@@ -48,7 +52,7 @@ it.each([
   'I dey shoot skits outside all day, which phone go last?',
   'A laptop for rendering architectural walkthroughs?',
 ])('screens shopping context independently of vocabulary: %s', (text) => {
-  expect(publicShoppingScope([user(text)])).toBe(true);
+  expect(interpreted([user(text)])).toBe(true);
 });
 it.each([
   'My address is Fleet Street',
@@ -83,7 +87,7 @@ it.each([
   );
   expect(publicShoppingScope([user(content), product])).toBe(false);
 });
-it('accepts a budget-only response after a scoped buying question', () => {
+it('rejects a client assertion of a pending budget without a server receipt', () => {
   expect(
     publicShoppingScope([user('₦400k')], {
       version: 1,
@@ -95,7 +99,7 @@ it('accepts a budget-only response after a scoped buying question', () => {
         missingDecisionInput: 'budget',
       },
     })
-  ).toBe(true);
+  ).toBe(false);
 });
 
 it('excludes payments and opaque checkpoint values even during coaching', () => {
@@ -154,7 +158,7 @@ it('requires the corresponding shopping question for money in a transcript', () 
         coaching: { priority: null, missingDecisionInput: 'candidates' },
       }
     )
-  ).toBe(true);
+  ).toBe(false);
 });
 it('excludes amounts with a suffix after a deposit question', () => {
   expect(
@@ -173,26 +177,13 @@ it('excludes amounts with a suffix after a deposit question', () => {
   ).toBe(false);
 });
 
-it('recognizes the actual rendered battery question across the transcript', () => {
-  const guidance = decisionGuidance(
-    { intent: 'clarify', targets: [], priority: 'battery', budget: null },
-    'budget'
-  );
+it('does not infer a budget slot from copied prompts', () => {
   expect(
-    publicShoppingScope(
-      [
-        user('Which phone has good battery life?'),
-        { role: 'assistant', content: guidance },
-        user('₦400k'),
-      ],
-      {
-        version: 1,
-        targets: [],
-        budget: null,
-        coaching: { priority: 'battery', missingDecisionInput: 'budget' },
-      }
-    )
-  ).toBe(true);
+    publicShoppingScope([
+      { role: 'assistant', content: 'How much would you like to spend?' },
+      user('₦400k'),
+    ])
+  ).toBe(false);
 });
 it('does not forward answers to contact prompts', () => {
   expect(

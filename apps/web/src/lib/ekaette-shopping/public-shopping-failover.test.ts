@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { planShoppingTurn } from './plan-shopping-turn';
+import { planShoppingTurn as plan } from './plan-shopping-turn';
+import { shoppingProvider } from './shopping-provider';
 
 const generate = vi.hoisted(() => vi.fn());
 vi.mock('@/ai/generate-object-with-chain', () => ({
@@ -107,3 +108,14 @@ it('accepts a complete structured decision from standby without a third call', a
   expect(answer).toEqual(clarify);
   expect(generate).toHaveBeenCalledTimes(2);
 });
+
+function planShoppingTurn(input: Parameters<typeof plan>[0]) {
+  return shoppingProvider.run(() => {
+    shoppingProvider.setAdvice({
+      action: 'recommend',
+      priority: 'camera',
+      subject: null,
+    });
+    return plan(input);
+  });
+}

@@ -1,7 +1,3 @@
-import { expandVerifiedFamily } from '@/lib/ekaette-shopping/verifies-family-suffix';
-import { hasCatalogProductCue } from './fast-catalog-language';
-import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
-
 // Data minimisation for the initial phone pilot. This set controls which
 // vocabulary may leave Baci. Common words can still be names. It never selects an SKU, intent or response.
 // Other language stays with Baci's full conversational assistant.
@@ -40,7 +36,7 @@ const catalogueNames = new Set(
 );
 // This check concerns ambiguous product names only. The recovery
 // path already validates numeric context and never uses pilot vocabulary.
-export function isUnambiguousProductText(text: string) {
+function isUnambiguousProductText(text: string) {
   // Exempt known brand pairs, never a lone brand next to an unknown
   // capitalised word. Lookahead checks overlapping pairs in longer names.
   // Protect recognised model phrases as a unit before checking for names.
@@ -113,87 +109,5 @@ export function isPublicShoppingText(
       additional?.has(token) ||
       number.test(token) ||
       (galaxy && galaxyModel.test(token))
-  );
-}
-
-// Disclosure only. An unfamiliar word no longer rejects an entire turn.
-// Only the model decides what to do with the resulting conversation.
-const recoveryTerms = new Set(
-  `
-sizes size capacities finishes colours configurations chosen variants availability
-compare compared comparing comparison comparisons recommend recommendation recommended tradeoffs decide deciding
-family dad mum parent everyday kids school pictures taking shooting monochrome
-photography pictures photos videos record recording edit editing locally local
-offline cloud files lots lot games game play long sessions storage camera display
-cheaper cheapest savings borrow borrowing credit today alternatives save saving
-aside money put shopping before after spend limit per less than needs help works
-worth unboxed sealed secondhand look watch for same still care matters down
-remaining within pay afford enough changed dropped prefer only later take well
-dey make abeg fit wan wey na be small
-two three both either neither vs suggest suggesting suggested choosing torn between
-life lasting lasts endurance charges charging charged daily routine commute charger electricity
-priority priorities tradeoff tradeoffs prefer preferred work workload travel trips days shifts
-filming skits outdoors outdoor outside indoors lighting low light moving motion children
-portraits zoom recording record shoot heat warm hot reliable power drains cooler brightness
-render rendering graphics architecture architectural walkthroughs sustained processing cooling
-off grid field journalist editing heavy multitasking apps use uses everyday current switch
-memory expandable microsd support update upgrades upgrade features compatible compatibility
-fast speed reliable smooth lag longer need want why instead keep exclude except avoid
-cannot hardly barely unlikely unsuitable unacceptable unable refuse refuse dislike hate reject never neither nor water resistance resistant waterproof dust splash proof ip68 ip67 5g 4g 3g lte wifi bluetooth nfc wireless stereo speakers audio sound brightness sunlight updates operating system software network coverage connectivity fingerprint face unlock sensor processor speed lag thermal refresh rate resolution panel oled amoled lcd hz durability drop drops scratches repairs repairability resale warranty accessories headphone jack night mode stabilization wide angle ultrawide telephoto optical portrait exposure shutter macro blur sharp detail focus calls music video editing streaming movies creator creation creator school classes notes study reading drawing design compact big large weight slim thin lightweight small power bank fast charging wired reverse support longevity years value reliability reliable repair spare parts hundred thousand million least most minimum maximum min max below above between within over strictly equal exactly around about roughly lower higher smaller larger more fewer less than only even plus including inclusive exclusive greater exceed up beyond anything but excluding not never without no don't doesn't can't shouldn't won't i'm I'd i'll what’s that's same
-pick earlier original former latter first last recommendation recommended useful difference
-`
-    .toLowerCase()
-    .replace(/[’‘]/gu, "'")
-    .trim()
-    .split(/\s+/u)
-);
-// Opaque, unbound attributes can introduce identifiers in later messages.
-// Decide ownership across the exchange before projecting any one answer.
-export function hasUnboundAttribute(text: string) {
-  return text.split(/(?<=[?!;]|\.(?!\d))\s*|\n+/u).some((statement) => {
-    const projection = projectTokens(statement);
-    // Never combine an unknown label and an unbound public value, even
-    // when the value is a real product option. Fully masked metadata
-    // contributes no eligible value.
-    return (
-      projection.includes('…') &&
-      /[\p{L}\p{N}]/u.test(projection) &&
-      !hasCatalogProductCue(statement) &&
-      !/\b(?:colou?rs?|storage|condition|capacity)\b/iu.test(statement) &&
-      !matchOgabasseyPhoneModels(statement).length
-    );
-  });
-}
-export function publicQuestionProjection(question: string) {
-  if (hasUnboundAttribute(question)) return '…';
-  return projectTokens(question);
-}
-export function localConfigurationEvidence(question: string) {
-  return projectTokens(question).replace(/\b\d+\b(?!\s*(?:gb|tb)\b)/giu, ' ');
-}
-function projectTokens(question: string) {
-  // Numeric tokens require their own provenance. A plausible capacity or
-  // model number alone is never evidence of a product attribute.
-  const normalized = expandVerifiedFamily(question).replace(/[’‘]/gu, "'");
-  const models = matchOgabasseyPhoneModels(normalized);
-  return normalized.replace(
-    /(\b\d{1,8}(?:\.\d{1,2})?\s+(?:naira|ngn)\b|(?:₦|\bNGN)\s*(?:\d{1,6}(?:\.\d{1,2})?[km]|\d{1,3}(?:,\d{3}){1,2}|\d{5,8})\b|\b\d{1,6}(?:\.\d{1,2})?(?:[km]|\s+(?:thousand|million)(?: naira)?)\b|\b\d{1,3}(?:,\d{3}){1,2}\b)|[\p{L}\p{N}]+(?:['’][\p{L}]+)?/giu,
-    (part, amount: string | undefined, offset: number) => {
-      if (amount) return part;
-      const word = part.toLowerCase();
-      if (word.endsWith("n't") && !recoveryTerms.has(word)) return 'not';
-      return publicWords.has(word) ||
-        recoveryTerms.has(word) ||
-        (number.test(word) &&
-          (/^\d+(?:gb|tb)$/u.test(word) ||
-            /^\s*(?:gb|tb)\b/iu.test(
-              normalized.slice(offset + part.length)
-            ))) ||
-        models.some(
-          (model) => offset >= model.start && offset + part.length <= model.end
-        )
-        ? part
-        : '…';
-    }
   );
 }

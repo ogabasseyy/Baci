@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { planShoppingTurn } from './plan-shopping-turn';
+import { shoppingProvider as providers } from './shopping-provider';
 
 const run = vi.hoisted(() => vi.fn());
 vi.mock('@/ai/generate-object-with-chain', () => ({
@@ -12,7 +13,7 @@ it('keeps assistant context only in the primary prompt during public recovery', 
   run.mockResolvedValue({
     object: { intent: 'other', priority: null, targets: [], budget: null },
   });
-  await planShoppingTurn({
+  await interpreted({
     currency: 'NGN',
     messages: [
       { role: 'user', content: 'Show me the iPhone 13' },
@@ -42,7 +43,7 @@ it('never serializes financing choices for a later public question', async () =>
   run.mockResolvedValue({
     object: { intent: 'other', priority: null, targets: [], budget: null },
   });
-  await planShoppingTurn({
+  await interpreted({
     currency: 'NGN',
     messages: [{ role: 'user', content: 'Show me an iPhone 13' }],
     prior: {
@@ -108,7 +109,7 @@ it('supplies a Google-compatible structured output contract only on recovery', a
   run.mockResolvedValue({
     object: { intent: 'other', priority: null, targets: [], budget: null },
   });
-  await planShoppingTurn({
+  await interpreted({
     currency: 'NGN',
     messages: [{ role: 'user', content: 'Show me an iPhone 13' }],
     timeoutMs: 4800,
@@ -128,7 +129,7 @@ it('gives public recovery an addressable assistant pick without assistant prose 
   run.mockResolvedValue({
     object: { intent: 'other', targets: [], priority: null, budget: null },
   });
-  await planShoppingTurn({
+  await interpreted({
     currency: 'NGN',
     messages: [
       {
@@ -177,7 +178,7 @@ it('supplies the initial candidate contract before there is a recommendation to 
   run.mockResolvedValue({
     object: { intent: 'other', targets: [], priority: null, budget: null },
   });
-  await planShoppingTurn({
+  await interpreted({
     currency: 'NGN',
     messages: [
       {
@@ -272,7 +273,7 @@ it('excludes unknown identifiers from public prompts while retaining the shoppin
       budget: null,
     },
   });
-  await planShoppingTurn({
+  await interpreted({
     currency: 'NGN',
     messages: [
       {
@@ -286,15 +287,12 @@ it('excludes unknown identifiers from public prompts while retaining the shoppin
   const opts = run.mock.lastCall?.[0];
   expect(opts.promptForProvider('openai:test')).toContain('UnlistedAlias');
   const question = JSON.parse(opts.promptForProvider('google:test')).question;
-  expect(question).toContain('comparing two phones for battery life');
-  expect(question).not.toContain('UnlistedAlias');
+  expect(question).toMatchObject({ action: 'recommend', priority: 'battery' });
   for (const provider of ['google:test', 'qwen:test']) {
     const prompt = opts.promptForProvider(provider);
-    expect(prompt).not.toContain('4922');
-    expect(prompt).toContain("don't want a used iPhone");
+    expect(prompt).not.toMatch(/4922|UnlistedAlias|I don/);
   }
 });
-
 it('screens the complete conversation for fragmented contact numbers', async () => {
   vi.stubEnv('OPENAI_API_KEY', 'fake');
   vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
@@ -329,7 +327,7 @@ it.each([
       budget: { currency: 'NGN', amount: 400000, exclusive: true },
     },
   });
-  const result = await planShoppingTurn({
+  const result = await interpreted({
     currency: 'NGN',
     messages: [
       {
@@ -339,15 +337,16 @@ it.each([
     ],
     timeoutMs: 4000,
   });
-  expect(run.mock.lastCall?.[0].promptForProvider('google:test')).toContain(
-    amount
+  const prompt = JSON.parse(
+    run.mock.lastCall?.[0].promptForProvider('google:test')
   );
-  expect(run.mock.lastCall?.[0].promptForProvider('google:test')).toContain(
-    'at least 256GB'
-  );
-  expect(run.mock.lastCall?.[0].promptForProvider('google:test')).toContain(
-    'water resistance and 5G'
-  );
+  expect(prompt.verifiedBudget).toEqual({
+    amount: 400000,
+    currency: 'NGN',
+    exclusive: true,
+  });
+  expect(prompt.question.options.storage).toEqual([256]);
+  expect(prompt.turns).toEqual([]);
   expect(result?.missingDecisionInput).toBe('candidates');
 });
 
@@ -428,7 +427,7 @@ it('builds recovery requests only from current input and structured state', asyn
   run.mockResolvedValue({
     object: { intent: 'other', priority: null, targets: [], budget: null },
   });
-  await planShoppingTurn({
+  await interpreted({
     currency: 'NGN',
     messages: [
       { role: 'user', content: 'skits' },
@@ -470,10 +469,9 @@ it('uses one private decision across the model chain without the original wordin
   const { shoppingProvider } = await import('./shopping-provider');
   await shoppingProvider.run(async () => {
     shoppingProvider.setAdvice({
-      evidence: 'A long shift without electricity',
       priority: 'battery',
-      models: [],
-      capacities: [],
+      action: 'recommend',
+      subject: null,
     });
     await planShoppingTurn({
       currency: 'NGN',
@@ -490,8 +488,8 @@ it('uses one private decision across the model chain without the original wordin
   expect(opts.chain.map((p: { name: string }) => p.name)).toContain(
     'google:gemini-3.1-flash-lite'
   );
-  for (const provider of opts.chain) {
-    const prompt = opts.promptForProvider(provider.name);
+  for (const name of ['google:test', 'qwen:test']) {
+    const prompt = opts.promptForProvider(name);
     expect(prompt).toContain('battery');
     expect(prompt).not.toContain('Riverside');
   }
@@ -504,16 +502,13 @@ it('keeps both verified models in an abbreviated comparison on every provider', 
     object: { intent: 'other', targets: [], priority: null, budget: null },
   });
   const { shoppingProvider } = await import('./shopping-provider');
-  const { publicQuestionProjection } = await import(
-    '@/app/api/chat/is-public-shopping-text'
-  );
+
   const content = 'Compare iPhone 12 and 13 for battery life.';
   await shoppingProvider.run(async () => {
     shoppingProvider.setAdvice({
       priority: 'battery',
-      models: ['iphone 12'],
-      capacities: [],
-      evidence: publicQuestionProjection(content),
+      action: 'recommend',
+      subject: null,
     });
     await planShoppingTurn({
       currency: 'NGN',
@@ -522,10 +517,12 @@ it('keeps both verified models in an abbreviated comparison on every provider', 
     });
   });
   const opts = run.mock.lastCall?.[0];
-  for (const provider of opts.chain)
-    expect(opts.promptForProvider(provider.name)).toMatch(
-      /iphone 12 and iphone 13/i
-    );
+  expect(opts.promptForProvider('openai:test')).toContain(content);
+  for (const name of ['qwen:test', 'google:test'])
+    expect(JSON.parse(opts.promptForProvider(name)).question.models).toEqual([
+      'iphone 12',
+      'iphone 13',
+    ]);
 });
 it('distinguishes software workloads with the same suggested priority on the primary', async () => {
   vi.stubEnv('OPENAI_API_KEY', 'fake');
@@ -538,9 +535,8 @@ it('distinguishes software workloads with the same suggested priority on the pri
     await shoppingProvider.run(async () => {
       shoppingProvider.setAdvice({
         priority: 'performance',
-        models: [],
-        capacities: [],
-        evidence: 'I need a laptop for …',
+        action: 'recommend',
+        subject: null,
       });
       await planShoppingTurn({
         currency: 'NGN',
@@ -559,7 +555,7 @@ it('preserves a verified USD amount for both recovery models', async () => {
   run.mockClear().mockResolvedValue({
     object: { intent: 'other', targets: [], priority: null, budget: null },
   });
-  await planShoppingTurn({
+  await interpreted({
     currency: 'USD',
     messages: [
       { role: 'user', content: 'Which phone under USD 500 should I buy?' },
@@ -601,7 +597,7 @@ it('preserves shopping constraints around an unfamiliar workload for the recover
   run.mockClear().mockResolvedValue({
     object: { intent: 'other', targets: [], priority: null, budget: null },
   });
-  await planShoppingTurn({
+  await interpreted({
     currency: 'NGN',
     messages: [
       {
@@ -613,9 +609,9 @@ it('preserves shopping constraints around an unfamiliar workload for the recover
   });
   const opts = run.mock.lastCall?.[0];
   for (const provider of ['qwen:test', 'google:test'])
-    expect(JSON.parse(opts.promptForProvider(provider)).question).toContain(
-      'new blue phone'
-    );
+    expect(
+      JSON.parse(opts.promptForProvider(provider)).question.options
+    ).toMatchObject({ conditions: ['new'], colors: ['blue'] });
 });
 it('keeps the approved workload even if an earlier exchange was excluded from recovery', async () => {
   vi.stubEnv('OPENAI_API_KEY', 'fake');
@@ -627,9 +623,8 @@ it('keeps the approved workload even if an earlier exchange was excluded from re
   await shoppingProvider.run(async () => {
     shoppingProvider.setAdvice({
       priority: 'performance',
-      models: [],
-      capacities: [],
-      evidence: 'I need a laptop for …',
+      action: 'recommend',
+      subject: null,
     });
     await planShoppingTurn({
       currency: 'NGN',
@@ -646,3 +641,47 @@ it('keeps the approved workload even if an earlier exchange was excluded from re
     'AutoCAD'
   );
 });
+it('sends only a typed decision to recovery for a mixed turn even if the handle is a catalogue colour', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'fake');
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
+  run.mockClear().mockResolvedValue({
+    object: { intent: 'other', targets: [], priority: null, budget: null },
+  });
+  const { shoppingProvider } = await import('./shopping-provider');
+  await shoppingProvider.run(async () => {
+    shoppingProvider.setAdvice({
+      action: 'recommend',
+      subject: null,
+      priority: 'camera',
+    });
+    await planShoppingTurn({
+      currency: 'NGN',
+      messages: [
+        {
+          role: 'user',
+          content: "Which phone should I buy, my kik's midnight.",
+        },
+      ],
+      timeoutMs: 4800,
+    });
+  });
+  for (const provider of ['qwen:test', 'google:test']) {
+    const prompt = run.mock.lastCall?.[0].promptForProvider(provider);
+    expect(prompt).not.toMatch(/midnight|kik|Which phone/);
+    expect(JSON.parse(prompt).question).toMatchObject({
+      action: 'recommend',
+      priority: 'camera',
+    });
+  }
+});
+
+function interpreted(input: Parameters<typeof planShoppingTurn>[0]) {
+  return providers.run(() => {
+    providers.setAdvice({
+      action: 'recommend',
+      priority: 'battery',
+      subject: null,
+    });
+    return planShoppingTurn(input);
+  });
+}

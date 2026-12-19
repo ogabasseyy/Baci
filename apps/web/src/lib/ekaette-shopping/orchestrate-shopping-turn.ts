@@ -1,9 +1,7 @@
-import { hasCatalogProductCue } from '@/app/api/chat/fast-catalog-language';
+import { advanceCoaching } from './advance-coaching';
 import { executeShoppingAction } from './execute-shopping-action';
-import { safeShoppingConversation } from './public-shopping-scope';
 import { decisionCriteria } from './resolve-shopping-action';
-import { sameBudget } from './same-budget';
-import { identifiers } from './shopping-action-identifiers';
+import { decisionEvidence } from './shopping-evidence';
 import 'server-only';
 import { getSantaHolidayState } from '@baci/shared/lib/santa-holiday';
 import { isStorefrontShoppingAcknowledgement } from '@baci/shared/storefront';
@@ -13,7 +11,6 @@ import {
 } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { tryFastCatalogChat } from '@/app/api/chat/fast-catalog-flow';
 import type { FastCatalogReply } from '@/app/api/chat/fast-catalog-reply';
-import { localConfigurationEvidence } from '@/app/api/chat/is-public-shopping-text';
 import { resolveOgabasseyCommerceContext } from '@/app/api/chat/ogabassey-commerce-context';
 import { OGABASSEY_NEGOTIATION } from '@/app/api/chat/ogabassey-model-providers';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
@@ -21,13 +18,12 @@ import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { santaLetterPlan } from '@/schemas/santa-letter-plan';
 import { decisionGuidance } from './decision-guidance';
-import { discoveryChoices, withdrawRequirements } from './discovery-choices';
+import { discoveryChoices } from './discovery-choices';
 import { independentChoice } from './independent-choice';
 import { merchantJourney } from './merchant-journey';
 import { paymentPreference } from './payment-preference';
 import { pendingContact } from './pending-contact';
 import { phoneInspectionAdvice } from './phone-inspection-advice';
-import { verifiedBudget } from './read-shopping-amounts';
 import { recheckShoppingSelection } from './recheck-shopping-selection';
 import { requestShoppingDecision } from './request-shopping-decision';
 import { resolveFocusedPhone } from './resolve-focused-phone';
@@ -71,13 +67,25 @@ export async function orchestrateShoppingTurn(input: {
   const store = shoppingCheckpoint(tenant.merchantId, input.conversationId);
 
   const legacy = input.prior?.checkpoint ? undefined : input.prior;
+  const prompt =
+    exchange[0]?.role === 'assistant' ? exchange[0].content : undefined;
+  // Legacy preferences are not receipts for a question asked by this store.
+  const preferences = legacy?.coaching?.missingDecisionInput
+    ? {
+        ...legacy,
+        coaching: { ...legacy.coaching, missingDecisionInput: undefined },
+      }
+    : legacy;
   // Keep the checkout transcript isolated. Only a server snapshot scoped to
   // this storefront/conversation can carry product preferences across it.
   const saved = input.checkpoint
-    ? await store.read(input.checkpoint)
+    ? await store.read(
+        input.checkpoint,
+        exchange.length === (prompt === undefined ? 1 : 2) ? prompt : ''
+      )
     : isolated
       ? undefined
-      : legacy;
+      : preferences;
   if (signal.aborted) return null;
   const focused =
     !isolated &&
@@ -159,199 +167,22 @@ export async function orchestrateShoppingTurn(input: {
       plan.missingDecisionInput &&
       !plan.targets.length
     ) {
-      // A fresh, independent product request can start after a closed
-      // workflow. A continuation must retain its entire disclosure context.
-      const fresh =
-        isolated &&
-        !plan.continuesDecision &&
-        !prior &&
-        exchange[0]?.role === 'user' &&
-        hasCatalogProductCue(last.content);
-      if (!safeShoppingConversation(fresh ? [last] : exchange, prior, true)) {
-        // A withdrawal needs no permission to store new evidence. Never
-        // import new values or criteria from a restricted clarification.
-        if (plan.continuesDecision && prior?.coaching) {
-          const clear = plan.clearRequirements?.filter(
-            (axis) => !plan.requirements?.[axis]?.length
-          );
-          const confirmBudget =
-            !plan.clearBudget &&
-            plan.budget &&
-            !sameBudget(plan.budget, prior.budget);
-          const previous = prior.coaching;
-          const unresolved =
-            plan.unitHealth === 'requirement'
-              ? true
-              : plan.unverifiedRequirements;
-          const changedRequirement =
-            unresolved !== undefined &&
-            previous.unverifiedRequirements !== unresolved;
-          const unconfirmedAxes = (
-            ['storage', 'conditions', 'colors'] as const
-          ).filter((axis) => {
-            const values = plan.requirements?.[axis];
-            const saved = previous.requirements?.[axis];
-            return (
-              values?.length && JSON.stringify(values) !== JSON.stringify(saved)
-            );
-          });
-          if (
-            previous.missingDecisionInput !== plan.missingDecisionInput ||
-            changedRequirement ||
-            confirmBudget ||
-            plan.clearBudget ||
-            clear?.length ||
-            unconfirmedAxes.length
-          ) {
-            const coaching = withdrawRequirements(previous, [
-              ...(clear ?? []),
-              ...unconfirmedAxes,
-            ]);
-            if (changedRequirement)
-              coaching.unverifiedRequirements = unresolved;
-            if (unconfirmedAxes.length)
-              coaching.pendingAxes = [
-                ...new Set([
-                  ...(coaching.pendingAxes ?? []),
-                  ...unconfirmedAxes,
-                ]),
-              ];
-            const state: ShoppingState = {
-              ...prior,
-              budget: confirmBudget || plan.clearBudget ? null : prior.budget,
-              coaching: {
-                ...coaching,
-                missingDecisionInput: confirmBudget
-                  ? 'budget'
-                  : plan.missingDecisionInput,
-              },
-            };
-            return {
-              state,
-              checkpoint: await store.write(state),
-              reply: {
-                events: [],
-                text: decisionGuidance(
-                  plan,
-                  confirmBudget ? 'budget' : plan.missingDecisionInput
-                ),
-              },
-            };
-          }
-        }
-        return {
-          reply: {
-            events: [],
-            text: decisionGuidance(plan, plan.missingDecisionInput),
-          },
-          ...(await retainChoice()),
-        };
-      }
-      const previous = plan.continuesDecision ? prior?.coaching : undefined;
-      const asked = plan.requirements;
-      const retained = previous?.requirements;
-      const evidence = identifiers(
-        localConfigurationEvidence(last.content),
-        []
-      );
-      const requirements =
-        asked || plan.clearRequirements?.length
-          ? {
-              storage:
-                asked?.storage?.length &&
-                asked.storage.every(
-                  (size) =>
-                    evidence.size(size) ||
-                    (!previous?.pendingAxes?.includes('storage') &&
-                      retained?.storage?.includes(size))
-                )
-                  ? asked.storage
-                  : retained?.storage,
-              colors:
-                asked?.colors?.length &&
-                asked.colors.every(
-                  (color) =>
-                    evidence.finish(color) ||
-                    (!previous?.pendingAxes?.includes('colors') &&
-                      retained?.colors?.includes(color))
-                )
-                  ? asked.colors
-                  : retained?.colors,
-              conditions:
-                asked?.conditions?.length &&
-                asked.conditions.every(
-                  (condition) =>
-                    evidence.finish(condition.replace('_', ' ')) ||
-                    (!previous?.pendingAxes?.includes('conditions') &&
-                      retained?.conditions?.includes(condition))
-                )
-                  ? asked.conditions
-                  : retained?.conditions,
-            }
-          : retained;
-      const priorLimit = previous ? (prior?.budget ?? null) : null;
-      const confirmed = verifiedBudget(
+      const evidence = decisionEvidence(
         last.content,
         tenant.currencyCode,
-        prior?.coaching?.missingDecisionInput === 'budget'
+        prior
       );
-      const budget = plan.clearBudget
-        ? null
-        : !plan.budget
-          ? priorLimit
-          : plan.budget.currency !== tenant.currencyCode
-            ? null
-            : confirmed?.amount === plan.budget.amount
-              ? confirmed
-              : !confirmed && sameBudget(plan.budget, priorLimit)
-                ? priorLimit
-                : null;
-      const needsConfirmation = !plan.clearBudget && plan.budget && !budget;
-      const pendingAxes = new Set(previous?.pendingAxes);
-      for (const axis of ['storage', 'colors', 'conditions'] as const) {
-        if (!asked?.[axis]?.length) continue;
-        if (asked[axis] === requirements?.[axis]) pendingAxes.delete(axis);
-        else pendingAxes.add(axis);
-      }
-      for (const axis of plan.clearRequirements ?? []) {
-        if (asked?.[axis]?.length) continue;
-        if (requirements) delete requirements[axis];
-        pendingAxes.delete(axis);
-      }
-      const coaching = {
-        ...(pendingAxes.size ? { pendingAxes: [...pendingAxes] } : {}),
-        unverifiedRequirements:
-          plan.unitHealth === 'requirement' ||
-          (plan.unverifiedRequirements ??
-            previous?.unverifiedRequirements ??
-            false),
-        ...(requirements ? { requirements } : {}),
-        ...decisionCriteria(plan, prior),
-        missingDecisionInput: needsConfirmation
-          ? ('budget' as const)
-          : plan.missingDecisionInput === 'budget' && budget
-            ? plan.priority || previous?.priority
-              ? ('candidates' as const)
-              : ('priority' as const)
-            : plan.missingDecisionInput,
-      };
-      const state: ShoppingState = {
-        ...(previous && prior
-          ? prior
-          : { version: 1 as const, targets: [], journey: prior?.journey }),
-        budget,
-        coaching,
-      };
+      const { state, question, criteria } = advanceCoaching(
+        plan,
+        plan.missingDecisionInput,
+        prior,
+        evidence
+      );
+      const text = decisionGuidance({ ...plan, ...criteria }, question);
       return {
-        reply: {
-          events: [],
-          text: decisionGuidance(
-            { ...plan, ...coaching },
-            coaching.missingDecisionInput
-          ),
-        },
+        reply: { events: [], text },
         state,
-        checkpoint: await store.write(state),
+        checkpoint: await store.write(state, text),
       };
     }
     if (plan.intent === 'clarify' && prior?.journey && !prior.targets.length) {

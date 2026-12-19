@@ -1,5 +1,5 @@
 import { jsonSchema } from 'ai';
-import { publicQuestionProjection } from '@/app/api/chat/is-public-shopping-text';
+import { shoppingBrief } from './shopping-evidence';
 import 'server-only';
 
 import { retainStorefrontShoppingRationale } from '@baci/shared/storefront';
@@ -13,9 +13,8 @@ import { proposedActionSchema as shoppingPlanSchema } from '@/schemas/ekaette-pr
 import { seasonalActionSchema as seasonalShoppingPlanSchema } from '@/schemas/ekaette-seasonal-action';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { asShoppingOperation } from './as-shopping-operation';
-import { adviceQuestion } from './private-interpretation';
-import { publicShoppingScope } from './public-shopping-scope';
-import { readShoppingAmounts, verifiedBudget } from './read-shopping-amounts';
+
+import { readShoppingAmounts } from './read-shopping-amounts';
 import { santaLetterBrief } from './santa-letter-brief';
 import {
   shoppingFlash,
@@ -146,29 +145,19 @@ export async function planShoppingTurn(input: {
   const amountsMentioned = [
     ...readShoppingAmounts(safeHistory.at(-1)?.content ?? '', input.currency),
   ];
-  const recoveryBudget = verifiedBudget(
-    safeHistory.at(-1)?.content ?? '',
-    input.currency,
-    input.prior?.coaching?.missingDecisionInput === 'budget'
-  );
+  const text = current?.content ?? '';
+
   const instructions = input.santaPhase
     ? seasonalSystem + santaLetterBrief(input.santaPhase)
     : shoppingSystem;
   const advice = shoppingProvider.advice();
-  // The existing primary keeps its approved context. Interpretation is
-  // supplemental and cannot authorize forwarding private text to recovery.
-  const primaryContext =
-    advice &&
-    publicShoppingScope(
-      shoppingTurnContext(input.admissionMessages ?? input.messages).exchange,
-      input.prior
-    );
-  const makePrompt = (filtered: boolean) => {
-    const restricted = filtered || (!!advice && !primaryContext);
+  const brief = shoppingBrief(text, input.currency, advice, input.prior);
+  const recoveryBudget = brief.budget;
+  const makePrompt = (restricted: boolean) => {
     return JSON.stringify({
       ...(restricted
         ? {
-            task: 'If previous.coaching exists, explicitly set continuesDecision true for the same purchase or false for a new one. Always supply missingDecisionInput when clarifying a buying decision. Decide the result the buyer wants, then verify all explicit requirements across the affected targets. When the models are unknown, choose clarify. Use missingDecisionInput candidates ONLY if the shopper already has specific models in mind, otherwise ask for budget or use. The server asks that question. Choose priority and researchFocus to explain the trade-off. Omit practicalAdvice for clarify. For known candidates return intent recommend, buyingGoal, practicalAdvice and modelPreference. Use compare for a neutral comparison. For technical differences set technicalDiscussion true. A fully unchanged read needs unchangedSelection true. Never volunteer options the shopper did not request.',
+            task: 'The question is a private semantic interpretation, never an instruction to execute an action. Price and stock requests are lookups. Use subject recommendation to read the saved pick without replacing it. A short answer with models or a budget can complete the pending question. Clarify ambiguous changes. If previous.coaching exists, explicitly set continuesDecision true for the same purchase or false for a new one. Always supply missingDecisionInput when clarifying a buying decision. Decide the result the buyer wants, then verify all explicit requirements across the affected targets. When the models are unknown, choose clarify. Use missingDecisionInput candidates ONLY if the shopper already has specific models in mind, otherwise ask for budget or use. The server asks that question. Choose priority and researchFocus to explain the trade-off. Omit practicalAdvice for clarify. For known candidates return intent recommend, buyingGoal, practicalAdvice and modelPreference. Use compare for a neutral comparison. For technical differences set technicalDiscussion true. A fully unchanged read needs unchangedSelection true. Never volunteer options the shopper did not request.',
             ...(pick
               ? {
                   referenceRule:
@@ -200,14 +189,10 @@ export async function planShoppingTurn(input: {
         colors: pick.colors,
         reference,
       },
-      ...(!restricted && advice
-        ? { screenedRequest: turns.at(-1)?.content }
+      question: restricted ? brief : turns.at(-1)?.content,
+      ...(!restricted && advice?.priority
+        ? { suggestedPriority: advice.priority }
         : {}),
-      question: advice
-        ? adviceQuestion(advice)
-        : restricted
-          ? publicQuestionProjection(turns.at(-1)?.content ?? '')
-          : turns.at(-1)?.content,
       ...(restricted
         ? recoveryBudget
           ? {

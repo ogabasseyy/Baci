@@ -52,10 +52,9 @@ import {
 } from '@/env';
 import { resolveAgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { getCurrencyConfig } from '@/lib/currency';
-import {
-  privateAdvice,
-  withAdvice,
-} from '@/lib/ekaette-shopping/private-interpretation';
+import { privateAdvice } from '@/lib/ekaette-shopping/private-interpretation';
+import { canInterpret } from '@/lib/ekaette-shopping/public-shopping-scope';
+import { shoppingBrief } from '@/lib/ekaette-shopping/shopping-evidence';
 import { createLlmChatResponse } from '@/lib/llm-chat';
 import { sanitizeHtml } from '@/lib/sanitize';
 import { agenticChatRequestSchema } from '@/schemas/agentic-chat-request';
@@ -168,7 +167,22 @@ export async function POST(req: Request) {
       sanitizedMessages,
       req.signal
     );
-    const providerMessages = withAdvice(sanitizedMessages, advice);
+    // An outage must not switch a shopping request back to raw chat.
+    const providerMessages =
+      process.env.EKAETTE_PRIVATE_SIGNING_KEY && canInterpret(sanitizedMessages)
+        ? [
+            {
+              role: 'user' as const,
+              content: JSON.stringify(
+                shoppingBrief(
+                  sanitizedMessages.at(-1)?.content ?? '',
+                  tenant.currencyCode,
+                  advice
+                )
+              ),
+            },
+          ]
+        : sanitizedMessages;
     const shouldTryLlm = chatProvider === 'auto' || chatProvider === 'llm';
     const shouldTryOllama =
       chatProvider === 'auto' || chatProvider === 'ollama';

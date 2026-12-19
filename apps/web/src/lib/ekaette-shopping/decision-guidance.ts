@@ -44,25 +44,6 @@ const questions = {
   use: 'What will you use it for most often?',
   priority: 'What would you least want to compromise on?',
 };
-const renderedQuestions = new Set(
-  Object.values(questions).flatMap((q) => [
-    q,
-    ...Object.values(criteria).map((advice) => `${advice} ${q}`),
-  ])
-);
-export function isRenderedGuidance(content: string) {
-  return renderedQuestions.has(content.trim());
-}
-const budgetPrompts = new Set([
-  budgetQuestion,
-  ...Object.values(criteria).map((advice) => `${advice} ${budgetQuestion}`),
-]);
-// Only a budget prompt rendered by this component can authorise the
-// standalone amount that immediately follows it in the transcript.
-export function isRenderedBudgetPrompt(content: string) {
-  return budgetPrompts.has(content.trim());
-}
-
 // No products have been verified at this point. Only render the planner's
 // choice of comparison criterion and question, never a proposed product.
 export function decisionGuidance(

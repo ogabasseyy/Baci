@@ -302,6 +302,30 @@ describe('POST /api/chat', () => {
     generateTextWithChainMock.mockImplementation(generateRouteChainAttempt);
   });
 
+  it('keeps the current shopper message and history out of generic shopping recovery on interpreter outage', async () => {
+    vi.stubEnv('EKAETTE_PRIVATE_SIGNING_KEY', 'invalid-signing-key');
+    try {
+      chatProvider = 'gemini';
+      const response = await POST(
+        makeRequest({
+          messages: [
+            { role: 'user', content: 'Previous identity 4922' },
+            { role: 'assistant', content: 'Which product interests you?' },
+            {
+              role: 'user',
+              content: "Which phone should I buy, my kik's midnight.",
+            },
+          ],
+        })
+      );
+      expect(response.status).toBe(200);
+      expect(JSON.stringify(vi.mocked(generateText).mock.calls)).not.toMatch(
+        /midnight|4922/
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it('returns 429 when rate limited', async () => {
     // Arrange
     rateLimitAllowed = false;

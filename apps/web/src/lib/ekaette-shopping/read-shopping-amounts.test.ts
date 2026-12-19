@@ -68,3 +68,9 @@ it.each([
 ])('uses a currency prefix once in %s', (text) => {
   expect([...readShoppingAmounts(text, 'NGN')]).toEqual([500000]);
 });
+
+it('requires a pending budget slot for a standalone currency answer', async () => {
+  const { verifiedBudget } = await import('./read-shopping-amounts');
+  expect(verifiedBudget('₦400k', 'NGN')).toBeUndefined();
+  expect(verifiedBudget('₦400k', 'NGN', true)?.amount).toBe(400000);
+});

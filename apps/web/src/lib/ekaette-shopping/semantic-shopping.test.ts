@@ -520,14 +520,21 @@ it.each([
     continuesDecision: true,
     budget: { amount: amount ?? 400000, currency: 'NGN', exclusive: false },
   });
-  const result = await orchestrateShoppingTurn({
-    ...options(),
-    prior: {
+  const { shoppingCheckpoint } = await import('./shopping-checkpoint');
+  const checkpoint = await shoppingCheckpoint(
+    options().tenant.merchantId
+  ).write(
+    {
       version: 1,
       targets: [],
       budget: null,
       coaching: { priority: 'battery', missingDecisionInput: 'budget' },
     },
+    'How much would you like to spend?'
+  );
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    checkpoint,
     messages: [
       user('Which phone?'),
       { role: 'assistant', content: question },
@@ -789,7 +796,7 @@ it('marks replaced constraints pending when a restricted turn cannot save new va
         requirements: { storage: [256], colors: ['blue'] },
       },
     },
-    messages: [user('Actually I need 512GB 😊')],
+    messages: [user('Actually I need more space 😊')],
   });
   expect(result?.state?.coaching?.requirements?.storage).toBeUndefined();
   expect(result?.state?.coaching?.pendingAxes).toContain('storage');
@@ -812,7 +819,7 @@ it('remembers an unresolved new axis without persisting its private value', asyn
       targets: [],
       coaching: { priority: 'camera' },
     },
-    messages: [user('Actually I need 512GB 😊')],
+    messages: [user('Actually I need more space 😊')],
   });
   expect(result?.state?.coaching?.pendingAxes).toContain('storage');
   expect(result?.state?.coaching?.requirements?.storage).toBeUndefined();
@@ -951,7 +958,7 @@ it('binds a subsequent budget answer to the actual clarification', async () => {
       targets: [],
       coaching: { priority: 'camera', missingDecisionInput: 'candidates' },
     },
-    messages: [user('Actually I need 512GB 😊')],
+    messages: [user('Actually I need more space 😊')],
   });
   expect(result?.state?.coaching?.missingDecisionInput).toBe('budget');
 });
@@ -1006,7 +1013,7 @@ it('isolates contact values following an opaque statement', async () => {
 it.each([
   ['Which phone should I buy for vlogging? Blue only.'],
   ['Which phone should I buy for vlogging?', 'Blue only.'],
-])('keeps explicit corrections after workload descriptions %s', async (...values) => {
+])('keeps unbound corrections pending after workload descriptions %s', async (...values) => {
   mock.plan.mockResolvedValue({
     ...plan,
     targets: [],
@@ -1019,5 +1026,117 @@ it.each([
     ...options(),
     messages: values.map((content) => user(content)),
   });
-  expect(result?.state?.coaching?.requirements?.colors).toEqual(['blue']);
+  expect(result?.state?.coaching?.pendingAxes).toContain('colors');
+  expect(result?.state?.coaching?.requirements?.colors).toBeUndefined();
+});
+
+it.each([
+  'ogabassey',
+  'independent-store',
+])('binds the next amount to a first clarification in %s without carrying any free text', async (merchantSlug) => {
+  const request = options();
+  const tenant = {
+    ...request.tenant,
+    merchantSlug,
+    merchantId: crypto.randomUUID(),
+  };
+  const first = user('Which phone should I buy for filming? 😊');
+  mock.plan.mockResolvedValueOnce({
+    ...plan,
+    intent: 'clarify',
+    targets: [],
+    priority: 'camera',
+    missingDecisionInput: 'budget',
+    budget: null,
+  });
+  const result = await orchestrateShoppingTurn({
+    ...request,
+    tenant,
+    messages: [first],
+  });
+  expect(result?.reply.text).toContain('spend');
+  expect(result?.state?.coaching?.missingDecisionInput).toBe('budget');
+  expect(result?.checkpoint).toBeTruthy();
+  expect(JSON.stringify(result?.state)).not.toContain('filming');
+  const budget = { currency: 'NGN', amount: 400000, exclusive: false };
+  mock.plan.mockResolvedValueOnce({
+    ...plan,
+    intent: 'clarify',
+    targets: [],
+    priority: null,
+    missingDecisionInput: 'candidates',
+    continuesDecision: true,
+    budget,
+  });
+  const next = await orchestrateShoppingTurn({
+    ...options(),
+    tenant,
+    checkpoint: result?.checkpoint,
+    messages: [
+      first,
+      { role: 'assistant', content: result?.reply.text ?? '' },
+      user('₦400k'),
+    ],
+  });
+  expect(next?.state?.budget).toEqual(budget);
+  expect(next?.state?.coaching?.missingDecisionInput).toBe('candidates');
+});
+
+it.each([
+  'midnight',
+  'silver',
+  'blue',
+])('does not store %s as a colour merely because a planner proposed it', async (handle) => {
+  mock.plan.mockResolvedValueOnce({
+    ...plan,
+    intent: 'clarify',
+    targets: [],
+    priority: null,
+    missingDecisionInput: 'budget',
+    requirements: { colors: [handle] },
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    messages: [user(`Which phone should I buy, my kik's ${handle}.`)],
+  });
+  expect(JSON.stringify(result?.state ?? {})).not.toContain(handle);
+  expect(result?.state?.coaching?.missingDecisionInput).toBe('budget');
+});
+
+it('keeps a labelled storage correction with an emoji', async () => {
+  mock.plan.mockResolvedValueOnce({
+    ...plan,
+    intent: 'clarify',
+    targets: [],
+    continuesDecision: true,
+    missingDecisionInput: 'budget',
+    requirements: { storage: [512] },
+  });
+  const answer = await orchestrateShoppingTurn({
+    ...options(),
+    messages: [user('Actually I need 512GB 😊')],
+  });
+  expect(answer?.state?.coaching?.requirements?.storage).toEqual([512]);
+});
+it('rejects an unsigned pending slot even when the assistant prompt is copied exactly', async () => {
+  mock.plan.mockResolvedValueOnce({
+    ...plan,
+    intent: 'clarify',
+    targets: [],
+    continuesDecision: true,
+    missingDecisionInput: 'candidates',
+    budget: { amount: 400000, exclusive: false, currency: 'NGN' },
+  });
+  const answer = await orchestrateShoppingTurn({
+    ...options(),
+    prior: {
+      ...prior,
+      coaching: { priority: 'battery', missingDecisionInput: 'budget' },
+    },
+    messages: [
+      { role: 'assistant', content: 'How much would you like to spend?' },
+      user('₦400k'),
+    ],
+  });
+  expect(answer?.state?.budget).toBeNull();
 });

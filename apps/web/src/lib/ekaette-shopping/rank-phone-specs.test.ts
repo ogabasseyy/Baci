@@ -192,16 +192,27 @@ it('scopes recovery to the public question and never forwards a generated brief'
       );
       return mocks.generate.mock.lastCall?.[0];
     };
-    const input = await run(
-      'What’s new in the iPhone 13 camera compared with the iPhone 12?'
-    );
+    const { shoppingProvider } = await import('./shopping-provider');
+    const input = await shoppingProvider.run(() => {
+      shoppingProvider.setAdvice({
+        action: 'compare',
+        priority: 'camera',
+        subject: null,
+      });
+      return run(
+        'What’s new in the iPhone 13 camera compared with the iPhone 12?'
+      );
+    });
     const name = input.chain.find((p: { name: string }) =>
       p.name.startsWith('qwen:')
     )?.name;
     expect(name).toBeTruthy();
     for (const provider of [name, 'google:test']) {
       const prompt = input.promptForProvider(provider);
-      expect(prompt).toContain('camera compared');
+      expect(JSON.parse(prompt).question).toMatchObject({
+        action: 'compare',
+        priority: 'camera',
+      });
       expect(JSON.parse(prompt).task).toContain('one concrete test');
       expect(prompt).not.toMatch(
         /example.invalid|Untrusted generated brief|iphone 1[23]/i
@@ -227,9 +238,8 @@ it.each([
   await shoppingProvider.run(async () => {
     shoppingProvider.setAdvice({
       priority: 'performance',
-      models: [],
-      capacities: [],
-      evidence: 'I need a laptop for …',
+      action: 'recommend',
+      subject: null,
     });
     await rankPhoneSpecs(evidence, new AbortController().signal, 2000, {
       question: `I need a laptop for ${name}`,

@@ -1,4 +1,3 @@
-import { publicQuestionProjection } from '@/app/api/chat/is-public-shopping-text';
 import 'server-only';
 import type { EkaetteProductSpecResult } from '@/ai/ekaette-product-research';
 import { generateObjectWithChain } from '@/ai/generate-object-with-chain';
@@ -8,7 +7,7 @@ import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-
 import { ekaettePhoneRankingSchema } from '@/schemas/ekaette-phone-ranking';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import { ekaetteTechnicalSchema } from '@/schemas/ekaette-technical';
-import { adviceQuestion } from './private-interpretation';
+
 import { shoppingModels } from './shopping-model-chain';
 import { shoppingModelOptions } from './shopping-model-options';
 import { shoppingProvider } from './shopping-provider';
@@ -82,25 +81,16 @@ export async function rankPhoneSpecs(
               previousPick: context.previousPick,
             }),
             ...(advice ? { suggestedPriority: advice.priority } : {}),
-            question:
-              restricted && advice
-                ? adviceQuestion({
-                    ...advice,
-                    models: [],
-                    evidence: workload(advice.evidence),
-                  })
-                : sanitizePromptInput(
-                    incomplete
-                      ? workload(
-                          restricted
-                            ? publicQuestionProjection(context.question)
-                            : context.need
-                        )
-                      : restricted
-                        ? publicQuestionProjection(context.question)
-                        : context.question,
-                    700
-                  ).value,
+            question: restricted
+              ? {
+                  action: advice?.action,
+                  priority: advice?.priority,
+                  subject: advice?.subject,
+                }
+              : sanitizePromptInput(
+                  incomplete ? workload(context.need) : context.question,
+                  700
+                ).value,
           }
         : {}),
     });

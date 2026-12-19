@@ -1,4 +1,5 @@
 import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
+import { isStandaloneNairaBudget } from '@/app/api/chat/is-standalone-naira-budget';
 import { NUMERIC_FEATURE_TOKEN } from '@/app/api/chat/ogabassey-catalog-agent-grounding-tokens';
 import { readFastCatalogCurrencySuffix } from '@/app/api/chat/read-fast-catalog-currency-suffix';
 import { readFastCatalogCurrencyToken } from '@/app/api/chat/read-fast-catalog-currency-token';
@@ -96,6 +97,7 @@ export function verifiedBudget(
   currency: string,
   pending = false
 ) {
+  if (!pending && isStandaloneNairaBudget(text)) return;
   const candidates = readShoppingAmounts(text, currency);
   const limit = analyzeFastCatalogBudget(text, currency);
   if (

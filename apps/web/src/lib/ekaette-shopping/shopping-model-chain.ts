@@ -1,19 +1,10 @@
 import 'server-only';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
-import {
-  classifyOgabasseyChatTurn,
-  type OgabasseyChatTurn,
-} from '@/app/api/chat/classify-ogabassey-chat-turn';
+import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { getOgabasseyPreferredProviders } from '@/app/api/chat/ogabassey-model-providers';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
-import { pendingContact } from './pending-contact';
-import {
-  publicShoppingScope,
-  safeShoppingState,
-} from './public-shopping-scope';
-import { shoppingProvider } from './shopping-provider';
-
+import { publicShoppingScope } from './public-shopping-scope';
 export const shoppingFlash = 'gemini-3.1-flash-lite';
 export const shoppingStandby = 'gemini-3.5-flash-lite';
 export function shoppingGoogle(
@@ -36,22 +27,7 @@ export function shoppingModels(
   prior?: ShoppingState
 ) {
   const providers = getOgabasseyPreferredProviders();
-  if (
-    !(shoppingProvider.advice()
-      ? safeShoppingState(prior)
-      : publicShoppingScope(messages, prior)) ||
-    pendingContact(messages) ||
-    messages.some((turn) => {
-      const scope = classifyOgabasseyChatTurn(turn);
-      return (
-        scope.collectsContact ||
-        scope.currentPersonal ||
-        scope.currentCommerce ||
-        scope.isolatesShoppingHistory
-      );
-    })
-  )
-    return providers;
+  if (!publicShoppingScope(messages, prior)) return providers;
   const chain = providers.filter((p) => p.name.startsWith('openai:'));
   const token = process.env.VERCEL_OIDC_TOKEN?.trim();
   if (token && process.env.EKAETTE_PUBLIC_QWEN_RECOVERY === 'true') {

@@ -1,5 +1,6 @@
 import 'server-only';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { z } from 'zod';
 import { withTimeout } from '@/app/api/chat/route-helpers';
 import { getRedis } from '@/lib/redis';
 import {
@@ -8,6 +9,15 @@ import {
   shoppingStateSchema,
 } from '@/schemas/ekaette-shopping-state';
 
+const pendingReceipts = new WeakSet<ShoppingState>();
+export function hasPendingReceipt(state?: ShoppingState) {
+  return !!state?.coaching?.missingDecisionInput && pendingReceipts.has(state);
+}
+// The receipt binds a typed slot to the actual reply delivered by Baci.
+// It is server-only. No message or merchant-provided wording is stored.
+function receipt(prompt: string) {
+  return createHash('sha256').update(prompt.trim()).digest('hex');
+}
 // Immutable snapshots: a slow request cannot overwrite a later selection.
 // Only the checkpoint delivered with the chosen reply advances the conversation.
 export function shoppingCheckpoint(
@@ -17,8 +27,11 @@ export function shoppingCheckpoint(
   const key = (token: string) =>
     `ekaette:v1:${merchantId}:${conversationId === undefined ? 'storefront' : `chatwoot:${conversationId}`}:${token}`;
   const schema = shoppingStateSchema.omit({ checkpoint: true });
+  const snapshot = schema.extend({
+    promptReceipt: z.string().length(64).optional(),
+  });
   return {
-    async read(token?: string) {
+    async read(token?: string, prompt?: string) {
       if (!token || !checkpointSchema.safeParse(token).success) return;
       try {
         const redis = getRedis();
@@ -28,19 +41,36 @@ export function shoppingCheckpoint(
           450,
           'Shopping memory unavailable'
         );
-        return schema.safeParse(data).data;
+        const parsed = snapshot.safeParse(data).data;
+        if (!parsed) return;
+        const { promptReceipt, ...state } = parsed;
+        if (
+          state.coaching?.missingDecisionInput &&
+          (!promptReceipt ||
+            (prompt !== undefined && receipt(prompt) !== promptReceipt))
+        ) {
+          delete state.coaching.missingDecisionInput;
+        }
+        if (state.coaching?.missingDecisionInput) pendingReceipts.add(state);
+        return state;
       } catch {
         return undefined;
       }
     },
-    async write(state: ShoppingState) {
+    async write(state: ShoppingState, prompt?: string) {
       try {
         const redis = getRedis();
         const data = schema.safeParse(state);
         if (!redis || !data.success) return;
         const token = `ek1.${randomUUID()}`;
         const ok = await withTimeout(
-          redis.set(key(token), data.data, { nx: true, ex: 1800 }),
+          redis.set(
+            key(token),
+            prompt
+              ? { ...data.data, promptReceipt: receipt(prompt) }
+              : data.data,
+            { nx: true, ex: 1800 }
+          ),
           450,
           'Shopping memory unavailable'
         );

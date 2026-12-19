@@ -1,8 +1,5 @@
 import { expect, it } from 'vitest';
-import {
-  isPublicShoppingText as eligible,
-  publicQuestionProjection,
-} from './is-public-shopping-text';
+import { isPublicShoppingText as eligible } from './is-public-shopping-text';
 
 it('limits the pilot to public product vocabulary and rejects unknown text, including personal locations', () => {
   for (const q of [
@@ -57,24 +54,4 @@ it('treats a colour as public product vocabulary even when it can also be a name
   expect(eligible('iphone 11 max white')).toBe(true);
   expect(eligible('coral iphone 11')).toBe(true);
   expect(eligible('iphone 11 for coral')).toBe(false);
-});
-it('retains labelled shopping amounts while masking unlabelled identifiers', async () => {
-  const { publicQuestionProjection } = await import(
-    './is-public-shopping-text'
-  );
-  expect(publicQuestionProjection('under ₦300,000')).toBe('under ₦300,000');
-  expect(publicQuestionProjection('phone 123456')).not.toContain('123456');
-});
-
-it('preserves complete monetary tokens without forwarding arbitrary prefixes', () => {
-  expect(publicQuestionProjection('ngn 300000 NGN400000 ₦500,000 1.5m')).toBe(
-    'ngn 300000 NGN400000 ₦500,000 1.5m'
-  );
-  expect(publicQuestionProjection('ngnshopper42')).toBe('…');
-});
-
-it('retains negative requirements', () => {
-  expect(publicQuestionProjection('I cannot use a used phone.')).toContain(
-    'cannot use a used phone'
-  );
 });

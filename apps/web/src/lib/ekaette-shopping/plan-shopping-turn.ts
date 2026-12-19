@@ -1,6 +1,6 @@
 import { jsonSchema } from 'ai';
 import z from 'zod';
-import { shoppingBrief } from './shopping-evidence';
+import { advisoryQuestion, shoppingBrief } from './shopping-evidence';
 import 'server-only';
 
 import { retainStorefrontShoppingRationale } from '@baci/shared/storefront';
@@ -178,7 +178,6 @@ export async function planShoppingTurn(input: {
     : shoppingSystem;
   const advice = shoppingProvider.advice();
   const brief = shoppingBrief(text, input.currency, advice, input.prior);
-  const recoveryBudget = brief.budget;
   const makePrompt = (restricted: boolean) => {
     return JSON.stringify({
       ...(restricted
@@ -200,18 +199,17 @@ export async function planShoppingTurn(input: {
         restricted && previous
           ? {
               version: previous.version,
-              coaching: previous.coaching,
+              coaching: previous.coaching && {
+                priority: previous.coaching.priority,
+                researchFocus: previous.coaching.researchFocus,
+                missingDecisionInput: previous.coaching.missingDecisionInput,
+              },
               priority: previous.priority,
-              targets: previous.targets.map(
-                ({ model, storage, colors, conditions }) => ({
-                  model,
-                  storage,
-                  colors,
-                  conditions,
-                })
-              ),
+              targets: previous.targets.map(({ model }) => ({ model })),
               displayed: previous.displayed,
-              suggestion: previous.suggestion,
+              suggestion: previous.suggestion && {
+                index: previous.suggestion.index,
+              },
               focusedIndex: previous.focusedIndex,
               lowerStartingPriceIndex: previous.lowerStartingPriceIndex,
               // Baci applies saved limits locally. A provider needs only to
@@ -231,25 +229,20 @@ export async function planShoppingTurn(input: {
             }
           : {}),
         model: pick.model,
-        storage: pick.storage,
-        conditions: pick.conditions,
-        colors: pick.colors,
+        ...(!restricted
+          ? {
+              storage: pick.storage,
+              colors: pick.colors,
+              conditions: pick.conditions,
+            }
+          : {}),
         reference,
       },
-      question: restricted ? brief : turns.at(-1)?.content,
+      question: restricted ? advisoryQuestion(brief) : turns.at(-1)?.content,
       ...(!restricted && advice?.priority
         ? { suggestedPriority: advice.priority }
         : {}),
-      ...(restricted
-        ? recoveryBudget
-          ? {
-              amountsMentioned: [recoveryBudget.amount],
-              verifiedBudget: recoveryBudget,
-            }
-          : {}
-        : amountsMentioned.length
-          ? { amountsMentioned }
-          : {}),
+      ...(!restricted && amountsMentioned.length ? { amountsMentioned } : {}),
     });
   };
   const flashProvider = `google:${shoppingFlash}`;
@@ -353,37 +346,16 @@ export async function planShoppingTurn(input: {
       const respondingChain = [shoppingGoogle(shoppingStandby)];
       return generate(instructions, remaining, respondingChain);
     });
-    const recovered = restrictedProvider(providerName);
-    const decision =
-      recovered &&
-      proposed.intent === 'discover' &&
-      !proposed.priority &&
-      advice?.action === 'recommend' &&
-      advice.priority
-        ? {
-            ...proposed,
-            priority:
-              advice.priority === 'value'
-                ? ('price' as const)
-                : advice.priority,
-          }
-        : proposed;
-    if (recovered) {
+    const decision = proposed;
+    if (restrictedProvider(providerName)) {
       logger.info({
         event: 'ekaette_shopping_recovery',
         message: 'Public shopping decision recovered',
         provider: providerName.split(':')[0],
       });
     }
-    // A recovery provider sees a closed frame, not the shopper's
-    // wording. It cannot downgrade an unresolved decision to a listing.
-    const needsDecision =
-      advice?.action === 'recommend' &&
-      decision.intent === 'discover' &&
-      recovered;
     const object =
-      (needsDecision ||
-        decision.intent === 'recommend' ||
+      (decision.intent === 'recommend' ||
         (decision.intent === 'clarify' &&
           (decision.budget ||
             decision.clearBudget ||

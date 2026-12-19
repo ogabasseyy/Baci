@@ -327,3 +327,19 @@ it('requires new evidence before changing a confirmed condition for a continuing
     )?.query[0].conditions
   ).toEqual(['new']);
 });
+it.each([
+  'pre-owned',
+  'second-hand',
+])('uses the connector condition for %s offers', (term) => {
+  const result = resolveShoppingAction(
+    {
+      ...lookup,
+      targets: [
+        { ...phone, model: 'iphone 13', anchor: 'named', conditions: ['used'] },
+      ],
+    },
+    `Show me a ${term} iPhone 13`,
+    'NGN'
+  );
+  expect(result?.query[0].conditions).toEqual(['used']);
+});

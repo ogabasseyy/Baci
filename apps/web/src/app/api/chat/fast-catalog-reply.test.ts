@@ -275,3 +275,18 @@ it('records a resolved category even if the connector returns no matches', async
     events: [],
   });
 });
+it('resolves a reference to a saved limit without needing the previous transcript', async () => {
+  const load = vi.fn(async () => [product]);
+  const budget = { amount: 300000, currency: 'NGN', exclusive: true };
+  const result = await buildFastCatalogReply(
+    ['Show me phones within my budget'],
+    categories,
+    load,
+    'NGN',
+    budget
+  );
+  expect(load).toHaveBeenCalledWith(
+    expect.objectContaining({ maxPrice: 300000, exclusiveMaxPrice: true })
+  );
+  expect(result?.searchBudget).toEqual(budget);
+});

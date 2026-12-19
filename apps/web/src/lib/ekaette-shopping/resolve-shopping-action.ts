@@ -1,3 +1,4 @@
+import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
 import { actionSchema } from '@/schemas/ekaette-shopping-action';
 import {
   type ShoppingPlan,
@@ -82,6 +83,7 @@ export function resolveShoppingAction(
   )
     return null;
   const evidence = identifiers(text, action.targets);
+  const conditionsInCatalog = parsePhoneOptions(text).conditions;
   const amounts = readShoppingAmounts(text, currency);
   function validBudget(
     value: ShoppingPlan['budget'],
@@ -167,7 +169,7 @@ export function resolveShoppingAction(
     if (
       !conditions.every(
         (condition) =>
-          evidence.finish(condition.replaceAll('_', ' ')) ||
+          conditionsInCatalog.includes(condition) ||
           old?.conditions.includes(condition) ||
           requirements?.conditions?.includes(condition) ||
           (item.adoptCondition &&

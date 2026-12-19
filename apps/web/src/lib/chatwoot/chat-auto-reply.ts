@@ -101,7 +101,10 @@ export async function runChatAutoReply(
         HISTORY_DEADLINE_MS,
         null
       );
-      const history = loaded ?? [];
+      // No history is different from a confirmed first turn. A failed read
+      // cannot authorize processing what may be a private form response.
+      if (loaded === null) return null;
+      const history = loaded;
       const last = history.at(-1);
       const collecting =
         last?.role === 'assistant' &&

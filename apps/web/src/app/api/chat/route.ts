@@ -59,6 +59,7 @@ import {
 } from '@/lib/ekaette-shopping/private-interpretation';
 import { protectedExchange } from '@/lib/ekaette-shopping/public-shopping-scope';
 import {
+  advisoryQuestion,
   isCatalogueSelection,
   shoppingBrief,
 } from '@/lib/ekaette-shopping/shopping-evidence';
@@ -178,6 +179,22 @@ async function respondToTurn(req: Request) {
       sanitizedMessages,
       req.signal
     );
+    if (advice?.action === 'handoff') {
+      const handoff = new Response(
+        'I’ll connect you with store support. Please keep private details out of chat.',
+        {
+          headers: {
+            'Content-Type': 'text/plain; charset=utf-8',
+            'Cache-Control': 'no-store',
+            'x-baci-chat-fallback': 'handoff',
+          },
+        }
+      );
+      return withChatTenantHeader(
+        await negotiateChatAgentUiResponse(req, handoff),
+        tenant.merchantSlug
+      );
+    }
     // An outage must not switch a shopping request back to raw chat.
     const providerMessages = withAdvice(sanitizedMessages, advice);
     // Construct this projection even on abstention and unknown categories.
@@ -191,7 +208,10 @@ async function respondToTurn(req: Request) {
       advice
     );
     const recoveryMessages = [
-      { role: 'user' as const, content: JSON.stringify(brief) },
+      {
+        role: 'user' as const,
+        content: JSON.stringify(advisoryQuestion(brief)),
+      },
     ];
     const shouldTryLlm = chatProvider === 'auto' || chatProvider === 'llm';
     const shouldTryOllama =

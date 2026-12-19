@@ -80,7 +80,10 @@ export function interpretFastCatalogIntent(
   userMessages: string[],
   categories: FastCatalogCategory[],
   currencyCode?: string,
-  options: { categoriesLoaded?: boolean } = {}
+  options: {
+    categoriesLoaded?: boolean;
+    savedLimit?: { amount: number; exclusive: boolean };
+  } = {}
 ): FastCatalogIntent | null {
   const latest = userMessages.at(-1)?.trim() ?? '';
   const typeOnly = (text: string) =>
@@ -198,12 +201,13 @@ export function interpretFastCatalogIntent(
     latestBudget.referencesPriorBudget ||
     contextualBudget.referencesPriorBudget;
   const priorBudgetLimit = referencesPriorBudget
-    ? resolveConversationBudgetLimit(
+    ? (options.savedLimit ??
+      resolveConversationBudgetLimit(
         userMessages.map((content) => ({ role: 'user', content })),
         currencyCode ?? 'NGN',
         undefined,
         contextualBudget.referencesPriorBudget
-      )
+      ))
     : undefined;
   if (continuation?.kind === 'more-results')
     return referencesPriorBudget && !priorBudgetLimit

@@ -33,7 +33,14 @@ export async function buildFastCatalogReply(
   const intent = interpretFastCatalogIntent(
     userMessages,
     categories,
-    currencyCode
+    currencyCode,
+    {
+      savedLimit:
+        continuingBudget &&
+        continuingBudget.currency === (currencyCode ?? 'NGN')
+          ? continuingBudget
+          : undefined,
+    }
   );
   if (!intent) return null;
   if (intent.kind === 'clarify') {

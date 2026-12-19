@@ -10,6 +10,7 @@ import { verifiedBudget } from './read-shopping-amounts';
 
 const advice = z.strictObject({
   action: z.enum([
+    'handoff',
     'price',
     'stock',
     'technical',

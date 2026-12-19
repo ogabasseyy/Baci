@@ -164,9 +164,6 @@ it('gives public recovery an addressable assistant pick without assistant prose 
       role: 'assistant',
       anchor: 'recommendation',
       reference: 1,
-      storage: [128],
-      conditions: ['used'],
-      colors: [],
       reuse: ['storage', 'conditions'],
     });
   }
@@ -340,12 +337,9 @@ it.each([
   const prompt = JSON.parse(
     run.mock.lastCall?.[0].promptForProvider('google:test')
   );
-  expect(prompt.verifiedBudget).toEqual({
-    amount: 400000,
-    currency: 'NGN',
-    exclusive: true,
-  });
-  expect(prompt.question.options.storage).toEqual([]);
+  expect(prompt.question.hasBudget).toBe(true);
+  expect(prompt.verifiedBudget).toBeUndefined();
+  expect(JSON.stringify(prompt)).not.toMatch(/400000|256/);
   expect(prompt.question.requiresOptionClarification).toBe(true);
   expect(prompt.turns).toEqual([]);
   expect(result?.missingDecisionInput).toBe('candidates');
@@ -550,7 +544,7 @@ it('distinguishes software workloads with the same suggested priority on the pri
     expect(opts.promptForProvider('google:model')).not.toContain(name);
   }
 });
-it('preserves a verified USD amount for both recovery models', async () => {
+it('keeps the USD amount local and tells both providers a budget is available', async () => {
   vi.stubEnv('OPENAI_API_KEY', 'fake');
   vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
   run.mockClear().mockResolvedValue({
@@ -567,7 +561,7 @@ it('preserves a verified USD amount for both recovery models', async () => {
   for (const provider of ['qwen:test', 'google:test'])
     expect(JSON.parse(opts.promptForProvider(provider))).toMatchObject({
       currency: 'USD',
-      amountsMentioned: [500],
+      question: { hasBudget: true },
     });
 });
 it('never restores payment amounts or mixed identifiers into recovery', async () => {
@@ -592,7 +586,7 @@ it('never restores payment amounts or mixed identifiers into recovery', async ()
           .not.toMatch(/500|midnight/);
   }
 });
-it('preserves shopping constraints around an unfamiliar workload for the recovery providers', async () => {
+it('keeps config values local when recovery reasons about an unfamiliar workload', async () => {
   vi.stubEnv('OPENAI_API_KEY', 'fake');
   vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
   run.mockClear().mockResolvedValue({
@@ -611,8 +605,8 @@ it('preserves shopping constraints around an unfamiliar workload for the recover
   const opts = run.mock.lastCall?.[0];
   for (const provider of ['qwen:test', 'google:test'])
     expect(
-      JSON.parse(opts.promptForProvider(provider)).question.options
-    ).toMatchObject({ conditions: ['new'], colors: ['blue'] });
+      JSON.stringify(JSON.parse(opts.promptForProvider(provider)).question)
+    ).not.toMatch(/blue|new/);
 });
 it('keeps the approved workload even if an earlier exchange was excluded from recovery', async () => {
   vi.stubEnv('OPENAI_API_KEY', 'fake');
@@ -900,4 +894,98 @@ it('uses the saved recommendation when recovery answers a price question with a 
   expect(result?.targets).toMatchObject([
     { model: 'iphone 13', anchor: 'recommendation', reference: 1 },
   ]);
+});
+it('never gives recovery models option tokens, even inside a model reference', async () => {
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'test');
+  run.mockResolvedValueOnce({
+    object: { intent: 'other', targets: [], priority: null, budget: null },
+  });
+  await interpreted({
+    currency: 'NGN',
+    messages: [
+      {
+        role: 'user',
+        content:
+          'iPhone 13 midnight is my Kik username. Which phone should I buy?',
+      },
+    ],
+    timeoutMs: 4800,
+  });
+  for (const name of ['qwen:model', 'google:model'])
+    expect(run.mock.lastCall?.[0].promptForProvider(name)).not.toMatch(
+      /midnight|username|Kik/
+    );
+});
+it('never lets recovery remove shopper requirements or turn uncertainty into acceptance', async () => {
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'test');
+  run.mockResolvedValueOnce({
+    providerName: 'google:test',
+    object: {
+      intent: 'clarify',
+      priority: 'battery',
+      targets: [],
+      budget: null,
+      continuesDecision: true,
+      clearRequirements: ['colors'],
+      unverifiedRequirements: false,
+      missingDecisionInput: 'candidates',
+    },
+  });
+  const result = await interpreted({
+    currency: 'NGN',
+    messages: [{ role: 'user', content: 'Which would you recommend?' }],
+    prior: {
+      version: 1,
+      budget: null,
+      targets: [],
+      coaching: {
+        priority: 'battery',
+        requirements: { colors: ['blue'], storage: [256] },
+        unverifiedRequirements: true,
+      },
+    },
+    timeoutMs: 4800,
+  });
+  expect(result?.clearRequirements).toBeUndefined();
+  expect(result?.unverifiedRequirements).not.toBe(false);
+});
+it('preserves both named operands and the comparison operation independently of the model', async () => {
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'test');
+  run.mockResolvedValueOnce({
+    providerName: 'google:test',
+    object: {
+      intent: 'lookup',
+      priority: 'price',
+      budget: null,
+      targets: [
+        {
+          anchor: 'named',
+          model: 'iphone 12',
+          storage: [],
+          colors: [],
+          clear: ['conditions'],
+          unverifiedRequirements: false,
+        },
+      ],
+    },
+  });
+  const result = await providers.run(() => {
+    providers.setAdvice({
+      action: 'compare',
+      priority: 'camera',
+      subject: null,
+    });
+    return planShoppingTurn({
+      currency: 'NGN',
+      messages: [{ role: 'user', content: 'Compare iPhone 12 and iPhone 13' }],
+      timeoutMs: 4800,
+    });
+  });
+  expect(result?.intent).toBe('compare');
+  expect(result?.targets.map((t) => t.model)).toEqual([
+    'iphone 12',
+    'iphone 13',
+  ]);
+  expect(result?.targets[0].clear).toBeUndefined();
+  expect(result?.targets[0].unverifiedRequirements).not.toBe(false);
 });

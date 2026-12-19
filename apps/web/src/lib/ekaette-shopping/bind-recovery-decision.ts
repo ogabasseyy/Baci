@@ -5,89 +5,152 @@ import type { shoppingBrief } from './shopping-evidence';
 import { suggestedPhoneTarget } from './suggested-phone-target';
 
 type Proposal = z.output<typeof proposedActionSchema>;
+type Target = Proposal['targets'][number];
+type Brief = ReturnType<typeof shoppingBrief>;
 
-// The interpreter supplies the task. The model can reason about trade-offs
-// but cannot manufacture monetary edits or choose the candidate universe.
+// Build the complete candidate set from Baci's frame. Never merge a
+// provider's proposed edits, monetary values or product IDs into memory.
+function candidates(brief: Brief, prior?: ShoppingState): Target[] {
+  if (brief.models.length)
+    return brief.models.map((model, i) => ({
+      anchor: 'named',
+      ...(brief.selections?.[i] ?? brief.options),
+      model,
+    }));
+  const pickIndex = prior?.suggestion?.index;
+  if (brief.subject === 'recommendation') {
+    const pick = suggestedPhoneTarget(prior, pickIndex);
+    if (!pick) return [];
+    return [
+      {
+        anchor: 'recommendation',
+        reference: pickIndex,
+        model: pick.model,
+        storage: brief.options.storage.length
+          ? brief.options.storage
+          : pick.storage,
+        colors: brief.options.colors,
+        conditions: brief.options.conditions,
+        reuse: ['storage', 'conditions'],
+      },
+    ];
+  }
+  if (!prior) return [];
+  const selected =
+    brief.subject === 'first' || brief.subject === 'original'
+      ? 0
+      : brief.subject === 'second'
+        ? 1
+        : undefined;
+  const group = brief.action === 'compare' || brief.action === 'recommend';
+  const focus = selected ?? (group ? undefined : prior.focusedIndex);
+  const items = prior.displayed?.length ? prior.displayed : prior.targets;
+  if (
+    focus === undefined &&
+    ((!group && items.length !== 1) || items.length > 2)
+  )
+    return [];
+  return items.flatMap((item, reference): Target[] =>
+    item && (focus === undefined || reference === focus)
+      ? [{ anchor: 'saved', reference, model: item.model, ...brief.options }]
+      : []
+  );
+}
+
 export function bindRecoveryDecision(
   proposal: Proposal,
-  brief: ReturnType<typeof shoppingBrief>,
+  brief: Brief,
   prior?: ShoppingState
 ): Proposal {
+  const targets = candidates(brief, prior);
   const budget = brief.budget ?? null;
-  const reference = prior?.suggestion?.index;
-  const pick = suggestedPhoneTarget(prior, reference);
-  if (
-    pick &&
-    brief.subject === 'recommendation' &&
-    (brief.action === 'price' || brief.action === 'stock') &&
-    !brief.models.length &&
-    !brief.requiresOptionClarification &&
-    !budget &&
-    !brief.options.storage.length &&
-    !brief.options.conditions.length &&
-    !brief.options.colors.length &&
-    proposal.intent === 'recommend' &&
-    proposal.targets.every(
-      (t) =>
-        !t.storage.length &&
-        !t.conditions.length &&
-        !t.colors.length &&
-        !t.clear?.length &&
-        !t.excludeConditions?.length
-    )
-  ) {
-    // An explicit reference to the recommendation reads its exact tier.
-    // The resolver revalidates this against the saved model and selection.
-    return {
-      intent: 'lookup',
-      budget: null,
-      priority: brief.action,
-      targets: [
-        {
-          anchor: 'recommendation',
-          model: pick.model,
-          reference,
-          storage: pick.storage,
-          colors: [],
-          conditions: [],
-          reuse: ['storage', 'conditions'],
-        },
-      ],
-    };
-  }
-  const targets = proposal.targets.map(({ budget: _limit, ...item }) => item);
-  const unbound = targets.some((t) =>
-    t.anchor === 'named'
-      ? !brief.models.includes(t.model.toLowerCase())
-      : !prior?.targets.length && !prior?.displayed?.length
-  );
-  const emptyDecision =
-    brief.action === 'recommend' &&
-    !brief.models.length &&
-    !prior?.targets.length &&
-    !prior?.displayed?.length &&
-    (proposal.intent !== 'clarify' || (!!proposal.budget && !budget));
-  if (emptyDecision || unbound) {
-    const priority =
-      brief.priority === 'value'
+  const priority =
+    brief.action === 'price' || brief.action === 'stock'
+      ? brief.action
+      : brief.priority === 'value'
         ? 'price'
         : (brief.priority ?? proposal.priority);
+  const continuesDecision =
+    !!prior?.coaching &&
+    (proposal.continuesDecision === true ||
+      !!prior.coaching.missingDecisionInput ||
+      !!brief.subject);
+  const context = {
+    priority,
+    budget,
+    continuesDecision,
+    researchFocus: proposal.researchFocus,
+    unverifiedRequirements: brief.requiresOptionClarification || undefined,
+  };
+  if (brief.action === 'inspection' && proposal.checks?.length)
     return {
-      intent: 'clarify',
-      priority,
+      intent: 'advice',
       targets: [],
-      budget,
-      missingDecisionInput:
-        budget || (proposal.continuesDecision && prior?.budget)
-          ? priority || prior?.coaching?.priority
-            ? 'candidates'
-            : 'priority'
-          : 'budget',
-      continuesDecision: proposal.continuesDecision,
+      checks: proposal.checks,
+      priority,
+      budget: null,
+      practicalAdvice: proposal.practicalAdvice,
+    };
+  if (brief.requiresOptionClarification)
+    return { ...context, intent: 'clarify', targets: [] };
+  if (!targets.length || (brief.action === 'compare' && targets.length !== 2)) {
+    if (
+      proposal.intent === 'clarify' &&
+      !proposal.targets.length &&
+      !proposal.budget &&
+      !brief.budget &&
+      proposal.missingDecisionInput &&
+      !prior
+    )
+      return {
+        intent: 'clarify',
+        targets: [],
+        priority: proposal.priority,
+        budget: null,
+        missingDecisionInput: proposal.missingDecisionInput,
+        ...(Object.values(brief.options).some((o) => o.length)
+          ? { requirements: brief.options }
+          : {}),
+      };
+    return {
+      ...context,
+      intent: 'clarify',
+      targets: [],
       requirements: brief.options,
-      unverifiedRequirements: brief.requiresOptionClarification,
-      researchFocus: proposal.researchFocus,
+      missingDecisionInput:
+        brief.subject || brief.action === 'compare'
+          ? 'candidates'
+          : budget || (continuesDecision && prior?.budget)
+            ? priority || prior?.coaching?.priority
+              ? 'candidates'
+              : 'priority'
+            : 'budget',
     };
   }
-  return { ...proposal, budget, clearBudget: undefined, targets };
+  const intent =
+    brief.action === 'recommend' || brief.action === 'explain'
+      ? 'recommend'
+      : brief.action === 'compare' || targets.length === 2
+        ? 'compare'
+        : 'lookup';
+  // Positional advice is meaningful only in precisely this order.
+  const ordered =
+    targets.length === proposal.targets.length &&
+    targets.every(
+      (item, i) =>
+        item.model.toLowerCase() === proposal.targets[i].model.toLowerCase()
+    );
+  return {
+    ...context,
+    intent,
+    targets,
+    technicalDiscussion: brief.action === 'technical' || undefined,
+    modelPreference: ordered ? proposal.modelPreference : undefined,
+    practicalAdvice: ordered ? proposal.practicalAdvice : undefined,
+    buyingGoal: intent === 'recommend' ? proposal.buyingGoal : undefined,
+    unchangedSelection:
+      intent === 'lookup' && proposal.unchangedSelection === true && ordered
+        ? true
+        : undefined,
+  };
 }

@@ -311,3 +311,8 @@ it('retains the server checkpoint on the existing staff handover acknowledgement
     ekaette_shopping_state: shoppingState,
   });
 });
+it('does not interpret a reply when the prior checkout context cannot be read', async () => {
+  mocks.history.mockResolvedValueOnce(null);
+  expect(await runChatAutoReply(binding, event())).toBe('handed_over');
+  expect(mocks.generate).not.toHaveBeenCalled();
+});

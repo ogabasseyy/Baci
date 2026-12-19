@@ -170,6 +170,11 @@ async function respondToTurn(input: {
             [...history, { role: 'user', content: shoppingQuestion }],
             AbortSignal.timeout(Math.max(1, budget.generationTime()))
           );
+    if (advice?.action === 'handoff')
+      return {
+        ok: true,
+        reply: { reply: '', needsHuman: true, confidence: 1 },
+      };
     const question = sanitizePromptInput(
       withAdvice([{ role: 'user', content: shoppingQuestion }], advice)[0]
         .content,

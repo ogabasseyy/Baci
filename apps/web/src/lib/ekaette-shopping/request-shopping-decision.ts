@@ -38,6 +38,18 @@ export async function requestShoppingDecision(input: {
       signal,
       prior
     );
+    if (advice?.action === 'handoff' && !signal.aborted) {
+      return {
+        admitted,
+        search: undefined,
+        plan: {
+          intent: 'handoff' as const,
+          budget: null,
+          priority: null,
+          targets: [],
+        },
+      };
+    }
     if (advice) shoppingProvider.setAdvice(advice);
   }
   const plan =

@@ -10,8 +10,8 @@ const MAX_TURNS = 8;
 
 /**
  * The recent exchange, oldest first, without the message being answered.
- * Best effort: when it cannot be read the assistant answers from the single
- * message, and low confidence hands over to a person.
+ * Return null on an unavailable history so the caller can hand over
+ * without treating a reply to a checkout question as a new chat.
  */
 export async function loadChatAutoReplyHistory(
   binding: ChatAutoReplyBinding,

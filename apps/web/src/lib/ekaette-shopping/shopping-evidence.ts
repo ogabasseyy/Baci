@@ -283,3 +283,17 @@ export function shoppingBrief(
     budget,
   };
 }
+
+// A recovery provider advises on a task. All option values, identifiers
+// outside the connector and spending limits stay inside Baci.
+export function advisoryQuestion(brief: ReturnType<typeof shoppingBrief>) {
+  return {
+    action: brief.action,
+    category: brief.category,
+    priority: brief.priority,
+    subject: brief.subject,
+    models: brief.models,
+    hasBudget: !!brief.budget,
+    requiresOptionClarification: brief.requiresOptionClarification,
+  };
+}

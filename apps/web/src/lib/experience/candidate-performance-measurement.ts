@@ -82,6 +82,7 @@ export async function measureCandidatePerformance(
   const jobIds: string[] = [];
   let browser = 'Chromium unavailable';
   let contaminated = false;
+  let decisiveFailure = false;
   const isHostContaminated = input.hostContaminated ?? hostIsContaminated;
   const bindings = {
     buildDigest: input.candidate.digest,
@@ -182,7 +183,12 @@ export async function measureCandidatePerformance(
         );
       }
 
+      // Still validate each route's bootstrap and prerender budgets. Only the
+      // optional lab runs can stop early. Incomplete matrices never qualify.
+      if (decisiveFailure) continue;
       for (const width of qualification.widths) {
+        let slowFrame = 0;
+        let slowHost = 0;
         for (
           let sampleIndex = 0;
           sampleIndex < qualification.coldSamplesPerCell;
@@ -234,9 +240,28 @@ export async function measureCandidatePerformance(
             imagesDecoded: parsed.imagesDecoded,
             consoleErrors: parsed.consoleErrors,
           });
-          if (contaminated) break;
+          if (input.stopOnFailure) {
+            const { frameLcpMs, hostLcpMs, frameCls, hostCls } = parsed;
+            if (frameLcpMs !== null && frameLcpMs > qualification.lcpTargetMs)
+              slowFrame++;
+            if (hostLcpMs !== null && hostLcpMs > qualification.lcpTargetMs)
+              slowHost++;
+            decisiveFailure =
+              !parsed.contentVisible ||
+              !parsed.imagesDecoded ||
+              parsed.consoleErrors > 0 ||
+              frameLcpMs === null ||
+              hostLcpMs === null ||
+              frameCls === null ||
+              hostCls === null ||
+              frameCls > qualification.maxCls ||
+              hostCls > qualification.maxCls ||
+              Math.max(slowFrame, slowHost) >
+                qualification.coldSamplesPerCell / 2;
+          }
+          if (contaminated || decisiveFailure) break;
         }
-        if (contaminated) break;
+        if (contaminated || decisiveFailure) break;
       }
       if (contaminated) break;
     }

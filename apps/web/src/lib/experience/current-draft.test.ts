@@ -146,3 +146,20 @@ it('omits ambiguous job hints without hiding the current source', async () => {
   });
   expect(f.queries.experience_builds).toBeUndefined();
 });
+
+it('reports the actual manifest grants and packages without inventing cart access', async () => {
+  const source = {
+    ...head.experience_artifacts,
+    capabilities: ['catalog.read'],
+    packages: [{ name: '@baci/experience-sdk', versionRef: 'platform-pinned' }],
+  };
+  const f = fixture({ ...head, experience_artifacts: source });
+  expect(await f.call()).toMatchObject({
+    value: {
+      currentDraft: {
+        capabilities: source.capabilities,
+        packages: source.packages,
+      },
+    },
+  });
+});

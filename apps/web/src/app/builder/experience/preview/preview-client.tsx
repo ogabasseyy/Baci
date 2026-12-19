@@ -23,14 +23,15 @@ async function openWithBaci(input: {
 }): Promise<Launch> {
   const probe = await fetch(
     `${BUILDER_PREVIEW_SESSION_URL}?${new URLSearchParams(input)}`,
-    sharedRequest
+    { ...sharedRequest, signal: AbortSignal.timeout(15000) }
   );
-  if (probe.status >= 500) throw Error('RETRY_PREVIEW');
+  if (probe.status >= 500 || probe.status === 429) throw Error('RETRY_PREVIEW');
   if (!probe.ok) throw Error('PREVIEW_UNAVAILABLE');
   const { csrf } = await probe.json();
   if (typeof csrf !== 'string' || !csrf) throw Error('PREVIEW_UNAVAILABLE');
   const response = await fetch(BUILDER_PREVIEW_SESSION_URL, {
     ...sharedRequest,
+    signal: AbortSignal.timeout(90000),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-preview-csrf': csrf },
     body: JSON.stringify(input),
@@ -97,7 +98,11 @@ export function PreviewClient({
     } catch (reason) {
       if (signInFallback) setSession(null);
       setError(
-        reason instanceof Error && reason.message === 'RETRY_PREVIEW'
+        (reason instanceof Error && reason.message === 'RETRY_PREVIEW') ||
+          (signInFallback &&
+            (reason instanceof TypeError ||
+              (reason instanceof DOMException &&
+                ['AbortError', 'TimeoutError'].includes(reason.name))))
           ? retryMessage
           : 'Preview unavailable. Sign in or request a fresh build.'
       );

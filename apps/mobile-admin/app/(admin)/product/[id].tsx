@@ -248,7 +248,7 @@ export default function ProductEditScreen() {
             />
           ) : (
             <Text style={{ color: colors.textSecondary }}>
-              Save the product first to configure Share & Earn.
+              Save the product first to configure Share &amp; Earn.
             </Text>
           ))}
         {editableProductId ? (

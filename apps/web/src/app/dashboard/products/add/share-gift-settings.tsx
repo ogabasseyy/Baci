@@ -83,7 +83,7 @@ export function ShareGiftSettings({ productId }: { productId: string }) {
   }
   return (
     <section className="grid gap-3 rounded-lg border p-4">
-      <h3 className="font-semibold">Share & Earn</h3>
+      <h3 className="font-semibold">Share &amp; Earn</h3>
 
       {form && (
         <>

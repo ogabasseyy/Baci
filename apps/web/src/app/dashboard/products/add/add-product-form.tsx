@@ -1261,7 +1261,7 @@ export default function AddProductForm({
                   />
                 ) : (
                   <p className="text-sm text-muted-foreground">
-                    Save the product first to configure Share & Earn.
+                    Save the product first to configure Share &amp; Earn.
                   </p>
                 ))}
             </TabsContent>
@@ -1295,7 +1295,7 @@ export default function AddProductForm({
                 name="color"
                 render={() => (
                   <FormItem>
-                    <FormLabel>Colors & Images</FormLabel>
+                    <FormLabel>Colors &amp; Images</FormLabel>
                     <FormControl>
                       <div className="space-y-4">
                         <div className="flex gap-2">

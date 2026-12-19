@@ -101,7 +101,7 @@ export function ShareGiftSettings({
       }}
     >
       <Text style={{ ...text, fontWeight: '600', fontSize: 17 }}>
-        Share & Earn
+        Share &amp; Earn
       </Text>
 
       {form && (

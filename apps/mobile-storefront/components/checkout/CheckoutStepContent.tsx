@@ -47,6 +47,7 @@ export function CheckoutStepContent({
     return (
       <CheckoutAddressStepView
         accountPassword={addressState.accountPassword}
+        analyticsEnabled={!prizeSimulation}
         colors={colors}
         contactSummary={addressState.currentContactSummary}
         control={addressState.form.control}

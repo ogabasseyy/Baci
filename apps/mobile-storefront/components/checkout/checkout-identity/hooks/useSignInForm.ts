@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { AccessibilityInfo } from 'react-native';
 import { supabase } from '@/lib/supabase';
+import { trackCheckoutProgress } from '@/services/checkout-progress';
 import { useAuthStore } from '@/stores/auth-store';
 import type { SignInFormData, UseSignInFormReturn } from '../types';
 import { getUserFriendlyError, SOCIAL_ERROR_MESSAGES } from '../utils';
@@ -174,6 +175,9 @@ export function useSignInForm({
 
   const handleSocialSignIn = async (provider: 'google' | 'apple') => {
     if (pendingSocialSignIn.current) return;
+    trackCheckoutProgress(
+      provider === 'google' ? 'google_started' : 'apple_started'
+    );
     const attempt: SocialSignInAttempt = {};
     pendingSocialSignIn.current = attempt;
     triggerHaptic('light');
@@ -192,7 +196,10 @@ export function useSignInForm({
     if (!result.success) {
       pendingSocialSignIn.current = null;
       setIsLoading(false);
-      if (result.error && result.error !== SOCIAL_ERROR_MESSAGES.cancelled) {
+      if (!result.error || result.error === SOCIAL_ERROR_MESSAGES.cancelled)
+        trackCheckoutProgress('sign_in_cancelled');
+      else {
+        trackCheckoutProgress('sign_in_failed', { reason: 'social' });
         setError(result.error);
         triggerHaptic('error');
         AccessibilityInfo.announceForAccessibility(result.error);
@@ -206,6 +213,7 @@ export function useSignInForm({
       if (pendingSocialSignIn.current !== attempt) return;
       pendingSocialSignIn.current = null;
       setIsLoading(false);
+      trackCheckoutProgress('sign_in_failed', { reason: 'timeout' });
       setError('Sign-in timed out. Please try again.');
       triggerHaptic('error');
     }, 30_000);

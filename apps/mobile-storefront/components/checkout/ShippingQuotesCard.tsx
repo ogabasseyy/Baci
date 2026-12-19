@@ -1,5 +1,6 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { useEffect } from 'react';
+import { useIsFocused } from 'expo-router/react-navigation';
+import { useEffect, useRef } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -13,10 +14,12 @@ import { ShippingQuotesRetryCard } from '@/components/checkout/ShippingQuotesRet
 import type { ShippingQuote } from '@/components/checkout/types';
 import type Colors from '@/constants/Colors';
 import { BRAND, RADIUS, SHADOWS, SPACING } from '@/constants/Colors';
+import { trackCheckoutProgress } from '@/services/checkout-progress';
 
 type ColorsScheme = (typeof Colors)['light'];
 
 interface ShippingQuotesCardProps {
+  analyticsEnabled?: boolean;
   colors: ColorsScheme;
   estimateOverride?: string | null;
   isDark: boolean;
@@ -30,6 +33,7 @@ interface ShippingQuotesCardProps {
 }
 
 export function ShippingQuotesCard({
+  analyticsEnabled = true,
   colors,
   estimateOverride,
   isDark,
@@ -41,6 +45,21 @@ export function ShippingQuotesCard({
   onSelectQuote,
   onRetryQuotes,
 }: ShippingQuotesCardProps) {
+  const focused = useIsFocused();
+  const previousFee = useRef<number | undefined>(undefined);
+  const fee =
+    analyticsEnabled && focused && !isLoadingQuotes
+      ? (
+          shippingQuotes.find(
+            (q) => String(q.id) === String(selectedQuoteId)
+          ) ?? shippingQuotes[0]
+        )?.price
+      : undefined;
+  useEffect(() => {
+    if (fee !== undefined && previousFee.current !== fee)
+      trackCheckoutProgress('fee_shown', { shipping: fee });
+    previousFee.current = fee;
+  }, [fee]);
   const selectedAccentColor = embedded ? BRAND.primary : colors.primary;
   const selectedBackgroundColor = embedded
     ? colors.card

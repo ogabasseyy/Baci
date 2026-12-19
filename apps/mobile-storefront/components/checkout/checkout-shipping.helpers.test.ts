@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type { CartItem } from '@/stores/cart-store';
 
+const mockTrack = jest.fn();
+jest.mock('@/services/analytics-core', () => ({
+  trackEvent: (...args: unknown[]) => mockTrack(...args),
+}));
 let mockMerchantId = 'merchant-1';
 
 jest.mock('@/lib/config', () => ({
@@ -77,6 +81,50 @@ describe('checkout-shipping.helpers', () => {
     expect(resolveGoogleCitySuggestionAction([], 'Ikeja')).toEqual({
       type: 'none',
     });
+  });
+
+  it.each([
+    'success',
+    'empty',
+    'http',
+    'network',
+  ])('keeps simulated quotes out of analytics on %s', async (outcome) => {
+    mockTrack.mockClear();
+    const quotes = outcome === 'success' ? [createShippingQuote()] : [];
+    global.fetch = jest.fn<typeof fetch>().mockImplementation(async () => {
+      if (outcome === 'network') throw new Error('offline');
+      return {
+        ok: outcome !== 'http',
+        json: async () => ({ quotes: { all: quotes } }),
+      } as Response;
+    });
+    const setIsLoadingQuotes = jest.fn();
+    const setShippingQuotes = jest.fn();
+    await fetchShippingQuotes({
+      analyticsEnabled: false,
+      apiUrl: 'https://example.com',
+      city: 'Lagos',
+      customer: null,
+      items: [createCartItem()],
+      quoteContextKey: 'Lagos|Lagos',
+      setIsLoadingQuotes,
+      setResolvedShippingQuoteContextKey: jest.fn(),
+      setSelectedQuoteId: jest.fn(),
+      setShippingQuotes,
+      shouldResetSelection: true,
+      state: 'Lagos',
+      watchedAddress: '1 Marina',
+      watchedEmail: 'ada@example.com',
+      watchedFirstName: 'Ada',
+      watchedLastName: 'Lovelace',
+      watchedPhone: '08031234567',
+    });
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(setIsLoadingQuotes).toHaveBeenLastCalledWith(false);
+    expect(setShippingQuotes).toHaveBeenLastCalledWith(
+      outcome === 'success' ? [expect.objectContaining({ id: 'quote-1' })] : []
+    );
+    expect(mockTrack).not.toHaveBeenCalled();
   });
 
   it('sets normalized quotes and preferred selection when quote request succeeds', async () => {
@@ -419,6 +467,14 @@ describe('checkout-shipping.helpers', () => {
       watchedPhone: '08031234567',
     });
 
+    expect(mockTrack).toHaveBeenCalledWith(
+      'checkout_progress',
+      expect.objectContaining({
+        checkout_step: 'quote_failed',
+        reason: 'http',
+        channel: 'mobile_app',
+      })
+    );
     expect(setShippingQuotes).toHaveBeenCalledWith([]);
     expect(setSelectedQuoteId).toHaveBeenCalledWith('');
     expect(setResolvedShippingQuoteContextKey).toHaveBeenCalledWith('');

@@ -14,6 +14,7 @@ export type CheckoutDeliveryCardColors = {
 export type CheckoutDeliveryAddressUpdater = (value: string) => void;
 
 export type CheckoutDeliveryCardProps = {
+  analyticsEnabled?: boolean;
   colors: CheckoutDeliveryCardColors;
   control: Control<ShippingAddressInput>;
   currentDeliverySummary: string;

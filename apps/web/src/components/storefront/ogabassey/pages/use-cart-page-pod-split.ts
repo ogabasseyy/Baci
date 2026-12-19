@@ -1,5 +1,6 @@
 'use client';
 
+import { trackCheckoutProgress } from '@/lib/posthog/checkout-progress';
 import type { PayOnDeliveryGroupSummary } from '@baci/shared/contracts';
 import type React from 'react';
 import { useEffect, useState } from 'react';
@@ -101,6 +102,7 @@ export function useCartPagePodSplit({
     group: 'pod' | 'prepaid' | 'all' = 'all'
   ) => {
     event.preventDefault();
+    trackCheckoutProgress('checkout_pressed');
     const targetUrl =
       group === 'all'
         ? `${basePath}/checkout`

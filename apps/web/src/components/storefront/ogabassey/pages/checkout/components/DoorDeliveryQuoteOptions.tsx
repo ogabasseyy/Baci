@@ -1,3 +1,5 @@
+import { trackCheckoutProgress } from '@/lib/posthog/checkout-progress';
+import { useEffect, useRef } from 'react';
 import { Building2, Store, Truck } from 'lucide-react';
 import { AUTO_FRACTION_OPTIONS } from '@/lib/currency';
 import { formatAmountInCurrency } from '@/lib/resolve-merchant-currency';
@@ -11,6 +13,7 @@ import {
 } from '../utils';
 
 interface DoorDeliveryQuoteOptionsProps {
+  active?: boolean;
   isLoadingQuotes: boolean;
   doorDeliveryQuotes: ShippingQuote[];
   stationPickupQuote: ShippingQuote | undefined;
@@ -22,6 +25,7 @@ interface DoorDeliveryQuoteOptionsProps {
 
 /** Quote rows determine the height, keeping the next checkout action adjacent. */
 export function DoorDeliveryQuoteOptions({
+  active = true,
   isLoadingQuotes,
   doorDeliveryQuotes,
   stationPickupQuote,
@@ -30,6 +34,20 @@ export function DoorDeliveryQuoteOptions({
   onSelectStationPickup,
   onRefreshRates,
 }: DoorDeliveryQuoteOptionsProps) {
+  const displayed =
+    active && !isLoadingQuotes
+      ? (doorDeliveryQuotes.find((q) => q.id === selectedQuoteId) ??
+        doorDeliveryQuotes[0])
+      : undefined;
+  const fee = displayed?.price;
+  const currency = displayed?.currency;
+  const previous = useRef<string | null>(null);
+  useEffect(() => {
+    const key = fee === undefined ? null : JSON.stringify([currency, fee]);
+    if (key && key !== previous.current)
+      trackCheckoutProgress('fee_shown', { shipping: fee, currency });
+    previous.current = key;
+  }, [fee, currency]);
   return (
     <div className="mt-6 border-t border-store-background-text/10 pt-4">
       <label className="block text-xs font-bold text-store-background-text/80 uppercase tracking-wide mb-3">

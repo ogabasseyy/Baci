@@ -4,8 +4,18 @@ import { describe, expect, it, vi } from 'vitest';
 import { ComparePageBreadcrumb } from './compare-page-breadcrumb';
 
 vi.mock('next/link', () => ({
-  default: ({ children, href }: { children: ReactNode; href: string }) => (
-    <a href={href}>{children}</a>
+  default: ({
+    children,
+    href,
+    prefetch,
+  }: {
+    children: ReactNode;
+    href: string;
+    prefetch?: boolean;
+  }) => (
+    <a href={href} data-prefetch={String(prefetch)}>
+      {children}
+    </a>
   ),
 }));
 
@@ -42,6 +52,9 @@ describe('ComparePageBreadcrumb', () => {
 
     const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
     expect(nav).toBeInTheDocument();
+    for (const link of within(nav).getAllByRole('link')) {
+      expect(link).toHaveAttribute('data-prefetch', 'false');
+    }
     expect(within(nav).getByRole('list')).toBeInTheDocument();
     expect(within(nav).getAllByRole('listitem')).toHaveLength(3);
     expect(

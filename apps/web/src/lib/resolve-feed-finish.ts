@@ -1,10 +1,13 @@
 import { stripHtmlTags } from '@/lib/sanitize-core';
 import { isUnsupportedSpecValue } from '@/lib/storefront-specs/is-unsupported-spec-value';
-import type { FeedVariant } from './feed-types';
+
+interface VariantAttributes {
+  attributes?: Record<string, unknown> | null;
+}
 
 // Prefer the established alias order, ignoring placeholders even when
 // multiple raw keys normalize to the same alias.
-export function resolveFeedFinish(variant: FeedVariant) {
+export function resolveFeedFinish(variant: VariantAttributes) {
   const valid = new Map<string, string>();
   let supplied = false;
   for (const [raw, value] of Object.entries(variant.attributes ?? {})) {

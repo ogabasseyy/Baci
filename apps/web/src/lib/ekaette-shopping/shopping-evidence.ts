@@ -35,6 +35,26 @@ const categories = [
   'accessories',
   'earbuds',
 ].map((slug) => ({ slug }));
+function optionTerm(part: string) {
+  return (
+    !part ||
+    finishes.has(part) ||
+    part === 'used' ||
+    part === 'new' ||
+    !!capacityToken(part)
+  );
+}
+function optionTerms(text: string) {
+  const terms = catalogSearchTerms(text)
+    .toLowerCase()
+    .replace(/\b(\d+)\s+(gb|tb)\b/gu, '$1$2');
+  return terms
+    .split(/\s+/u)
+    .every(
+      (part) =>
+        optionTerm(part) || ['or', 'vs', 'versus', 'against'].includes(part)
+    );
+}
 function productSpans(text: string) {
   const input = expandVerifiedFamily(catalogueInput(text));
   const detected = matchOgabasseyPhoneModels(input);
@@ -51,21 +71,15 @@ function productSpans(text: string) {
     const residual = catalogSearchTerms(prefix).toLowerCase();
     const pair =
       detected.length === 2 &&
-      detected[1].start > detected[0].end &&
-      /^[\s,]*(?:or|and|vs\.?|versus|against)?[\s,]*$/iu.test(
-        input.slice(detected[0].end, detected[1].start)
-      );
-    const options = residual
-      .split(/\s+/u)
-      .every(
-        (part) =>
-          !part ||
-          finishes.has(part) ||
-          part === 'used' ||
-          part === 'new' ||
-          !!capacityToken(part)
-      );
-    if (!options && !(pair && (previous > 0 || !residual.includes(' '))))
+      optionTerms(input.slice(detected[0].end, detected[1].start));
+    if (
+      !optionTerms(prefix) &&
+      !(
+        pair &&
+        previous === 0 &&
+        residual.split(/\s+/u).filter((term) => !optionTerm(term)).length === 1
+      )
+    )
       continue;
     result.push(match);
   }
@@ -82,11 +96,11 @@ function capacityToken(token: string) {
 }
 
 type Condition = 'used' | 'new' | 'open_box';
-export function decisionEvidence(
+function collectEvidence(
   text: string,
   currency: string,
   prior?: ShoppingState
-): DecisionEvidence {
+) {
   const budget = verifiedBudget(
     text,
     currency,
@@ -97,14 +111,20 @@ export function decisionEvidence(
   const storage = new Set<number>();
   // Bind only a contiguous product identifier and its typed options.
   // Unattached strings, even real finishes, are not option identifiers.
-  const { input, spans } = productSpans(
-    hasNegatedPhoneSelection(text) ? '' : text
-  );
+  const { input, spans } = productSpans(text);
+  const excluded = hasNegatedPhoneSelection(text);
+  const selections = spans.map(({ model }) => ({
+    model,
+    storage: new Set<number>(),
+    colors: new Set<string>(),
+    conditions: new Set<Condition>(),
+  }));
+  let selectionIndex = 0;
   let phrase = input.replaceAll('\u0000', ' ');
   for (const { start, end } of spans.toReversed()) {
     phrase = `${phrase.slice(0, start)}\u0000${phrase.slice(end)}`;
   }
-  const normalized = phrase
+  const normalized = (excluded ? '' : phrase)
     .toLowerCase()
     .replace(/\b(\d+)\s+(gb|tb)\b/gu, '$1$2')
     .replace(/\bopen[ -]box\b/gu, 'open_box')
@@ -131,6 +151,8 @@ export function decisionEvidence(
       (!hasCatalogProductCue(token) || matchOgabasseyPhoneModels(token).length)
     )
       continue;
+    const target =
+      token === '\u0000' ? selections[selectionIndex++] : undefined;
     for (const direction of [1, -1]) {
       for (
         let offset = index + direction;
@@ -143,25 +165,48 @@ export function decisionEvidence(
           rows[Math.min(offset, offset - direction)]
         )
           break;
-        if (value === 'new' || value === 'used' || value === 'open_box')
+        if (value === 'new' || value === 'used' || value === 'open_box') {
           conditions.add(value);
-        else if (finishes.has(value)) colors.add(value);
-        else {
+          target?.conditions.add(value);
+        } else if (finishes.has(value)) {
+          colors.add(value);
+          target?.colors.add(value);
+        } else {
           const size = capacityToken(value);
           if (!size) break;
           storage.add(size);
+          target?.storage.add(size);
         }
       }
     }
   }
   return {
     budget,
+    models: spans.map(({ model }) => model),
+    selections:
+      !excluded && spans.length > 1
+        ? selections.map(({ model, storage, colors, conditions }) => ({
+            model,
+            storage: [...storage],
+            colors: [...colors],
+            conditions: [...conditions],
+          }))
+        : undefined,
     options: {
       storage: [...storage],
       colors: [...colors],
       conditions: [...conditions],
     },
   };
+}
+
+export function decisionEvidence(
+  text: string,
+  currency: string,
+  prior?: ShoppingState
+): DecisionEvidence {
+  const { budget, options } = collectEvidence(text, currency, prior);
+  return { budget, options };
 }
 
 // Build a new object from scalar slots. Do not spread a message, planner
@@ -172,8 +217,11 @@ export function shoppingBrief(
   advice?: import('./private-interpretation').Advice,
   prior?: ShoppingState
 ) {
-  const { budget, options } = decisionEvidence(text, currency, prior);
-  const models = deviceModels(text);
+  const { budget, options, models, selections } = collectEvidence(
+    text,
+    currency,
+    prior
+  );
   return {
     category: models.length
       ? 'phones'
@@ -185,7 +233,8 @@ export function shoppingBrief(
         : undefined,
     priority: advice?.priority,
     models,
-    options,
+    selections,
+    options: selections ? { storage: [], conditions: [], colors: [] } : options,
     requiresOptionClarification: hasNegatedPhoneSelection(text) || undefined,
     budget,
   };

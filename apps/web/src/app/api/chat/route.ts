@@ -64,6 +64,7 @@ import { sanitizeHtml } from '@/lib/sanitize';
 import { agenticChatRequestSchema } from '@/schemas/agentic-chat-request';
 import { storefrontAgentUiContract } from '@/schemas/storefront-agent-ui-contract';
 import { catalogOnlyResponse } from './catalog-only-response';
+import { isBusinessFactRequest } from './fast-catalog-language';
 
 export const maxDuration = 120; // VPS-hosted Gemma can be slower on cold starts
 
@@ -266,6 +267,31 @@ async function respondToTurn(req: Request) {
       }
     }
 
+    // Recovery has no authority over the shopper's account or payment.
+    // Preserve the primary handlers above, then use the channel's support
+    // handoff when the answer requires private or merchant-specific data.
+    if (
+      latest?.role === 'user' &&
+      (protectedExchange(sanitizedMessages) ||
+        isBusinessFactRequest(latest.content))
+    ) {
+      const support = new Response(
+        isBusinessFactRequest(latest.content)
+          ? 'Please check the store’s contact page for current hours and locations. Store support can also confirm them.'
+          : 'For an existing order, open Orders in your account. For a new purchase, review your cart at checkout. Store support can help with other questions. Please keep payment details out of chat.',
+        {
+          headers: {
+            'Content-Type': 'text/plain; charset=utf-8',
+            'Cache-Control': 'no-store',
+            'x-baci-chat-fallback': 'handoff',
+          },
+        }
+      );
+      return withChatTenantHeader(
+        await negotiateChatAgentUiResponse(req, support),
+        tenant.merchantSlug
+      );
+    }
     let result: Awaited<ReturnType<typeof runChatProviderChain>> | null = null;
     try {
       result = await runChatProviderChain({

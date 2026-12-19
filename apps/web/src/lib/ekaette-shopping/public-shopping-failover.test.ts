@@ -119,3 +119,29 @@ function planShoppingTurn(input: Parameters<typeof plan>[0]) {
     return plan(input);
   });
 }
+it('reserves time for Gemini when both preceding providers stall', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'test-primary');
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'test-standby');
+  vi.stubEnv('VERCEL_OIDC_TOKEN', 'test-token');
+  vi.stubEnv('EKAETTE_PUBLIC_QWEN_RECOVERY', 'true');
+  generate.mockResolvedValue({ object: decision });
+  await shoppingProvider.run(async () => {
+    shoppingProvider.setAdvice({
+      action: 'compare',
+      priority: 'camera',
+      subject: null,
+    });
+    await plan({
+      currency: 'NGN',
+      messages: [{ role: 'user', content: 'Compare iPhone 12 and iPhone 13' }],
+      timeoutMs: 6000,
+    });
+  });
+  const opts = generate.mock.calls[0][0];
+  expect(opts.chain.map((p: { name: string }) => p.name.split(':')[0])).toEqual(
+    ['openai', 'qwen', 'google']
+  );
+  expect(
+    opts.overallTimeoutMs - 2 * opts.perProviderTimeoutMs
+  ).toBeGreaterThanOrEqual(1600);
+});

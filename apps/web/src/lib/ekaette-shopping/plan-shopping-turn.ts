@@ -252,20 +252,18 @@ export async function planShoppingTurn(input: {
           }
         : {}),
       overallTimeoutMs: timeoutMs,
-      // Flash has one last standby, so it cannot borrow that standby's time.
-      shareRemainingTimeWithLastProvider:
-        publicRecovery && chain.at(-1)?.name !== flashProvider,
-      // A single provider can spend the remaining planner budget composing
-      // an answer. Keep room for failover when another provider is present.
+      // Partition the actual admitted chain. Even consecutive timeouts
+      // leave a slice for the last recovery model, with dispatch overhead.
+      // A fast refusal frees time for the final attempt.
+      shareRemainingTimeWithLastProvider: publicRecovery && chain.length > 1,
       perProviderTimeoutMs:
         chain.length === 1
           ? chain[0].name === flashProvider
             ? Math.min(timeoutMs, flashAttemptMs)
             : timeoutMs
-          : Math.min(
-              timeoutMs,
-              chain.some((p) => p.name.startsWith('qwen:')) ? 3650 : 2500
-            ),
+          : publicRecovery
+            ? Math.max(1, Math.floor(timeoutMs / chain.length) - 50)
+            : Math.min(timeoutMs, 2500),
       abortSignal: input.signal,
       providerOptions: shoppingModelOptions(),
       maxOutputTokens: 500,

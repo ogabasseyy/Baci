@@ -321,6 +321,18 @@ describe('POST /api/chat', () => {
       /Old private phrase|midnight/
     );
   });
+  it.each([
+    'What are your opening hours?',
+    'Where is my order?',
+  ])('keeps store service requests answerable during recovery: %s', async (content) => {
+    chatProvider = 'gemini';
+    const response = await POST(
+      makeRequest({ messages: [{ role: 'user', content }] })
+    );
+    expect(response.status).toBe(200);
+    expect(await response.text()).toMatch(/store|order|support|contact/i);
+    expect(generateText).not.toHaveBeenCalled();
+  });
   it('keeps the current shopper message and history out of generic shopping recovery on interpreter outage', async () => {
     vi.stubEnv('EKAETTE_PRIVATE_SIGNING_KEY', 'invalid-signing-key');
     try {
@@ -711,7 +723,7 @@ describe('POST /api/chat', () => {
     );
   });
 
-  it('falls back to Gemini when cancelOrder did not mutate the order', async () => {
+  it('routes to account support when cancelOrder did not mutate the order', async () => {
     // Arrange
     ollamaBaseUrl = 'https://ollama.example.com';
     ollamaExecutedToolNameBeforeFailure = 'cancelOrder';
@@ -735,16 +747,17 @@ describe('POST /api/chat', () => {
 
     // Assert
     expect(response.status).toBe(200);
-    expect(text).toBe('AI response');
+    expect(text).toContain('Orders');
+    expect(response.headers.get('x-baci-chat-fallback')).toBe('handoff');
     expect(createOllamaAgenticChatResponse).toHaveBeenCalledOnce();
-    expect(generateText).toHaveBeenCalledOnce();
+    expect(generateText).not.toHaveBeenCalled();
     expect(warnSpy).toHaveBeenCalledWith(
       '[Agentic Chat] Ollama request failed; falling back to Gemini:',
       'Chat returned an empty completion'
     );
   });
 
-  it('falls back to Gemini when a side-effecting Ollama tool only returned a validation error', async () => {
+  it('routes to account support when a side-effecting Ollama tool only returned a validation error', async () => {
     // Arrange
     ollamaBaseUrl = 'https://ollama.example.com';
     ollamaExecutedToolNameBeforeFailure = 'createVirtualAccount';
@@ -766,9 +779,10 @@ describe('POST /api/chat', () => {
 
     // Assert
     expect(response.status).toBe(200);
-    expect(text).toBe('AI response');
+    expect(text).toContain('Orders');
+    expect(response.headers.get('x-baci-chat-fallback')).toBe('handoff');
     expect(createOllamaAgenticChatResponse).toHaveBeenCalledOnce();
-    expect(generateText).toHaveBeenCalledOnce();
+    expect(generateText).not.toHaveBeenCalled();
     expect(warnSpy).toHaveBeenCalledWith(
       '[Agentic Chat] Ollama request failed; falling back to Gemini:',
       'Chat returned an empty completion'

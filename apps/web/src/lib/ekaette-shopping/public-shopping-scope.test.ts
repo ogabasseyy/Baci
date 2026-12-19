@@ -220,3 +220,24 @@ it('distinguishes supported product classes without copying a shopper sentence',
   expect(laptop.category).toBe('laptops');
   expect(phone.category).toBe('phones');
 });
+it.each([
+  '4922',
+  '512',
+  '400000',
+])('does not authorize a bare alias as a budget: %s', (id) => {
+  const brief = shoppingBrief(`iPhone 13. Find me on X under ${id}`, 'NGN');
+  expect(brief.budget).toBeUndefined();
+  expect(JSON.stringify(brief)).not.toContain(id);
+});
+it('keeps capacities scoped to the individual models during comparison', () => {
+  const brief = shoppingBrief(
+    'Compare iPhone 13 128GB with iPhone 14 256GB',
+    'NGN',
+    { action: 'compare', priority: null, subject: null }
+  );
+  expect(brief.models).toEqual(['iphone 13', 'iphone 14']);
+  expect(brief.selections).toMatchObject([
+    { model: 'iphone 13', storage: [128] },
+    { model: 'iphone 14', storage: [256] },
+  ]);
+});

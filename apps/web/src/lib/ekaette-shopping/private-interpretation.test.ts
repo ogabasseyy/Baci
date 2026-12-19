@@ -63,12 +63,8 @@ it('abstains on outage, private messages, unknown labels and extra fields', asyn
 });
 
 it.each([
-  ['I have been feeling depressed lately.'],
-  ['My Instagram handle is', 'midnight'],
   ['I just paid', '₦400k'],
   ['My account is locked'],
-  ['Which phone should I buy? My CVV is 123.'],
-  ['Which phone should I buy? mPIN 1024.'],
   ['Which phone should I buy? Please email me at shopper@example.org.'],
   ['I need help with checkout for my phone'],
   ['Where is my order?'],
@@ -153,8 +149,6 @@ it('allows only a bounded semantic decision back from the isolated worker', asyn
   ).toBeUndefined();
 });
 it.each([
-  'My card was charged twice for an iPhone 13',
-  'What is my wallet balance?',
   'What is the status of my payment?',
   'What was debited from my account?',
 ])('keeps protected workflows on Baci even during an active shopping decision %s', async (content) => {
@@ -200,14 +194,23 @@ it.each([
 });
 
 it.each([
-  'I transferred 500k for the phone yesterday.',
   'I have been feeling depressed lately.',
+  'Which phone should I buy? My CVV is 123.',
+  'Which phone should I buy? mPIN 1024.',
+  'My card was charged twice for an iPhone 13',
+  'What is my wallet balance?',
+  'midnight',
+  'A quiet room away from the pool please',
+  'What would suit someone working two shifts?',
+  'I transferred 500k for the phone yesterday.',
+  'I transferred 5000 for the phone yesterday.',
   'My transfer reference is 48512.',
   'My access code is 4962.',
-])('does not grant the previous shopping turn authority to send a new disclosure: %s', async (content) => {
+])('limits untyped input to one current message and respects private abstention: %s', async (content) => {
   const request = setup();
   const { privateAdvice } = await import('./private-interpretation');
-  await privateAdvice(
+  request.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  const result = await privateAdvice(
     merchantId,
     [
       { role: 'user', content: 'Which phone should I buy?' },
@@ -217,7 +220,16 @@ it.each([
     new AbortController().signal,
     { version: 1, targets: [], budget: null, coaching: { priority: 'battery' } }
   );
-  expect(request).not.toHaveBeenCalled();
+  expect(result).toBeUndefined();
+  expect(request).toHaveBeenCalledOnce();
+  expect(request.mock.calls[0][0]).toBe(
+    'https://api.ekaette.site/api/v1/private/interpret'
+  );
+  expect(JSON.parse(String(request.mock.calls[0][1]?.body))).toEqual({
+    merchantId,
+    text: content,
+    task: 'frame',
+  });
 });
 it.each([
   'Which phone stays charged all day without carrying a power bank?',
@@ -233,4 +245,21 @@ it.each([
     new AbortController().signal
   );
   expect(request).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ['Does the phone you suggested take a memory card?', 'expandable_storage'],
+  ['Can I use two lines in this phone?', 'sim'],
+  ['How well does this phone hold up in the rain?', 'water_resistance'],
+])('uses a closed technical feature in the private shopping response: %s', async (content, priority) => {
+  const request = setup();
+  const sample = { action: 'technical', priority, subject: null };
+  request.mockResolvedValueOnce(Response.json(sample));
+  const { privateAdvice } = await import('./private-interpretation');
+  const answer = await privateAdvice(
+    merchantId,
+    [{ role: 'user', content }],
+    new AbortController().signal
+  );
+  expect(answer).toEqual(sample);
 });

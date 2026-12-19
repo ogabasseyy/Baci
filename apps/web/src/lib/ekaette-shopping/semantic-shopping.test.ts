@@ -1215,3 +1215,70 @@ it('applies a revised ceiling before continuing configuration discovery', async 
   expect(result?.state?.coaching?.requirements?.storage).toEqual([256]);
   expect(result?.reply.events).toEqual([]);
 });
+
+it('keeps an independently verified pending amount if the planner omits it', async () => {
+  const { advanceCoaching } = await import('./advance-coaching');
+  const budget = { amount: 400000, currency: 'NGN', exclusive: false };
+  const draft = {
+    ...plan,
+    intent: 'clarify' as const,
+    targets: [],
+    continuesDecision: true,
+    budget: null,
+  };
+  const origin = {
+    version: 1 as const,
+    targets: [],
+    coaching: {
+      priority: 'battery' as const,
+      missingDecisionInput: 'budget' as const,
+    },
+    budget: null,
+  };
+  const current = advanceCoaching(draft, 'budget', origin, {
+    options: {},
+    budget,
+  });
+  expect(current.state.budget).toEqual(budget);
+  expect(current.question).not.toBe('budget');
+  expect(
+    advanceCoaching({ ...draft, clearBudget: true }, 'budget', origin, {
+      options: {},
+      budget,
+    }).state.budget
+  ).toBeNull();
+});
+it('applies withdrawn unverified constraints once before listing products', async () => {
+  const catalog = vi
+    .spyOn(
+      await import('@/app/api/chat/fast-catalog-flow'),
+      'tryFastCatalogChat'
+    )
+    .mockResolvedValueOnce({ text: 'Checked', events: [] });
+  try {
+    mock.plan.mockResolvedValueOnce({
+      ...plan,
+      intent: 'discover',
+      targets: [],
+      budget: null,
+      continuesDecision: true,
+      unverifiedRequirements: false,
+    });
+    const result = await orchestrateShoppingTurn({
+      ...options(),
+      prior: {
+        version: 1,
+        targets: [],
+        coaching: { priority: 'camera', unverifiedRequirements: true },
+        budget: null,
+      },
+      messages: [
+        user('Show all phones, that extra requirement no longer matters.'),
+      ],
+    });
+    expect(catalog).toHaveBeenCalledOnce();
+    expect(result?.state?.coaching?.unverifiedRequirements).toBe(false);
+  } finally {
+    catalog.mockRestore();
+  }
+});

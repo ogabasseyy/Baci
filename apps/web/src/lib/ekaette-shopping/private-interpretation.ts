@@ -20,7 +20,17 @@ const advice = z.strictObject({
     'preference',
   ]),
   priority: z
-    .enum(['battery', 'camera', 'performance', 'value', 'storage', 'display'])
+    .enum([
+      'battery',
+      'camera',
+      'performance',
+      'value',
+      'storage',
+      'display',
+      'sim',
+      'water_resistance',
+      'expandable_storage',
+    ])
     .nullable(),
   subject: z.enum(['first', 'second', 'original', 'recommendation']).nullable(),
 });
@@ -101,7 +111,7 @@ function adviseTurn(
   prior?: ShoppingState
 ) {
   const current = messages.at(-1);
-  if (!current || !canInterpret(messages, prior)) return;
+  if (!current || !canInterpret(messages)) return;
   // A pending answer containing only money belongs to the local currency
   // parser. No assistant history, identity or checkpoint goes to the worker.
   if (

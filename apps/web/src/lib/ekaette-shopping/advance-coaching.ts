@@ -51,7 +51,9 @@ export function advanceCoaching(
   const budget = plan.clearBudget
     ? null
     : !plan.budget
-      ? priorLimit
+      ? previous?.missingDecisionInput === 'budget'
+        ? (limit ?? priorLimit)
+        : priorLimit
       : limit &&
           limit.currency === plan.budget.currency &&
           limit.amount === plan.budget.amount

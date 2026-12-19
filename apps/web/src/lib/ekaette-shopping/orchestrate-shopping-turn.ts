@@ -275,7 +275,7 @@ export async function orchestrateShoppingTurn(input: {
       continuingBudget: plan.clearBudget
         ? null
         : plan.continuesDecision
-          ? (prior?.budget ?? undefined)
+          ? (updated.budget ?? undefined)
           : undefined,
       tenant,
       messages,
@@ -283,12 +283,21 @@ export async function orchestrateShoppingTurn(input: {
       cartCardsEnabled: false,
     });
     if (!reply || reply.unavailable) return null;
-    const state = discoveryChoices(
-      reply,
-      prior && plan.clearBudget ? { ...prior, budget: null } : prior,
-      plan.continuesDecision,
-      plan.clearRequirements
-    );
+    // The connector only supplies the displayed products. Consume the
+    // reduced requirements once, and never reconstruct them from prior.
+    const continued =
+      plan.continuesDecision && prior?.coaching
+        ? {
+            ...updated,
+            coaching: updated.coaching && {
+              ...updated.coaching,
+              missingDecisionInput: undefined,
+            },
+          }
+        : prior && plan.clearBudget
+          ? { ...prior, budget: null }
+          : prior;
+    const state = discoveryChoices(reply, continued, plan.continuesDecision);
     if (!state) return { reply };
     return { reply, state, checkpoint: await store.write(state) };
   }

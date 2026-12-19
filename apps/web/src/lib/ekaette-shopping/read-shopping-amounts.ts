@@ -7,7 +7,11 @@ import { FAST_CATALOG_AMOUNT } from '@/config/fast-catalog-amount';
 
 // Recognize explicit money tokens independently of the language used to
 // describe them. Only a matching planner decision can make one a ceiling.
-export function readShoppingAmounts(text: string, currency: string) {
+export function readShoppingAmounts(
+  text: string,
+  currency: string,
+  allowBare = true
+) {
   const amounts = new Set<number>();
   const words = text.split(/\s+/u);
   // Explicit ISO prices work independently of a merchant's language. A bare
@@ -54,7 +58,7 @@ export function readShoppingAmounts(text: string, currency: string) {
         match[1] ||
         match[3] ||
         match[4] ||
-        Number(match[2].replaceAll(',', '')) >= 1000
+        (allowBare && Number(match[2].replaceAll(',', '')) >= 1000)
       )
     )
       continue;
@@ -98,7 +102,19 @@ export function verifiedBudget(
   pending = false
 ) {
   if (!pending && isStandaloneNairaBudget(text)) return;
-  const candidates = readShoppingAmounts(text, currency);
+  // Only the whole answer to a pending amount may be unitless.
+  // A number inside free text must carry a currency or price magnitude.
+  const standalone =
+    pending &&
+    text
+      .trim()
+      .split(/\s+/u)
+      .every(
+        (token) =>
+          token.toUpperCase() === currency ||
+          /^[₦]?\d[\d,.]*[km]?$/iu.test(token)
+      );
+  const candidates = readShoppingAmounts(text, currency, standalone);
   const limit = analyzeFastCatalogBudget(text, currency);
   if (
     !limit.invalid &&
@@ -108,7 +124,7 @@ export function verifiedBudget(
     candidates.has(limit.price.amount)
   )
     return { ...limit.price, currency };
-  if (pending && candidates.size === 1) {
+  if (standalone && candidates.size === 1) {
     const tokens = text.trim().split(/\s+/u);
     if (
       tokens.length <= 2 &&

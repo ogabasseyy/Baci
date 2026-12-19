@@ -10,6 +10,10 @@
 
 CREATE TEMP TABLE definer_exposure_allowlist ON COMMIT DROP AS
 SELECT * FROM (VALUES
+  ('public.share_gift(uuid,text,uuid[])',
+   'guest checkout previews the accessory name for a referral code and eligible Ogabassey cart'),
+  ('public.share_gift_pod_eligible(uuid,uuid[],numeric,text)',
+   'guest checkout checks pay-on-delivery eligibility including the gift, returning only a boolean'),
   ('public.submit_storefront_product_review(uuid,text,integer,uuid,uuid,text,text,text,text)',
    'guest storefront submissions enter moderation as pending; verified purchase requires delivery proof or authenticated ownership'),
   ('public.experience_preview_binding_active(uuid)', 'opaque expiring preview binding; returns liveness only'),

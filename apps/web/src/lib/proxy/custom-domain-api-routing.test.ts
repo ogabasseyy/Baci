@@ -45,6 +45,27 @@ describe('custom-domain API routing', () => {
     ).resolves.toBeNull();
   });
 
+  it('keeps the retired r alias API subtree rewritable', async () => {
+    const response = await runCustomDomainApiRouting(
+      new NextRequest(
+        'https://shop.example/r/api/storefront/customer?merchantSlug=r'
+      ),
+      '/r/api/storefront/customer',
+      'shop.example',
+      'Mozilla',
+      {
+        domain: 'shop.example',
+        domainMerchantSlug: 'shop',
+        domainPathSegments: ['r', 'api', 'storefront', 'customer'],
+        normalizedRequestHost: 'shop.example',
+        requestHostHadWww: false,
+      }
+    );
+    expect(response?.headers.get('x-middleware-rewrite')).toBe(
+      'https://shop.example/api/storefront/customer?merchantSlug=shop'
+    );
+  });
+
   it('keeps the retired unlock-orders alias API subtree rewritable', async () => {
     const response = await runCustomDomainApiRouting(
       new NextRequest(

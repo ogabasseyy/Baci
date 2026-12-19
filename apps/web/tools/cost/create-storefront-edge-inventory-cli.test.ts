@@ -59,7 +59,7 @@ describe('createStorefrontEdgeInventory CLI', () => {
       expect.objectContaining({ rowCount: expect.any(Number) })
     );
     expect(JSON.parse(validated.stdout)).toEqual(
-      expect.objectContaining({ storefrontEntrypointCount: 95 })
+      expect.objectContaining({ storefrontEntrypointCount: 96 })
     );
   }, 60_000);
 });

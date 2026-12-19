@@ -73,7 +73,7 @@ describe('event pipeline authority manifest', () => {
       'apps/web/src/app/api/platform/events/route.ts':
         '0e62bed087fd29cb290af99f39dbc8589f9739ff06adde55598045945df7b7b1',
       'apps/web/src/app/api/orders/route.ts':
-        '45fabbd06d2b0af84a2ffb91e9dcfadc3744c8b048ceac3da8c45deac418208f',
+        'a822a85182fe0776a9643dc0523b705c79b7225d725165dd29144a8c064438c6',
       'apps/web/src/app/api/payments/juicyway/webhook/route.ts':
         'edc34807c0a46fc402c5de29563e849942545b7ae278b38e926553279574ae52',
     });

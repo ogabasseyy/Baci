@@ -101,6 +101,15 @@ describe('ConversationThread', () => {
     expect(mocks.refetch).toHaveBeenCalled();
   });
 
+  it('does not carry the draft into a different merchant inbox', () => {
+    const { refresh } = renderThread();
+    fireEvent.change(screen.getByLabelText('Reply'), {
+      target: { value: 'Only in store A' },
+    });
+    mocks.thread.mockReturnValue({ ...mocks.thread(), merchantId: 'm2' });
+    refresh();
+    expect(screen.getByLabelText('Reply')).toHaveValue('');
+  });
   it('sends a reply optimistically and clears the box immediately', async () => {
     mocks.api.mockResolvedValue({
       message: {

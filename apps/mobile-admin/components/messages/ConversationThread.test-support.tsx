@@ -27,10 +27,13 @@ export const messages = [
   },
 ];
 
-export function renderThread() {
-  return render(
-    <QueryClientProvider client={new QueryClient()}>
-      <ConversationThread conversationId={9} />
+export function renderThread(conversationId = 9) {
+  const client = new QueryClient();
+  const view = () => (
+    <QueryClientProvider client={client}>
+      <ConversationThread conversationId={conversationId} />
     </QueryClientProvider>
   );
+  const result = render(view());
+  return { ...result, refresh: () => result.rerender(view()) };
 }

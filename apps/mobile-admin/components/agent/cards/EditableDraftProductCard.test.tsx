@@ -2,7 +2,13 @@ import {
   MERCHANT_AGENT_CONTRACT_VERSION,
   type ProductDraft,
 } from '@baci/shared/contracts';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIGHT_COLORS } from '@/constants/theme';
 
@@ -114,16 +120,21 @@ describe('EditableDraftProductCard deterministic photo reuse', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create Product' }));
-
-    const retryBtn = await screen.findByRole('button', {
-      name: 'Retry Create Product',
+    // The web Pressable updates its disabled handler in a passive effect.
+    // Commit the lost response and that effect before pressing Retry.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Create Product' }));
     });
-    fireEvent.click(retryBtn);
+    expect(apiClientMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Lost network response after commit')).toBeTruthy();
 
-    await waitFor(() => {
-      expect(screen.getByText(/Snap Wireless Earbuds saved/)).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Retry Create Product' })
+      );
     });
+    expect(apiClientMock).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(/Snap Wireless Earbuds saved/)).toBeTruthy();
 
     // Exactly ONE storage.upload call across both attempts!
     expect(storageUploadMock).toHaveBeenCalledTimes(1);

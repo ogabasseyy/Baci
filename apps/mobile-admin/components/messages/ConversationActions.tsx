@@ -1,5 +1,5 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import {
   ChoiceSheetModal,
@@ -11,6 +11,7 @@ import {
   type ThemeColors,
   TYPOGRAPHY,
 } from '@/constants/theme';
+import { UnsentInboxReplyError } from '@/hooks/useInboxOutbox';
 import { followUpOptions, formatFollowUp } from '@/lib/merchant-inbox-format';
 import { isFollowUpDue } from '@/lib/merchant-inbox-sort';
 import type {
@@ -49,6 +50,13 @@ export function ConversationActions({
   onDone,
   onUpdate,
 }: ConversationActionsProps) {
+  const active = useRef(false);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   const [tagsOpen, setTagsOpen] = useState(false);
   // Which pick-one sheet is open, with its options fixed at the moment it opened.
   const [picker, setPicker] = useState<{
@@ -62,8 +70,16 @@ export function ConversationActions({
   const apply = async (update: InboxUpdate): Promise<boolean> => {
     try {
       await onUpdate(update);
-      return true;
-    } catch {
+      return active.current;
+    } catch (error) {
+      if (!active.current) return false;
+      if (error instanceof UnsentInboxReplyError) {
+        Alert.alert(
+          'Reply still pending',
+          'Check the unsent reply or remove it before marking this conversation Done.'
+        );
+        return false;
+      }
       Alert.alert(
         'Could not save',
         conversation.id >= 4_000_000_000_000

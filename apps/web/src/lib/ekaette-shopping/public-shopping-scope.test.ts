@@ -480,3 +480,27 @@ it.each([
     }).models
   ).toEqual([model]);
 });
+
+it.each([
+  'iPhone 14 vs the first one with 256GB or more?',
+  'iPhone 14 vs the first one with 16GB RAM?',
+  'iPhone 14 with 256GB or more vs the first one',
+])('checks both sides of a comparison before accepting configuration evidence: %s', (text) => {
+  const prior = {
+    version: 1 as const,
+    targets: ['iphone 12', 'iphone 13'].map((model) => ({
+      model,
+      storage: [128],
+      conditions: [],
+      colors: [],
+    })),
+    budget: null,
+  };
+  const brief = shoppingBrief(
+    text,
+    'NGN',
+    { action: 'compare', subject: 'first', priority: null },
+    prior
+  );
+  expect(brief.requiresOptionClarification).toBe(true);
+});

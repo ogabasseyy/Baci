@@ -1457,6 +1457,11 @@ it.each([
 
 it.each([
   ['iPhone 14 vs the first one?', 'first', ['iphone 14', 'iphone 12']],
+  [
+    'Compare iPhone 14 with the first one.',
+    'first',
+    ['iphone 14', 'iphone 12'],
+  ],
   ['The second one vs Apple iPhone 14?', 'second', ['iphone 13', 'iphone 14']],
   ['iPhone 14 256GB vs the first one?', 'first', ['iphone 14', 'iphone 12']],
 ] as const)('compares a named candidate with the saved operand in %s', async (text, subject, expected) => {
@@ -1495,4 +1500,50 @@ it.each([
     resolved?.query.find((item) => item.model !== 'iphone 14')?.storage
   ).toEqual([128]);
   if (text.includes('256GB')) expect(resolved?.query[0].storage).toEqual([256]);
+});
+
+it.each([
+  ['iPhone 12 under ₦400k vs iPhone 14', 400000, undefined],
+  ['Compare iPhone 12 under ₦400k with iPhone 14 under ₦550k', 400000, 550000],
+  ['iPhone 14 under ₦400k vs the first one', 400000, undefined],
+] as const)('keeps each price limit on its own operand: %s', async (text, left, right) => {
+  const { shoppingBrief } = await import('./shopping-evidence');
+  const { bindRecoveryDecision } = await import('./bind-recovery-decision');
+  const { resolveShoppingAction } = await import('./resolve-shopping-action');
+  const { asShoppingOperation } = await import('./as-shopping-operation');
+  const prior = {
+    version: 1 as const,
+    targets: ['iphone 12', 'iphone 13'].map((model) => ({
+      model,
+      storage: [],
+      conditions: [],
+      colors: [],
+    })),
+    budget: null,
+  };
+  const action = bindRecoveryDecision(
+    { intent: 'compare', targets: [], priority: null, budget: null },
+    shoppingBrief(
+      text,
+      'NGN',
+      {
+        action: 'compare',
+        priority: null,
+        subject: text.includes('first') ? 'first' : null,
+      },
+      prior
+    ),
+    prior
+  );
+  const resolved = resolveShoppingAction(
+    asShoppingOperation(action, prior),
+    text,
+    'NGN',
+    prior
+  );
+  expect(resolved?.plan.budget).toBeNull();
+  expect(resolved?.query.map((target) => target.budget?.amount)).toEqual([
+    left,
+    right,
+  ]);
 });

@@ -399,6 +399,7 @@ async function respondToTurn(req: Request) {
     // Avoid presenting cards that silently drop a bound or mix two SKUs.
     if (
       brief.requiresOptionClarification ||
+      brief.targetBudgets ||
       brief.selections?.some(
         (s) => s.colors.length || s.storage.length || s.conditions.length
       )

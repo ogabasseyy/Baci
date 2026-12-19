@@ -119,6 +119,12 @@ export function bindRecoveryDecision(
       ? prior
       : undefined
   );
+  if (brief.targetBudgets && targets.length === brief.targetBudgets.length) {
+    for (const [index, target] of targets.entries()) {
+      const limit = brief.targetBudgets[index];
+      if (limit) target.budget = limit;
+    }
+  }
   const withdrawal = brief.withdrawal;
   if (withdrawal && withdrawal !== 'all') {
     for (const [index, target] of targets.entries()) {

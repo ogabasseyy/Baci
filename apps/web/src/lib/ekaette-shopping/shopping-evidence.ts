@@ -4,6 +4,8 @@ import {
   hasCatalogProductCue,
   resolveCatalogCategory,
 } from '@/app/api/chat/fast-catalog-language';
+import { getOgabasseyComparisonBudgets } from '@/app/api/chat/get-ogabassey-comparison-budgets';
+import { getOgabasseyComparisonClause } from '@/app/api/chat/get-ogabassey-comparison-clause';
 import { getOgabasseyComparisonOptions } from '@/app/api/chat/get-ogabassey-comparison-options';
 import { merchantLookupSubject } from '@/app/api/chat/get-phone-lookup-subject';
 import {
@@ -159,7 +161,8 @@ function collectEvidence(
     matchOgabasseyPhoneModels(text).length === 1
       ? getReferencedPhoneComparisonClauses(text)
       : undefined;
-  const { input, spans: detected } = ownedProducts(references?.[1] ?? text);
+  const namedClause = references?.[1].replace(COMPARISON_REQUEST, ' ') ?? text;
+  const { input, spans: detected } = ownedProducts(namedClause);
   // A compatible device is a constraint on an accessory, never the item
   // being offered. The catalogue connector owns category resolution.
   const category =
@@ -232,12 +235,53 @@ function collectEvidence(
   const withdrawal = removal
     ? (budgetRemovalScope(text, removal) ?? ('all' as const))
     : undefined;
-  const budget = withdrawal
-    ? undefined
-    : direct || standalone || confirmed
-      ? amount
-      : inherited;
+  // Use the catalogue's operand boundaries for money as well as options.
+  // Keep the original order of an explicit model and a saved reference.
+  const referenceFirst = references && text.startsWith(references[0]);
+  const clauses =
+    spans.length === 2
+      ? [0, 1].map((i) => getOgabasseyComparisonClause(input, spans, i))
+      : references && spans.length === 1
+        ? referenceFirst
+          ? references
+          : references.toReversed()
+        : undefined;
+  const scoped =
+    clauses && limit.hasBudget
+      ? getOgabasseyComparisonBudgets(
+          clauses,
+          referenceFirst ? 0 : spans[0].end,
+          currency
+        )
+      : undefined;
+  const verified =
+    clauses &&
+    scoped?.every((price, i) => {
+      if (!price) return true;
+      const part = clauses[i];
+      const span = analyzeFastCatalogBudget(part, currency);
+      if (
+        span.priceStart === undefined ||
+        verifiedBudget(part, currency)?.amount !== price.amount
+      )
+        return false;
+      const prefix = part
+        .slice(0, span.priceStart)
+        .replace(COMPARISON_REQUEST, ' ')
+        .trim();
+      return isCatalogueSelection(prefix, true);
+    });
+  const targetBudgets = verified
+    ? scoped?.map((price) => (price ? { ...price, currency } : undefined))
+    : undefined;
+  const budget =
+    withdrawal || scoped !== undefined
+      ? undefined
+      : direct || standalone || confirmed
+        ? amount
+        : inherited;
   const requiresBudgetClarification =
+    !targetBudgets &&
     !withdrawal &&
     !budget &&
     (limit.hasBudget ||
@@ -247,8 +291,15 @@ function collectEvidence(
       limit.referencesPriorBudget);
   const saved = !!(prior?.targets.length || prior?.displayed?.length);
   const unresolved =
-    ((spans.length > 0 || saved) && hasUnsupportedPhoneSelection(input)) ||
-    readPhoneStorageBounds(input).size > 0 ||
+    ((spans.length > 0 || saved) &&
+      hasUnsupportedPhoneSelection(
+        text,
+        undefined,
+        action === 'compare' || action === 'stock' || action === 'price'
+          ? true
+          : undefined
+      )) ||
+    readPhoneStorageBounds(text).size > 0 ||
     hasNegatedPhoneSelection(text);
   // Reject an incomplete projection as a unit. Dropping just one
   // unsupported value turns an exact request into a broader search.
@@ -287,6 +338,7 @@ function collectEvidence(
     options === null || referenced === null || selections?.includes(null);
   return {
     budget,
+    targetBudgets,
     mixed,
     withdrawal,
     requiresBudgetClarification,
@@ -382,6 +434,7 @@ export function shoppingBrief(
 ) {
   const {
     budget,
+    targetBudgets,
     mixed,
     withdrawal,
     requiresBudgetClarification,
@@ -406,6 +459,7 @@ export function shoppingBrief(
         ? advice?.subject
         : undefined,
     priority: advice?.priority,
+    targetBudgets,
     mixed,
     models,
     selections,

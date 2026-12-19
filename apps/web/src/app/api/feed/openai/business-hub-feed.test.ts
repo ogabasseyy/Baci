@@ -133,3 +133,43 @@ it('keeps storage and RAM aliases equivalent to canonical axes', () => {
   expect(canonical).toHaveLength(2);
   expect(rows('storage_capacity', 'ram_options')).toEqual(canonical);
 });
+it('uses the selected capacity before group normalization for each merchant', () => {
+  const model = {
+    ...phone,
+    description: 'A phone with 64GB storage. Includes a charger.',
+    variants: [
+      { id: 'one', attributes: { Storage: '128GB' }, stock_quantity: 1 },
+      { id: 'two', attributes: { Storage: '256GB' }, stock_quantity: 1 },
+    ],
+  };
+  const rows = generateBusinessHubFeed([model], shop, base).map((line) =>
+    parseLine(line)
+  );
+  expect(rows.map((row) => row.description)).toEqual([
+    'Test Phone with 128GB storage.',
+    'Test Phone with 256GB storage.',
+  ]);
+  expect(model.description).toContain('64GB');
+});
+it('uses shared model specs but never substitutes parent storage or a sibling option', () => {
+  const model = {
+    ...phone,
+    name: 'iPhone 12',
+    category: 'Smartphones',
+    description: '64GB storage.',
+    product_key_specs: {
+      storage_gb: 64,
+      ram_gb: 4,
+      chipset: 'A14 Bionic',
+      screen_size_inches: 6.1,
+      main_camera_mp: 12,
+    },
+    variants: [
+      { id: 'one', attributes: { storage: '128GB' }, stock_quantity: 1 },
+    ],
+  };
+  const [row] = generateBusinessHubFeed([model], shop, base);
+  expect(parseLine(row).description).toBe(
+    'iPhone 12 with 128GB storage. Processor: A14 Bionic. RAM: 4GB. Display: 6.1 inches. Main camera: 12MP.'
+  );
+});

@@ -805,6 +805,18 @@ describe('POST /api/chat', () => {
         }
         for (const [content, wrong, category, expected] of [
           [
+            'Is the MacBook Air M2 available?',
+            'MacBook Air M2 Sleeve',
+            'Accessories',
+            'Apple MacBook Air M2',
+          ],
+          [
+            'Do you have a USB A to HDMI adapter?',
+            'USB C to HDMI adapter',
+            'Accessories',
+            'USB A to HDMI adapter',
+          ],
+          [
             'Is the MacBook Air M2 available? I want it in black.',
             'MacBook Air M2 Silver',
             'Laptops',
@@ -3170,9 +3182,12 @@ describe('local merchandise identity and inventory', () => {
           category:
             name === 'Samsung Galaxy S23' || name === 'Apple iPhone 13'
               ? 'Smartphones'
-              : name === 'Samsung Galaxy Tab S8'
+              : name === 'Samsung Galaxy Tab S8' ||
+                  name.startsWith('Apple iPad')
                 ? 'Tablets'
-                : 'Accessories',
+                : name.startsWith('Apple MacBook') || name.endsWith('Laptop')
+                  ? 'Laptops'
+                  : 'Accessories',
         })),
       });
     try {

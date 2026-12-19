@@ -99,9 +99,14 @@ export function merchantOffer(
     constraints.wifiOnly ||
     constraints.models?.length ||
     listingFamily(product) === 'phones';
-  const connectivity = (attrs?: Record<string, unknown>) =>
+  const connectivity = (attrs?: Record<string, unknown>, quoted?: Choice) =>
     !checkConnectivity ||
-    matchesCatalogConnectivity(product, !!constraints.wifiOnly, attrs);
+    matchesCatalogConnectivity(
+      product,
+      constraints.wifiOnly ??
+        (quoted ? !!offerWifiOnly(product, quoted.attributes) : false),
+      attrs
+    );
   if (!hasVariantInventory(product)) {
     if (
       constraints.variantId ||
@@ -165,7 +170,7 @@ export function merchantOffer(
 
   let best: ChatProductResult | undefined;
   for (const variant of choices) {
-    if (!connectivity(variant.attributes)) continue;
+    if (!connectivity(variant.attributes, quoted)) continue;
     const option = resolvePublicProductOption(product, { variant });
     if (
       !option.purchasable ||

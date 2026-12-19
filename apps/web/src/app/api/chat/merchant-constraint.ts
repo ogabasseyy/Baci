@@ -7,8 +7,10 @@ import {
 } from './fast-catalog-language';
 import { catalogMatchesModel } from './fast-catalog-model';
 import { fillMissingOptions } from './fill-ogabassey-phone-options';
+import { availabilityRemainder } from './get-phone-option-attachment';
 import { isPhoneOptionOnlyText } from './is-phone-option-only-text';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
+import { listingFamily } from './merchant-offer';
 import { parsePhoneOptions } from './ogabassey-phone-options';
 import { omitPhoneOptions } from './omit-phone-options';
 
@@ -90,7 +92,9 @@ export function merchantConstraint(query: string) {
   // A colour or capacity may belong to a child SKU, not its parent.
   // Keep a literal name as an alternative for brands containing option
   // words. The remaining constraints must be satisfied by the same offer.
-  const subject = catalogSearchTerms(query, true) || query;
+  // Discovery may drop words to retrieve candidates. A product identifier
+  // can contain those same words, so verification owns the full operand.
+  const subject = query;
 
   return (
     item: {
@@ -100,16 +104,23 @@ export function merchantConstraint(query: string) {
     },
     attributes?: Record<string, string>
   ) => {
-    if (
-      device &&
-      (hasAccessorySignal(item.name) || hasAccessorySignal(item.category ?? ''))
-    )
+    const offered = listingFamily(item);
+    if (device && (offered === 'accessories' || offered === 'earbuds'))
       return false;
     const operand = attributes
       ? withoutVerifiedAttributes(subject, attributes)
       : subject;
     if (!operand) return false;
-    const identity = omitPhoneOptions(operand).trim();
+    // A verified size or colour may leave a trailing preposition. Only
+    // consume its attachment at the end, never inside a product identity.
+    const reduced = omitPhoneOptions(operand).trim();
+    const suffix = reduced.lastIndexOf(' ');
+    const identity =
+      suffix > 0 &&
+      canonical(reduced) !== canonical(subject) &&
+      !availabilityRemainder(reduced.slice(suffix))
+        ? reduced.slice(0, suffix)
+        : reduced;
     const category = item.category?.trim() ?? '';
     const label = category.endsWith('s') ? category.slice(0, -1) : category;
     const family = resolveCatalogCategory(category, [

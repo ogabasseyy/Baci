@@ -1,7 +1,7 @@
 import {
+  catalogConnectivity,
   hasAccessorySignal,
   resolveCatalogCategory,
-  resolveWifiOnly,
 } from '@/app/api/chat/fast-catalog-language';
 import { getOgabasseyComparisonOptions } from '@/app/api/chat/get-ogabassey-comparison-options';
 import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
@@ -188,7 +188,7 @@ export function shoppingBrief(
     namedMerchandise,
   } = collectEvidence(text, currency, prior, undefined, advice);
   return {
-    wifiOnly: resolveWifiOnly(text).wifiOnly,
+    wifiOnly: catalogConnectivity(text).wifiOnly,
     category,
     namedMerchandise,
     action:

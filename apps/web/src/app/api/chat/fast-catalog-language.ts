@@ -220,17 +220,21 @@ export function stripRelativePricePhrases(text: string): string {
   );
 }
 
-export function resolveWifiOnly(text: string): {
-  wifiOnly: boolean;
-  otherNegation: boolean;
-} {
+// An omitted preference must remain distinct from a negative directive
+// until the selected inventory record, if any, has been reloaded.
+export function catalogConnectivity(text: string) {
   const directive =
     /(?:\b(?:not|no|without|avoid|exclude|except|never|don['’]?t)\s+(?:an?\s+)?)?\bwi[\s-]*fi[\s-]*only\b/gi;
   const last = [...text.matchAll(directive)].at(-1)?.[0] ?? '';
   return {
-    wifiOnly: Boolean(last) && !optionNegation.test(last),
+    wifiOnly: last ? !optionNegation.test(last) : undefined,
     otherNegation: optionNegation.test(text.replace(directive, ' ')),
   };
+}
+
+export function resolveWifiOnly(text: string) {
+  const { wifiOnly, otherNegation } = catalogConnectivity(text);
+  return { wifiOnly: wifiOnly ?? false, otherNegation };
 }
 
 /** Strip only recognized recommendation phrases; keep model and option terms. */

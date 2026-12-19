@@ -393,3 +393,22 @@ it.each([
     merchantOffer(parent, [{ ...tracked, stock_quantity: 0 }], {})
   ).toBeUndefined();
 });
+
+it('retains a displayed SKU connectivity until the shopper changes it', async () => {
+  const { merchantOffer } = await import('./merchant-offer');
+  const { shoppingBrief } = await import(
+    '@/lib/ekaette-shopping/shopping-evidence'
+  );
+  const read = (text: string, variantId?: string) =>
+    merchantOffer(phone, variants, {
+      variantId,
+      wifiOnly: shoppingBrief(text, 'NGN').wifiOnly,
+    });
+  expect(read('Is it available?', 'wifi')?.price).toBe(100000);
+  expect(read('Is it available?', 'cellular')?.price).toBe(200000);
+  expect(read('Is it available?')?.price).toBe(200000);
+  expect(read('Is it available? Not Wi-Fi only.', 'wifi')?.price).not.toBe(
+    100000
+  );
+  expect(read('Is it available? Wi-Fi only.')?.price).toBe(100000);
+});

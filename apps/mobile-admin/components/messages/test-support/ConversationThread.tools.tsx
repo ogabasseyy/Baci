@@ -49,7 +49,7 @@ vi.mock('@/components/ui/AppHeaderKeyboardContainer', () => ({
 import {
   renderThread as render,
   messages as samples,
-} from './ConversationThread.test-support';
+} from '../ConversationThread.test-support';
 
 export { mocks };
 export const messages = samples;

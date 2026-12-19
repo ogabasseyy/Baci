@@ -7,7 +7,7 @@ import {
   mocks,
   renderThread,
   resetThreadTools,
-} from './ConversationThread.tools-support';
+} from './test-support/ConversationThread.tools';
 
 describe('ConversationThread delivery and session changes', () => {
   beforeEach(resetThreadTools);

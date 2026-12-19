@@ -204,6 +204,16 @@ export function applyResponseCacheHeaders(input: {
     }
 
     if (isMetadataBlockingBot) {
+      // Keep ordinary CDNs private. Only a reconstructed anonymous document
+      // with a matching canonical can enter the Worker's separate bot bucket.
+      if (
+        comparisonPolicy &&
+        hostname === 'ogabassey.com' &&
+        request?.method === 'GET' &&
+        !request.headers.has('cookie')
+      ) {
+        response.headers.set('X-Baci-Comparison-Document', 'blocking-v1');
+      }
       applyStorefrontDocumentCacheHeaders(
         response,
         'metadata-blocking-bot',

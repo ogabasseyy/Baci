@@ -87,6 +87,8 @@ const DYNAMIC_ENTRYPOINTS = [
   '(customer)/my-account/page.tsx',
   '(customer)/receipts/claim/[token]/page.tsx',
   '(customer)/receipts/page.tsx',
+  // The private referral redirect sets the visitor's oga_gift cookie.
+  'r/[handle]/route.ts',
   'storefront/[legacySlug]/swap/route.ts',
   '(utility)/business/page.tsx',
   '(utility)/imei-check/[serviceSlug]/page.tsx',

@@ -69,3 +69,12 @@ it.each([
     decision: 'origin_dynamic',
   });
 });
+
+it('keeps the referral redirect that sets the gift cookie at the origin', () => {
+  expect(
+    STOREFRONT_EDGE_ENTRYPOINT_CLASSIFICATIONS.get('r/[handle]/route.ts')
+  ).toEqual({
+    decision: 'origin_dynamic',
+    reason: 'request_state_or_origin_action_required',
+  });
+});

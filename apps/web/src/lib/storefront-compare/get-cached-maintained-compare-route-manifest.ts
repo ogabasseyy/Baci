@@ -9,6 +9,7 @@ import {
 } from './get-published-storefront-comparison-revision';
 
 interface CompareRouteIndex {
+  complete?: boolean;
   brandSlug: string | null;
   productRoutes: string[];
 }
@@ -70,6 +71,7 @@ async function buildMaintainedCompareRouteManifest(
   });
 
   return {
+    complete: !inventory.truncated,
     brandSlug:
       buildBrandCompareCandidate({
         categorySlug: input.categorySlug,
@@ -109,7 +111,9 @@ async function getRevisionCachedMaintainedCompareRouteManifest(
 // pair early. Preserve the local resolution path during an authority outage.
 export async function getPublishedCompareRouteIndex(
   input: MaintainedManifestInput
-): Promise<CompareRouteIndex | null> {
+): Promise<
+  (CompareRouteIndex & { revision: StorefrontComparisonRevision }) | null
+> {
   let comparisonRevision: StorefrontComparisonRevision | null;
   try {
     comparisonRevision = await getPublishedStorefrontComparisonRevision(
@@ -122,10 +126,11 @@ export async function getPublishedCompareRouteIndex(
   }
 
   if (comparisonRevision) {
-    return await getRevisionCachedMaintainedCompareRouteManifest(
+    const index = await getRevisionCachedMaintainedCompareRouteManifest(
       input,
       comparisonRevision
     );
+    return { ...index, revision: comparisonRevision };
   }
 
   return null;

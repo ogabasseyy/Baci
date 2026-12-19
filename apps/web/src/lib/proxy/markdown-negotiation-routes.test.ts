@@ -70,6 +70,12 @@ it('exhaustively classifies every static route folder under apps/web/src/app/(st
     expect(isStorefrontMarkdownNegotiablePath(path), path).toBe(true);
   }
 
+  // Only /r/<handle> is a referral. /r itself may still be a category.
+  expect(isStorefrontMarkdownNegotiablePath('/r')).toBe(true);
+  expect(isStorefrontMarkdownNegotiablePath('/r.md')).toBe(true);
+  expect(isStorefrontMarkdownNegotiablePath('/r/ada')).toBe(false);
+  expect(isStorefrontMarkdownNegotiablePath('/r/ada.md')).toBe(false);
+
   const unclassifiedRoot = [...staticFirstSegments].filter(
     (segment) =>
       segment !== 'products' &&

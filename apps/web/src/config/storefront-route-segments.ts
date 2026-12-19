@@ -17,8 +17,6 @@ const RESERVED_STOREFRONT_SEGMENTS = new Set([
   'privacy-policy',
   'product-category',
   'products',
-  // Referral redirects set a shopper-specific gift cookie.
-  'r',
   'repair',
   'repairs',
   'robots.txt',
@@ -38,7 +36,7 @@ const RESERVED_STOREFRONT_SEGMENTS = new Set([
 // caching any of these would leak per-user content (orders, receipts, etc.).
 // The canonical PDP/category shape (`/<category>/<product>`) is intentionally
 // NOT in this set, so it remains cacheable.
-const NON_CACHEABLE_STOREFRONT_FIRST_SEGMENTS = new Set<string>([
+const NON_CACHEABLE_STOREFRONT_ROOTS = [
   ...RESERVED_STOREFRONT_SEGMENTS,
   // Singular `/product/{slug}` is a legacy redirect-only / noindex route (not in
   // RESERVED, which only has plural `products`) — keep it no-store.
@@ -54,12 +52,19 @@ const NON_CACHEABLE_STOREFRONT_FIRST_SEGMENTS = new Set<string>([
   'imei-check',
   'quiz',
   'reviews',
+];
+
+// /r/<handle> sets a shopper-specific gift cookie. It owns neither the
+// product slug "r" nor the API subtree of a retired merchant alias.
+const NON_CACHEABLE_STOREFRONT_FIRST_SEGMENTS = new Set<string>([
+  ...NON_CACHEABLE_STOREFRONT_ROOTS,
+  'r',
 ]);
 
-// Every FIRST URL segment that resolves to a real storefront route under
+// First URL segments that own a storefront subtree under
 // (storefront)/[slug]/... — verified exhaustively against that route tree
 // (blog/catalog/commerce/content/customer/utility groups + the top-level
-// `storefront` legacy segment). Superset of NON_CACHEABLE_STOREFRONT_FIRST_SEGMENTS.
+// `storefront` legacy segment). Exact-depth routes are handled separately.
 //
 // Used ONLY by the retired-slug PREFIX strip on custom domains: a merchant can
 // retire a slug that happens to equal a route name (e.g. a store once slugged
@@ -69,7 +74,7 @@ const NON_CACHEABLE_STOREFRONT_FIRST_SEGMENTS = new Set<string>([
 // over redirects for a narrow set of ambiguous legacy links. Keep in sync with
 // the (storefront)/[slug] route groups.
 const STOREFRONT_ROUTE_FIRST_SEGMENTS = new Set<string>([
-  ...NON_CACHEABLE_STOREFRONT_FIRST_SEGMENTS,
+  ...NON_CACHEABLE_STOREFRONT_ROOTS,
   'compare',
   'search',
   'contact',
@@ -147,6 +152,7 @@ function shouldStripRetiredSlugPrefix(
   firstSegment: string,
   pathSegmentCount: number
 ): boolean {
+  if (firstSegment === 'r' && pathSegmentCount === 2) return false;
   const livePageCollision =
     RETIRED_SLUG_STRIP_LIVE_PAGE_SEGMENTS.has(firstSegment) &&
     !(

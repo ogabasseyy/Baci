@@ -53,7 +53,6 @@ export const STOREFRONT_HTML_ONLY_ROOT_SEGMENTS: ReadonlySet<string> =
     'privacy-policy',
     'product',
     'quiz',
-    'r',
     'receipts',
     'register',
     'repair',
@@ -78,7 +77,8 @@ export const STOREFRONT_HTML_ONLY_ROOT_SEGMENTS: ReadonlySet<string> =
   ]);
 
 export const STOREFRONT_STATIC_MARKDOWN_SEGMENTS: ReadonlySet<string> =
-  new Set<string>(['about', 'blog', 'contact', 'faq']);
+  // /r can serve category Markdown. /r/<handle> belongs to the gift redirect.
+  new Set<string>(['about', 'blog', 'contact', 'faq', 'r']);
 
 export const STOREFRONT_HTML_ONLY_BLOG_SUBROUTES: ReadonlySet<string> =
   new Set<string>([

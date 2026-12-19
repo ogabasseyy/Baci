@@ -2,6 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { storefrontRouteSegments } from './storefront-route-segments';
 
 describe('storefrontRouteSegments.shouldStripRetiredSlugPrefix', () => {
+  it('protects referral links without reserving a product or a retired API prefix', () => {
+    expect(storefrontRouteSegments.shouldStripRetiredSlugPrefix('r', 2)).toBe(
+      false
+    );
+    expect(storefrontRouteSegments.shouldStripRetiredSlugPrefix('r', 3)).toBe(
+      true
+    );
+    expect(
+      storefrontRouteSegments.NON_CACHEABLE_STOREFRONT_FIRST_SEGMENTS.has('r')
+    ).toBe(true);
+    expect(storefrontRouteSegments.RESERVED_STOREFRONT_SEGMENTS.has('r')).toBe(
+      false
+    );
+  });
+
   it('preserves the exact live unlock-orders page path', () => {
     expect(
       storefrontRouteSegments.shouldStripRetiredSlugPrefix('unlock-orders', 1)

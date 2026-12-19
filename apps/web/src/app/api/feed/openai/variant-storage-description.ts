@@ -32,10 +32,14 @@ function axisName(key: string) {
   const axis =
     canonicalizeCommerceVariantAxis(key) ?? canonicalizeVariantAxis(key);
   if (axis === 'cpu' || axis === 'chipset') return 'processor';
-  if (axis === 'display_size' || axis === 'screen_size_inches')
+  if (
+    axis === 'display' ||
+    axis === 'display_size' ||
+    axis === 'screen_size_inches'
+  )
     return 'screen_size';
   if (axis === 'main_camera_mp') return 'camera';
-  if (axis === 'ram_gb') return 'ram';
+  if (axis === 'memory' || axis === 'ram_gb') return 'ram';
   return axis;
 }
 
@@ -54,13 +58,7 @@ function addSharedSpecs(product: Model, values: Map<string, string>) {
     ['camera', 'main_camera_mp', 'MP'],
   ] as const;
   for (const [axis, key, unit] of shared) {
-    if (
-      values.has(axis) ||
-      variable.has(axis) ||
-      (axis === 'ram' && variable.has('memory')) ||
-      (axis === 'screen_size' && variable.has('display'))
-    )
-      continue;
+    if (values.has(axis) || variable.has(axis)) continue;
     const raw = getFirstAcceptedSpecValue(product, key, specs[key]);
     if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0 && unit)
       values.set(axis, `${raw}${unit}`);
@@ -84,7 +82,9 @@ export function variantStorageDescription(
     const axis = axisName(key);
     if (!axis || (typeof raw !== 'string' && typeof raw !== 'number')) continue;
     const value = sanitizeText(String(raw), 200);
-    if (!isUnsupportedSpecValue(value)) values.set(axis, value);
+    if (isUnsupportedSpecValue(value)) continue;
+    if (!values.has(axis) || canonicalizeVariantAxis(key) === axis)
+      values.set(axis, value);
   }
   const storage = values.get('storage');
   if (!storage) return fallback;

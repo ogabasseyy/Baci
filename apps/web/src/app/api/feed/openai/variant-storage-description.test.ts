@@ -93,3 +93,20 @@ it('prioritizes selected hardware and avoids defaults when another variant defin
     'Notebook with 512GB storage.'
   );
 });
+it('includes selected memory and display aliases over model defaults', () => {
+  const variant = {
+    id: 'v',
+    attributes: { storage: '512GB', memory: '16GB', display: '15.6-inch FHD' },
+  };
+  expect(
+    variantStorageDescription(
+      'parent',
+      {
+        name: 'Laptop',
+        variants: [variant],
+        product_key_specs: { ram_gb: 8, screen_size_inches: 13 },
+      },
+      variant
+    )
+  ).toBe('Laptop with 512GB storage. RAM: 16GB. Display: 15.6-inch FHD.');
+});

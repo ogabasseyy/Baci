@@ -166,6 +166,32 @@ export const OgabasseyV2LegalDispute: React.FC<LegalProps> = ({ merchant }) => {
           </LegalPolicySection>
         ))
       )}
+      {merchant?.slug === 'ogabassey' && (
+        <LegalPolicySection
+          id="share-earn"
+          title="Share & Earn gifts and commissions"
+          icon={FileText}
+        >
+          <p>
+            Apply one personal code at checkout. Ogabassey selects one
+            complimentary accessory per eligible order based on the device and
+            availability. Gifts have no cash alternative. Codes cannot be
+            combined with other promotions. Self-referrals and fraudulent orders
+            are ineligible.
+          </p>
+          <p>
+            Share your code with a commission disclosure. Commission rates and minimum profit vary by product. We apply the rate in effect at checkout to the qualifying unit’s margin after product, accessory and direct costs.
+            You can request payment from ₦5,000 after 14 days from confirmed
+            delivery. Open returns pause payment. Cancellations and refunds
+            reduce or reverse commissions.
+          </p>
+          <p>
+            Please include the gift when returning the qualifying device.
+            Contact support if it is missing. Requests for refunds relate to the
+            original payment. Your statutory rights remain unchanged.
+          </p>
+        </LegalPolicySection>
+      )}
       <LegalPolicySection
         {...returnsNote}
         icon={AlertTriangle}

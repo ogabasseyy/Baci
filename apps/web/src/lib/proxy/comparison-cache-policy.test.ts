@@ -13,12 +13,27 @@ describe('comparison cache policy', () => {
     return applyResponseCacheHeaders({
       response: NextResponse.next(),
       pathname: path.split('?')[0],
-      userAgent: 'Mozilla/5.0',
+      userAgent: headers['user-agent'] ?? 'Mozilla/5.0',
       routeType: 'storefront',
       hostname,
       request: new NextRequest(`https://${hostname}${path}`, { headers }),
     }).headers;
   }
+
+  it('marks only clean anonymous blocking comparisons for the isolated Worker', () => {
+    const bot = { 'user-agent': 'Googlebot/2.1' };
+    const marker = 'x-baci-comparison-document';
+    expect(compareHeaders(pair, bot).get(marker)).toBe('blocking-v1');
+    expect(compareHeaders(pair, bot).get('CDN-Cache-Control')).toContain(
+      'no-store'
+    );
+    expect(compareHeaders(pair).has(marker)).toBe(false);
+    expect(compareHeaders(pair, bot, 'example.com').has(marker)).toBe(false);
+    expect(compareHeaders(pair, { ...bot, cookie: 'test=1' }).has(marker)).toBe(
+      false
+    );
+    expect(compareHeaders(pair, { ...bot, rsc: '1' }).has(marker)).toBe(false);
+  });
 
   it('sets split one-hour TTLs only for known comparison documents', () => {
     const headers = compareHeaders(pair);

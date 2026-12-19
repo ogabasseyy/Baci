@@ -18,6 +18,7 @@ export interface CompareCategoryInventoryProduct {
 }
 
 export interface CompareCategoryInventory {
+  truncated?: boolean;
   isCollection: boolean;
   fallbackName: string;
   products: CompareCategoryInventoryProduct[];
@@ -244,5 +245,12 @@ export async function getCachedCompareCategoryInventory(
       (product): product is CompareCategoryInventoryProduct => product !== null
     );
 
-  return { isCollection: false, fallbackName, products };
+  return {
+    isCollection: false,
+    fallbackName,
+    products,
+    ...(rows.length >= COMPARE_CATEGORY_INVENTORY_PRODUCT_LIMIT
+      ? { truncated: true }
+      : {}),
+  };
 }

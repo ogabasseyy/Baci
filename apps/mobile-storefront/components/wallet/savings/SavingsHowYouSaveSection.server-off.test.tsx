@@ -28,7 +28,7 @@ describe('SavingsHowYouSaveSection with PiggyVest off', () => {
     );
     fireEvent.press(
       screen.getByRole('checkbox', {
-        name: 'Accept non-withdrawable savings terms',
+        name: 'Accept device savings and refund terms',
       })
     );
     expect(controller.setAcceptsNonWithdrawableTerms).toHaveBeenCalled();

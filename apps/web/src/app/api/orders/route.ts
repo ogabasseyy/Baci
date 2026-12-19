@@ -37,6 +37,7 @@ import { computeOrderNegotiationDiscount } from '@/lib/checkout/order-negotiatio
 import { persistReplayedDeliveryMetadata } from '@/lib/checkout/persist-replayed-delivery-metadata';
 import { prepareCheckoutQuoteDestination } from '@/lib/checkout/prepare-checkout-quote-destination';
 import { prepareLoyaltyCheckout } from '@/lib/checkout/prepare-loyalty-checkout';
+import { prepareShareGift } from '@/lib/checkout/prepare-share-gift';
 import { prepareStorefrontOrderCheckoutContext } from '@/lib/checkout/prepare-storefront-order-checkout-context';
 import { recomputeOfferAssuranceFees } from '@/lib/checkout/recompute-offer-assurance-fees';
 import { rejectDisallowedRedvaultLivePilotOrder } from '@/lib/checkout/redvault-live-pilot-order-gate';
@@ -1754,7 +1755,25 @@ export async function POST(request: NextRequest) {
     let discountCodeId: string | null = null;
     let loyaltyRedemptionId: string | null = null;
     let discountCodeAmount = 0;
-    if (requestedDiscountCode) {
+    const gift = await prepareShareGift({
+      hasCommittedOrder: Boolean(replaySnapshot),
+      supabase,
+      merchantSlug: merchant.slug,
+      merchantId: merchant_id,
+      requestedDiscountCode,
+      notes,
+      source,
+      hasVoucherItem,
+      requestedSavingsRedemption: Boolean(requestedSavingsRedemption),
+      bankCardOfferRequested,
+      negotiatedDiscount: negotiationDiscount?.totalDiscount ?? 0,
+      payOnDelivery,
+      items: orderItemsPayload,
+      currency: merchantResolvedCurrency,
+    });
+    if (gift.response) return gift.response;
+    const { handle } = gift;
+    if (requestedDiscountCode && !handle) {
       const preparedCheckout = await prepareLoyaltyCheckout({
         supabase,
         merchantId: merchant_id,
@@ -2196,7 +2215,7 @@ export async function POST(request: NextRequest) {
       p_shipping_status: shipping_status,
       p_shipping_address: shippingAddressForOrder || null,
       p_source: source,
-      p_notes: notes || null,
+      p_notes: handle ? `Share & Earn @${handle}` : notes || null,
       p_ad_tracking: resolveStorefrontOrderDeliveryAdTracking(
         orderAdTrackingPayload,
         canonicalDeliveryMethod,

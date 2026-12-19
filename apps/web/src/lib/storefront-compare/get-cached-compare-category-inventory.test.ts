@@ -53,6 +53,25 @@ describe('getCachedCompareCategoryInventory', () => {
     );
   });
 
+  it('flags a capped inventory before filtering invalid products', async () => {
+    mockGetCachedCategoryPageShellData.mockResolvedValue({
+      isCollection: false,
+      fallbackName: 'Laptops',
+      productScope: { kind: 'category', categoryIds: ['cat-1'] },
+    });
+    const query = createProductsQuery({
+      data: Array.from({ length: 600 }, () => ({})),
+    });
+    mockGetPublicSupabaseClient.mockReturnValue({ from: () => query });
+    const result = await getCachedCompareCategoryInventory(
+      'merchant-1',
+      'laptops',
+      '42'
+    );
+    expect(result.truncated).toBe(true);
+    expect(result.products).toEqual([]);
+  });
+
   it('fetches a light category-scoped projection and normalizes rows', async () => {
     mockGetCachedCategoryPageShellData.mockResolvedValue({
       isCollection: false,

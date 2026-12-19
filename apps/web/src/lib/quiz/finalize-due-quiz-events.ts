@@ -293,5 +293,13 @@ async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
     };
   }
 
-  return { body: summary, status: 200 };
+  // Only a quiet follow-up tick can sleep. A cold start, failed probe,
+  // mutation or pending cache recovery always gets another sweep.
+  return {
+    body: summary,
+    status: 200,
+    ...(deadlineMode === 'database-clock'
+      ? { idleSafe: !shouldSweepCaches }
+      : {}),
+  };
 }

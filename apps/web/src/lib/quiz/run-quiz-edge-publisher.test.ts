@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QuizFinalizationClient } from './quiz-edge-auto-publish-queries';
 import {
+  isQuizEdgePublisherIdle,
   resetQuizEdgePublisher,
   runQuizEdgePublisher,
 } from './run-quiz-edge-publisher';
@@ -40,6 +41,28 @@ describe('VPS direct quiz publisher', () => {
     expect(network).not.toHaveBeenCalled();
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+  });
+  it('permits parking only after a successful idle probe with no work in flight', async () => {
+    using clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    expect(isQuizEdgePublisherIdle()).toBe(false);
+    priority.mockResolvedValueOnce({ kind: 'idle' });
+    await publish();
+    expect(isQuizEdgePublisherIdle()).toBe(true);
+    const task = Promise.withResolvers<{ pending: boolean }>();
+    sync.mockReturnValueOnce(task.promise);
+    const publishing = publish(true);
+    expect(isQuizEdgePublisherIdle()).toBe(false);
+    task.resolve({ pending: true });
+    await publishing;
+    expect(isQuizEdgePublisherIdle()).toBe(false);
+    clock.mockReturnValue(5000);
+    priority.mockRejectedValueOnce(new Error('offline'));
+    await publish();
+    expect(isQuizEdgePublisherIdle()).toBe(false);
+    clock.mockReturnValue(20000);
+    priority.mockResolvedValueOnce({ kind: 'idle' });
+    await publish();
+    expect(isQuizEdgePublisherIdle()).toBe(true);
   });
   it('runs locally without web settings and preserves the 15s retained privacy interval', async () => {
     vi.stubEnv('CRON_SECRET', undefined);

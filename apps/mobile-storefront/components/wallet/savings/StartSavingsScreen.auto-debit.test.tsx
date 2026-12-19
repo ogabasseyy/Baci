@@ -94,7 +94,7 @@ function fillAutoDebitForm() {
   fireEvent.press(getSavingsRadio('Use auto debit for savings'));
   fireEvent.press(
     screen.getByRole('checkbox', {
-      name: 'Accept non-withdrawable savings terms',
+      name: 'Accept device savings and refund terms',
     })
   );
   fireEvent.press(getSavingsButton('Continue savings setup'));

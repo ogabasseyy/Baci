@@ -21,6 +21,7 @@ export interface CheckoutScreenProps extends OxygenCheckoutSlots {
   page: {
     onReturnToCart: () => void;
     merchantName?: string | null;
+    shareEarn?: boolean;
     formatCurrency: (amount: number) => string;
     checkoutGroupBanner?: {
       group: 'pod' | 'prepaid';
@@ -108,6 +109,7 @@ export function CheckoutScreen({
         {!oxygenStep && presentation.discount.visible && (
           <div className="mt-4">
             <DiscountCodeInput
+              shareEarn={page.shareEarn}
               merchantId={presentation.discount.merchantId}
               cartTotal={presentation.discount.cartTotal}
               currencyCountryCode={presentation.discount.currencyCountryCode}

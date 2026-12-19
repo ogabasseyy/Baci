@@ -1,5 +1,6 @@
 import 'server-only';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
+import { getVercelOidcTokenSync } from '@vercel/oidc';
 import { ACTIVE_TEXT_MODEL_NAME, activeTextModel } from '@/ai/provider';
 import {
   classifyOgabasseyChatTurn,
@@ -11,6 +12,19 @@ import { pendingContact } from './pending-contact';
 import { publicShoppingScope } from './public-shopping-scope';
 
 const recoveryModel = 'alibaba/qwen3.5-flash';
+
+// Functions receive OIDC in Vercel's request context. Read it per call so
+// warm instances never reuse another request's gateway credentials.
+function qwenGatewayToken() {
+  if (process.env.EKAETTE_PUBLIC_QWEN_RECOVERY !== 'true') return;
+  try {
+    return getVercelOidcTokenSync().trim();
+  } catch {
+    // A missing platform identity must leave Gemini available.
+    return;
+  }
+}
+
 // This chain is exclusively for filtered public shopping. Checkout,
 // addresses, payment confirmation, account operations and voice use their own.
 export function shoppingModels(
@@ -33,8 +47,8 @@ export function shoppingModels(
   )
     return providers;
   const chain = providers.filter((p) => p.name.startsWith('openai:'));
-  const token = process.env.VERCEL_OIDC_TOKEN?.trim();
-  if (token && process.env.EKAETTE_PUBLIC_QWEN_RECOVERY === 'true') {
+  const token = qwenGatewayToken();
+  if (token) {
     const gateway = createOpenAICompatible({
       name: 'qwen',
       baseURL: 'https://ai-gateway.vercel.sh/v1',

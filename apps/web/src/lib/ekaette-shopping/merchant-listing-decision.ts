@@ -7,7 +7,10 @@ import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { formatCurrency } from '@/lib/currency';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { discoveryChoices } from './discovery-choices';
-import { merchantListingCandidates } from './merchant-listing-candidates';
+import {
+  listingOperands,
+  merchantListingCandidates,
+} from './merchant-listing-candidates';
 import type { Advice } from './shopping-advice';
 import { shoppingBrief } from './shopping-evidence';
 import type { ShoppingReply } from './shopping-reply';
@@ -90,7 +93,13 @@ export async function merchantListingDecision(input: {
     (advice.action === 'recommend' ||
       (advice.action === 'preference' && !!brief.budget));
   if (advice.action === 'preference' && !categoryRequest) return;
+  const pair =
+    !categoryRequest &&
+    (advice.action === 'compare' || advice.action === 'recommend')
+      ? listingOperands(text, tenant.currencyCode)
+      : undefined;
   const continuing =
+    !pair &&
     saved?.family === family &&
     !categoryRequest &&
     (!brief.category || (advice.action !== 'compare' && !!advice.subject));
@@ -126,7 +135,7 @@ export async function merchantListingDecision(input: {
   if (limit && limit.currency !== tenant.currencyCode)
     return clarify(`What is your budget in ${tenant.currencyCode}?`);
   const set = await merchantListingCandidates({
-    text,
+    pair,
     tenant,
     advice,
     signal,
@@ -143,19 +152,25 @@ export async function merchantListingDecision(input: {
         : 'Which two listings should I compare? Please use the product names shown in the store.'
     );
   }
-  const selection = brief.options;
   const offers = await resolveMerchantOffers(
     set.products,
-    (item) => ({
-      limit: limit ?? undefined,
-      variantId: set.slots?.find((slot) => slot.productId === item.id)
-        ?.variantId,
-      checkStock: true,
-      wifiOnly: brief.wifiOnly,
-      selection: Object.values(selection).some((arr) => arr.length)
-        ? selection
-        : undefined,
-    }),
+    (item) => {
+      const operand = set.operands?.find((row) => row.item.id === item.id);
+      const selection = operand?.selection ?? brief.options;
+      return {
+        limit: limit ?? undefined,
+        variantId: set.slots?.find((slot) => slot.productId === item.id)
+          ?.variantId,
+        checkStock: true,
+        wifiOnly: operand ? operand.wifiOnly : brief.wifiOnly,
+        selection:
+          selection.colors.length ||
+          selection.storage.length ||
+          selection.conditions.length
+            ? selection
+            : undefined,
+      };
+    },
     signal
   );
   if (!offers.length || (set.pinned && offers.length !== set.products.length)) {
@@ -189,7 +204,22 @@ export async function merchantListingDecision(input: {
   });
   if (!state?.catalogue)
     return clarify('Please open the store listing to confirm these details.');
-  if (continuing && saved) state.catalogue = { ...saved };
+  if (saved && set.indices) {
+    const slots = [...saved.slots];
+    for (const [position, index] of set.indices.entries()) {
+      const quoted = state.catalogue.slots[position];
+      if (
+        index === undefined ||
+        !quoted ||
+        slots[index]?.productId !== quoted.productId
+      )
+        return clarify(
+          'Please select the listing again so I can confirm its configuration.'
+        );
+      slots[index] = quoted;
+    }
+    state.catalogue = { ...saved, slots };
+  }
   if (recommended !== undefined) state.catalogue.recommended = recommended;
   return { reply, state };
 }

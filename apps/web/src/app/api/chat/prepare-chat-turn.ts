@@ -28,7 +28,11 @@ import { createAdvisoryRecovery } from './create-advisory-recovery';
 import { renderCatalogResponse } from './fast-catalog-response';
 import { merchantLookupRequest } from './get-phone-lookup-subject';
 import { negotiateChatAgentUiResponse } from './negotiate-chat-agent-ui-response';
-import { pendingMerchantLookup } from './pending-merchant-lookup';
+import {
+  pendingMerchantLookup,
+  unavailableCatalogue,
+} from './pending-merchant-lookup';
+import { withTimeout } from './route-helpers';
 
 // Without private interpretation, admit only the existing catalogue
 // connector's structured operations. Parse the operation before deriving
@@ -103,18 +107,30 @@ export async function prepareChatTurn(
     );
   };
   if (owner?.action === 'handoff') return connectToStaff();
-  if (boundary === 'conversation' && remainingRouteMs() > 0) {
-    const selection = await tryMerchantListingTurn({
-      tenant,
-      messages: exchange,
-      checkpoint: req.headers.get('x-baci-shopping-state'),
-      signal: AbortSignal.any([
-        req.signal,
-        AbortSignal.timeout(Math.max(1, Math.min(6000, remainingRouteMs()))),
-      ]),
-    });
-    if (selection)
-      return renderCatalogResponse(req, tenant, selection.reply, selection);
+  if (
+    boundary === 'conversation' &&
+    !req.signal.aborted &&
+    remainingRouteMs() > 0
+  ) {
+    const ms = Math.max(1, Math.min(6000, remainingRouteMs()));
+    const signal = AbortSignal.any([req.signal, AbortSignal.timeout(ms)]);
+    try {
+      const selection = await withTimeout(
+        tryMerchantListingTurn({
+          tenant,
+          messages: exchange,
+          checkpoint: req.headers.get('x-baci-shopping-state'),
+          signal,
+        }),
+        ms,
+        'Catalogue deadline reached'
+      );
+      if (signal.aborted) return unavailableCatalogue(req, tenant);
+      if (selection)
+        return renderCatalogResponse(req, tenant, selection.reply, selection);
+    } catch {
+      return unavailableCatalogue(req, tenant);
+    }
   }
   const fastResponse = privateOnly
     ? null

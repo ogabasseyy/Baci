@@ -5,12 +5,18 @@ import {
 } from '@/ai/chat-tool-handlers';
 import { catalogSearchCeiling } from '@/app/api/chat/catalog-budget-limit';
 import { merchantSearchTerms } from '@/app/api/chat/catalog-search-terms';
+import { catalogConnectivity } from '@/app/api/chat/fast-catalog-language';
 import { comparisonSeparator } from '@/app/api/chat/get-ogabassey-comparison-clause';
 import { COMPARISON_REQUEST } from '@/app/api/chat/get-referenced-phone-comparison-clauses';
-import { merchantConstraint } from '@/app/api/chat/merchant-constraint';
+import {
+  merchantConstraint,
+  merchantOptions,
+} from '@/app/api/chat/merchant-constraint';
 import { listingFamily } from '@/app/api/chat/merchant-offer';
+import { omitPhoneOptions } from '@/app/api/chat/omit-phone-options';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { validatedOptions } from './catalogue-operands';
 import type { Advice } from './shopping-advice';
 
 type Catalogue = NonNullable<ShoppingState['catalogue']>;
@@ -35,8 +41,24 @@ function positions(catalogue: Catalogue, advice: Advice) {
   }
 }
 
+// Bind both operands before considering a checkpoint. A missing product
+// in a fresh pair cannot be filled from the previous display.
+export function listingOperands(text: string, currency: string) {
+  const separator = comparisonSeparator(text);
+  if (!separator) return;
+  const pair = [
+    text.slice(0, separator.index),
+    text.slice(separator.index + separator[0].length),
+  ].map((part) => {
+    const raw = part.replace(COMPARISON_REQUEST, ' ');
+    const { operand, wifiOnly } = catalogConnectivity(raw);
+    return { query: merchantSearchTerms(operand, currency), wifiOnly };
+  });
+  return pair.every(({ query }) => !!query) ? pair : undefined;
+}
+
 export async function merchantListingCandidates(input: {
-  text: string;
+  pair?: ReturnType<typeof listingOperands>;
   tenant: AgenticChatTenant;
   family: Catalogue['family'];
   advice: Advice;
@@ -45,13 +67,12 @@ export async function merchantListingCandidates(input: {
   saved?: Catalogue;
   categoryRequest: boolean;
 }) {
-  const { text, tenant, signal, family, advice, saved, limit } = input;
+  const { pair, tenant, signal, family, advice, saved, limit } = input;
   const belongs = (p: ChatProductResult) =>
     p.status === 'active' && listingFamily(p) === family;
   if (saved) {
-    const slots = positions(saved, advice).map((i) =>
-      i === undefined ? null : saved.slots[i]
-    );
+    const indices = positions(saved, advice);
+    const slots = indices.map((i) => (i === undefined ? null : saved.slots[i]));
     if (slots.length > 2 || slots.some((slot) => !slot)) return;
     const requested = slots.filter((s): s is Slot => !!s);
     const rows = await Promise.all(
@@ -73,7 +94,7 @@ export async function merchantListingCandidates(input: {
       new Set(products.map((p) => p.id)).size !== products.length
     )
       return;
-    return { products, slots: requested, pinned: true };
+    return { products, slots: requested, indices, pinned: true };
   }
   // The worker already selected the operation. Reuse the catalogue's
   // operand boundaries and verify each requested product independently.
@@ -91,30 +112,30 @@ export async function merchantListingCandidates(input: {
   };
   if (input.categoryRequest)
     return { products: await search(family), pinned: false };
-  const separator = comparisonSeparator(text);
-  if (separator) {
-    const queries = [
-      text.slice(0, separator.index),
-      text.slice(separator.index + separator[0].length),
-    ].map((part) =>
-      merchantSearchTerms(
-        part.replace(COMPARISON_REQUEST, ' '),
-        tenant.currencyCode
-      )
-    );
-    if (queries.some((q) => !q)) return;
-    const groups = await Promise.all(
-      queries.map(async (query) => {
-        const identifies = merchantConstraint(query);
-        return (await search(query)).filter((item) => identifies(item));
-      })
-    );
-    if (
-      groups.some((group) => group.length !== 1) ||
-      groups[0][0].id === groups[1][0].id
-    )
-      return;
-    return { products: groups.flat(), pinned: true };
-  }
-  return;
+
+  if (!pair) return;
+  const choices = await Promise.all(
+    pair.map(async ({ query, wifiOnly }) => {
+      const identifies = merchantConstraint(query);
+      const candidates = (await search(query)).filter((item) =>
+        identifies(item)
+      );
+      // A parent may be indexed separately from the selected SKU. Only
+      // discovery can relax the query. Verify against the entire operand.
+      const parent = omitPhoneOptions(query).trim();
+      if (!candidates.length && parent && parent !== query)
+        candidates.push(
+          ...(await search(parent)).filter((item) => identifies(item))
+        );
+      if (candidates.length !== 1) return;
+      const item = candidates[0];
+      const selection = validatedOptions(merchantOptions(query, item));
+      if (!selection) return;
+      return { item, selection, wifiOnly };
+    })
+  );
+  const [first, second] = choices;
+  if (!first || !second || first.item.id === second.item.id) return;
+  const operands = [first, second];
+  return { products: operands.map((row) => row.item), operands, pinned: true };
 }

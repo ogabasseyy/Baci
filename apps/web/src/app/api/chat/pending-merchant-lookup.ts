@@ -16,7 +16,10 @@ import {
 } from './recover-merchant-lookup';
 import { withTimeout } from './route-helpers';
 
-function unavailable(request: Request, tenant: AgenticChatTenant) {
+export function unavailableCatalogue(
+  request: Request,
+  tenant: AgenticChatTenant
+) {
   return renderCatalogResponse(request, tenant, {
     events: [],
     unavailable: true,
@@ -64,7 +67,7 @@ export function pendingMerchantLookup(
         // Render the same safe outage response as a failed inventory read.
       }
     }
-    return unavailable(request, tenant);
+    return unavailableCatalogue(request, tenant);
   }
 
   const receipt = turnReceipt(tenant.merchantId, 'lookup');

@@ -203,3 +203,39 @@ it('restores a non-phone catalogue lookup for an ordinal follow-up on the genera
     'couldn’t confirm availability'
   );
 });
+
+it('returns a store-attested outage if the comparison inventory cannot be read', async () => {
+  if (!routeState.mockTenant) throw Error('Missing tenant');
+  routeState.mockTenant.merchantId = crypto.randomUUID();
+  const { SANTA_MERCHANT_SLUG_HEADER } = await import(
+    '@/lib/agentic/santa-merchant-slug-header'
+  );
+  const { handleSearchProducts } = await import('@/ai/chat-tool-handlers');
+  const { privateKey } = generateKeyPairSync('ed25519');
+  vi.stubEnv(
+    'EKAETTE_PRIVATE_SIGNING_KEY',
+    privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64')
+  );
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({ action: 'compare', subject: null, priority: 'value' })
+    )
+  );
+  vi.mocked(handleSearchProducts).mockRejectedValue(
+    new Error('catalogue error')
+  );
+  const response = await POST(
+    makeRequest({
+      messages: [{ role: 'user', content: 'Compare iPad Air and iPad Pro' }],
+    })
+  );
+  expect(response.status).toBe(200);
+  expect(response.headers.get(SANTA_MERCHANT_SLUG_HEADER)).toBe(
+    routeState.mockTenant.merchantSlug
+  );
+  expect(response.headers.get('x-baci-chat-fallback')).toBe(
+    'catalog_unavailable'
+  );
+  expect(generateText).not.toHaveBeenCalled();
+});

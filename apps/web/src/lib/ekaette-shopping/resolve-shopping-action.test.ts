@@ -343,3 +343,37 @@ it.each([
   );
   expect(result?.query[0].conditions).toEqual(['used']);
 });
+it.each([
+  ['within my budget', false],
+  ['under my budget', true],
+] as const)('binds a named replacement %s without a coaching object', async (phrase, exclusive) => {
+  const { shoppingBrief } = await import('./shopping-evidence');
+  const { bindRecoveryDecision } = await import('./bind-recovery-decision');
+  const saved = {
+    ...prior,
+    budget: { amount: 300000, currency: 'NGN', exclusive: false },
+  };
+  const question = `Show me iPhone 13 ${phrase}`;
+  const frame = shoppingBrief(
+    question,
+    'NGN',
+    { action: 'price', subject: null, priority: null },
+    saved
+  );
+  const proposal = bindRecoveryDecision(
+    { intent: 'other', priority: null, targets: [], budget: null },
+    frame,
+    saved
+  );
+  expect(
+    resolveShoppingAction(
+      (await import('./as-shopping-operation')).asShoppingOperation(
+        proposal,
+        saved
+      ),
+      question,
+      'NGN',
+      saved
+    )?.plan.budget
+  ).toEqual({ ...saved.budget, exclusive });
+});

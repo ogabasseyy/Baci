@@ -52,8 +52,10 @@ import {
 } from '@/env';
 import { resolveAgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { getCurrencyConfig } from '@/lib/currency';
+import { budgetClarification } from '@/lib/ekaette-shopping/decision-guidance';
 import {
   privateAdvice,
+  privateWorkerAbstained,
   privateWorkerUnavailable,
   withAdvice,
   withPrivateInterpretation,
@@ -70,6 +72,7 @@ import { agenticChatRequestSchema } from '@/schemas/agentic-chat-request';
 import { storefrontAgentUiContract } from '@/schemas/storefront-agent-ui-contract';
 import { catalogOnlyResponse } from './catalog-only-response';
 import { isBusinessFactRequest } from './fast-catalog-language';
+import { recoverMerchantLookup } from './recover-merchant-lookup';
 
 export const maxDuration = 120; // VPS-hosted Gemma can be slower on cold starts
 
@@ -304,15 +307,12 @@ async function respondToTurn(req: Request) {
       return withChatTenantHeader(
         await negotiateChatAgentUiResponse(
           req,
-          new Response(
-            `What spending limit should I use in ${tenant.currencyCode}? I need one amount before I can check prices.`,
-            {
-              headers: {
-                'Content-Type': 'text/plain; charset=utf-8',
-                'Cache-Control': 'no-store',
-              },
-            }
-          )
+          new Response(budgetClarification(tenant.currencyCode), {
+            headers: {
+              'Content-Type': 'text/plain; charset=utf-8',
+              'Cache-Control': 'no-store',
+            },
+          })
         ),
         tenant.merchantSlug
       );
@@ -333,9 +333,11 @@ async function respondToTurn(req: Request) {
         businessQuestion)
     ) {
       const offline = privateWorkerUnavailable(tenant.merchantId);
-      const transfer = boundary === 'workflow' || offline;
+      const unresolved =
+        privateWorkerAbstained(tenant.merchantId) && !businessQuestion;
+      const transfer = boundary === 'workflow' || offline || unresolved;
       const support = new Response(
-        offline
+        offline || unresolved
           ? 'I’m having trouble answering here. I’ll connect you with store support. Please keep payment details out of chat.'
           : businessQuestion
             ? 'Please check the store’s contact page for current hours and locations. Store support can also confirm them.'
@@ -377,6 +379,21 @@ async function respondToTurn(req: Request) {
           )
         ),
         tenant.merchantSlug
+      );
+    }
+    if (
+      latest?.role === 'user' &&
+      !brief.models.length &&
+      (brief.action === 'price' || brief.action === 'stock') &&
+      (!brief.category ||
+        brief.category === 'accessories' ||
+        brief.category === 'earbuds')
+    ) {
+      return recoverMerchantLookup(
+        req,
+        tenant,
+        privateOnly ? '' : latest.content,
+        brief
       );
     }
     let result: Awaited<ReturnType<typeof runChatProviderChain>> | null = null;

@@ -11,6 +11,7 @@ export async function requestShoppingDecision(input: {
   santaPhase?: 'coming' | 'wishes';
   tenant: AgenticChatTenant;
   messages: OgabasseyChatTurn[];
+  allowInterpretation?: boolean;
   admissionMessages?: OgabasseyChatTurn[];
   prior?: ShoppingState;
   deadlineMs: number;
@@ -31,7 +32,12 @@ export async function requestShoppingDecision(input: {
     messages.length === 1
       ? preparePhoneSearch(tenant, signal, latest.content)
       : undefined;
-  if (admitted && !signal.aborted && !input.santaPhase) {
+  if (
+    admitted &&
+    !signal.aborted &&
+    input.allowInterpretation !== false &&
+    !input.santaPhase
+  ) {
     const advice = await privateAdvice(
       tenant.merchantId,
       input.admissionMessages ?? messages,

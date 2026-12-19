@@ -8,9 +8,11 @@ import { getFastCatalogBudgetCues } from '@/app/api/chat/get-fast-catalog-budget
 import { getOgabasseyComparisonOptions } from '@/app/api/chat/get-ogabassey-comparison-options';
 import { COMPARISON_REQUEST } from '@/app/api/chat/get-referenced-phone-comparison-clauses';
 import { hasNegatedPhoneSelection } from '@/app/api/chat/has-negated-phone-selection';
+import { hasUnsupportedPhoneSelection } from '@/app/api/chat/has-unsupported-phone-selection';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
 import { readPhoneStorageBounds } from '@/app/api/chat/read-phone-storage-bounds';
+import { ekaettePhoneOptionPatterns } from '@/config/ekaette-phone-option-patterns';
 
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import type { DecisionEvidence } from './advance-coaching';
@@ -20,11 +22,11 @@ import { expandVerifiedFamily } from './verifies-family-suffix';
 
 // Only connector identifiers can be proposed. Matching a word in a message
 // is never sufficient to give a planner ownership of an attribute.
-export const finishes = new Set(
-  'black white red yellow green pink purple blue silver gold midnight starlight graphite titanium gray orange coral lavender mint'.split(
-    ' '
-  )
+const connectorFinish = new RegExp(
+  `^(?:${ekaettePhoneOptionPatterns.color.source})$`,
+  'iu'
 );
+export const validFinish = (value: string) => connectorFinish.test(value);
 export const capacity = (n: number) =>
   [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384].includes(n);
 
@@ -40,7 +42,7 @@ const categories = (
 function optionTerm(part: string) {
   return (
     !part ||
-    finishes.has(part) ||
+    validFinish(part) ||
     part === 'used' ||
     part === 'new' ||
     !!capacityToken(part)
@@ -49,6 +51,7 @@ function optionTerm(part: string) {
 function optionTerms(text: string) {
   const terms = catalogSearchTerms(text.replace(/\bbrand-new\b/giu, 'new'))
     .toLowerCase()
+    .replace(ekaettePhoneOptionPatterns.color, ' ')
     .replace(/\b(\d+)\s+(gb|tb)\b/gu, '$1$2');
   return terms
     .split(/\s+/u)
@@ -175,17 +178,35 @@ function collectEvidence(
     Array.from(
       new Intl.Segmenter('en', { granularity: 'sentence' }).segment(text)
     ).length === 1;
-  const budget = direct || standalone || confirmed ? amount : undefined;
   const limit = analyzeFastCatalogBudget(text, currency);
+  // A reference binds to the saved merchant-currency ceiling, independently
+  // of coaching. An unresolved replacement never revives an old amount.
+  const inherited =
+    limit.referencesPriorBudget &&
+    !limit.hasBudget &&
+    !limit.invalid &&
+    !limit.ambiguousCurrency &&
+    !limit.unsupportedCurrency &&
+    prior?.budget?.currency === currency
+      ? {
+          ...prior.budget,
+          exclusive:
+            prior.budget.exclusive || limit.priorBudgetComparison === 'strict',
+        }
+      : undefined;
+  const budget = direct || standalone || confirmed ? amount : inherited;
   const requiresBudgetClarification =
     !budget &&
     (limit.hasBudget ||
       limit.invalid ||
       limit.ambiguousCurrency ||
       limit.unsupportedCurrency ||
-      (limit.referencesPriorBudget && !prior?.budget));
+      limit.referencesPriorBudget);
+  const saved = !!(prior?.targets.length || prior?.displayed?.length);
   const unresolved =
-    readPhoneStorageBounds(input).size > 0 || hasNegatedPhoneSelection(text);
+    ((spans.length > 0 || saved) && hasUnsupportedPhoneSelection(input)) ||
+    readPhoneStorageBounds(input).size > 0 ||
+    hasNegatedPhoneSelection(text);
   const selections =
     !unresolved && spans.length === 2
       ? spans.map(({ model }, index) => ({
@@ -195,7 +216,6 @@ function collectEvidence(
           ),
         }))
       : undefined;
-  const saved = !!(prior?.targets.length || prior?.displayed?.length);
   const options =
     unresolved || selections
       ? emptyOptions()
@@ -228,7 +248,7 @@ function validatedOptions(
 ) {
   return {
     storage: requested.storage.filter(capacity),
-    colors: requested.colors.filter((c) => finishes.has(c)),
+    colors: requested.colors.filter((c) => validFinish(c)),
     conditions: requested.conditions.filter(
       (c): c is Condition => c === 'used' || c === 'new' || c === 'open_box'
     ),

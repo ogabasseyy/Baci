@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { shoppingTurnFixture } from './orchestrate-shopping-turn.test-support';
 
 const {
@@ -272,4 +272,79 @@ it('rejects a non-user final event before pruning system history', async () => {
   });
   expect(turn).toBeNull();
   expect(mock.plan).not.toHaveBeenCalled();
+});
+it('keeps a payment answer outside the worker even after the planner has trimmed the exchange', async () => {
+  const { generateKeyPairSync } = await import('node:crypto');
+  const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', fetch);
+  vi.stubEnv(
+    'EKAETTE_PRIVATE_SIGNING_KEY',
+    generateKeyPairSync('ed25519')
+      .privateKey.export({ format: 'der', type: 'pkcs8' })
+      .toString('base64')
+  );
+  try {
+    await orchestrateShoppingTurn({
+      ...options(),
+      messages: [
+        user('I just paid.'),
+        { role: 'assistant', content: 'How much was debited?' },
+        user('₦400k'),
+      ],
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});
+it('records an unresolved currency question and accepts its next numeric answer', async () => {
+  const { shoppingCheckpoint, hasPendingReceipt } = await import(
+    './shopping-checkpoint'
+  );
+  mock.plan.mockResolvedValueOnce({
+    intent: 'clarify',
+    targets: [],
+    priority: null,
+    budget: null,
+    needsBudget: true,
+    missingDecisionInput: 'budget',
+  });
+  const before = {
+    ...prior,
+    budget: { currency: 'NGN', amount: 300000, exclusive: false },
+  };
+  const first = await orchestrateShoppingTurn({
+    ...request('How much is the iPhone 13 under USD 500?'),
+    prior: before,
+  });
+  expect(first?.state?.budget).toBeNull();
+  expect(first?.checkpoint).toBeDefined();
+  if (!first?.checkpoint) throw Error('No budget question');
+  const state = await shoppingCheckpoint(options().tenant.merchantId).read(
+    first.checkpoint,
+    first.reply.text
+  );
+  expect(hasPendingReceipt(state)).toBe(true);
+  mock.plan.mockResolvedValueOnce({
+    intent: 'clarify',
+    targets: [],
+    priority: 'battery',
+    continuesDecision: true,
+    budget: null,
+    missingDecisionInput: 'candidates',
+  });
+  const next = await orchestrateShoppingTurn({
+    ...options(),
+    checkpoint: first.checkpoint,
+    messages: [
+      { role: 'assistant', content: first.reply.text },
+      user('400000'),
+    ],
+  });
+  expect(next?.state?.budget).toEqual({
+    currency: 'NGN',
+    amount: 400000,
+    exclusive: false,
+  });
 });

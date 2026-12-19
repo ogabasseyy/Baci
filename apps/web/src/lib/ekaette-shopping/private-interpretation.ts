@@ -85,7 +85,10 @@ export async function interpretPrivately(
     );
     // An abstention is a valid decision. Transport and protocol failures
     // instead need the channel's offline support path.
-    if (response.status === 204) return;
+    if (response.status === 204) {
+      interpretations.getStore()?.abstained.add(merchantId);
+      return;
+    }
     if (response.status === 200) {
       const frame = advice.safeParse(await response.json());
       if (frame.success) return frame.data;
@@ -101,13 +104,17 @@ export async function interpretPrivately(
 const interpretations = new AsyncLocalStorage<{
   byMerchant: Map<string, Promise<Advice | undefined>>;
   failed: Set<string>;
+  abstained: Set<string>;
 }>();
+export function privateWorkerAbstained(merchantId: string) {
+  return interpretations.getStore()?.abstained.has(merchantId) ?? false;
+}
 export function privateWorkerUnavailable(merchantId: string) {
   return interpretations.getStore()?.failed.has(merchantId) ?? false;
 }
 export function withPrivateInterpretation<T>(handle: () => T): T {
   return interpretations.run(
-    { byMerchant: new Map(), failed: new Set() },
+    { byMerchant: new Map(), failed: new Set(), abstained: new Set() },
     handle
   );
 }

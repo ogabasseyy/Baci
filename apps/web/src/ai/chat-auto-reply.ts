@@ -3,6 +3,7 @@ import {
   withAdvice,
   withPrivateInterpretation,
 } from '@/lib/ekaette-shopping/private-interpretation';
+import { canInterpret } from '@/lib/ekaette-shopping/public-shopping-scope';
 import 'server-only';
 
 import { stripSantaActions } from '@baci/shared/lib';
@@ -105,6 +106,10 @@ async function respondToTurn(input: {
     );
     // Eligibility belongs to the original channel event. Preparing a
     // checkout interruption may remove the preceding prompt from history.
+    const channelAllowsInterpretation = canInterpret([
+      ...input.history,
+      { role: 'user', content: input.question },
+    ]);
     const formReply =
       input.history.findLast((turn) => turn.role === 'assistant')
         ?.checkoutNameRequested === true;
@@ -126,6 +131,7 @@ async function respondToTurn(input: {
     let support = false;
     if (!formReply) {
       const phone = await tryChatwootPhoneShopping({
+        channelAllowsInterpretation,
         conversationId: input.conversationId,
         tenant,
         history,
@@ -168,7 +174,7 @@ async function respondToTurn(input: {
       shoppingEnabled
     ).trim();
     const advice =
-      formReply || support || santa
+      !channelAllowsInterpretation || formReply || support || santa
         ? undefined
         : await privateAdvice(
             tenant.merchantId,

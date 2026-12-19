@@ -16,12 +16,14 @@ import { orchestrateEkaetteTurn } from '@/lib/ekaette-shopping/orchestrate-ekaet
 import { getStorefrontProductHref } from '@/lib/storefront-product-href';
 import type { orchestrateShoppingTurn } from './orchestrate-shopping-turn';
 import { pendingContact } from './pending-contact';
+import { canInterpret } from './public-shopping-scope';
 import { rechecksCurrentPhoneChoice } from './rechecks-current-phone-choice';
 import { shoppingTurnContext } from './shopping-turn-context';
 
 export async function tryChatwootPhoneShopping(input: {
   tenant: AgenticChatTenant;
   history: readonly ChatAutoReplyTurn[];
+  channelAllowsInterpretation?: boolean;
   question: string;
   deadlineMs: number;
   viewOnly?: boolean;
@@ -92,6 +94,12 @@ export async function tryChatwootPhoneShopping(input: {
         input.onDecision?.(intent);
       },
       messages,
+      channelAllowsInterpretation:
+        input.channelAllowsInterpretation !== false &&
+        canInterpret([
+          ...input.history,
+          { role: 'user', content: input.question },
+        ]),
       channelExchange: shoppingTurnContext([
         ...input.history,
         { role: 'user', content: input.question },

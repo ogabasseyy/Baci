@@ -4,6 +4,7 @@ import { storefrontAgentUiContract } from '@/schemas/storefront-agent-ui-contrac
 import { acceptsAgentUi } from './accepts-agent-ui';
 import { withChatTenantHeader } from './chat-tenant';
 import { tryFastCatalogChat } from './fast-catalog-flow';
+import type { FastCatalogReply } from './fast-catalog-reply';
 import { formatFastCatalogText } from './fast-catalog-text';
 import { negotiateChatAgentUiResponse } from './negotiate-chat-agent-ui-response';
 import { createClientClosedRequestResponse } from './route-helpers';
@@ -23,6 +24,14 @@ export async function tryFastCatalogResponse(
       request.headers.get(storefrontAgentUiContract.viewOnlyCartHeader) !== '1',
   });
   if (!reply) return null;
+  return renderCatalogResponse(request, tenant, reply);
+}
+
+export async function renderCatalogResponse(
+  request: Request,
+  tenant: AgenticChatTenant,
+  reply: FastCatalogReply
+) {
   if (request.signal.aborted)
     return withChatTenantHeader(
       createClientClosedRequestResponse(),

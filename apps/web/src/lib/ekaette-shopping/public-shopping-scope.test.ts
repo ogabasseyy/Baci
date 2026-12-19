@@ -372,3 +372,17 @@ it.each([
   const brief = shoppingBrief(content, 'NGN');
   expect(brief.options.storage).not.toContain(16);
 });
+it('keeps multi-word catalogue finishes intact', () => {
+  const answer = shoppingBrief(
+    'How much is the iPhone 15 Pro in Natural Titanium?',
+    'NGN'
+  );
+  expect(answer.options.colors).toEqual(['natural titanium']);
+});
+it.each([
+  'iPhone 15 with at least 90% battery health',
+  'iPhone 15 factory sealed',
+  'iPhone 15 grade A',
+])('preserves unverifiable unit requirements for %s', (text) => {
+  expect(shoppingBrief(text, 'NGN').requiresOptionClarification).toBe(true);
+});

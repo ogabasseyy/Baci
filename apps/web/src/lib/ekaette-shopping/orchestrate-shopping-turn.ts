@@ -17,13 +17,14 @@ import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { santaLetterPlan } from '@/schemas/santa-letter-plan';
-import { decisionGuidance } from './decision-guidance';
+import { budgetClarification, decisionGuidance } from './decision-guidance';
 import { discoveryChoices } from './discovery-choices';
 import { independentChoice } from './independent-choice';
 import { merchantJourney } from './merchant-journey';
 import { paymentPreference } from './payment-preference';
 import { pendingContact } from './pending-contact';
 import { phoneInspectionAdvice } from './phone-inspection-advice';
+import { canInterpret } from './public-shopping-scope';
 import { recheckShoppingSelection } from './recheck-shopping-selection';
 import { requestShoppingDecision } from './request-shopping-decision';
 import { resolveFocusedPhone } from './resolve-focused-phone';
@@ -42,6 +43,7 @@ type ShoppingReply = {
 };
 export async function orchestrateShoppingTurn(input: {
   channelExchange?: OgabasseyChatTurn[];
+  channelAllowsInterpretation?: boolean;
   santaLetters?: boolean;
   tenant: AgenticChatTenant;
   messages: OgabasseyChatTurn[];
@@ -132,6 +134,9 @@ export async function orchestrateShoppingTurn(input: {
     // Preserve the shopping discussion alongside the saved choices. After a
     // privacy boundary, skip any trailing acknowledgement of the private turn.
     messages,
+    allowInterpretation:
+      input.channelAllowsInterpretation !== false &&
+      canInterpret(input.messages),
     admissionMessages,
     prior,
   });
@@ -179,24 +184,21 @@ export async function orchestrateShoppingTurn(input: {
         prior,
         plan.budget
       );
-      if (plan.needsBudget)
-        return {
-          reply: {
-            events: [],
-            text: `What spending limit should I use in ${tenant.currencyCode}? I need one amount before I can check prices.`,
-          },
-          ...(await retainChoice()),
-        };
+      // Use the same receipt-backed pending question as every coaching
+      // turn. A replacement ceiling invalidates any previous limit.
+      const replacingLimit = plan.needsBudget === true;
       const objective = shoppingProvider.advice()?.action;
       if (objective === 'recommend' || objective === 'compare')
         evidence.objective = objective;
       const { state, question, criteria } = advanceCoaching(
         plan,
         plan.missingDecisionInput,
-        prior,
+        replacingLimit ? undefined : prior,
         evidence
       );
-      const text = decisionGuidance({ ...plan, ...criteria }, question);
+      const text = replacingLimit
+        ? budgetClarification(tenant.currencyCode)
+        : decisionGuidance({ ...plan, ...criteria }, question);
       return {
         reply: { events: [], text },
         state,

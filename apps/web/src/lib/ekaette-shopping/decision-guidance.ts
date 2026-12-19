@@ -55,3 +55,7 @@ export function decisionGuidance(
   const advice = criterion && criteria[criterion];
   return [advice, question].filter(Boolean).join(' ');
 }
+
+export function budgetClarification(currency: string) {
+  return `What spending limit should I use in ${currency}? I need one amount before I can check prices.`;
+}

@@ -378,6 +378,73 @@ describe('POST /api/chat', () => {
       vi.unstubAllEnvs();
     }
   });
+  it.each([
+    'My card was charged twice',
+    'What is my wallet balance?',
+  ])('hands over an unclassified service request on a general store %s', async (content) => {
+    chatProvider = 'gemini';
+    if (!mockTenant) throw new Error('Missing tenant fixture');
+    mockTenant.merchantId = 'fceb64ff-2b81-4967-bdb3-f1211c466733';
+    const { generateKeyPairSync } = await import('node:crypto');
+    const { privateKey } = generateKeyPairSync('ed25519');
+    vi.stubEnv(
+      'EKAETTE_PRIVATE_SIGNING_KEY',
+      privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64')
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    );
+    try {
+      const response = await POST(
+        makeRequest({
+          messages: [{ role: 'user', content }],
+        })
+      );
+      expect(response.headers.get('x-baci-chat-fallback')).toBe('handoff');
+      expect(generateText).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+  it('looks up non-device merchandise locally using the resolved tenant', async () => {
+    chatProvider = 'gemini';
+    if (!mockTenant) throw new Error('Missing tenant fixture');
+    mockTenant.merchantId = 'fceb64ff-2b81-4967-bdb3-f1211c466733';
+    const { generateKeyPairSync } = await import('node:crypto');
+    const { privateKey } = generateKeyPairSync('ed25519');
+    vi.stubEnv(
+      'EKAETTE_PRIVATE_SIGNING_KEY',
+      privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64')
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          Response.json({ action: 'price', subject: null, priority: null })
+        )
+    );
+    try {
+      const response = await POST(
+        makeRequest({
+          messages: [{ role: 'user', content: 'How much is the linen dress?' }],
+        })
+      );
+      const { handleSearchProducts } = await import('@/ai/chat-tool-handlers');
+      expect(handleSearchProducts).toHaveBeenCalledWith(
+        { query: 'linen dress' },
+        expect.objectContaining({ merchantId: mockTenant.merchantId }),
+        expect.any(AbortSignal)
+      );
+      expect(response.headers.get('x-baci-chat-catalog')).toBe('checked');
+      expect(generateText).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
   it('routes a private human request directly to staff on a general merchant', async () => {
     chatProvider = 'gemini';
     if (!mockTenant) throw new Error('Missing tenant fixture');

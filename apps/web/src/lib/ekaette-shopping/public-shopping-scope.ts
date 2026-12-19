@@ -7,7 +7,11 @@ import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { canonicalPhoneModel } from './canonical-phone-model';
 import { pendingContact } from './pending-contact';
 import { hasPendingReceipt } from './shopping-checkpoint';
-import { capacity, finishes, isCatalogueSelection } from './shopping-evidence';
+import {
+  capacity,
+  isCatalogueSelection,
+  validFinish,
+} from './shopping-evidence';
 import { shoppingProvider } from './shopping-provider';
 
 // A prompt that collects a private field owns every reply through the
@@ -45,7 +49,7 @@ export function safeShoppingState(prior?: ShoppingState) {
     options.every(
       (o) =>
         !o?.storage?.some((n) => !capacity(n)) &&
-        !o?.colors?.some((f) => !finishes.has(f))
+        !o?.colors?.some((f) => !validFinish(f))
     ) &&
     (!prior.suggestion || capacity(prior.suggestion.gb)) &&
     prior.targets.every((t) => !!canonicalPhoneModel(t.model)) &&

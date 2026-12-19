@@ -1,3 +1,4 @@
+import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
 import { actionSchema } from '@/schemas/ekaette-shopping-action';
 import {
@@ -95,7 +96,10 @@ export function resolveShoppingAction(
       amounts.has(value.amount) ||
       (previous?.currency === currency &&
         value.amount === previous.amount &&
-        value.exclusive === previous.exclusive)
+        (value.exclusive === previous.exclusive ||
+          (value.exclusive &&
+            analyzeFastCatalogBudget(text, currency).priorBudgetComparison ===
+              'strict')))
     );
   }
   if (

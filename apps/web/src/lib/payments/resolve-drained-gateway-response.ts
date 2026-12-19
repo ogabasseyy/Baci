@@ -40,6 +40,8 @@ export async function resolveDrainedGatewayResponse({
   supabase: SupabaseClient;
   txn: {
     id: string;
+    merchant_id?: string;
+    amount?: number | string | null;
     created_at: string;
     gateway_reference: string;
     gateway_response: Record<string, unknown> | null;
@@ -49,6 +51,8 @@ export async function resolveDrainedGatewayResponse({
   let gatewayResponse = txn.gateway_response;
   if (
     !gatewayResponse ||
+    // Always refresh Kora fees. Cached responses may predate fee capture.
+    gateway === 'korapay' ||
     lacksPaystackSplitEvidence(gateway, gatewayResponse)
   ) {
     // Bound the in-flight provider read to the remaining pass share so
@@ -78,9 +82,27 @@ export async function resolveDrainedGatewayResponse({
         : await verifyGatewayCharge(
             gateway,
             txn.gateway_reference,
-            undefined,
+            gateway === 'korapay' && txn.merchant_id
+              ? {
+                  koraOrder: {
+                    merchantId: txn.merchant_id,
+                    orderId,
+                    amount: Number(txn.amount),
+                  },
+                }
+              : undefined,
             verifySignal
           );
+    if (
+      verification.ok &&
+      gateway === 'korapay' &&
+      verification.amount !== Number(txn.amount)
+    ) {
+      return {
+        ok: false,
+        outcome: { action: 'skipped', reason: 'amount_mismatch' },
+      };
+    }
     if (!verification.ok) {
       if (isTerminalGatewayVerificationReason(verification.reason)) {
         await retireTerminalSideEffectDrain({

@@ -44,7 +44,9 @@ describe('recordOrderUpdateFailureSettlement', () => {
     });
   });
 
-  it('records GIGL settlement with retained shipping when order economics load', async () => {
+  it.each([
+    10000, 1000,
+  ])('delegates remaining GIGL retention to the RPC for a charge of %i', async (grossAmount) => {
     const maybeSingle = vi.fn().mockResolvedValue({
       data: {
         shipping_funding_source: 'customer_checkout',
@@ -68,7 +70,7 @@ describe('recordOrderUpdateFailureSettlement', () => {
         gateway: 'korapay',
         gatewayReference: 'BAC-1',
         gatewayResponse: { fee: 50 },
-        grossAmount: 10000,
+        grossAmount,
         merchantId: 'merchant-1',
         orderId: 'order-1',
         platformFee: 15,
@@ -287,4 +289,60 @@ describe('bugfix: the order-update-failure fallback credited Paystack split sale
     });
     expect(rpc).not.toHaveBeenCalled();
   });
+});
+
+it('records direct Kora evidence without posting a wallet credit', async () => {
+  const reference = 'BAC-OGK-ABCDEFGHIJKL-0bafe22156d2698c';
+  const merchantId = '6b5cb8a4-5575-456c-b936-8cdfae30db74';
+  const gatewayResponse = {
+    reference,
+    amount: 20000,
+    currency: 'NGN',
+    fee: 125,
+    status: 'success',
+  };
+  const rpc = vi.fn().mockResolvedValue({ data: null, error: null });
+  await recordOrderUpdateFailureSettlement({
+    gateway: 'korapay',
+    gatewayReference: reference,
+    gatewayResponse,
+    grossAmount: 20000,
+    merchantId,
+    orderId: 'order-1',
+    platformFee: 0,
+    reference,
+    supabase: { rpc } as never,
+  });
+  expect(rpc).toHaveBeenCalledTimes(1);
+  expect(rpc).toHaveBeenCalledWith(
+    'record_merchant_settlement_v2',
+    expect.objectContaining({
+      p_gateway: 'korapay',
+      p_settlement_type: 'direct_to_merchant',
+      p_gateway_fee: 125,
+      p_platform_fee: 0,
+      p_gateway_reference: reference,
+    })
+  );
+});
+
+it('holds settlement if the verified Kora fee is unavailable', async () => {
+  extractVerifiedGatewayFeeNgn.mockImplementationOnce(() => {
+    throw new Error('invalid Kora fee');
+  });
+  const rpc = vi.fn();
+  await expect(
+    recordOrderUpdateFailureSettlement({
+      gateway: 'korapay',
+      gatewayReference: 'BAC-1',
+      gatewayResponse: {},
+      grossAmount: 5000,
+      merchantId: 'other',
+      orderId: 'order-1',
+      platformFee: 50,
+      reference: 'BAC-1',
+      supabase: { rpc } as never,
+    })
+  ).resolves.toMatchObject({ kind: 'settlement_failed' });
+  expect(rpc).not.toHaveBeenCalled();
 });

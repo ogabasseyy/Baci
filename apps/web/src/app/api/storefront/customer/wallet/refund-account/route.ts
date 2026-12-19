@@ -1,5 +1,4 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
 import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
@@ -23,23 +22,12 @@ import {
   verificationInput,
 } from '@/lib/piggyvest/refund-account';
 import { checkRateLimit } from '@/lib/rate-limit';
+import {
+  commissionDestinationRow,
+  payoutAccountInput,
+  refundAccountRow,
+} from '@/schemas/refund-account';
 
-const stateSchema = z.object({
-  state: z.enum([
-    'available',
-    'disabled',
-    'pending',
-    'verified',
-    'failed',
-    'claimed',
-    'bound',
-    'review',
-  ]),
-  tail: z
-    .string()
-    .regex(/^\d{3}$/)
-    .optional(),
-});
 function reply(body: object, status = 200) {
   return NextResponse.json(body, {
     status,
@@ -91,7 +79,7 @@ async function handle(request: NextRequest, submit: boolean) {
         JSON.stringify(scope),
         JSON.stringify(cmd),
       ]);
-      return z.object({ result: stateSchema }).parse(rows[0]).result;
+      return refundAccountRow.parse(rows[0]).result;
     }
     const payoutKey = destinationKey();
     async function destination(cmd: Record<string, string>) {
@@ -99,11 +87,7 @@ async function handle(request: NextRequest, submit: boolean) {
         PRIMARY_WALLET_STATEMENTS.commissionDestination,
         [JSON.stringify(scope), JSON.stringify(cmd)]
       );
-      return z
-        .object({
-          result: z.object({ bank: z.string().optional(), ready: z.boolean() }),
-        })
-        .parse(rows[0]).result;
+      return commissionDestinationRow.parse(rows[0]).result;
     }
     if (!submit) {
       const status = await store({ action: 'read' });
@@ -124,12 +108,7 @@ async function handle(request: NextRequest, submit: boolean) {
     }
     if (!key) return reply({ state: 'disabled' }, 403);
     const body = await request.json().catch(() => null);
-    const payout = z
-      .strictObject({
-        action: z.literal('payout'),
-        account: z.string().regex(/^\d{10}$/),
-      })
-      .safeParse(body);
+    const payout = payoutAccountInput.safeParse(body);
     if (payout.success && payoutKey) {
       const status = await store({ action: 'read' });
       if (status.state !== 'verified') return reply({ state: 'blocked' }, 403);

@@ -1,6 +1,5 @@
 import { commissionQueue } from '@baci/shared/schemas';
 import { type NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
 import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
@@ -19,6 +18,7 @@ import {
 import { PRIMARY_WALLET_STATEMENTS } from '@/lib/piggyvest/primary-wallet-statements';
 import { refundConfig } from '@/lib/piggyvest/refund-account';
 import { checkRateLimit } from '@/lib/rate-limit';
+import { commissionList, walletResultRow } from '@/schemas/refund-account';
 
 function reply(body: object, status = 200) {
   return NextResponse.json(body, {
@@ -78,12 +78,10 @@ async function handle(req: NextRequest, submit: boolean) {
         PRIMARY_WALLET_STATEMENTS.commissionAdmin,
         [JSON.stringify(scope), JSON.stringify(cmd)]
       );
-      return z.object({ result: z.unknown() }).parse(rows[0]).result;
+      return walletResultRow.parse(rows[0]).result;
     }
     if (!submit) {
-      const data = z
-        .object({ items: z.array(z.unknown()) })
-        .parse(await store({ action: 'list' }));
+      const data = commissionList.parse(await store({ action: 'list' }));
       const queue = commissionQueue.parse({
         items: data.items,
         enabled: Boolean(source),

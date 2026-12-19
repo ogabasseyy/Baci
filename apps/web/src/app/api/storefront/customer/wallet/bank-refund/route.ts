@@ -1,5 +1,4 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
 import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
@@ -19,6 +18,7 @@ import { PRIMARY_WALLET_STATEMENTS } from '@/lib/piggyvest/primary-wallet-statem
 import { refundConfig } from '@/lib/piggyvest/refund-account';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { deriveWalletPinIdempotencyDigest } from '@/lib/wallet-pin/wallet-pin-kdf';
+import { walletResultRow } from '@/schemas/refund-account';
 
 function reply(body: object, status = 200) {
   return NextResponse.json(body, {
@@ -73,7 +73,7 @@ async function handle(request: NextRequest, submit: boolean) {
         JSON.stringify(scope),
         JSON.stringify(cmd),
       ]);
-      return z.object({ result: z.unknown() }).parse(rows[0]).result;
+      return walletResultRow.parse(rows[0]).result;
     }
     if (!submit) {
       const { items } = refundList.parse(await store({ action: 'list' }));

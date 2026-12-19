@@ -13,6 +13,7 @@ import {
   type InboxMessage,
   type InboxMessageDeliveryStatus,
   type InboxThreadPage,
+  UnsentInboxReplyError,
 } from '@/schemas/merchant-inbox';
 
 export type InboxReplyStatus =
@@ -56,17 +57,30 @@ export function useInboxReply({
   refreshThread,
 }: Options) {
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState('');
+  const [draft, displayDraft] = useState('');
+  const draftRef = useRef('');
+  const setDraft = (value: string) => {
+    draftRef.current = value;
+    displayDraft(value);
+  };
+  const [closing, setClosing] = useState(false);
+  const closingRef = useRef(false);
   const [optimisticMessages, setOptimisticMessages] = useState<
     OptimisticInboxMessage[]
   >([]);
   const queueTail = useRef<Promise<unknown>>(Promise.resolve());
-  const ownershipRef = useRef(ownershipToken);
-  ownershipRef.current = ownershipToken;
+  // Tap handlers and the delivery queue must see the same outbox even
+  // between renders. Only publish new immutable snapshots to the screen.
+  const outbox = useRef<OptimisticInboxMessage[]>([]);
+  const publish = (messages: OptimisticInboxMessage[]) => {
+    outbox.current = messages;
+    setOptimisticMessages(messages);
+  };
   const deliveredServerIdsRef = useRef(new Set<string>());
 
   const text = draft.trim();
-  const canSend = text.length > 0 && text.length <= INBOX_REPLY_MAX_LENGTH;
+  const canSend =
+    !closing && text.length > 0 && text.length <= INBOX_REPLY_MAX_LENGTH;
 
   const refreshLists = () => {
     void queryClient.invalidateQueries({
@@ -101,8 +115,8 @@ export function useInboxReply({
   };
 
   const removeOptimistic = (clientMessageId: string) => {
-    setOptimisticMessages((prev) =>
-      prev.filter((item) => item.clientMessageId !== clientMessageId)
+    publish(
+      outbox.current.filter((item) => item.clientMessageId !== clientMessageId)
     );
   };
 
@@ -110,8 +124,8 @@ export function useInboxReply({
     clientMessageId: string,
     deliveryStatus: InboxMessageDeliveryStatus
   ) => {
-    setOptimisticMessages((prev) =>
-      prev.map((item) =>
+    publish(
+      outbox.current.map((item) =>
         item.clientMessageId === clientMessageId
           ? { ...item, deliveryStatus }
           : item
@@ -140,7 +154,7 @@ export function useInboxReply({
             InfiniteData<InboxThreadPage, number | undefined>
           >(inboxThreadKey(merchantId, conversationId)),
           deliveredServerIds: deliveredServerIdsRef.current,
-          ownershipToken: ownershipRef.current,
+          ownershipToken,
         });
         if (outcome.status === 'delivered') {
           deliveredServerIdsRef.current.add(
@@ -159,12 +173,10 @@ export function useInboxReply({
       const message = await sendInboxReply(
         conversationId,
         entry.text,
-        undefined,
+        merchantId,
         {
           clientMessageId: entry.clientMessageId,
-          ...(ownershipRef.current
-            ? { ownershipToken: ownershipRef.current }
-            : {}),
+          ...(ownershipToken ? { ownershipToken } : {}),
         }
       );
       deliveredServerIdsRef.current.add(`${conversationId}:${message.id}`);
@@ -186,8 +198,9 @@ export function useInboxReply({
   };
 
   const send = (currentLatestId: number): Promise<void> => {
-    if (!canSend) return Promise.resolve();
-    const body = text;
+    const body = draftRef.current.trim();
+    if (!body || body.length > INBOX_REPLY_MAX_LENGTH || closingRef.current)
+      return Promise.resolve();
     const entry: OptimisticInboxMessage = {
       id: tempIdCounter--,
       clientMessageId: createClientMessageId(),
@@ -199,15 +212,15 @@ export function useInboxReply({
       lastKnownId: currentLatestId,
     };
     setDraft('');
-    setOptimisticMessages((prev) => [...prev, entry]);
+    publish([...outbox.current, entry]);
     return enqueue(() => deliver(entry, false));
   };
 
   const retryMessage = (clientMessageId: string): Promise<void> => {
-    const target = optimisticMessages.find(
+    const target = outbox.current.find(
       (item) => item.clientMessageId === clientMessageId
     );
-    if (!target || target.deliveryStatus === 'sending') {
+    if (closingRef.current || !target || target.deliveryStatus === 'sending') {
       return Promise.resolve();
     }
     const checkFirst = target.deliveryStatus === 'unconfirmed';
@@ -217,6 +230,38 @@ export function useInboxReply({
 
   const dismissMessage = (clientMessageId: string) => {
     removeOptimistic(clientMessageId);
+  };
+
+  // Done is a barrier on the same queue as Send. A refused or uncertain
+  // reply stays available for reconciliation instead of closing over it.
+  const closeAfterReplies = async (close: () => Promise<unknown>) => {
+    if (closingRef.current) throw new Error('Already closing');
+    closingRef.current = true;
+    setClosing(true);
+    try {
+      await queueTail.current;
+      if (outbox.current.length) {
+        const cached = queryClient.getQueryData<InfiniteData<InboxThreadPage>>(
+          inboxThreadKey(merchantId, conversationId)
+        );
+        const confirmed = new Set(
+          cached?.pages.flatMap((page) =>
+            page.messages
+              .filter((message) => message.sender === 'store')
+              .map((message) => message.clientMessageId)
+          )
+        );
+        if (
+          outbox.current.some((item) => !confirmed.has(item.clientMessageId))
+        ) {
+          throw new UnsentInboxReplyError();
+        }
+      }
+      return await close();
+    } finally {
+      closingRef.current = false;
+      setClosing(false);
+    }
   };
 
   const status: InboxReplyStatus = optimisticMessages.some(
@@ -231,6 +276,8 @@ export function useInboxReply({
 
   return {
     canSend,
+    closeAfterReplies,
+    closing,
     dismissMessage,
     draft,
     optimisticMessages,

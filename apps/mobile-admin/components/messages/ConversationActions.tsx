@@ -18,6 +18,7 @@ import type {
   InboxPriority,
   InboxUpdate,
 } from '@/schemas/merchant-inbox';
+import { UnsentInboxReplyError } from '@/schemas/merchant-inbox';
 import { PRIORITY_LABEL } from './ConversationMeta';
 import { TagSheet } from './TagSheet';
 
@@ -63,7 +64,14 @@ export function ConversationActions({
     try {
       await onUpdate(update);
       return true;
-    } catch {
+    } catch (error) {
+      if (error instanceof UnsentInboxReplyError) {
+        Alert.alert(
+          'Reply still pending',
+          'Check the unsent reply or remove it before marking this conversation Done.'
+        );
+        return false;
+      }
       Alert.alert(
         'Could not save',
         conversation.id >= 4_000_000_000_000

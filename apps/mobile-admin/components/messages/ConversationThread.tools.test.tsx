@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIGHT_COLORS } from '@/constants/theme';
@@ -89,6 +89,80 @@ describe('ConversationThread business tools', () => {
     expect(
       screen.getByRole('button', { name: 'Tags (1)' })
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    true,
+    false,
+  ])('renders Send immediately and closes only after delivery (accepted %s)', async (accepted) => {
+    const conversationId = 4_000_000_000_123;
+    const ownershipToken = `direct:${conversationId}:1`;
+    const thread = mocks.thread();
+    mocks.thread.mockReturnValue({
+      ...thread,
+      conversation: { ...thread.conversation, id: conversationId },
+      ownershipToken,
+    });
+    let release = () => {};
+    const delivery = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mocks.api.mockImplementation(async (_url: string, init: RequestInit) => {
+      if (init.method === 'POST') {
+        await delivery;
+        if (!accepted) throw new NetworkError('no', { statusCode: 403 });
+        return { message: { ...messages[2], id: 4, text: 'QA received' } };
+      }
+      return {
+        conversation: {
+          id: conversationId,
+          status: 'resolved',
+          unreadCount: 0,
+          customerName: 'Ada',
+          lastActivityAt: null,
+          lastMessage: null,
+        },
+      };
+    });
+    renderThread(conversationId);
+    fireEvent.change(screen.getByLabelText('Reply'), {
+      target: { value: 'QA received' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send reply' }));
+    expect(screen.getByText('QA received')).toBeVisible();
+    expect(screen.getByLabelText('Reply')).toHaveValue('');
+    expect(screen.getByLabelText('Reply')).toBeEnabled();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    });
+    expect(mocks.api.mock.calls.map(([, init]) => init.method)).toEqual([
+      'POST',
+    ]);
+    expect(JSON.parse(mocks.api.mock.calls[0][1].body)).toMatchObject({
+      merchantId: 'm1',
+      ownershipToken,
+      content: 'QA received',
+    });
+    expect(mocks.back).not.toHaveBeenCalled();
+    await act(async () => {
+      release();
+    });
+    if (accepted) {
+      await waitFor(() => expect(mocks.back).toHaveBeenCalledOnce());
+      expect(
+        mocks.api.mock.calls[1][1].headers['x-inbox-ownership-token']
+      ).toBe(ownershipToken);
+      expect(mocks.api.mock.calls.map(([, init]) => init.method)).toEqual([
+        'POST',
+        'PATCH',
+      ]);
+    } else {
+      expect(
+        await screen.findByRole('button', { name: 'Retry sending' })
+      ).toBeEnabled();
+      expect(mocks.api).toHaveBeenCalledOnce();
+      expect(mocks.back).not.toHaveBeenCalled();
+    }
   });
 
   it('marks the chat Done and goes back to the list', async () => {

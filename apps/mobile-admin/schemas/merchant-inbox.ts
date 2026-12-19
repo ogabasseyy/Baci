@@ -149,3 +149,5 @@ export const INBOX_PRESET_TAGS = [
   'Price',
   'Lead',
 ] as const;
+
+export class UnsentInboxReplyError extends Error {}

@@ -47,6 +47,16 @@ function setup(
 describe('useInboxReply (optimistic send queue)', () => {
   beforeEach(() => sendInboxReply.mockReset());
 
+  it('consumes a tap once even before React repaints the composer', async () => {
+    apiClient.mockResolvedValue({ message: sent });
+    const { result } = setup();
+    act(() => result.current.setDraft('Hello'));
+    await act(async () => {
+      await Promise.all([result.current.send(3), result.current.send(3)]);
+    });
+    expect(apiClient).toHaveBeenCalledOnce();
+  });
+
   it('clears the draft immediately, sends with clientMessageId + ownershipToken, and invalidates lists', async () => {
     apiClient.mockResolvedValue({ message: sent });
     const { client, result } = setup(undefined, 'proof-123');

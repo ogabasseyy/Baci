@@ -29,10 +29,26 @@ export function ConversationThread({
 }: {
   conversationId: number;
 }) {
-  const { colors } = useTheme();
-  const navigation = useNavigation();
   const isFocused = useIsFocused();
   const thread = useInboxThread(conversationId, { isFocused });
+  return (
+    <ThreadSession
+      key={JSON.stringify([thread.merchantId, conversationId])}
+      conversationId={conversationId}
+      thread={thread}
+    />
+  );
+}
+
+function ThreadSession({
+  conversationId,
+  thread,
+}: {
+  conversationId: number;
+  thread: ReturnType<typeof useInboxThread>;
+}) {
+  const { colors } = useTheme();
+  const navigation = useNavigation();
   const { messages, conversation, refetch } = thread;
   const customer = useInboxCustomer({
     conversationId,
@@ -145,7 +161,7 @@ export function ConversationThread({
         <AppHeaderKeyboardContainer>
           {conversation ? (
             <ConversationActions
-              busy={manage.isUpdating}
+              busy={manage.isUpdating || reply.closing}
               colors={colors}
               conversation={conversation}
               onDone={() => {
@@ -153,7 +169,11 @@ export function ConversationThread({
                 // (back button or swipe): never pop whichever screen is open.
                 if (navigation.isFocused()) router.back();
               }}
-              onUpdate={manage.update}
+              onUpdate={(change) =>
+                change.status === 'resolved'
+                  ? reply.closeAfterReplies(() => manage.update(change))
+                  : manage.update(change)
+              }
             />
           ) : null}
           {customer.isError && customer.data !== null ? (

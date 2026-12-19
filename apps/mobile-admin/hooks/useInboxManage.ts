@@ -131,8 +131,10 @@ export function useInboxManage({
         };
       });
     },
-    onSettled: async () => {
-      await Promise.all([
+    onSettled: () => {
+      // Only the mutation determines success. Stale lists refresh independently
+      // and cannot delay navigation or turn a committed change into a failure.
+      void Promise.allSettled([
         queryClient.invalidateQueries({
           queryKey: inboxConversationsKey(merchantId),
         }),

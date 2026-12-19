@@ -70,6 +70,7 @@ export function comparisonFixture(t, url, slug) {
       };
       if (req.headers.get('user-agent')?.includes('Googlebot')) {
         headers['cache-control'] =
+          state.blockingControl ??
           'private, no-store, max-age=0, must-revalidate';
         headers['cdn-cache-control'] = 'private, no-store';
         if (bad !== 'unmarked')

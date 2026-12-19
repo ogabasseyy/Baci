@@ -17,6 +17,9 @@ type Catalogue = NonNullable<ShoppingState['catalogue']>;
 type Slot = NonNullable<Catalogue['slots'][number]>;
 
 function positions(catalogue: Catalogue, advice: Advice) {
+  // A focused item is only one side of a comparison. It must never
+  // reduce a two-product operation to a one-product lookup.
+  if (advice.action === 'compare') return catalogue.slots.map((_, i) => i);
   switch (advice.subject) {
     case 'first':
     case 'original':
@@ -24,7 +27,9 @@ function positions(catalogue: Catalogue, advice: Advice) {
     case 'second':
       return [1];
     case 'recommendation':
-      return [catalogue.recommended];
+      return catalogue.recommended === undefined
+        ? catalogue.slots.map((_, i) => i)
+        : [catalogue.recommended];
     default:
       return catalogue.slots.map((_, i) => i);
   }
@@ -38,6 +43,7 @@ export async function merchantListingCandidates(input: {
   limit: ShoppingState['budget'];
   signal: AbortSignal;
   saved?: Catalogue;
+  categoryRequest: boolean;
 }) {
   const { text, tenant, signal, family, advice, saved, limit } = input;
   const belongs = (p: ChatProductResult) =>
@@ -83,6 +89,8 @@ export async function merchantListingCandidates(input: {
       ...new Map(products.filter(belongs).map((row) => [row.id, row])).values(),
     ];
   };
+  if (input.categoryRequest)
+    return { products: await search(family), pinned: false };
   const separator = comparisonSeparator(text);
   if (separator) {
     const queries = [
@@ -108,6 +116,5 @@ export async function merchantListingCandidates(input: {
       return;
     return { products: groups.flat(), pinned: true };
   }
-  if (advice.action !== 'recommend' || !advice.categoryGoal) return;
-  return { products: await search(family), pinned: false };
+  return;
 }

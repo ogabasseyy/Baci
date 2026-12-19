@@ -229,3 +229,66 @@ it('requires merchant evidence for a new product instead of showing a stale pair
   expect(result?.reply.events ?? []).toEqual([]);
   expect(mock.detail).not.toHaveBeenCalled();
 });
+
+it('gives the comparison precedence over an advisory focus when two cards are displayed', async () => {
+  const result = await call(
+    'Compare the two you just showed me',
+    'compare',
+    display([other, laptop]),
+    'recommendation'
+  );
+  expect(result?.reply.events[0].products.map((p) => p.id)).toEqual([
+    other.id,
+    laptop.id,
+  ]);
+});
+it('replaces the old comparison when two current products have verified identities', async () => {
+  const result = await call(
+    'Compare Acer Swift 5 and MacBook Air M2',
+    'compare',
+    display([other, laptop]),
+    'first'
+  );
+  expect(result?.reply.events[0].products.map((p) => p.id)).toEqual([
+    laptop.id,
+    other.id,
+  ]);
+});
+it('keeps multiple reasons for a general category purchase out of product search', async () => {
+  const result = await call(
+    'I need a laptop for illustration and animation',
+    'recommend',
+    undefined,
+    null,
+    true
+  );
+  expect(result?.reply.events[0].products).toHaveLength(2);
+  expect(mock.search).toHaveBeenCalledTimes(1);
+  expect(mock.search.mock.calls[0][0].query).toBe('laptops');
+});
+it('projects a typed category preference with a price ceiling into addressable cards', async () => {
+  const result = await call('Show me laptops under ₦500k', 'preference');
+  expect(result?.state?.catalogue?.slots).toEqual([{ productId: laptop.id }]);
+  expect(result?.reply.events[0].products.map((p) => p.id)).toEqual([
+    laptop.id,
+  ]);
+});
+
+it.each([
+  [other, laptop],
+  [other],
+])('quotes saved prices without inventing a missing recommendation', async (...items) => {
+  const result = await call(
+    'How much is your pick?',
+    'price',
+    display(items),
+    'recommendation'
+  );
+  expect(result?.reply.events[0]?.products.map((p) => p.id)).toEqual(
+    items.map((p) => p.id)
+  );
+  for (const item of items)
+    expect(result?.reply.text).toContain(item.price.toLocaleString('en'));
+  expect(result?.reply.text).not.toContain('I’d pick');
+  expect(result?.state?.catalogue?.recommended).toBeUndefined();
+});

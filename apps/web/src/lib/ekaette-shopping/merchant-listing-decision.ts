@@ -15,7 +15,8 @@ import type { ShoppingReply } from './shopping-reply';
 function explain(
   products: ChatProductResult[],
   currency: string,
-  priority: Advice['priority']
+  priority: Advice['priority'],
+  quoteOnly: boolean
 ) {
   const money = (n: number) =>
     formatCurrency(
@@ -33,6 +34,10 @@ function explain(
     return `${item.name} ${prefix} ${money(minimumPurchaseCost(item))}${minimum}.`;
   });
   if (products.length < 2) return { text: quotes.join(' ') };
+  if (quoteOnly)
+    return {
+      text: `I haven’t picked one yet. ${quotes.join(' ')}`,
+    };
   const [a, b] = products.map(minimumPurchaseCost);
   const index = a <= b ? 0 : 1;
   const gap = Math.abs(a - b);
@@ -68,17 +73,30 @@ export async function merchantListingDecision(input: {
   const { tenant, text, advice, prior, signal } = input;
   if (
     signal.aborted ||
-    !['compare', 'recommend', 'stock', 'price'].includes(advice.action)
+    !['compare', 'recommend', 'stock', 'price', 'preference'].includes(
+      advice.action
+    )
   )
     return;
   const brief = shoppingBrief(text, tenant.currencyCode, advice, prior);
   const saved = prior?.catalogue;
   const family = brief.category ?? saved?.family;
   if (family !== 'laptops' && family !== 'tablets') return;
+  // A category goal is a single search, even if the shopper described
+  // several uses. A fresh comparison takes precedence over a stale focus.
+  const categoryRequest =
+    !!brief.category &&
+    !brief.namedMerchandise &&
+    (advice.action === 'recommend' ||
+      (advice.action === 'preference' && !!brief.budget));
+  if (advice.action === 'preference' && !categoryRequest) return;
   const continuing =
-    saved?.family === family && (!brief.category || !!advice.subject);
+    saved?.family === family &&
+    !categoryRequest &&
+    (!brief.category || (advice.action !== 'compare' && !!advice.subject));
   if (
     !continuing &&
+    !categoryRequest &&
     advice.action !== 'compare' &&
     advice.action !== 'recommend'
   )
@@ -115,8 +133,9 @@ export async function merchantListingDecision(input: {
     family,
     limit,
     saved: continuing ? saved : undefined,
+    categoryRequest,
   });
-  if (!set) {
+  if (!set || (advice.action === 'compare' && set.products.length !== 2)) {
     if (!continuing && advice.action === 'recommend') return;
     return clarify(
       continuing
@@ -157,7 +176,11 @@ export async function merchantListingDecision(input: {
   const { text: answer, recommended } = explain(
     chosen,
     tenant.currencyCode,
-    advice.priority
+    advice.priority,
+    continuing &&
+      advice.subject === 'recommendation' &&
+      saved?.recommended === undefined &&
+      (advice.action === 'price' || advice.action === 'stock')
   );
   const reply = { events, text: answer, catalogChecked: true };
   const state = discoveryChoices(reply, {

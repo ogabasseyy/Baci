@@ -1220,7 +1220,7 @@ it('keeps an independently verified pending amount if the planner omits it', asy
   const { advanceCoaching } = await import('./advance-coaching');
   const budget = { amount: 400000, currency: 'NGN', exclusive: false };
   const draft = {
-    ...plan,
+    priority: null,
     intent: 'clarify' as const,
     targets: [],
     continuesDecision: true,

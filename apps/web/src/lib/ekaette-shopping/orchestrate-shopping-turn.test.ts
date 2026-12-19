@@ -369,6 +369,7 @@ it('keeps financing consent and verified requirements when only the budget is be
     journey: { situation: 'save_first' as const, creditDeclined: true },
     coaching: {
       priority: 'camera' as const,
+      researchFocus: 'video' as const,
       requirements: { colors: ['blue'] },
     },
     budget: { currency: 'NGN', amount: 400000, exclusive: true },
@@ -387,6 +388,8 @@ it('keeps financing consent and verified requirements when only the budget is be
   });
   expect(next?.state?.budget).toBeNull();
   expect(next?.state?.journey).toEqual(saved.journey);
+  expect(next?.state?.coaching?.priority).toBe('camera');
+  expect(next?.state?.coaching?.researchFocus).toBe('video');
   expect(next?.state?.coaching?.requirements).toEqual(
     saved.coaching.requirements
   );
@@ -417,7 +420,10 @@ it('consumes a seven digit amount only in the receipted spending slot without ca
   expect(next?.state?.budget?.amount).toBe(1000000);
   expect(mock.plan).not.toHaveBeenCalled();
 });
-it('returns a fresh unsupported discovery to the channel catalogue', async () => {
+it.each([
+  undefined,
+  prior,
+])('returns a fresh unsupported discovery to the channel catalogue with prior %j', async (previous) => {
   const lookup = vi
     .spyOn(
       await import('@/app/api/chat/fast-catalog-flow'),
@@ -430,10 +436,12 @@ it('returns a fresh unsupported discovery to the channel catalogue', async () =>
       priority: null,
       targets: [],
       budget: null,
+      continuesDecision: false,
     });
     expect(
       await orchestrateShoppingTurn({
         ...options(),
+        prior: previous,
         messages: [user('Show me smartwatches')],
       })
     ).toBeNull();

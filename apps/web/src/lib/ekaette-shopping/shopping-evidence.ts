@@ -6,6 +6,7 @@ import {
 } from '@/app/api/chat/fast-catalog-language';
 import { getFastCatalogBudgetCues } from '@/app/api/chat/get-fast-catalog-budget-cues';
 import { getOgabasseyComparisonOptions } from '@/app/api/chat/get-ogabassey-comparison-options';
+import { getPhoneLookupSubject } from '@/app/api/chat/get-phone-lookup-subject';
 import { COMPARISON_REQUEST } from '@/app/api/chat/get-referenced-phone-comparison-clauses';
 import { hasNegatedPhoneSelection } from '@/app/api/chat/has-negated-phone-selection';
 import { hasUnsupportedPhoneSelection } from '@/app/api/chat/has-unsupported-phone-selection';
@@ -45,7 +46,7 @@ function optionTerm(part: string) {
     validFinish(part) ||
     part === 'used' ||
     part === 'new' ||
-    !!capacityToken(part)
+    capacityToken(part)
   );
 }
 function optionTerms(text: string) {
@@ -125,11 +126,10 @@ export function isCatalogueSelection(text: string, requireModel = false) {
     spans.length === 2 ? rest.replace(COMPARISON_REQUEST, ' ') : rest
   );
 }
+// Recognize the unit before validating the value. Unsupported capacities
+// must retain their operand position through comparison parsing.
 function capacityToken(token: string) {
-  const size = /^(\d{1,5})(gb|tb)(?:-only)?$/iu.exec(token);
-  if (!size) return;
-  const gb = Number(size[1]) * (size[2].toLowerCase() === 'tb' ? 1024 : 1);
-  return capacity(gb) ? gb : undefined;
+  return /^(?:\d{1,5}(?:\.\d+)?)(?:gb|tb)(?:-only)?$/iu.test(token);
 }
 
 type Condition = 'used' | 'new' | 'open_box';
@@ -137,7 +137,8 @@ function collectEvidence(
   text: string,
   currency: string,
   prior?: ShoppingState,
-  proposal?: ShoppingState['budget']
+  proposal?: ShoppingState['budget'],
+  action?: Advice['action']
 ) {
   const amount = verifiedBudget(
     text,
@@ -162,10 +163,25 @@ function collectEvidence(
   const cues = amount ? getFastCatalogBudgetCues(text).cues : [];
   const prefix =
     cues.length === 1 ? text.slice(0, cues[0].start).trim() : undefined;
+  // The merchant's local search can own a price span even when the
+  // device connector has no identifier for the requested item.
+  const merchantSubject =
+    prefix &&
+    !spans.length &&
+    category !== 'phones' &&
+    (action === 'price' || action === 'stock')
+      ? getPhoneLookupSubject(prefix)
+      : null;
+  const merchantLimit =
+    merchantSubject &&
+    !!catalogSearchTerms(merchantSubject.value) &&
+    Array.from(
+      new Intl.Segmenter('en', { granularity: 'sentence' }).segment(text)
+    ).length === 1;
   const direct =
     prefix !== undefined &&
     (prefix
-      ? isCatalogueSelection(prefix)
+      ? merchantLimit || isCatalogueSelection(prefix)
       : pending || isCatalogueSelection(text));
   const standalone = pending && !cues.length && amount;
   // Only a primary planner sees prose and can independently confirm a
@@ -207,14 +223,16 @@ function collectEvidence(
     ((spans.length > 0 || saved) && hasUnsupportedPhoneSelection(input)) ||
     readPhoneStorageBounds(input).size > 0 ||
     hasNegatedPhoneSelection(text);
+  // Reject an incomplete projection as a unit. Dropping just one
+  // unsupported value turns an exact request into a broader search.
   const selections =
     !unresolved && spans.length === 2
-      ? spans.map(({ model }, index) => ({
-          model,
-          ...validatedOptions(
+      ? spans.map(({ model }, index) => {
+          const values = validatedOptions(
             getOgabasseyComparisonOptions(input, spans, index)
-          ),
-        }))
+          );
+          return values && { model, ...values };
+        })
       : undefined;
   const options =
     unresolved || selections
@@ -222,14 +240,17 @@ function collectEvidence(
       : spans.length || saved
         ? validatedOptions(parsePhoneOptions(input, true))
         : categoryOptions(input);
+  const rejected = options === null || selections?.includes(null);
   return {
     budget,
     requiresBudgetClarification,
-    unresolved,
+    unresolved: unresolved || rejected,
     models: spans.map(({ model }) => model),
     category,
-    selections,
-    options,
+    selections: rejected
+      ? undefined
+      : selections?.filter((value) => value !== null),
+    options: options ?? emptyOptions(),
   };
 }
 
@@ -246,13 +267,16 @@ function validatedOptions(
     'storage' | 'colors' | 'conditions'
   >
 ) {
-  return {
-    storage: requested.storage.filter(capacity),
-    colors: requested.colors.filter((c) => validFinish(c)),
-    conditions: requested.conditions.filter(
+  const { storage, colors, conditions } = requested;
+  if (
+    !storage.every(capacity) ||
+    !colors.every(validFinish) ||
+    !conditions.every(
       (c): c is Condition => c === 'used' || c === 'new' || c === 'open_box'
-    ),
-  };
+    )
+  )
+    return null;
+  return { storage, colors, conditions };
 }
 
 // Category modifiers belong to the catalogue operand, not to a later
@@ -311,7 +335,7 @@ export function shoppingBrief(
     selections,
     unresolved,
     category,
-  } = collectEvidence(text, currency, prior);
+  } = collectEvidence(text, currency, prior, undefined, advice?.action);
   return {
     category,
     action:

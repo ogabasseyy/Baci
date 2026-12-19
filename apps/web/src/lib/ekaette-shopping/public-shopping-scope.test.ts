@@ -386,3 +386,18 @@ it.each([
 ])('preserves unverifiable unit requirements for %s', (text) => {
   expect(shoppingBrief(text, 'NGN').requiresOptionClarification).toBe(true);
 });
+
+it.each([
+  'How much is the iPhone 13 100GB?',
+  'Compare iPhone 13 100GB with iPhone 14 256GB',
+  'iPhone 13 in Frosted Coral',
+])('keeps a rejected attached option unresolved for %s', (text) => {
+  const brief = shoppingBrief(text, 'NGN', {
+    action: 'price',
+    subject: null,
+    priority: null,
+  });
+  expect(brief.requiresOptionClarification).toBe(true);
+  expect(brief.selections).toBeUndefined();
+  expect(brief.options).toEqual({ storage: [], colors: [], conditions: [] });
+});

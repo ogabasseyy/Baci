@@ -71,7 +71,10 @@ export function advanceCoaching(
           : !limit && sameBudget(plan.budget, priorLimit)
             ? priorLimit
             : null;
-  const criteria = decisionCriteria(plan, previous ? prior : undefined);
+  const criteria = decisionCriteria(
+    { ...plan, continuesDecision: !!previous },
+    prior
+  );
   const question: Question =
     !plan.clearBudget && plan.budget && !budget
       ? 'budget'

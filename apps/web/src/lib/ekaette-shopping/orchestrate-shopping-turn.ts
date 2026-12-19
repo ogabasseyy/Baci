@@ -349,7 +349,6 @@ export async function orchestrateShoppingTurn(input: {
     // can still resolve it without losing a decision or relaxing a limit.
     if (
       !reply &&
-      !prior &&
       !plan.continuesDecision &&
       !updated.budget &&
       !retained?.unverifiedRequirements &&

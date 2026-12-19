@@ -46,7 +46,7 @@ export function createRecoveryCatalogTools(
   const constrained =
     !!catalogTenant ||
     !!options.category ||
-    !!options.wifiOnly ||
+    options.wifiOnly !== undefined ||
     !!options.limit ||
     !!selected ||
     models.length > 0;

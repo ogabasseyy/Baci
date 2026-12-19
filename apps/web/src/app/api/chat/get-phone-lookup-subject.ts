@@ -8,7 +8,7 @@ const AVAILABILITY_SUBJECT =
 const DIRECT_SHOPPING_SUBJECT =
   /^(?:please\s+)?(?:show(?:\s+me)?|find\s+me|(?:i(?:'m| am)\s+)?looking\s+for)\s+(.+)/di;
 const POSTFIX_DETAIL_SUBJECT =
-  /^(?!(?:what|how|is|are|do|can|does|which)\b)(.+?)\s+(?:(price|cost)|availability|(?:in\s+)?stock|specs?|specifications|details)(?:\s+please)?[?.!]*$/di;
+  /^(?!(?:what|how|is|are|do|can|does|which)\b)(.+?)\s+(?:(price|cost)|availability|(?:in\s+)?stock|specs?|specifications|details)[?.!]*$/di;
 
 function readSubject(match: RegExpExecArray | null, group = 1) {
   const indices = match?.indices?.[group];
@@ -23,7 +23,11 @@ function readSubject(match: RegExpExecArray | null, group = 1) {
 export function getPhoneLookupSubject(text: string) {
   // Later sentences can refine the lookup without becoming part of its subject.
   const boundary = text.search(/[.?!;](?=\s)/);
-  const question = boundary === -1 ? text : text.slice(0, boundary + 1);
+  // Apply the same request ending to every operation. Trim only the
+  // outer span so token positions inside the product remain unchanged.
+  const question = (boundary === -1 ? text : text.slice(0, boundary + 1))
+    .trimEnd()
+    .replace(/,?\s+please[?.!]*$/iu, '');
   const price = readSubject(PRICE_SUBJECT.exec(question));
   if (price) {
     const value = /^(?:please\s+)?how much does\b/i.test(question)

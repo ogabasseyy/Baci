@@ -96,7 +96,7 @@ export function merchantOffer(
   if (product.status !== 'active' || product.has_condition_offers) return;
   const minimum = Math.max(1, product.minimum_order_quantity ?? 1);
   const checkConnectivity =
-    constraints.wifiOnly ||
+    constraints.wifiOnly !== undefined ||
     constraints.models?.length ||
     listingFamily(product) === 'phones';
   const connectivity = (attrs?: Record<string, unknown>, quoted?: Choice) =>

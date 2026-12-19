@@ -3,6 +3,7 @@ import {
   normalizeBudgetGroups,
   numericFeature,
 } from '@/app/api/chat/fast-catalog-budget';
+import { hasNegatedBudget } from '@/app/api/chat/fast-catalog-language';
 import {
   getFastCatalogBudgetCues,
   isBudgetRemainder,
@@ -104,6 +105,9 @@ export function verifiedBudget(
   currency: string,
   pending = false
 ) {
+  // The catalogue supports ceilings only. A rejected ceiling is not a
+  // smaller budget, even when a planner has identified a shopping goal.
+  if (hasNegatedBudget(input)) return;
   // A verified slot can own an unlabelled operand at the start. All
   // other operands use the same price spans as a first-turn search.
   const text = pending
@@ -174,7 +178,7 @@ export function verifiedBudget(
 // Keep a single bound only. A range or competing amounts need a new one.
 export function pendingBudgetExclusive(text: string) {
   const { cues } = getFastCatalogBudgetCues(text);
-  return cues.length === 1 && cues[0].exclusive;
+  return cues.length === 1 && cues[0].exclusive && !hasNegatedBudget(text);
 }
 
 // Call only in a verified spending slot. The money parser must account

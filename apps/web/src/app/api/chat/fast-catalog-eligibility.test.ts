@@ -334,6 +334,14 @@ it.each([
     variant_model: 'legacy',
   };
   expect(merchantOffer(tablet, [], {})).toBe(tablet);
+  expect(merchantOffer(tablet, [], { wifiOnly: false })).toBeUndefined();
+  expect(
+    merchantOffer(
+      { ...tablet, has_variants: true, variant_model: 'sku_matrix' },
+      variants,
+      { wifiOnly: false }
+    )?.price
+  ).toBe(200000);
   expect(merchantOffer(tablet, [], { wifiOnly: true })).toBe(tablet);
   expect(
     merchantOffer({ ...tablet, wifi_only: false }, [], { wifiOnly: true })

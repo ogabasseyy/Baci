@@ -1435,6 +1435,8 @@ describe('POST /api/chat', () => {
     }
   });
   it.each([
+    ['How much is the linen dress please?', 2, 1, true, undefined],
+    ['Do you have a linen dress, please?', 2, 1, true, undefined],
     ['linen dress price', 0, 1, true, undefined],
     ['linen dress cost please?', 0, 1, true, undefined],
     ['linen dress availability', 0, 1, false, undefined],

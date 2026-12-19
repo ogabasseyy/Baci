@@ -1635,3 +1635,19 @@ it.each([
   });
   expect(result.requiresOptionClarification).toBe(true);
 });
+
+it.each([
+  'Recommend a tablet not under ₦500,000',
+  'Recommend a laptop not below ₦500,000',
+])('does not turn an excluded ceiling into the opposite budget for %s', async (text) => {
+  const { shoppingBrief } = await import('./shopping-evidence');
+  const brief = shoppingBrief(text, 'NGN', {
+    action: 'recommend',
+    categoryGoal: true,
+    subject: null,
+    priority: null,
+  });
+  expect(brief.budget).toBeUndefined();
+  expect(brief.offerLimit).toBeUndefined();
+  expect(brief.requiresBudgetClarification).toBe(true);
+});

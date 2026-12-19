@@ -1492,3 +1492,36 @@ it.each([
     { model: 'iphone 15', storage: [256] },
   ]);
 });
+
+it('keeps a discovery limit when only displayed products survive the checkpoint', async () => {
+  const { advanceCoaching } = await import('./advance-coaching');
+  const budget = { amount: 270000, currency: 'NGN', exclusive: true };
+  const origin = {
+    version: 1 as const,
+    targets: [],
+    displayed: [
+      { model: 'iphone 12', productId: 'aaaaaaaa-1111-4111-8111-bbbbbbbbbbbb' },
+    ],
+    budget,
+  };
+  const current = {
+    priority: null,
+    intent: 'discover' as const,
+    targets: [],
+    continuesDecision: true,
+    budget: null,
+  };
+  const advance = (
+    changes: Partial<typeof current> & { clearBudget?: boolean } = {},
+    category: 'phones' | 'laptops' = 'phones'
+  ) =>
+    advanceCoaching({ ...current, ...changes }, 'candidates', origin, {
+      options: {},
+      category,
+    }).state;
+  expect(advance().budget).toEqual(budget);
+  expect(advance().displayed).toEqual(origin.displayed);
+  expect(advance({ continuesDecision: false }).budget).toBeNull();
+  expect(advance({ clearBudget: true }).budget).toBeNull();
+  expect(advance({}, 'laptops').budget).toBeNull();
+});

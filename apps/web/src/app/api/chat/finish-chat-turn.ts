@@ -16,10 +16,8 @@ import type { OgabasseyChatTurn } from './classify-ogabassey-chat-turn';
 import { isBusinessFactRequest } from './fast-catalog-language';
 import { merchantLookupSubject } from './get-phone-lookup-subject';
 import { negotiateChatAgentUiResponse } from './negotiate-chat-agent-ui-response';
-import {
-  type pendingMerchantLookup,
-  usesMerchantLookup,
-} from './recover-merchant-lookup';
+import type { pendingMerchantLookup } from './pending-merchant-lookup';
+import { usesMerchantLookup } from './recover-merchant-lookup';
 
 interface ChatTurn {
   req: Request;

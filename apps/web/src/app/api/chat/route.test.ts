@@ -347,6 +347,39 @@ describe('POST /api/chat', () => {
     expect(await response.text()).not.toMatch(/charge|balance|payment/i);
     expect(generateText).not.toHaveBeenCalled();
   });
+  it.each([
+    'Compare MacBook Air M2 and MacBook Air M3',
+    'Compare the linen dress with the cotton shirt',
+    'Compare the iPhone 13 with the Sony camera',
+  ])('keeps an unbound comparison local for %s', async (content) => {
+    chatProvider = 'gemini';
+    if (!mockTenant) throw new Error('Missing tenant fixture');
+    mockTenant.merchantId = crypto.randomUUID();
+    const { generateKeyPairSync } = await import('node:crypto');
+    const { privateKey } = generateKeyPairSync('ed25519');
+    vi.stubEnv(
+      'EKAETTE_PRIVATE_SIGNING_KEY',
+      privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64')
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          Response.json({ action: 'compare', subject: null, priority: null })
+        )
+    );
+    try {
+      const response = await POST(
+        makeRequest({ messages: [{ role: 'user', content }] })
+      );
+      expect(generateText).not.toHaveBeenCalled();
+      expect(await response.text()).toMatch(/two.*(listing|link|product)/i);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
   it('interprets a mixed contact turn privately and passes only the decision to recovery', async () => {
     chatProvider = 'gemini';
     if (!mockTenant) throw new Error('Missing tenant fixture');
@@ -2241,7 +2274,7 @@ describe('local merchandise identity and inventory', () => {
     status: 'active',
   };
   it('uses one deadline for an immediate and resumed merchant lookup', async () => {
-    const { pendingMerchantLookup } = await import('./recover-merchant-lookup');
+    const { pendingMerchantLookup } = await import('./pending-merchant-lookup');
     const { handleSearchProducts } = await import('@/ai/chat-tool-handlers');
     if (!mockTenant) throw new Error('Missing tenant');
     const tenant = {
@@ -2281,7 +2314,7 @@ describe('local merchandise identity and inventory', () => {
   });
 
   it('quotes the verified variant for each matching configurable listing', async () => {
-    const { pendingMerchantLookup } = await import('./recover-merchant-lookup');
+    const { pendingMerchantLookup } = await import('./pending-merchant-lookup');
     const { handleSearchProducts } = await import('@/ai/chat-tool-handlers');
     const { shoppingBrief } = await import(
       '@/lib/ekaette-shopping/shopping-evidence'
@@ -2401,6 +2434,7 @@ describe('local merchandise identity and inventory', () => {
           'iPhone 12 Case',
           'Apple iPhone 13',
           'Apple MacBook Air M1',
+          'Case for MacBook Air M2',
           'Apple iPad Pro',
           'Lenovo Laptop',
           'Samsung Galaxy Tab S8',
@@ -2443,7 +2477,7 @@ describe('local merchandise identity and inventory', () => {
       );
       expect(result).toContain(expected);
       expect(result).not.toMatch(
-        /13 Pro Case|12 Case|Apple iPhone 13|MacBook Air M1|iPad Pro|Lenovo Laptop|Galaxy Tab|buy a single unit/
+        /13 Pro Case|12 Case|Apple iPhone 13|Case for MacBook Air M2|MacBook Air M1|iPad Pro|Lenovo Laptop|Galaxy Tab|buy a single unit/
       );
     } finally {
       vi.unstubAllEnvs();

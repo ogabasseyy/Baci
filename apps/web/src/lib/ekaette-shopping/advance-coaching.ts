@@ -21,14 +21,18 @@ export function advanceCoaching(
   prior: ShoppingState | undefined,
   evidence: DecisionEvidence
 ) {
+  // A discovery checkpoint may contain only its ceiling and product
+  // slots. Slot IDs in this connector are exclusively phone models.
+  const priorCategory =
+    prior?.coaching?.category ??
+    (prior?.displayed?.some(Boolean) || prior?.targets.length
+      ? 'phones'
+      : undefined);
   const sameCategory =
-    !evidence.category ||
-    !prior?.coaching?.category ||
-    prior.coaching.category === evidence.category;
-  const previous =
-    (plan.continuesDecision || plan.needsBudget) && sameCategory
-      ? prior?.coaching
-      : undefined;
+    !evidence.category || !priorCategory || priorCategory === evidence.category;
+  const continuing =
+    !!prior && !!(plan.continuesDecision || plan.needsBudget) && sameCategory;
+  const previous = continuing ? prior?.coaching : undefined;
   const requirements = { ...previous?.requirements };
   const pending = new Set(previous?.pendingAxes);
   function update<K extends keyof Requirements>(axis: K) {
@@ -55,7 +59,7 @@ export function advanceCoaching(
   update('storage');
   update('colors');
   update('conditions');
-  const priorLimit = previous ? (prior?.budget ?? null) : null;
+  const priorLimit = continuing ? (prior?.budget ?? null) : null;
   const limit = evidence.budget;
   const budget =
     plan.needsBudget || plan.clearBudget
@@ -72,7 +76,7 @@ export function advanceCoaching(
             ? priorLimit
             : null;
   const criteria = decisionCriteria(
-    { ...plan, continuesDecision: !!previous },
+    { ...plan, continuesDecision: continuing },
     prior
   );
   const question: Question =
@@ -84,10 +88,10 @@ export function advanceCoaching(
           : 'priority'
         : missing;
   const state: ShoppingState = {
-    ...(previous && prior
+    ...(continuing && prior
       ? prior
       : { version: 1 as const, targets: [], journey: prior?.journey }),
-    ...(plan.needsBudget && previous && prior
+    ...(plan.needsBudget && continuing && prior
       ? {
           targets: prior.targets.map(({ budget: _limit, ...target }) => target),
         }

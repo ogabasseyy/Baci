@@ -1,6 +1,10 @@
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import { catalogSearchTerms } from './fast-catalog-intent';
-import { resolveCatalogCategory } from './fast-catalog-language';
+import {
+  hasAccessorySignal,
+  hasCatalogProductCue,
+  resolveCatalogCategory,
+} from './fast-catalog-language';
 import { catalogMatchesModel } from './fast-catalog-model';
 import { isPhoneOptionOnlyText } from './is-phone-option-only-text';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
@@ -46,6 +50,9 @@ function withoutVerifiedAttributes(
 }
 
 export function merchantConstraint(query: string) {
+  // Compatibility with a device is not evidence of being the device.
+  // Use the same catalogue classification for the request and its offers.
+  const device = hasCatalogProductCue(query) && !hasAccessorySignal(query);
   const models = matchOgabasseyPhoneModels(query).map((m) => m.model);
   // A colour or capacity may belong to a child SKU, not its parent.
   // Keep a literal name as an alternative for brands containing option
@@ -60,6 +67,11 @@ export function merchantConstraint(query: string) {
     },
     attributes?: Record<string, string>
   ) => {
+    if (
+      device &&
+      (hasAccessorySignal(item.name) || hasAccessorySignal(item.category ?? ''))
+    )
+      return false;
     const operand = attributes
       ? withoutVerifiedAttributes(subject, attributes)
       : subject;

@@ -1,0 +1,129 @@
+import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
+import { spendingAnswer } from '@/lib/ekaette-shopping/read-shopping-amounts';
+import type { Advice } from '@/lib/ekaette-shopping/shopping-advice';
+import { turnReceipt } from '@/lib/ekaette-shopping/shopping-checkpoint';
+import { shoppingBrief } from '@/lib/ekaette-shopping/shopping-evidence';
+import type { OgabasseyChatTurn } from './classify-ogabassey-chat-turn';
+import { renderCatalogResponse } from './fast-catalog-response';
+import {
+  lookupIdentity,
+  recoverMerchantLookup,
+  usesMerchantLookup,
+} from './recover-merchant-lookup';
+import { withTimeout } from './route-helpers';
+
+function unavailable(request: Request, tenant: AgenticChatTenant) {
+  return renderCatalogResponse(request, tenant, {
+    events: [],
+    unavailable: true,
+    text: 'I couldn’t check this store’s catalogue just now. Store support can help verify the item.',
+  });
+}
+
+// The signed-in store context owns the pending lookup. No query is
+// stored with the receipt or forwarded to any planner on resumption.
+export function pendingMerchantLookup(
+  tenant: AgenticChatTenant,
+  remainingRouteMs: () => number
+) {
+  // Both entry points use the original route deadline. All reads share
+  // one cancellation signal and one wall-clock budget, including any
+  // underlying client that fails to honour cancellation.
+  async function resolve(
+    request: Request,
+    text: string,
+    brief: ReturnType<typeof shoppingBrief>,
+    previous?: string,
+    productId?: string
+  ) {
+    const remaining = remainingRouteMs();
+    if (remaining > 0 && !request.signal.aborted) {
+      const signal = AbortSignal.any([
+        request.signal,
+        AbortSignal.timeout(remaining),
+      ]);
+      try {
+        return await withTimeout(
+          recoverMerchantLookup(
+            request,
+            signal,
+            tenant,
+            text,
+            brief,
+            previous,
+            productId
+          ),
+          remaining,
+          'Catalogue deadline reached'
+        );
+      } catch {
+        // Render the same safe outage response as a failed inventory read.
+      }
+    }
+    return unavailable(request, tenant);
+  }
+
+  const receipt = turnReceipt(tenant.merchantId, 'lookup');
+  const identity = (text: string, prompt: string) =>
+    JSON.stringify([tenant.currencyCode, text, prompt]);
+  return {
+    resolve,
+    issue: (
+      text: string,
+      prompt: string,
+      previous?: string,
+      objective?: Advice
+    ) =>
+      receipt.issue(
+        identity(text, prompt),
+        lookupIdentity(text, tenant.currencyCode, previous).productId,
+        objective
+      ),
+    async resume(request: Request, history: readonly OgabasseyChatTurn[]) {
+      const token = request.headers.get('x-baci-shopping-state');
+      const [original, prompt, answer] = history.slice(-3);
+      if (
+        !token ||
+        original?.role !== 'user' ||
+        prompt?.role !== 'assistant' ||
+        answer?.role !== 'user'
+      )
+        return;
+      const budget = spendingAnswer(answer.content, tenant.currencyCode);
+      if (!budget) return;
+      const saved = await receipt.read(
+        token,
+        identity(original.content, prompt.content)
+      );
+      if (!saved) return;
+      const brief = shoppingBrief(
+        original.content,
+        tenant.currencyCode,
+        saved.objective
+      );
+      if (
+        saved.objective &&
+        (brief.action === 'compare' ||
+          (brief.action === 'recommend' && !usesMerchantLookup(brief)))
+      )
+        return {
+          decision: {
+            ...brief,
+            budget,
+            requiresBudgetClarification: undefined,
+          },
+        };
+      return resolve(
+        request,
+        original.content,
+        {
+          ...brief,
+          budget,
+          requiresBudgetClarification: undefined,
+        },
+        undefined,
+        saved.productId
+      );
+    },
+  };
+}

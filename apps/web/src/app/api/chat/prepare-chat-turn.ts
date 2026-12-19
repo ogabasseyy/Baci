@@ -12,7 +12,7 @@ import { withChatTenantHeader } from './chat-tenant';
 import type { OgabasseyChatTurn } from './classify-ogabassey-chat-turn';
 import { createAdvisoryRecovery } from './create-advisory-recovery';
 import { negotiateChatAgentUiResponse } from './negotiate-chat-agent-ui-response';
-import { pendingMerchantLookup } from './recover-merchant-lookup';
+import { pendingMerchantLookup } from './pending-merchant-lookup';
 
 export async function prepareChatTurn(
   req: Request,

@@ -22,6 +22,25 @@ export function createAdvisoryRecovery(
   // Both a direct question and a verified correction use the same
   // provider projection. A receipt never restores the raw transcript.
   return async (brief: ReturnType<typeof shoppingBrief>) => {
+    // Initial and resumed comparisons both require two bound catalogue
+    // operands. A category alone cannot identify either listing.
+    if (brief.action === 'compare' && brief.models.length !== 2) {
+      return withChatTenantHeader(
+        await negotiateChatAgentUiResponse(
+          req,
+          new Response(
+            'I couldn’t verify both items. Please share the two product links from this store so I can check the exact listings.',
+            {
+              headers: {
+                'Content-Type': 'text/plain; charset=utf-8',
+                'Cache-Control': 'no-store',
+              },
+            }
+          )
+        ),
+        tenant.merchantSlug
+      );
+    }
     const recoveryMessages = [
       {
         role: 'user' as const,

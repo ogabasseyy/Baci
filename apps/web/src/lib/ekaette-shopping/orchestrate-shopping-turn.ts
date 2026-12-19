@@ -35,6 +35,7 @@ import {
 import { resolveFocusedPhone } from './resolve-focused-phone';
 import { santaLetterReply } from './santa-letter-reply';
 import { serviceGuidance } from './service-guidance';
+import { featureQuestion, missingFeature } from './shopping-advice';
 import { hasPendingReceipt, shoppingCheckpoint } from './shopping-checkpoint';
 import { shoppingProvider } from './shopping-provider';
 import { shoppingTurnContext } from './shopping-turn-context';
@@ -274,6 +275,16 @@ export async function orchestrateShoppingTurn(input: {
     prior,
   });
   if (signal.aborted) return null;
+  if (
+    (!plan || plan.intent === 'clarify') &&
+    missingFeature(shoppingProvider.advice())
+  ) {
+    input.onDecision?.('clarify');
+    return {
+      reply: { events: [], text: featureQuestion },
+      ...(await retainChoice()),
+    };
+  }
   if (plan) {
     input.onDecision?.(plan.intent);
     if (

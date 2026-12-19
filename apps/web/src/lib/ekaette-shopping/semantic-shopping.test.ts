@@ -1593,3 +1593,31 @@ it.each([
   );
   if (text.includes('₦')) expect(brief.budget?.amount).toBe(300000);
 });
+
+it.each([
+  'nfc',
+  'wireless_charging',
+] as const)('projects the requested technical topic %s independently of ranking priority', async (topic) => {
+  const { advisoryQuestion, shoppingBrief } = await import(
+    './shopping-evidence'
+  );
+  const frame = {
+    action: 'technical' as const,
+    priority: null,
+    subject: null,
+    topic,
+  };
+  const question = advisoryQuestion(
+    shoppingBrief(
+      'Does the iPhone 13 support this for my midnight project?',
+      'NGN',
+      frame
+    )
+  );
+  expect(question).toMatchObject({
+    action: 'technical',
+    topic,
+    models: ['Candidate 1'],
+  });
+  expect(JSON.stringify(question)).not.toMatch(/midnight|iphone/i);
+});

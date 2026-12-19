@@ -277,3 +277,20 @@ it('keeps an imperative order reference prompt on Baci', async () => {
   );
   expect(request).not.toHaveBeenCalled();
 });
+
+it.each([
+  'wireless_charging',
+  'nfc',
+  'private free text',
+])('accepts only registered feature IDs from the worker: %s', async (topic) => {
+  const request = setup();
+  const sample = { action: 'technical', priority: null, subject: null, topic };
+  request.mockResolvedValueOnce(Response.json(sample));
+  const { privateAdvice } = await import('./private-interpretation');
+  const result = await privateAdvice(
+    merchantId,
+    [{ role: 'user', content: 'Does it support this feature?' }],
+    new AbortController().signal
+  );
+  expect(result).toEqual(topic === 'private free text' ? undefined : sample);
+});

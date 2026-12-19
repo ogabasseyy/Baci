@@ -84,6 +84,7 @@ export async function rankPhoneSpecs(
             question: restricted
               ? {
                   action: advice?.action,
+                  topic: advice?.topic,
                   priority: advice?.priority,
                   subject: advice?.subject,
                 }

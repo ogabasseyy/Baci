@@ -1,4 +1,7 @@
-import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
+import {
+  classifyOgabasseyChatTurn,
+  type OgabasseyChatTurn,
+} from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shopping-history';
 
 // The assistant prompt and the reply it solicits form one disclosure
@@ -31,4 +34,33 @@ export function shoppingTurnContext(source: OgabasseyChatTurn[]) {
       ? exchange
       : messages;
   return { isolated, messages, admissionMessages, exchange };
+}
+
+// Only the authorized workflow handler may see this window. Contiguous
+// prompts and their replies form a single exchange. An intervening answer
+// ends the exchange even if a new checkout starts in the same transcript.
+export function activeWorkflowMessages(source: OgabasseyChatTurn[]) {
+  const turns = source.filter((t) => t.role !== 'system');
+  let start = turns.length;
+  let cursor = turns.length;
+  while (cursor > 0) {
+    while (cursor > 0 && turns[cursor - 1]?.role === 'user') cursor--;
+    const prompt = turns[cursor - 1];
+    if (prompt?.role !== 'assistant') break;
+    const classification = classifyOgabasseyChatTurn(prompt);
+    if (
+      !classification.collectsContact &&
+      !(classification.sensitiveContext && prompt.content.includes('?'))
+    )
+      break;
+    start = --cursor;
+  }
+  if (start === turns.length) return shoppingTurnContext(source).messages;
+  const request = turns[start - 1];
+  if (
+    request?.role === 'user' &&
+    classifyOgabasseyChatTurn(request).currentCommerce
+  )
+    start--;
+  return turns.slice(start);
 }

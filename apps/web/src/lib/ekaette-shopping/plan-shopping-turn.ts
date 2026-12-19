@@ -22,6 +22,7 @@ import { bindRecoveryDecision } from './bind-recovery-decision';
 
 import { readShoppingAmounts } from './read-shopping-amounts';
 import { santaLetterBrief } from './santa-letter-brief';
+import { missingFeature } from './shopping-advice';
 import {
   shoppingFlash,
   shoppingGoogle,
@@ -110,11 +111,14 @@ export async function planShoppingTurn(input: {
       targets: [],
       budget: null,
     };
+  const advice = shoppingProvider.advice();
   const providers = selectAttemptableProviders(
     shoppingModels(
       input.admissionMessages ?? input.messages,
       safeHistory.length === input.messages.length ? input.prior : undefined
     )
+  ).filter(
+    (provider) => !missingFeature(advice) || !restrictedProvider(provider.name)
   );
   if (!providers.length) return null;
   const publicRecovery = providers.some(
@@ -180,7 +184,7 @@ export async function planShoppingTurn(input: {
   const instructions = input.santaPhase
     ? seasonalSystem + santaLetterBrief(input.santaPhase)
     : shoppingSystem;
-  const advice = shoppingProvider.advice();
+
   const brief = shoppingBrief(text, input.currency, advice, input.prior);
   if (brief.requiresShortlist && !input.santaPhase)
     return {

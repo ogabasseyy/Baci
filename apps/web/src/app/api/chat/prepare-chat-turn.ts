@@ -10,7 +10,10 @@ import {
 import { turnBoundary } from '@/lib/ekaette-shopping/public-shopping-scope';
 import { turnReceipt } from '@/lib/ekaette-shopping/shopping-checkpoint';
 import { shoppingBrief } from '@/lib/ekaette-shopping/shopping-evidence';
-import { shoppingTurnContext } from '@/lib/ekaette-shopping/shopping-turn-context';
+import {
+  activeWorkflowMessages,
+  shoppingTurnContext,
+} from '@/lib/ekaette-shopping/shopping-turn-context';
 import { withChatTenantHeader } from './chat-tenant';
 import type { OgabasseyChatTurn } from './classify-ogabassey-chat-turn';
 import { classifyOgabasseyChatTurn } from './classify-ogabassey-chat-turn';
@@ -98,12 +101,13 @@ export async function prepareChatTurn(
       ? undefined
       : await privateAdvice(tenant.merchantId, exchange, req.signal);
   if (advice?.action === 'handoff') return connectToStaff();
-  // The route may resume a primary after a private exchange. Only
-  // the shopping window after the last disclosure may enter its prompt.
-  // An outage must not switch a shopping request back to raw chat.
+  // The primary can continue a live checkout. Once shopping resumes,
+  // neither the prompt nor its private replies belong in the shopping window.
   const providerMessages = privateOnly
     ? []
-    : withAdvice(context.messages, advice);
+    : boundary === 'workflow'
+      ? activeWorkflowMessages(exchange)
+      : withAdvice(context.messages, advice);
   // Construct this projection even on abstention and unknown categories.
   // A generic provider never inherits a primary provider's transcript.
   const latest = exchange.at(-1);

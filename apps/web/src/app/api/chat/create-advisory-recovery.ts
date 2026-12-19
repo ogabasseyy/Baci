@@ -1,6 +1,10 @@
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { getCurrencyConfig } from '@/lib/currency';
 import {
+  featureQuestion,
+  missingFeature,
+} from '@/lib/ekaette-shopping/shopping-advice';
+import {
   advisoryQuestion,
   type shoppingBrief,
 } from '@/lib/ekaette-shopping/shopping-evidence';
@@ -24,12 +28,18 @@ export function createAdvisoryRecovery(
   return async (brief: ReturnType<typeof shoppingBrief>) => {
     // Initial and resumed comparisons both require two bound catalogue
     // operands. A category alone cannot identify either listing.
-    if (brief.action === 'compare' && brief.models.length !== 2) {
+    const unknownFeature = missingFeature(brief);
+    if (
+      unknownFeature ||
+      (brief.action === 'compare' && brief.models.length !== 2)
+    ) {
       return withChatTenantHeader(
         await negotiateChatAgentUiResponse(
           req,
           new Response(
-            'I couldn’t verify both items. Please share the two product links from this store so I can check the exact listings.',
+            unknownFeature
+              ? featureQuestion
+              : 'I couldn’t verify both items. Please share the two product links from this store so I can check the exact listings.',
             {
               headers: {
                 'Content-Type': 'text/plain; charset=utf-8',

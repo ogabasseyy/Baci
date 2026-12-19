@@ -1421,6 +1421,95 @@ describe('POST /api/chat', () => {
       vi.unstubAllEnvs();
     }
   });
+  it.each([
+    'llm',
+    'ollama',
+  ] as const)('retains only the active checkout on %s, including field corrections', async (mode) => {
+    chatProvider = mode;
+    llmServerUrl = TEST_LLM_SERVER_URL;
+    llmServerBearer = TEST_LLM_SERVER_BEARER;
+    ollamaBaseUrl = 'https://ollama.example.com';
+    vi.stubGlobal('fetch', vi.fn());
+    try {
+      const response = await POST(
+        makeRequest({
+          messages: [
+            { role: 'user', content: 'My email is gone@example.invalid' },
+            { role: 'assistant', content: 'That request is complete.' },
+            { role: 'user', content: 'I want to checkout the canvas bag.' },
+            { role: 'assistant', content: 'Please give your full name.' },
+            { role: 'user', content: 'Test Buyer' },
+            {
+              role: 'assistant',
+              content: 'Please confirm your delivery address?',
+            },
+            { role: 'user', content: '17 Example Lane' },
+            { role: 'user', content: 'Correction, 19 Example Lane' },
+          ],
+        })
+      );
+      expect(response.status).toBe(200);
+      const sent = JSON.stringify(
+        mode === 'llm'
+          ? vi.mocked(createLlmChatResponse).mock.calls[0]?.[0].messages
+          : vi.mocked(createOllamaAgenticChatResponse).mock.calls[0]?.[0]
+              .messages
+      );
+      expect(sent).toContain('confirm your delivery address');
+      expect(sent).toContain('canvas bag');
+      expect(sent).toContain('Test Buyer');
+      expect(sent).toContain('17 Example Lane');
+      expect(sent).toContain('19 Example Lane');
+      expect(sent).not.toContain('gone@example.invalid');
+      expect(generateText).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it.each([
+    ['Does the iPhone 13 support NFC?', 'nfc'],
+    ['Does the iPhone 13 charge on a wireless pad?', 'wireless_charging'],
+    ['Does the iPhone 13 support this particular connection?', undefined],
+  ] as const)('keeps a validated feature or asks rather than guessing: %s', async (content, topic) => {
+    chatProvider = 'gemini';
+    if (!mockTenant) throw new Error('Missing tenant fixture');
+    mockTenant.merchantId = crypto.randomUUID();
+    const { generateKeyPairSync } = await import('node:crypto');
+    const { privateKey } = generateKeyPairSync('ed25519');
+    vi.stubEnv(
+      'EKAETTE_PRIVATE_SIGNING_KEY',
+      privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64')
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json({
+          action: 'technical',
+          priority: null,
+          subject: null,
+          topic,
+        })
+      )
+    );
+    try {
+      const result = await POST(
+        makeRequest({ messages: [{ role: 'user', content }] })
+      );
+      expect(result.status).toBe(200);
+      if (!topic) {
+        expect(generateText).not.toHaveBeenCalled();
+        expect(await result.text()).toContain('Which feature');
+      } else {
+        const sent = JSON.stringify(vi.mocked(generateText).mock.calls);
+        expect(sent).toContain(topic);
+        expect(sent).not.toContain(content);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
   it('ends private disclosure on every later primary conversation turn', async () => {
     llmServerUrl = TEST_LLM_SERVER_URL;
     llmServerBearer = TEST_LLM_SERVER_BEARER;

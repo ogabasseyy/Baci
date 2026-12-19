@@ -218,6 +218,20 @@ it('scopes recovery to the public question and never forwards a generated brief'
         /example.invalid|Untrusted generated brief|iphone 1[23]/i
       );
     }
+    const feature = await shoppingProvider.run(() => {
+      shoppingProvider.setAdvice({
+        action: 'technical',
+        priority: null,
+        topic: 'wireless_charging',
+        subject: null,
+      });
+      return run('Does the iPhone 13 work on a charging pad?');
+    });
+    for (const provider of [name, 'google:test']) {
+      const prompt = feature.promptForProvider(provider);
+      expect(JSON.parse(prompt).question.topic).toBe('wireless_charging');
+      expect(prompt).not.toMatch(/charging pad|example.invalid/);
+    }
     const privateInput = await run(
       'Email me about the iPhone 13 at shopper@example.invalid'
     );

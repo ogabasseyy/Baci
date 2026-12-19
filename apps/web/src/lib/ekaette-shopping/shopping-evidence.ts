@@ -202,6 +202,7 @@ export function shoppingBrief(
       prior?.targets.length || prior?.displayed?.length
         ? advice?.subject
         : undefined,
+    topic: advice?.topic,
     priority: advice?.priority,
     targetBudgets,
     mixed,
@@ -231,6 +232,7 @@ export const candidateLabel = (index: number) => `Candidate ${index + 1}`;
 export function advisoryQuestion(brief: ReturnType<typeof shoppingBrief>) {
   return {
     action: brief.action,
+    topic: brief.topic,
     category: brief.category,
     priority: brief.priority,
     subject: brief.subject,

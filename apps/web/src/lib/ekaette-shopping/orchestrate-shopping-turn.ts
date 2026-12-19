@@ -18,7 +18,7 @@ import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { santaLetterPlan } from '@/schemas/santa-letter-plan';
 import { decisionGuidance } from './decision-guidance';
-import { discoveryChoices, withdrawRequirements } from './discovery-choices';
+import { discoveryChoices } from './discovery-choices';
 import { independentChoice } from './independent-choice';
 import { merchantJourney } from './merchant-journey';
 import { paymentPreference } from './payment-preference';
@@ -239,32 +239,36 @@ export async function orchestrateShoppingTurn(input: {
     };
   }
   if (plan.intent === 'discover') {
-    const retained =
-      plan.continuesDecision && prior?.coaching
-        ? withdrawRequirements(prior.coaching, plan.clearRequirements)
-        : undefined;
+    // Discovery and clarification advance the same decision. Resolve
+    // corrections before checking whether the connector can honor them.
+    const evidence = decisionEvidence(last.content, tenant.currencyCode, prior);
+    const {
+      state: updated,
+      question,
+      criteria,
+    } = advanceCoaching(
+      { ...plan, budget: plan.budget ?? evidence.budget ?? null },
+      'candidates',
+      prior,
+      evidence
+    );
+    const retained = updated.coaching;
     if (
-      prior &&
-      retained &&
-      (retained.unverifiedRequirements ||
-        retained.pendingAxes?.length ||
-        Object.values(retained.requirements ?? {}).some(
-          (values) => values?.length
-        ))
+      question === 'budget' ||
+      retained?.unverifiedRequirements ||
+      retained?.pendingAxes?.length ||
+      Object.values(retained?.requirements ?? {}).some(
+        (values) => values?.length
+      )
     ) {
-      // The broad discovery connector returns products, not validated SKU
-      // combinations. Do not misrepresent those cards as exact matches.
-      const state: ShoppingState = {
-        ...prior,
-        coaching: { ...retained, missingDecisionInput: 'candidates' },
-        budget: plan.clearBudget ? null : (prior?.budget ?? null),
-      };
       const text =
-        'Which model should I check? I need to verify your exact configuration before showing matching options.';
+        question === 'budget'
+          ? decisionGuidance({ ...plan, ...criteria }, question)
+          : 'Which model should I check? I need to verify your exact configuration before showing matching options.';
       return {
         reply: { events: [], text },
-        state,
-        checkpoint: await store.write(state, text),
+        state: updated,
+        checkpoint: await store.write(updated, text),
       };
     }
     const reply = await tryFastCatalogChat({

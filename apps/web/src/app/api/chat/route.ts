@@ -55,11 +55,9 @@ import { getCurrencyConfig } from '@/lib/currency';
 import {
   privateAdvice,
   withAdvice,
+  withPrivateInterpretation,
 } from '@/lib/ekaette-shopping/private-interpretation';
-import {
-  protectedExchange,
-  shoppingConversation,
-} from '@/lib/ekaette-shopping/public-shopping-scope';
+import { protectedExchange } from '@/lib/ekaette-shopping/public-shopping-scope';
 import { shoppingBrief } from '@/lib/ekaette-shopping/shopping-evidence';
 import { createLlmChatResponse } from '@/lib/llm-chat';
 import { sanitizeHtml } from '@/lib/sanitize';
@@ -69,7 +67,10 @@ import { catalogOnlyResponse } from './catalog-only-response';
 
 export const maxDuration = 120; // VPS-hosted Gemma can be slower on cold starts
 
-export async function POST(req: Request) {
+export function POST(req: Request) {
+  return withPrivateInterpretation(() => respondToTurn(req));
+}
+async function respondToTurn(req: Request) {
   try {
     const remainingRouteMs = createRouteDeadline(CUSTOMER_CHAT_TIMEOUT_MS);
     // Hold back one chain attempt for the Gemini fallback: without a
@@ -175,22 +176,19 @@ export async function POST(req: Request) {
     );
     // An outage must not switch a shopping request back to raw chat.
     const providerMessages = withAdvice(sanitizedMessages, advice);
-    const recoveryMessages = shoppingConversation(sanitizedMessages)
-      ? [
-          {
-            role: 'user' as const,
-            content: JSON.stringify(
-              shoppingBrief(
-                protectedExchange(sanitizedMessages)
-                  ? ''
-                  : (sanitizedMessages.at(-1)?.content ?? ''),
-                tenant.currencyCode,
-                advice
-              )
-            ),
-          },
-        ]
-      : sanitizedMessages;
+    // Construct this projection even on abstention and unknown categories.
+    // A generic provider never inherits a primary provider's transcript.
+    const latest = sanitizedMessages.at(-1);
+    const brief = shoppingBrief(
+      latest?.role === 'user' && !protectedExchange(sanitizedMessages)
+        ? latest.content
+        : '',
+      tenant.currencyCode,
+      advice
+    );
+    const recoveryMessages = [
+      { role: 'user' as const, content: JSON.stringify(brief) },
+    ];
     const shouldTryLlm = chatProvider === 'auto' || chatProvider === 'llm';
     const shouldTryOllama =
       chatProvider === 'auto' || chatProvider === 'ollama';
@@ -273,8 +271,8 @@ export async function POST(req: Request) {
       result = await runChatProviderChain({
         messages: recoveryMessages,
         abortSignal: req.signal,
-        agenticCheckoutEnabled: tenant.agenticCheckoutEnabled,
-        cartCardsEnabled,
+        agenticCheckoutEnabled: false,
+        cartCardsEnabled: false,
         currency: getCurrencyConfig(undefined, tenant.currencyCode),
         merchantName: tenant.businessName,
         sessionId,

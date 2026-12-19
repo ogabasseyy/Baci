@@ -1,6 +1,7 @@
 import {
   privateAdvice,
   withAdvice,
+  withPrivateInterpretation,
 } from '@/lib/ekaette-shopping/private-interpretation';
 import 'server-only';
 
@@ -62,7 +63,12 @@ export type { ChatAutoReplyResult } from './types/chat-auto-reply-result';
 const isWishIntent = (intent: string | undefined) => intent === 'wish';
 
 /** Drafts the assistant's answer to one customer message under per-chat/store rate limits. */
-export async function generateChatAutoReply(input: {
+export function generateChatAutoReply(
+  input: Parameters<typeof respondToTurn>[0]
+): Promise<ChatAutoReplyResult> {
+  return withPrivateInterpretation(() => respondToTurn(input));
+}
+async function respondToTurn(input: {
   merchantId: string;
   conversationId: number;
   question: string;

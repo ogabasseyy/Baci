@@ -199,3 +199,24 @@ it('does not forward answers to contact prompts', () => {
     ])
   ).toBe(false);
 });
+
+it.each([
+  '256GB',
+  'iPhone13',
+  'iPhone 13',
+  '256 GB',
+])('does not turn a separate personal identifier into product evidence %s', (id) => {
+  const brief = shoppingBrief(
+    `Which phone should I buy? My Kik username is ${id}.`,
+    'NGN',
+    { action: 'recommend', subject: null, priority: 'camera' }
+  );
+  expect(brief.options.storage).toEqual([]);
+  expect(brief.models).toEqual([]);
+});
+it('distinguishes supported product classes without copying a shopper sentence', () => {
+  const laptop = shoppingBrief('Recommend a laptop for AutoCAD', 'NGN');
+  const phone = shoppingBrief('Recommend a phone for photography', 'NGN');
+  expect(laptop.category).toBe('laptops');
+  expect(phone.category).toBe('phones');
+});

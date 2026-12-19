@@ -1,10 +1,12 @@
 import 'server-only';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createPrivateKey, sign } from 'node:crypto';
 import { z } from 'zod';
 
 import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { canInterpret } from './public-shopping-scope';
+import { verifiedBudget } from './read-shopping-amounts';
 
 const advice = z.strictObject({
   action: z.enum([
@@ -74,7 +76,25 @@ export async function interpretPrivately(
   }
 }
 
-export function privateAdvice(
+// One verified tenant per incoming turn. The scope surrounds both the
+// orchestrator and its channel fallback. Cache abstentions and failures too.
+const interpretations = new AsyncLocalStorage<
+  Map<string, Promise<Advice | undefined>>
+>();
+export function withPrivateInterpretation<T>(handle: () => T): T {
+  return interpretations.run(new Map(), handle);
+}
+
+export function privateAdvice(...args: Parameters<typeof adviseTurn>) {
+  const scope = interpretations.getStore();
+  const merchantId = args[0];
+  const cached = scope?.get(merchantId);
+  if (cached) return cached;
+  const result = Promise.resolve(adviseTurn(...args));
+  scope?.set(merchantId, result);
+  return result;
+}
+function adviseTurn(
   merchantId: string,
   messages: readonly OgabasseyChatTurn[],
   signal: AbortSignal,
@@ -86,6 +106,7 @@ export function privateAdvice(
   // parser. No assistant history, identity or checkpoint goes to the worker.
   if (
     prior?.coaching?.missingDecisionInput === 'budget' &&
+    verifiedBudget(current.content, prior.budget?.currency ?? 'NGN', true) &&
     current.content.trim().split(/\s+/u).length === 1
   )
     return;

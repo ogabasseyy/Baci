@@ -49,7 +49,7 @@ const FOLLOW_UP =
   /\b(?:under|below|budget|within|up\s+to|at\s+most|maximum|max|cheaper|cheapest|less|more|instead|wifi|wi-fi|used|new|gaming|camera|battery)\b/i;
 const { PHONE_SIGNAL, LAPTOP_SIGNAL, TABLET_SIGNAL, hasAccessorySignal } =
   catalogLanguage;
-function searchText(text: string): string {
+export function catalogSearchTerms(text: string): string {
   const catalogText = catalogLanguage.stripCatalogAvailabilityPhrases(
     analyzeFastCatalogBudget(text).searchText
   );
@@ -91,7 +91,7 @@ export function interpretFastCatalogIntent(
     !catalogLanguage.hasCatalogProductCue(text) &&
     !/\b(?:instead|rather\s+than|switch|change|swap)\b/i.test(text) &&
     analyzeFastCatalogBudget(text, currencyCode).hasBudget &&
-    !searchText(text);
+    !catalogSearchTerms(text);
   const previous = typeOnly(latest)
     ? [...userMessages.slice(-50, -1)].reverse().find((message) => {
         const text = message.trim();
@@ -138,7 +138,7 @@ export function interpretFastCatalogIntent(
       isShoppingRequest(value) &&
       (!isRefinement(value) ||
         catalogLanguage.hasCatalogProductCue(value) ||
-        Boolean(searchText(value))),
+        Boolean(catalogSearchTerms(value))),
     isPriceFollowUp: (value) => CONTEXTUAL_PRICE.test(value),
     isRefinement,
     isBoundary: catalogLanguage.isCatalogBoundary,
@@ -235,11 +235,11 @@ export function interpretFastCatalogIntent(
     : text;
   const query =
     category?.slug.toLowerCase() === 'earbuds'
-      ? searchText(searchInput)
+      ? catalogSearchTerms(searchInput)
           .replace(/\bearbud\b/gi, ' ')
           .replace(/\s+/g, ' ')
           .trim()
-      : searchText(searchInput);
+      : catalogSearchTerms(searchInput);
   if (priceFollowUp && !query) return { kind: 'clarify', reason: 'product' };
   if (!category && !query && !catalogLanguage.hasCatalogProductCue(text))
     return null;

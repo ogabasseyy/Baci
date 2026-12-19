@@ -262,3 +262,16 @@ it('withdraws a prior ceiling before fetching the next cards', async () => {
   expect(load.mock.calls[0][0]).not.toHaveProperty('maxPrice');
   expect(result?.searchBudget).toBeUndefined();
 });
+
+it('records a resolved category even if the connector returns no matches', async () => {
+  const result = await buildFastCatalogReply(
+    ['Show me phones'],
+    categories,
+    async () => []
+  );
+  expect(result).toMatchObject({
+    catalogChecked: true,
+    searchScope: 'category',
+    events: [],
+  });
+});

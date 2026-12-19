@@ -302,6 +302,25 @@ describe('POST /api/chat', () => {
     generateTextWithChainMock.mockImplementation(generateRouteChainAttempt);
   });
 
+  it.each([
+    'How much is the Tecno Camon 30? My Kik is midnight.',
+    'What would work for editing prints? My handle is midnight.',
+  ])('keeps unfamiliar products out of raw recovery: %s', async (content) => {
+    chatProvider = 'gemini';
+    const response = await POST(
+      makeRequest({
+        messages: [
+          { role: 'user', content: 'Old private phrase' },
+          { role: 'assistant', content: 'Which one?' },
+          { role: 'user', content },
+        ],
+      })
+    );
+    expect(response.status).toBe(200);
+    expect(JSON.stringify(vi.mocked(generateText).mock.calls)).not.toMatch(
+      /Old private phrase|midnight/
+    );
+  });
   it('keeps the current shopper message and history out of generic shopping recovery on interpreter outage', async () => {
     vi.stubEnv('EKAETTE_PRIVATE_SIGNING_KEY', 'invalid-signing-key');
     try {
@@ -991,7 +1010,7 @@ describe('POST /api/chat', () => {
     expect(sanitizeHtml).not.toHaveBeenCalledWith('Hello!');
   });
 
-  it('passes all 7 tools to generateText', async () => {
+  it('limits generic shopping recovery to the three read-only catalog tools', async () => {
     // Act
     await POST(
       makeRequest({
@@ -1013,24 +1032,15 @@ describe('POST /api/chat', () => {
           getProductDetails: expect.objectContaining({
             description: 'Get product details',
           }),
-          createVirtualAccount: expect.objectContaining({
-            description: 'Create virtual account',
-          }),
-          checkPaymentStatus: expect.objectContaining({
-            description: 'Check payment status',
-          }),
-          cancelOrder: expect.objectContaining({
-            description: 'Cancel order',
-          }),
           getRecommendations: expect.objectContaining({
             description: 'Get recommendations',
-          }),
-          addToCart: expect.objectContaining({
-            description: 'Add to cart',
           }),
         }),
       })
     );
+    expect(
+      Object.keys(vi.mocked(generateText).mock.calls[0][0].tools ?? {}).sort()
+    ).toEqual(['getProductDetails', 'getRecommendations', 'searchProducts']);
   });
 
   it('returns a static chat fallback when Gemini generation fails', async () => {

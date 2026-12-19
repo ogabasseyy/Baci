@@ -1191,3 +1191,27 @@ it('does not turn an excluded option into a requirement or show unverified disco
     catalog.mockRestore();
   }
 });
+
+it('applies a revised ceiling before continuing configuration discovery', async () => {
+  const budget = { currency: 'NGN', amount: 300000, exclusive: true };
+  mock.plan.mockResolvedValueOnce({
+    ...plan,
+    intent: 'discover',
+    targets: [],
+    continuesDecision: true,
+    budget,
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    prior: {
+      version: 1,
+      targets: [],
+      coaching: { priority: 'camera', requirements: { storage: [256] } },
+      budget: { ...budget, amount: 500000 },
+    },
+    messages: [user('Show me phones under ₦300,000.')],
+  });
+  expect(result?.state?.budget).toEqual(budget);
+  expect(result?.state?.coaching?.requirements?.storage).toEqual([256]);
+  expect(result?.reply.events).toEqual([]);
+});

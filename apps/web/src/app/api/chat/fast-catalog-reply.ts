@@ -1,4 +1,5 @@
 import type { ChatProductResult } from '@/ai/chat-product-result';
+import { canonicalPhoneModel } from '@/lib/ekaette-shopping/canonical-phone-model';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import type { StorefrontAgentUiEvent } from '@/schemas/storefront-agent-ui-contract';
 import { createChatPresentationEventCollector } from './create-chat-presentation-event-collector';
@@ -15,6 +16,7 @@ export interface FastCatalogReply {
   unavailable?: boolean;
   unavailableConfiguration?: boolean;
   catalogChecked?: boolean;
+  searchScope?: 'category' | 'model';
   verifiedSources?: string[];
   targetProductIds?: string[];
   suggestion?: ShoppingState['suggestion'];
@@ -92,6 +94,11 @@ export async function buildFastCatalogReply(
       return {
         events: [],
         ...searchContext,
+        ...(intent.categoryId
+          ? { searchScope: 'category' as const }
+          : canonicalPhoneModel(intent.query)
+            ? { searchScope: 'model' as const }
+            : {}),
         catalogChecked: true,
         text: 'I couldn’t confirm a matching option in the items I checked. Try a different search or browse the store.',
       };

@@ -298,3 +298,9 @@ describe('interpretFastCatalogIntent', () => {
     ).toBeNull();
   });
 });
+
+it('binds a capacity only when the whole remaining catalogue request is that option', async () => {
+  const { catalogSearchTerms } = await import('./fast-catalog-intent');
+  expect(catalogSearchTerms('Actually I need 512GB')).toBe('512GB');
+  expect(catalogSearchTerms('My username is 512GB')).not.toBe('512GB');
+});

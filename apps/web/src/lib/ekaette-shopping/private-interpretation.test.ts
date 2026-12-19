@@ -168,3 +168,69 @@ it.each([
   );
   expect(request).not.toHaveBeenCalled();
 });
+
+it.each([
+  true,
+  false,
+])('shares one private decision across planner and fallback including outages, available=%s', async (available) => {
+  const request = setup();
+  request.mockImplementation(async () =>
+    available ? Response.json(frame) : new Response(null, { status: 503 })
+  );
+  const { withPrivateInterpretation, privateAdvice } = await import(
+    './private-interpretation'
+  );
+  const inputs = [
+    {
+      role: 'user' as const,
+      content: 'Which phone will get me through a long shift?',
+    },
+  ];
+  const call = (id: string) =>
+    privateAdvice(id, inputs, new AbortController().signal);
+  await withPrivateInterpretation(async () => {
+    await Promise.all([call(merchantId), call(merchantId)]);
+    expect(await call(merchantId)).toEqual(available ? frame : undefined);
+    expect(request).toHaveBeenCalledOnce();
+    await call(crypto.randomUUID());
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+  await withPrivateInterpretation(() => call(merchantId));
+  expect(request).toHaveBeenCalledTimes(3);
+});
+
+it.each([
+  'I transferred 500k for the phone yesterday.',
+  'I have been feeling depressed lately.',
+  'My transfer reference is 48512.',
+  'My access code is 4962.',
+])('does not grant the previous shopping turn authority to send a new disclosure: %s', async (content) => {
+  const request = setup();
+  const { privateAdvice } = await import('./private-interpretation');
+  await privateAdvice(
+    merchantId,
+    [
+      { role: 'user', content: 'Which phone should I buy?' },
+      { role: 'assistant', content: 'What is important to you?' },
+      { role: 'user', content },
+    ],
+    new AbortController().signal,
+    { version: 1, targets: [], budget: null, coaching: { priority: 'battery' } }
+  );
+  expect(request).not.toHaveBeenCalled();
+});
+it.each([
+  'Which phone stays charged all day without carrying a power bank?',
+  'I need a laptop for AutoCAD',
+  'Which phone should I buy? My favourite colour is midnight.',
+])('interprets actual product needs on the isolated worker: %s', async (content) => {
+  const request = setup();
+  request.mockResolvedValueOnce(Response.json(frame));
+  const { privateAdvice } = await import('./private-interpretation');
+  await privateAdvice(
+    merchantId,
+    [{ role: 'user', content }],
+    new AbortController().signal
+  );
+  expect(request).toHaveBeenCalledOnce();
+});

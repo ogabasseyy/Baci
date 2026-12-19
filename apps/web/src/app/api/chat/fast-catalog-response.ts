@@ -33,7 +33,7 @@ export async function tryFastCatalogResponse(
     );
   // Explicit discovery is handled by the orchestrator. An empty speculative
   // search here has no evidence that the shopper even asked for a listing.
-  if (reply.catalogChecked && !reply.events.length) {
+  if (reply.catalogChecked && !reply.events.length && !reply.searchScope) {
     return withChatTenantHeader(
       await negotiateChatAgentUiResponse(
         request,

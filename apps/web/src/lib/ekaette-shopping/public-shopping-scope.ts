@@ -1,36 +1,18 @@
 import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { hasCatalogProductCue } from '@/app/api/chat/fast-catalog-language';
+import { isPublicShoppingText } from '@/app/api/chat/is-public-shopping-text';
 import { resolveOgabasseyCommerceContext } from '@/app/api/chat/ogabassey-commerce-context';
+import { FAST_CATALOG_AMOUNT } from '@/config/fast-catalog-amount';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { canonicalPhoneModel } from './canonical-phone-model';
 import { pendingContact } from './pending-contact';
+import { verifiedBudget } from './read-shopping-amounts';
 import { hasPendingReceipt } from './shopping-checkpoint';
 import { capacity, deviceModels, finishes } from './shopping-evidence';
 import { shoppingProvider } from './shopping-provider';
 
-// Keep one service boundary for the isolated interpreter and the planner.
-// This check never grants permission to export a string.
-export function shoppingConversation(
-  messages: readonly OgabasseyChatTurn[],
-  prior?: ShoppingState
-) {
-  return (
-    !!prior?.targets.length ||
-    !!prior?.coaching ||
-    !!prior?.displayed?.length ||
-    messages.some(
-      (t) =>
-        t.role === 'user' &&
-        (hasCatalogProductCue(t.content) || !!canonicalPhoneModel(t.content))
-    )
-  );
-}
-
-// This protects sensitive field classes at the trust boundary. It never
-// chooses an action, a product or an answer. The same boundary is used by
-// every channel, including on a reply to a previously protected prompt.
-const financialData =
-  /\b(?:wallet|bank|debited|charged|deposit|account|cvv|cvc|mpin|otp|pin|passcode|password|invoice|transaction|basket|check out)\b/iu;
+// A prompt that collects a private field owns every reply through the
+// next assistant turn. Do this before trimming the exchange for planning.
 export function protectedExchange(messages: readonly OgabasseyChatTurn[]) {
   if (
     pendingContact(messages) ||
@@ -40,17 +22,42 @@ export function protectedExchange(messages: readonly OgabasseyChatTurn[]) {
   const start = messages.findLastIndex((turn) => turn.role === 'assistant');
   return messages
     .slice(Math.max(0, start))
-    .some((turn) => financialData.test(turn.content));
+    .some((turn) =>
+      /\b(?:wallet|debited|deposit|account|cvv|cvc|mpin|otp|pin|passcode|password|invoice|transaction|basket|check out|card)\b/iu.test(
+        turn.content
+      )
+    );
 }
+
 export function canInterpret(
   messages: readonly OgabasseyChatTurn[],
   prior?: ShoppingState
 ) {
-  return (
-    messages.at(-1)?.role === 'user' &&
-    shoppingConversation(messages, prior) &&
-    !protectedExchange(messages)
-  );
+  const current = messages.at(-1);
+  if (current?.role !== 'user' || protectedExchange(messages)) return false;
+  const text = current.content;
+  // The current request needs its own product evidence. Prior choices may
+  // qualify only previously public input, never a new free-form disclosure.
+  const product = hasCatalogProductCue(text) || deviceModels(text).length > 0;
+  if (!product)
+    return (
+      !!(
+        prior?.targets.length ||
+        prior?.coaching ||
+        prior?.displayed?.length
+      ) && isPublicShoppingText(text)
+    );
+  const currency = prior?.budget?.currency ?? 'NGN';
+  const amounts = text.split(/\s+/u).filter((token) => {
+    const match = FAST_CATALOG_AMOUNT.exec(token);
+    return match && (match[1] || match[3] || match[4]);
+  });
+  if (
+    amounts.length &&
+    (amounts.length !== 1 || !verifiedBudget(text, currency))
+  )
+    return false;
+  return true;
 }
 
 export function safeShoppingState(prior?: ShoppingState) {

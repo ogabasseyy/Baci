@@ -13,6 +13,7 @@ export interface SavedDoorAddress {
 }
 
 export interface UseCheckoutShippingParams {
+  analyticsEnabled?: boolean;
   apiBaseUrl: string;
   customer: QuoteCustomer;
   items: ReturnType<typeof useCartStore.getState>['items'];

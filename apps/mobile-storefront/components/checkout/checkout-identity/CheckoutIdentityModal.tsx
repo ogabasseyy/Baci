@@ -1,12 +1,13 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CartWriteNotice } from '@/components/cart/CartWriteNotice';
 import AppKeyboardContainer from '@/components/ui/AppKeyboardContainer';
 import { useColorScheme } from '@/components/useColorScheme';
+import { trackCheckoutProgress } from '@/services/checkout-progress';
 import { getCheckoutIdentityTheme } from './colors';
 import {
   Divider,
@@ -69,7 +70,14 @@ function CheckoutIdentitySheet({
     }
   );
 
+  const trackedOpen = useRef(false);
+  useEffect(() => {
+    if (trackedOpen.current) return;
+    trackedOpen.current = true;
+    trackCheckoutProgress('identity_opened');
+  }, []);
   const handleSignInSuccess = () => {
+    trackCheckoutProgress('sign_in_succeeded');
     onClose();
     if (onVerified) onVerified();
     else router.push('/checkout');
@@ -84,6 +92,7 @@ function CheckoutIdentitySheet({
 
   const handleClose = () => {
     if (otpVerificationBusy.current || isSocialAuthLoading) return;
+    trackCheckoutProgress('identity_dismissed');
     triggerHaptic('light');
     Keyboard.dismiss();
     onClose();
@@ -91,6 +100,7 @@ function CheckoutIdentitySheet({
 
   const handleGuestCheckout = () => {
     if (otpBusy.current || isSocialAuthLoading) return;
+    trackCheckoutProgress('guest_selected');
     triggerHaptic('light');
     Keyboard.dismiss();
     onClose();
@@ -99,6 +109,7 @@ function CheckoutIdentitySheet({
   };
 
   const handleVerified = () => {
+    trackCheckoutProgress('sign_in_succeeded');
     Keyboard.dismiss();
     onClose();
     if (onVerified) onVerified();

@@ -24,6 +24,7 @@ import type {
 } from './use-checkout-shipping.types';
 import { useCheckoutShippingCitiesEffect } from './use-checkout-shipping-cities-effect';
 export function useCheckoutShipping({
+  analyticsEnabled = true,
   apiBaseUrl,
   customer,
   items,
@@ -109,6 +110,7 @@ export function useCheckoutShipping({
     const controller = new AbortController();
     shippingQuoteAbortRef.current = controller;
     void fetchShippingQuotes({
+      analyticsEnabled,
       apiUrl: apiBaseUrl,
       state: watchedState,
       city: watchedCity,

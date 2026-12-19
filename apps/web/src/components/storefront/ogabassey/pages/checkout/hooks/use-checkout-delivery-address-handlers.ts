@@ -2,6 +2,7 @@
 
 import { useRef } from 'react';
 import type { PlaceDetails } from '@/components/address-autocomplete';
+import { trackCheckoutProgress } from '@/lib/posthog/checkout-progress';
 import type { SavedCheckoutAddress } from '../components/DeliveryAddressFields';
 import { inferAddressLocationFromInput } from '../utils';
 import type { useCheckoutFormState } from './use-checkout-form-state';
@@ -43,9 +44,12 @@ export function useCheckoutDeliveryAddressHandlers({
   setSelectedAddressId,
   shippingStates,
 }: UseCheckoutDeliveryAddressHandlersOptions) {
+  const editing = useRef(false);
   const manualLocality = useRef(false);
   const replaceableLocality = useRef(false);
   const onSelectAddress = (address: SavedCheckoutAddress) => {
+    trackCheckoutProgress('saved_address_selected');
+    editing.current = false;
     manualLocality.current = false;
     replaceableLocality.current = true;
     setSelectedAddressId(address.id);
@@ -61,6 +65,9 @@ export function useCheckoutDeliveryAddressHandlers({
   };
 
   const onStreetChange = (street: string) => {
+    if (street.trim() && !editing.current)
+      trackCheckoutProgress('address_input_started');
+    editing.current = Boolean(street.trim());
     // Explicit locality fields remain authoritative while correcting the street.
     // A cleared address starts a fresh destination, including its locality.
     if (
@@ -109,6 +116,8 @@ export function useCheckoutDeliveryAddressHandlers({
   };
 
   const onSelectPlace = (place: PlaceDetails) => {
+    trackCheckoutProgress('place_selected');
+    editing.current = false;
     manualLocality.current = false;
     replaceableLocality.current = true;
     clearInferredLocationDebounce();

@@ -1,5 +1,6 @@
 'use client';
 
+import { trackCheckoutProgress } from '@/lib/posthog/checkout-progress';
 import { toast } from '@/hooks/use-toast';
 import type { buildCheckoutOrderItems } from '@/lib/checkout/build-order-items';
 import { prepareCheckoutOrderSubmission } from '../prepare-checkout-order-submission';
@@ -21,6 +22,7 @@ export function useCheckoutOrderSubmission(
   context: CheckoutOrderSubmissionContext
 ) {
   const handlePlaceOrder = async () => {
+    trackCheckoutProgress('order_submit_pressed');
     const merchant = await beginCheckoutOrderSubmission(context);
     if (!merchant) return;
     const { cart, navigation, payment, processing } = context;
@@ -40,6 +42,7 @@ export function useCheckoutOrderSubmission(
       const prepared = prepareCheckoutOrderSubmission(submissionOptions);
 
     if (prepared.kind === 'issue') {
+      trackCheckoutProgress('order_submit_blocked', { reason: 'validation' });
       const { handleTerminalRedvaultDeliveryIssue } = await loadCheckoutModule(
         () => import('./handle-terminal-redvault-delivery-issue')
       );

@@ -3,6 +3,10 @@ import { act, renderHook } from '@testing-library/react-native';
 import type { CartItem } from '@/stores/cart-store';
 import { useCheckoutPaymentController } from './use-checkout-payment-controller';
 
+const mockPicked = jest.fn();
+jest.mock('@/services/analytics', () => ({
+  trackCheckoutPaymentMethodSelected: (method: string) => mockPicked(method),
+}));
 const mockCalculateCommerce = jest.fn();
 const mockGetRedvaultPaymentAvailability =
   jest.fn<
@@ -105,6 +109,7 @@ describe('useCheckoutPaymentController selection', () => {
 
     act(() => result.current.setSelectedPayment('paystack'));
     expect(result.current.selectedPayment).toBe('paystack');
+    expect(mockPicked).toHaveBeenCalledWith('paystack');
     expect(result.current.paymentTab).toBe('full');
 
     act(() => result.current.resetPaymentSelection());

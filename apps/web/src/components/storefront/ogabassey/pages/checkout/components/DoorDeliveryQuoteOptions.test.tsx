@@ -7,6 +7,10 @@ vi.mock('../../../components/SmartQuoteLoader', () => ({
   SmartQuoteLoader: () => <p>Calculating delivery</p>,
 }));
 
+const capture = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/posthog/capture-client-event', () => ({
+  captureClientEvent: capture,
+}));
 const quote: ShippingQuote = {
   id: 'gigl-road',
   provider: 'GIGL',
@@ -74,4 +78,28 @@ describe('DoorDeliveryQuoteOptions', () => {
     fireEvent.click(screen.getByRole('button'));
     expect(callbacks.onRefreshRates).toHaveBeenCalled();
   });
+});
+
+it('does not report a hidden or loading fee as shown', () => {
+  capture.mockClear();
+  const options = {
+    ...callbacks,
+    doorDeliveryQuotes: [quote],
+    stationPickupQuote: undefined,
+    selectedQuoteId: quote.id,
+    isLoadingQuotes: false,
+  };
+  const { rerender } = render(
+    <DoorDeliveryQuoteOptions {...options} active={false} />
+  );
+  rerender(<DoorDeliveryQuoteOptions {...options} active isLoadingQuotes />);
+  expect(capture).not.toHaveBeenCalled();
+  rerender(<DoorDeliveryQuoteOptions {...options} active />);
+  rerender(<DoorDeliveryQuoteOptions {...options} active />);
+  expect(capture).toHaveBeenCalledTimes(1);
+  expect(capture).toHaveBeenCalledWith(
+    'checkout_progress',
+    expect.objectContaining({ checkout_step: 'fee_shown', shipping: 3518 }),
+    expect.anything()
+  );
 });

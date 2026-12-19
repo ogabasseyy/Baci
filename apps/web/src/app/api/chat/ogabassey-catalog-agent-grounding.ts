@@ -6,6 +6,7 @@ import { hasGroundedSpecAndPolicyClaims } from './ogabassey-catalog-agent-attrib
 import {
   type CatalogBudgetLimit,
   isProductWithinBudget,
+  minimumPurchaseCost,
 } from './ogabassey-catalog-agent-budget';
 import {
   hasForeignCurrencyMention,
@@ -156,7 +157,7 @@ export function hasGroundedCatalogResultText(
   const products = events.flatMap((event) => event.products);
   if (
     !products.every((product) =>
-      isProductWithinBudget(product.price, budgetLimit)
+      isProductWithinBudget(minimumPurchaseCost(product), budgetLimit)
     )
   ) {
     return false;

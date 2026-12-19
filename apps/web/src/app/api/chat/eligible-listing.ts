@@ -5,6 +5,7 @@ import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import {
   type CatalogBudgetLimit,
   isProductWithinBudget,
+  minimumPurchaseCost,
 } from './ogabassey-catalog-agent-budget';
 import { parsePhoneOptions } from './ogabassey-phone-options';
 
@@ -18,7 +19,8 @@ export function eligibleListing(options: {
   const selected = options.selection;
   const models = options.models ?? [];
   return (item: ChatProductResult) => {
-    if (!isProductWithinBudget(item.price, options.limit)) return false;
+    if (!isProductWithinBudget(minimumPurchaseCost(item), options.limit))
+      return false;
     if (models.length) {
       const matches = matchOgabasseyPhoneModels(item.name);
       if (

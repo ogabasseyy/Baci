@@ -197,6 +197,22 @@ export function resolveConversationBudgetLimit(
   return undefined;
 }
 
+// Catalogue rows and displayed cards carry the same minimum in different
+// representations. A spending limit applies to the smallest payable order.
+export function minimumPurchaseCost(item: {
+  price?: unknown;
+  minimum_order_quantity?: unknown;
+  minimumOrderQuantity?: unknown;
+}) {
+  const quantity =
+    item.minimum_order_quantity ?? item.minimumOrderQuantity ?? 1;
+  return typeof item.price === 'number' &&
+    typeof quantity === 'number' &&
+    Number.isSafeInteger(quantity)
+    ? item.price * Math.max(1, quantity)
+    : Number.NaN;
+}
+
 export function isProductWithinBudget(
   price: unknown,
   budget: CatalogBudgetLimit | undefined
@@ -237,7 +253,7 @@ export function filterToolResultByBudget(
     if (!Array.isArray(record.products)) return result;
     const filteredProducts = record.products.filter((item) => {
       if (typeof item !== 'object' || item === null) return false;
-      return isProductWithinBudget((item as { price?: unknown }).price, budget);
+      return isProductWithinBudget(minimumPurchaseCost(item), budget);
     });
     return {
       ...record,
@@ -251,7 +267,7 @@ export function filterToolResultByBudget(
     if (typeof record.error === 'string' && record.price === undefined) {
       return result;
     }
-    if (!isProductWithinBudget(record.price, budget)) {
+    if (!isProductWithinBudget(minimumPurchaseCost(record), budget)) {
       return null;
     }
   }

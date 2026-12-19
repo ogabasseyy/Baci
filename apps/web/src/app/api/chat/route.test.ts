@@ -636,6 +636,9 @@ describe('POST /api/chat', () => {
           ],
           ['How much is the first one?', [{ id, name }, secondCard], id],
           ['How much is the second one?', [firstCard], null],
+          ['How much are both?', [firstCard, secondCard], null],
+          ['How much are they under USD 500?', [firstCard, secondCard], null],
+          ['How much is each?', [firstCard, secondCard], null],
         ] as const) {
           const card = {
             role: 'assistant',
@@ -2013,11 +2016,35 @@ describe('local merchandise identity and inventory', () => {
   };
   it.each([
     ['recommend', 'Recommend a linen dress', true, 4, true],
+    [
+      'recommend',
+      'Recommend a linen dress under ₦50,000',
+      true,
+      4,
+      false,
+      50000,
+    ],
+    [
+      'recommend',
+      'Recommend a linen dress under ₦76,000',
+      true,
+      4,
+      false,
+      76000,
+    ],
+    [
+      'recommend',
+      'Recommend a linen dress under ₦80,000',
+      true,
+      4,
+      true,
+      80000,
+    ],
     ['stock', 'Is the linen dress available?', true, 0, false],
     ['stock', 'Is the linen dress available?', false, 0, true],
     ['stock', 'Is the linen dress available?', true, 1, false],
     ['recommend', 'Recommend a linen dress', true, 0, false],
-  ] as const)('resolves %s on merchant stock for %s tracked=%s inventory=%d', async (action, content, manage_stock, stock, sellable) => {
+  ] as const)('resolves %s on merchant stock for %s tracked=%s inventory=%d', async (action, content, manage_stock, stock, sellable, maxPrice?: number) => {
     chatProvider = 'gemini';
     rateLimitAllowed = true;
     mockTenant = {
@@ -2055,14 +2082,14 @@ describe('local merchandise identity and inventory', () => {
       );
       const answer = await response.text();
       expect(handleSearchProducts).toHaveBeenCalledWith(
-        { query: 'linen dress' },
+        { query: 'linen dress', ...(maxPrice ? { maxPrice } : {}) },
         expect.objectContaining({ merchantId: mockTenant.merchantId }),
         expect.any(AbortSignal)
       );
       if (sellable) expect(answer).toContain(row.name);
       else {
         expect(answer).not.toContain(row.name);
-        expect(answer).toMatch(/stock|available/i);
+        expect(answer).toMatch(/stock|available|limit|spend/i);
       }
     } finally {
       vi.unstubAllGlobals();

@@ -6,7 +6,7 @@ import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { omitPhoneOptions } from './omit-phone-options';
 
 const REFERENCE =
-  /\b(?:it|them|they|both|each|(?:that|this|which) (?:one|phone)|(?:that|this)(?=$|\s+(?:(?:(?:currently|still)\s+)?(?:available|in stock)\s+)?(?:in|with)\b)|(?:first|second|former|latter)(?: (?:one|phone|option|model))?)\b/gi;
+  /\b(?:it|(?<group>them|they|both|each)|(?:that|this|which) (?:one|phone)|(?:that|this)(?=$|\s+(?:(?:(?:currently|still)\s+)?(?:available|in stock)\s+)?(?:in|with)\b)|(?:first|second|former|latter)(?: (?:one|phone|option|model))?)\b/gi;
 const BETWEEN =
   /^(?:[\s,/:+–-]*\b(?:a|an|the|apple|and|or|but|in|with|on|is|are|that|must|should|be|has|have|available|come|comes|stock|currently|still|only|please|storage|colou?rs?|condition|capacity|version|option|finish|of|preferably|ideally|(?:i|we)(?:\s+(?:want|need|prefer)|(?:\s+would|['’]d)\s+(?:like|prefer)))\b)*[\s,/:+–-]*$/i;
 const AFTER =
@@ -64,10 +64,16 @@ export function getPhoneOptionAttachment(
 
 // A reference without a product name is an index into existing choices.
 // Reuse the connector's reference grammar for both listing and budget slots.
-export function isChoiceReference(text: string) {
+export function readChoiceReference(text: string) {
   const refs = Array.from(text.matchAll(REFERENCE));
-  return (
-    refs.length === 1 &&
-    isPhoneOptionOnlyText(omitPhoneOptions(text.replace(REFERENCE, ' ')))
-  );
+  if (
+    refs.length !== 1 ||
+    !isPhoneOptionOnlyText(omitPhoneOptions(text.replace(REFERENCE, ' ')))
+  )
+    return;
+  return refs[0].groups?.group ? 'group' : 'single';
+}
+
+export function isChoiceReference(text: string) {
+  return !!readChoiceReference(text);
 }

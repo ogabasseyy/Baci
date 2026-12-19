@@ -6,6 +6,7 @@ import {
   parseCatalogContinuation,
 } from './fast-catalog-continuation';
 import * as catalogLanguage from './fast-catalog-language';
+import { merchantLookupSubject } from './get-phone-lookup-subject';
 import { resolveConversationBudgetLimit } from './ogabassey-catalog-agent-budget';
 export interface FastCatalogCategory {
   id: string;
@@ -75,6 +76,14 @@ export function catalogSearchTerms(text: string): string {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 120);
+}
+// The same merchant-local product operand must own both the search and
+// the limit. It is never part of a recovery provider's shopping request.
+export function merchantSearchTerms(text: string, currency: string) {
+  return (
+    merchantLookupSubject(text, currency) ??
+    catalogSearchTerms(analyzeFastCatalogBudget(text, currency).searchText)
+  );
 }
 export function interpretFastCatalogIntent(
   userMessages: string[],

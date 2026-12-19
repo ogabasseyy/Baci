@@ -364,3 +364,27 @@ it('binds a private candidate to the matching merchant catalogue search and resu
   });
   expect(JSON.parse(result)).toEqual({ products: [phone], total: 1 });
 });
+it('checks the minimum payable cost at and either side of a spending limit', async () => {
+  const { eligibleListing } = await import('./eligible-listing');
+  const candidate = {
+    name: 'Linen shirt',
+    id: '123',
+    price: 38000,
+    minimum_order_quantity: 2,
+    brand: null,
+    category: null,
+    status: 'active',
+    stock: 3,
+    description: null,
+    image_url: null,
+  };
+  for (const [amount, exclusive, expected] of [
+    [50000, false, false],
+    [76000, true, false],
+    [76000, false, true],
+    [77000, true, true],
+  ] as const)
+    expect(eligibleListing({ limit: { amount, exclusive } })(candidate)).toBe(
+      expected
+    );
+});

@@ -1,5 +1,8 @@
 import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
-import { catalogSearchTerms } from '@/app/api/chat/fast-catalog-intent';
+import {
+  catalogSearchTerms,
+  merchantSearchTerms,
+} from '@/app/api/chat/fast-catalog-intent';
 import {
   hasAccessorySignal,
   hasCatalogProductCue,
@@ -194,8 +197,12 @@ function collectEvidence(
     prefix &&
     !spans.length &&
     category !== 'phones' &&
-    (action === 'price' || action === 'stock')
-      ? merchantLookupSubject(prefix, currency)
+    (action === 'price' ||
+      action === 'stock' ||
+      (action === 'recommend' && !category))
+      ? action === 'recommend'
+        ? merchantSearchTerms(prefix, currency)
+        : merchantLookupSubject(prefix, currency)
       : null;
   const merchantLimit =
     merchantSubject &&

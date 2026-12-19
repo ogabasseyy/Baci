@@ -13,14 +13,12 @@ import { shoppingBrief } from '@/lib/ekaette-shopping/shopping-evidence';
 import type { OgabasseyChatTurn } from './classify-ogabassey-chat-turn';
 import { createChatPresentationEventCollector } from './create-chat-presentation-event-collector';
 import { eligibleListing } from './eligible-listing';
-import { catalogSearchTerms } from './fast-catalog-intent';
+import { merchantSearchTerms } from './fast-catalog-intent';
 import { renderCatalogResponse } from './fast-catalog-response';
 import { fillMissingOptions } from './fill-ogabassey-phone-options';
-import {
-  getPhoneLookupSubject,
-  merchantLookupSubject,
-} from './get-phone-lookup-subject';
-import { isChoiceReference } from './get-phone-option-attachment';
+import { getPhoneLookupSubject } from './get-phone-lookup-subject';
+import { readChoiceReference } from './get-phone-option-attachment';
+import { minimumPurchaseCost } from './ogabassey-catalog-agent-budget';
 import { parsePhoneOptions } from './ogabassey-phone-options';
 import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context';
 import { readPhoneOrdinals } from './read-phone-ordinals';
@@ -46,11 +44,12 @@ function includesIdentity(title: string, query: string) {
 }
 
 function lookupIdentity(text: string, currency: string, previous?: string) {
-  const query =
-    merchantLookupSubject(text, currency) ?? catalogSearchTerms(text);
-  const reference = !!query && isChoiceReference(query);
+  const query = merchantSearchTerms(text, currency);
+  const reference = query ? readChoiceReference(query) : undefined;
   const cards =
-    reference && previous ? readOgabasseyChatCardContext(previous) : null;
+    reference === 'single' && previous
+      ? readOgabasseyChatCardContext(previous)
+      : null;
   // A positional reference is an address in the displayed list. An
   // unavailable address never falls back to another card or the focus.
   const position = reference ? readPhoneOrdinals(query).index : undefined;
@@ -96,6 +95,11 @@ export async function recoverMerchantLookup(
     reference,
     productId: displayed,
   } = lookupIdentity(text, tenant.currencyCode, previous);
+  if (reference === 'group')
+    return renderCatalogResponse(request, tenant, {
+      events: [],
+      text: 'Which item should I check first? I can verify one listing at a time.',
+    });
   const productId = boundProductId ?? displayed;
   if (
     !query ||
@@ -159,9 +163,7 @@ export async function recoverMerchantLookup(
       (item) => !requiresProductSelection(item) && item.price > 0
     );
     const cheapest = comparable.toSorted(
-      (a, b) =>
-        a.price * Math.max(1, a.minimum_order_quantity ?? 1) -
-        b.price * Math.max(1, b.minimum_order_quantity ?? 1)
+      (a, b) => minimumPurchaseCost(a) - minimumPurchaseCost(b)
     )[0];
     const products =
       recommending && available.length ? [cheapest ?? available[0]] : available;
@@ -188,11 +190,13 @@ export async function recoverMerchantLookup(
       text:
         !events.length && checkStock && matched.length
           ? 'I couldn’t verify enough stock for the minimum order. Would you like to check an alternative?'
-          : recommendation
-            ? recommendation
-            : events.length
-              ? 'Here are the matching items from this store. Open a product to check its available options.'
-              : 'I couldn’t verify a matching item. What product name does the store show?',
+          : !events.length && brief.budget
+            ? 'I couldn’t verify a matching item within your spending limit, including the minimum order. Would you like to try an alternative?'
+            : recommendation
+              ? recommendation
+              : events.length
+                ? 'Here are the matching items from this store. Open a product to check its available options.'
+                : 'I couldn’t verify a matching item. What product name does the store show?',
     });
   } catch {
     return renderCatalogResponse(request, tenant, {

@@ -13,6 +13,7 @@ const input = {
   bankCardOfferRequested: false,
   negotiatedDiscount: 0,
   payOnDelivery: true,
+  hasCommittedOrder: false,
   items: [{ product_id: 'phone', price: 10.12, quantity: 2 }],
 };
 it.each([

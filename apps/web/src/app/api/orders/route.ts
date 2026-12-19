@@ -1756,6 +1756,7 @@ export async function POST(request: NextRequest) {
     let loyaltyRedemptionId: string | null = null;
     let discountCodeAmount = 0;
     const gift = await prepareShareGift({
+      hasCommittedOrder: Boolean(replaySnapshot),
       supabase,
       merchantSlug: merchant.slug,
       merchantId: merchant_id,

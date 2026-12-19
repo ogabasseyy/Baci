@@ -15,6 +15,7 @@ export async function prepareShareGift({
   bankCardOfferRequested,
   negotiatedDiscount,
   payOnDelivery,
+  hasCommittedOrder,
   items,
   currency,
 }: {
@@ -29,6 +30,7 @@ export async function prepareShareGift({
   bankCardOfferRequested: boolean;
   negotiatedDiscount: number;
   payOnDelivery: boolean;
+  hasCommittedOrder: boolean;
   items: readonly { product_id?: string; price: number; quantity: number }[];
   currency: string;
 }): Promise<
@@ -64,7 +66,9 @@ export async function prepareShareGift({
       ),
     };
   }
-  if (handle && payOnDelivery) {
+  // The order RPC verifies the request hash on replay. A committed order
+  // must not depend on the gift still being offered.
+  if (handle && payOnDelivery && !hasCommittedOrder) {
     const { data: eligible, error } = await supabase.rpc(
       'share_gift_pod_eligible',
       {

@@ -77,3 +77,70 @@ it.each([
       expect.anything()
     );
 });
+
+it('passes a committed POD gift retry to the order RPC after the offer is disabled', async () => {
+  resetOrderRouteMocks(undefined, 'ogabassey');
+  omitNegotiationDiscountAllocations();
+  const rpc = getLatestRpc();
+  const request = createOrderRequest({
+    source: 'online_store',
+    discount_code: '@ada',
+    payment_method: 'pod',
+  });
+  request.headers.set('Idempotency-Key', 'retry-committed-gift-order-123456');
+  const snapshot = await import('@/lib/checkout/has-existing-checkout-order');
+  const lookup = vi
+    .spyOn(snapshot, 'loadCheckoutReplaySnapshot')
+    .mockResolvedValue({
+      orderId: 'existing',
+      conditionPriceOverrides: new Map(),
+    });
+  try {
+    await POST(request);
+    expect(lookup).toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalledWith(
+      'share_gift_pod_eligible',
+      expect.anything()
+    );
+    expect(rpc).toHaveBeenCalledWith(
+      'create_storefront_order',
+      expect.objectContaining({
+        p_notes: 'Share & Earn @ADA',
+        p_checkout_request_hash: expect.any(String),
+        p_checkout_idempotency_key: 'retry-committed-gift-order-123456',
+      })
+    );
+  } finally {
+    lookup.mockRestore();
+  }
+});
+
+it('still validates the gift for a new POD order with an idempotency key', async () => {
+  resetOrderRouteMocks(undefined, 'ogabassey');
+  omitNegotiationDiscountAllocations();
+  const rpc = getLatestRpc();
+  const request = createOrderRequest({
+    source: 'online_store',
+    discount_code: '@ada',
+    payment_method: 'pod',
+  });
+  request.headers.set('Idempotency-Key', 'new-gift-order-key-123456');
+  const snapshot = await import('@/lib/checkout/has-existing-checkout-order');
+  const lookup = vi
+    .spyOn(snapshot, 'loadCheckoutReplaySnapshot')
+    .mockResolvedValue(null);
+  try {
+    rpc.mockResolvedValueOnce({ data: false, error: null });
+    expect((await POST(request)).status).toBe(400);
+    expect(rpc).toHaveBeenCalledWith(
+      'share_gift_pod_eligible',
+      expect.anything()
+    );
+    expect(rpc).not.toHaveBeenCalledWith(
+      'create_storefront_order',
+      expect.anything()
+    );
+  } finally {
+    lookup.mockRestore();
+  }
+});

@@ -1,20 +1,14 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { z } from 'zod';
 import { useRefetchOnRefocus } from '@/hooks/use-refetch-on-refocus';
 import { supabase } from '@/lib/supabase';
+import {
+  type CommissionDetails,
+  commissionResponse,
+} from '@/schemas/share-earn-wallet';
 import { styles } from './wallet.styles';
 import type { WalletContentProps } from './wallet-content-props.types';
 
-const amount = z.number().nonnegative();
-const commissions = z.object({
-  handle: z.string().nullable(),
-  pending: amount,
-  held: amount,
-  available: amount,
-  requested: amount,
-  paid: amount,
-});
 const money = new Intl.NumberFormat('en-NG', {
   style: 'currency',
   currency: 'NGN',
@@ -34,7 +28,7 @@ async function account(merchantId: string, action: 'read' | 'request') {
     p_handle: null,
   });
   if (error) throw new Error('Commission request failed');
-  return commissions.nullable().parse(data);
+  return commissionResponse.parse(data);
 }
 
 export function CommissionPayout({
@@ -44,9 +38,7 @@ export function CommissionPayout({
   merchantId: string;
   colors: WalletContentProps['colors'];
 }) {
-  const [details, setDetails] = useState<z.infer<typeof commissions> | null>(
-    null
-  );
+  const [details, setDetails] = useState<CommissionDetails | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const requestInFlight = useRef(false);

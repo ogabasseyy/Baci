@@ -1,26 +1,23 @@
 import { useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
-import { z } from 'zod';
 import { createStorefrontCustomerApiClient } from '@/lib/storefront-customer-api-client';
+import {
+  type RefundAccountStatus,
+  refundAccountStatus,
+} from '@/schemas/share-earn-wallet';
 import { BankRefunds } from './BankRefunds';
 import { styles } from './wallet.styles';
 import type { WalletContentProps } from './wallet-content-props.types';
 
 const path = '/api/storefront/customer/wallet/refund-account';
-const statusSchema = z.object({
-  state: z.string(),
-  tail: z.string().optional(),
-  payoutReady: z.boolean().optional(),
-  banks: z.array(z.object({ name: z.string(), code: z.string() })).optional(),
-});
 const empty = { first: '', last: '', bank: '', account: '', bvn: '' };
 async function readStatus(userId: string) {
   const data = await createStorefrontCustomerApiClient().fetchJson({
     path,
     expectedUserId: userId,
   });
-  return statusSchema.parse(data);
+  return refundAccountStatus.parse(data);
 }
 
 export function RefundAccount({
@@ -31,7 +28,7 @@ export function RefundAccount({
   colors: WalletContentProps['colors'];
 }) {
   const navigation = useNavigation();
-  const [status, setStatus] = useState<z.infer<typeof statusSchema>>({
+  const [status, setStatus] = useState<RefundAccountStatus>({
     state: 'disabled',
   });
   const [open, setOpen] = useState(false);
@@ -90,7 +87,7 @@ export function RefundAccount({
         includeCsrf: true,
         body: { ...form, consent: true },
       });
-      setStatus(statusSchema.parse(value));
+      setStatus(refundAccountStatus.parse(value));
     } catch {
       setStatus({ state: 'unconfirmed' });
     } finally {
@@ -262,7 +259,7 @@ export function RefundAccount({
                     method: 'POST',
                     body: { action: 'payout', account: form.account },
                   });
-                const next = statusSchema.parse(result);
+                const next = refundAccountStatus.parse(result);
                 if (next.payoutReady) setStatus(next);
                 else setPayoutError(true);
               } catch {

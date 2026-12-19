@@ -316,3 +316,18 @@ it('does not interpret a reply when the prior checkout context cannot be read', 
   expect(await runChatAutoReply(binding, event())).toBe('handed_over');
   expect(mocks.generate).not.toHaveBeenCalled();
 });
+it.each([
+  'history',
+  'generation',
+] as const)('skips superseded messages after a failed %s read', async (phase) => {
+  mocks[phase === 'history' ? 'history' : 'generate'].mockRejectedValueOnce(
+    new Error('unavailable')
+  );
+  mocks.latest.mockResolvedValueOnce(false);
+  expect(await runChatAutoReply(binding, event())).toBe('skipped');
+  expect(mocks.latest).toHaveBeenCalledOnce();
+  expect(mocks.status).not.toHaveBeenCalled();
+  expect(mocks.post).not.toHaveBeenCalled();
+  expect(mocks.labels).not.toHaveBeenCalled();
+  if (phase === 'history') expect(mocks.generate).not.toHaveBeenCalled();
+});

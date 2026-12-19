@@ -33,7 +33,6 @@ export function merchantOffer(
   const phone =
     constraints.wifiOnly ||
     constraints.models?.length ||
-    product.wifi_only ||
     PHONE_SIGNAL.test(product.category ?? '') ||
     (!hasAccessorySignal(product.name) && PHONE_SIGNAL.test(product.name));
   const connectivity = (attrs?: Record<string, unknown>) =>

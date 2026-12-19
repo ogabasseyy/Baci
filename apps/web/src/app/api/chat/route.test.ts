@@ -550,6 +550,52 @@ describe('POST /api/chat', () => {
       );
       expect(response.headers.get('x-baci-chat-catalog')).toBe('checked');
       if (name === 'linen dress' && !suffix) {
+        for (const [action, content] of [
+          ['stock', 'Is the black linen dress available?'],
+          ['recommend', 'Recommend a black linen dress'],
+          ['price', 'How much is the black linen dress?'],
+        ]) {
+          vi.mocked(fetch).mockResolvedValueOnce(
+            Response.json({ action, priority: null, subject: null })
+          );
+          const ids = [
+            'eeeeeeee-3333-4333-8333-333333333331',
+            'eeeeeeee-3333-4333-8333-333333333332',
+          ];
+          vi.mocked(handleSearchProducts).mockResolvedValueOnce({
+            total: 2,
+            products: ids.map((id, index) => ({
+              id,
+              has_variants: true,
+              manage_stock: true,
+              slug: `dress-${index}`,
+              name: index ? 'Sky Linen Dress' : 'Ocean Linen Dress',
+              price: 25000,
+              image_url: null,
+              brand: null,
+              category: 'Dresses',
+              stock: 0,
+              status: 'active',
+              description: null,
+            })),
+          });
+          catalogRpc.mockResolvedValueOnce({
+            data: ids.map((product_id, index) => ({
+              id: String(index),
+              product_id,
+              price_override: 27000,
+              stock_quantity: 1,
+              attributes: { Colour: index ? 'Black' : 'Blue' },
+            })),
+            error: null,
+          });
+          const answer = await POST(
+            makeRequest({ messages: [{ role: 'user', content }] })
+          );
+          const text = await answer.text();
+          expect.soft(text, content).toContain('Sky Linen Dress');
+          expect.soft(text, content).not.toContain('Ocean Linen Dress');
+        }
         for (const title of [
           'New Balance 550',
           'New Balance 550 Sneakers',

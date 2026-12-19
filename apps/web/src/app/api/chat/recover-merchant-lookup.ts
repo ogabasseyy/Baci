@@ -22,6 +22,7 @@ import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { resolveMerchantOffers } from './merchant-offer';
 import { minimumPurchaseCost } from './ogabassey-catalog-agent-budget';
 import { parsePhoneOptions } from './ogabassey-phone-options';
+import { omitPhoneOptions } from './omit-phone-options';
 import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context';
 import { readPhoneOrdinals } from './read-phone-ordinals';
 
@@ -77,7 +78,11 @@ export function usesMerchantLookup(brief: ReturnType<typeof shoppingBrief>) {
 
 function merchantConstraint(query: string) {
   const models = matchOgabasseyPhoneModels(query).map((m) => m.model);
+  // A colour or capacity may belong to a child SKU, not its parent.
+  // Keep a literal name as an alternative for brands containing option
+  // words. The remaining constraints must be satisfied by the same offer.
   const subject = catalogSearchTerms(query, true) || query;
+  const identity = omitPhoneOptions(subject).trim();
   return (item: {
     name: string;
     brand: string | null;
@@ -85,12 +90,10 @@ function merchantConstraint(query: string) {
   }) => {
     const category = item.category?.trim() ?? '';
     const label = category.endsWith('s') ? category.slice(0, -1) : category;
+    const metadata = [item.brand, category, label].filter(Boolean).join(' ');
     if (
-      !catalogMatchesModel(
-        subject,
-        item.name,
-        [item.brand, category, label].filter(Boolean).join(' ')
-      )
+      !catalogMatchesModel(subject, item.name, metadata) &&
+      (!identity || !catalogMatchesModel(identity, item.name, metadata))
     )
       return false;
     const actual = matchOgabasseyPhoneModels(item.name);
@@ -127,18 +130,20 @@ export async function recoverMerchantLookup(
       ),
     parsePhoneOptions('', true)
   );
-  const selection =
-    subject && !brief.models.length
-      ? fillMissingOptions(
-          brief.options,
-          fillMissingOptions(suffix, parsePhoneOptions(subject.value))
-        )
-      : brief.options;
   const {
     query,
     reference,
     productId: displayed,
   } = lookupIdentity(text, tenant.currencyCode, previous);
+  const selection = brief.models.length
+    ? brief.options
+    : fillMissingOptions(
+        suffix,
+        fillMissingOptions(
+          brief.options,
+          parsePhoneOptions(subject?.value ?? query)
+        )
+      );
   if (reference === 'group')
     return renderCatalogResponse(request, tenant, {
       events: [],

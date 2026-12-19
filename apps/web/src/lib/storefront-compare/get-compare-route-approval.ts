@@ -20,9 +20,18 @@ export async function getCompareRouteApproval(
     return null;
   }
 
+  let maintainedRoutes = published?.productRoutes;
   return {
+    get maintainedRoutes() {
+      return maintainedRoutes ?? [];
+    },
     async isProductApproved() {
-      return approved ?? (await hasMaintainedProductCompareRoute(input));
+      return (
+        approved ??
+        (await hasMaintainedProductCompareRoute(input, (routes) => {
+          maintainedRoutes = routes;
+        }))
+      );
     },
   };
 }

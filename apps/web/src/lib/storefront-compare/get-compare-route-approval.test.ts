@@ -35,6 +35,7 @@ describe('comparison route approval', () => {
     index.mockResolvedValueOnce({ brandSlug, productRoutes });
     const approval = await getCompareRouteApproval(input);
     expect(await approval?.isProductApproved()).toBe(approved);
+    expect(approval?.maintainedRoutes).toEqual(productRoutes);
     expect(fallback).not.toHaveBeenCalled();
     expect(cacheLife).not.toHaveBeenCalled();
   });
@@ -50,11 +51,15 @@ describe('comparison route approval', () => {
   });
   it('defers local fallback until both products exist when no revision is available', async () => {
     index.mockResolvedValueOnce(null);
-    fallback.mockResolvedValueOnce(true);
+    fallback.mockImplementationOnce((_, capture) => {
+      capture(['a-vs-b']);
+      return true;
+    });
     const approval = await getCompareRouteApproval(input);
     expect(fallback).not.toHaveBeenCalled();
     expect(cacheLife).not.toHaveBeenCalled();
     expect(await approval?.isProductApproved()).toBe(true);
-    expect(fallback).toHaveBeenCalledWith(input);
+    expect(fallback).toHaveBeenCalledWith(input, expect.any(Function));
+    expect(approval?.maintainedRoutes).toEqual(['a-vs-b']);
   });
 });

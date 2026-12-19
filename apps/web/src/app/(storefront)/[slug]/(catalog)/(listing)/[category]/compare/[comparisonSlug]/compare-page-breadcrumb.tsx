@@ -47,6 +47,7 @@ export function ComparePageBreadcrumb({
               ) : (
                 <Link
                   href={asRoute(item.url)}
+                  prefetch={false}
                   className="transition-colors hover:text-store-primary"
                 >
                   {item.name}

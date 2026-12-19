@@ -1,12 +1,14 @@
 import { toGoogleListingCondition } from '@baci/shared/lib';
 import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { collectOfferClaimedImageUrls } from '@/lib/collect-offer-claimed-image-urls';
+import { canonicalFeedAttributes } from '@/lib/feed-variant-attributes';
 import {
   type FeedImageManifestEntry,
   resolveGmcAdditionalImages,
   resolveGmcPrimaryImage,
 } from '@/lib/gmc-feed-images';
 import { isOfferClaimedImage } from '@/lib/is-offer-claimed-image';
+import { resolveFeedFinish } from '@/lib/resolve-feed-finish';
 import { productManufacturerIdentifiers } from '@/lib/variant-product-identifiers';
 import { escapeXml } from '@/lib/xml-utils';
 import { buildFeedDescription } from './build-feed-description';
@@ -24,7 +26,6 @@ import type {
   GoogleMerchantListing,
 } from './feed-types';
 import { prepareVariantTitles } from './prepare-variant-titles';
-import { resolveFeedFinish } from './resolve-feed-finish';
 
 export interface VariantFeedInput {
   merchantId?: string;
@@ -43,57 +44,6 @@ export interface VariantFeedInput {
 
 const text = (value: unknown) =>
   typeof value === 'string' ? value.trim() : '';
-const canonicalAttributes = (
-  variant: FeedVariant,
-  finish?: ReturnType<typeof resolveFeedFinish>
-): Record<string, string | number> => {
-  const entries = Object.entries(variant.attributes || {});
-  const normalizedEntries = entries.map(
-    ([key, value]) =>
-      [
-        key
-          .trim()
-          .toLowerCase()
-          .replace(/[\s-]+/g, '_'),
-        // Finite numbers survive for the detail builder, which formats
-        // capacities such as storage itself; anything else must be text.
-        typeof value === 'number' && Number.isFinite(value)
-          ? value
-          : text(value),
-      ] as const
-  );
-  const normalized = Object.fromEntries(normalizedEntries);
-  const name = finish
-    ? finish.name
-    : text(normalized.color) || text(normalized.colour);
-  const hex = finish
-    ? finish.hex
-    : text(normalized.color_hex) ||
-      text(normalized.colour_hex) ||
-      text(normalized.colourhex) ||
-      text(normalized.colorhex);
-  return {
-    ...Object.fromEntries(
-      normalizedEntries.filter(
-        ([key, value]) =>
-          (typeof value === 'number' || text(value)) &&
-          ![
-            'color',
-            'colour',
-            'color_hex',
-            'colour_hex',
-            'colourhex',
-            'colorhex',
-            'variantid',
-            'variant_id',
-            'condition',
-          ].includes(key)
-      )
-    ),
-    ...(name ? { color: name } : {}),
-    ...(hex ? { color_hex: hex } : {}),
-  };
-};
 // Keep numeric feed capacities consistent with the product detail XML.
 // Do not change the original attributes used for titles, images or links.
 function descriptionAttributes(attributes: Record<string, string | number>) {
@@ -119,7 +69,7 @@ export function buildVariantFeedItems(input: VariantFeedInput): string {
   // A placeholder alone never proves a match for borrowing a sibling image.
   const color = (variant: FeedVariant) => {
     const finish = finishes.get(variant);
-    const attributes = canonicalAttributes(variant, finish);
+    const attributes = canonicalFeedAttributes(variant, finish);
     const name = text(attributes.color).toLowerCase();
     const hex = text(attributes.color_hex).toLowerCase();
     if (name) return `color:${name}`;
@@ -133,7 +83,7 @@ export function buildVariantFeedItems(input: VariantFeedInput): string {
   const hasVariantColors = [...finishes.values()].some(
     (finish) => finish?.name || finish?.hex
   );
-  const attrs = (v: FeedVariant) => canonicalAttributes(v, finishes.get(v));
+  const attrs = (v: FeedVariant) => canonicalFeedAttributes(v, finishes.get(v));
   const titles = ogabassey ? prepareVariantTitles(variants, attrs) : undefined;
   const rows = variants
     .map((variant, index) => {

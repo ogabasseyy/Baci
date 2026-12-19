@@ -44,6 +44,8 @@ function fixture(t, productUrl = base) {
         'bot-cache-policy.mjs',
         'variant-cache.mjs',
         'variant-document.mjs',
+        'variant-selection-key.mjs',
+        'constants/feed-selection-policy.mjs',
       ].map((f) => ({ type: 'ESModule', path: root + f })),
     ],
     async outboundService(request) {
@@ -167,6 +169,45 @@ test('does not consume a warm entry on a private or ambiguous request', async (t
       404
     );
   }
+});
+
+test('keeps validated feed selections distinct and bypasses ambiguous parameters', async (t) => {
+  const { get, state } = fixture(t);
+  const feed =
+    url(a) +
+    '&condition=used&color=Deep+Purple&color_hex=%235D4B5F&sim_type=Physical+%2B+eSIM&storage=256GB';
+  for (const target of [url(a), feed, feed.replace('256GB', '512GB')]) {
+    assert.equal(
+      (await get(target, robot)).headers.get('x-baci-variant-cache'),
+      'MISS'
+    );
+    assert.equal(
+      (await get(target, robot)).headers.get('x-baci-variant-cache'),
+      'HIT'
+    );
+  }
+  assert.deepEqual(state.calls, [url(a), feed, feed.replace('256GB', '512GB')]);
+  for (const suffix of [
+    '&offer_id=x',
+    '&color=Gold',
+    '&utm_source=x',
+    '&variant_id=x',
+    '&condition=new',
+    '&ram=',
+    `&ram=${'x'.repeat(256)}`,
+  ]) {
+    assert.equal(
+      (await get(feed + suffix, robot)).headers.has('x-baci-variant-cache'),
+      false
+    );
+  }
+  state.bad = 'mismatch';
+  const other = feed.replace('256GB', '128GB');
+  for (let i = 0; i < 2; i++)
+    assert.notEqual(
+      (await get(other, robot)).headers.get('x-baci-variant-cache'),
+      'HIT'
+    );
 });
 
 test('refuses redirects, streamed errors, mismatched selection, incomplete and private HTML', async (t) => {

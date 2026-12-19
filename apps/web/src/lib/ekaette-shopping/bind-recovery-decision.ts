@@ -12,13 +12,28 @@ type Brief = ReturnType<typeof shoppingBrief>;
 // Build the complete candidate set from Baci's frame. Never merge a
 // provider's proposed edits, monetary values or product IDs into memory.
 function candidates(brief: Brief, prior?: ShoppingState): Target[] {
-  if (brief.models.length)
-    return brief.models.map((model, i) => ({
+  if (brief.models.length) {
+    const named: Target[] = brief.models.map((model, i) => ({
       anchor: 'named',
       ...(brief.selections?.[i] ?? brief.options),
       ...(brief.clear ? { clear: brief.clear } : {}),
       model,
     }));
+    if (!brief.mixed) return named;
+    const { storage, colors, conditions, clear } = brief.mixed.options;
+    const saved = referencedCandidates(
+      { ...brief, options: { storage, colors, conditions }, clear },
+      prior
+    );
+    if (saved.length !== 1) return [];
+    return brief.mixed.referenceFirst
+      ? [...saved, ...named]
+      : [...named, ...saved];
+  }
+  return referencedCandidates(brief, prior);
+}
+
+function referencedCandidates(brief: Brief, prior?: ShoppingState): Target[] {
   const pickIndex = prior?.suggestion?.index;
   if (brief.subject === 'recommendation') {
     const pick = suggestedPhoneTarget(prior, pickIndex);

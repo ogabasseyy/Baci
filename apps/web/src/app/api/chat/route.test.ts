@@ -538,6 +538,41 @@ describe('POST /api/chat', () => {
         expect.any(AbortSignal)
       );
       expect(response.headers.get('x-baci-chat-catalog')).toBe('checked');
+      if (name === 'MacBook Air M2') {
+        vi.mocked(fetch).mockResolvedValueOnce(
+          Response.json({ action: 'stock', priority: null, subject: null })
+        );
+        vi.mocked(handleSearchProducts).mockResolvedValueOnce({
+          total: 1,
+          products: [
+            {
+              id: 'silver-only',
+              name: 'MacBook Air M2 Silver',
+              price: 700000,
+              slug: 'silver-only',
+              image_url: null,
+              brand: 'Apple',
+              category: 'Laptops',
+              description: null,
+              stock: 1,
+              status: 'active',
+            },
+          ],
+        });
+        const mismatch = await POST(
+          makeRequest({
+            messages: [
+              {
+                role: 'user',
+                content: 'Is the MacBook Air M2 available in black?',
+              },
+            ],
+          })
+        );
+        expect(await mismatch.text()).toContain(
+          'couldn’t verify a matching item'
+        );
+      }
       expect(generateText).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();

@@ -1454,3 +1454,45 @@ it.each([
   expect(resolved?.query[0].model).toBe('iphone 13');
   expect(resolved?.query[0].unverifiedRequirements).toBeUndefined();
 });
+
+it.each([
+  ['iPhone 14 vs the first one?', 'first', ['iphone 14', 'iphone 12']],
+  ['The second one vs Apple iPhone 14?', 'second', ['iphone 13', 'iphone 14']],
+  ['iPhone 14 256GB vs the first one?', 'first', ['iphone 14', 'iphone 12']],
+] as const)('compares a named candidate with the saved operand in %s', async (text, subject, expected) => {
+  const { shoppingBrief } = await import('./shopping-evidence');
+  const { bindRecoveryDecision } = await import('./bind-recovery-decision');
+  const { resolveShoppingAction } = await import('./resolve-shopping-action');
+  const { asShoppingOperation } = await import('./as-shopping-operation');
+  const prior = {
+    version: 1 as const,
+    targets: ['iphone 12', 'iphone 13'].map((model) => ({
+      model,
+      storage: [128],
+      conditions: [],
+      colors: [],
+    })),
+    budget: null,
+  };
+  const action = bindRecoveryDecision(
+    { intent: 'compare', targets: [], priority: null, budget: null },
+    shoppingBrief(
+      text,
+      'NGN',
+      { action: 'compare', priority: null, subject },
+      prior
+    ),
+    prior
+  );
+  const resolved = resolveShoppingAction(
+    asShoppingOperation(action, prior),
+    text,
+    'NGN',
+    prior
+  );
+  expect(resolved?.query.map((item) => item.model)).toEqual(expected);
+  expect(
+    resolved?.query.find((item) => item.model !== 'iphone 14')?.storage
+  ).toEqual([128]);
+  if (text.includes('256GB')) expect(resolved?.query[0].storage).toEqual([256]);
+});

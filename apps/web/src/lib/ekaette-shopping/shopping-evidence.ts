@@ -6,7 +6,10 @@ import {
 } from '@/app/api/chat/fast-catalog-language';
 import { getOgabasseyComparisonOptions } from '@/app/api/chat/get-ogabassey-comparison-options';
 import { merchantLookupSubject } from '@/app/api/chat/get-phone-lookup-subject';
-import { COMPARISON_REQUEST } from '@/app/api/chat/get-referenced-phone-comparison-clauses';
+import {
+  COMPARISON_REQUEST,
+  getReferencedPhoneComparisonClauses,
+} from '@/app/api/chat/get-referenced-phone-comparison-clauses';
 import { hasNegatedPhoneSelection } from '@/app/api/chat/has-negated-phone-selection';
 import { hasUnsupportedPhoneSelection } from '@/app/api/chat/has-unsupported-phone-selection';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
@@ -139,8 +142,9 @@ function collectEvidence(
   currency: string,
   prior?: ShoppingState,
   proposal?: ShoppingState['budget'],
-  action?: Advice['action']
+  advice?: Advice
 ) {
+  const action = advice?.action;
   const amount = verifiedBudget(
     text,
     currency,
@@ -148,7 +152,14 @@ function collectEvidence(
   );
   // Bind only a contiguous product identifier and its typed options.
   // Unattached strings, even real finishes, are not option identifiers.
-  const { input, spans: detected } = ownedProducts(text);
+  const references =
+    action === 'compare' &&
+    advice?.subject &&
+    prior &&
+    matchOgabasseyPhoneModels(text).length === 1
+      ? getReferencedPhoneComparisonClauses(text)
+      : undefined;
+  const { input, spans: detected } = ownedProducts(references?.[1] ?? text);
   // A compatible device is a constraint on an accessory, never the item
   // being offered. The catalogue connector owns category resolution.
   const category =
@@ -263,9 +274,20 @@ function collectEvidence(
       : spans.length || saved || correction
         ? validatedOptions(attached)
         : categoryOptions(input);
-  const rejected = options === null || selections?.includes(null);
+  const referenced =
+    references && validatedOptions(parsePhoneOptions(references[0], true));
+  const mixed =
+    references && referenced && spans.length === 1
+      ? {
+          referenceFirst: text.startsWith(references[0]),
+          options: referenced,
+        }
+      : undefined;
+  const rejected =
+    options === null || referenced === null || selections?.includes(null);
   return {
     budget,
+    mixed,
     withdrawal,
     requiresBudgetClarification,
     unresolved: unresolved || rejected,
@@ -360,6 +382,7 @@ export function shoppingBrief(
 ) {
   const {
     budget,
+    mixed,
     withdrawal,
     requiresBudgetClarification,
     options,
@@ -367,7 +390,7 @@ export function shoppingBrief(
     selections,
     unresolved,
     category,
-  } = collectEvidence(text, currency, prior, undefined, advice?.action);
+  } = collectEvidence(text, currency, prior, undefined, advice);
   return {
     category,
     action:
@@ -383,6 +406,7 @@ export function shoppingBrief(
         ? advice?.subject
         : undefined,
     priority: advice?.priority,
+    mixed,
     models,
     selections,
     withdrawal,

@@ -8,7 +8,12 @@ import { createChatPresentationEventCollector } from './create-chat-presentation
 import { eligibleListing } from './eligible-listing';
 import { catalogSearchTerms } from './fast-catalog-intent';
 import { renderCatalogResponse } from './fast-catalog-response';
-import { merchantLookupSubject } from './get-phone-lookup-subject';
+import { fillMissingOptions } from './fill-ogabassey-phone-options';
+import {
+  getPhoneLookupSubject,
+  merchantLookupSubject,
+} from './get-phone-lookup-subject';
+import { parsePhoneOptions } from './ogabassey-phone-options';
 
 // A general merchant has no closed vocabulary of product names. Resolve
 // the subject inside the merchant catalogue and render verified rows
@@ -19,6 +24,23 @@ export async function recoverMerchantLookup(
   text: string,
   brief: ReturnType<typeof shoppingBrief>
 ) {
+  // Keep the entire product phrase local. Resolve modifiers on either
+  // side of an availability predicate using the same connector as cards.
+  const requestText =
+    Array.from(
+      new Intl.Segmenter('en', { granularity: 'sentence' }).segment(text)
+    )[0]?.segment ?? '';
+  const subject = getPhoneLookupSubject(requestText);
+  const selection =
+    subject && !brief.models.length
+      ? fillMissingOptions(
+          brief.options,
+          fillMissingOptions(
+            parsePhoneOptions(subject.value),
+            parsePhoneOptions(`it ${requestText.slice(subject.end)}`, true)
+          )
+        )
+      : brief.options;
   const query =
     merchantLookupSubject(text, tenant.currencyCode) ??
     catalogSearchTerms(text);
@@ -37,8 +59,8 @@ export async function recoverMerchantLookup(
       eligibleListing({
         models: brief.models,
         limit: brief.budget,
-        selection: Object.values(brief.options).some((values) => values.length)
-          ? brief.options
+        selection: Object.values(selection).some((values) => values.length)
+          ? selection
           : undefined,
       })
     );

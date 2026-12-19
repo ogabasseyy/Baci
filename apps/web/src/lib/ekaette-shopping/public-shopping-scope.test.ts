@@ -465,3 +465,18 @@ it.each([
     shoppingBrief(text, 'NGN', undefined, prior).options.conditions
   ).toEqual([condition]);
 });
+
+it.each([
+  ['Apple iPhone 13', 'iphone 13'],
+  ['Apple iPhone SE 2022', 'iphone se 2022'],
+  ['Google Pixel 8', 'pixel 8'],
+  ['Samsung Galaxy S24', 'galaxy s24'],
+])('resolves a qualified product name with its manufacturer %s', (product, model) => {
+  expect(
+    shoppingBrief(`How much is the ${product}?`, 'NGN', {
+      action: 'price',
+      priority: null,
+      subject: null,
+    }).models
+  ).toEqual([model]);
+});

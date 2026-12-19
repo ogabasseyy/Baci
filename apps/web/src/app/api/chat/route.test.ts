@@ -340,12 +340,21 @@ describe('POST /api/chat', () => {
     'I am still deciding',
   ])('keeps an unclassified opening local without transferring it: %s', async (content) => {
     chatProvider = 'gemini';
-    const response = await POST(
-      makeRequest({ messages: [{ role: 'user', content }] })
-    );
-    expect(response.headers.has('x-baci-chat-fallback')).toBe(false);
-    expect(await response.text()).not.toMatch(/charge|balance|payment/i);
-    expect(generateText).not.toHaveBeenCalled();
+    if (!mockTenant) throw new Error('missing fixture');
+    mockTenant.merchantId = crypto.randomUUID();
+    vi.stubEnv('EKAETTE_PRIVATE_SIGNING_KEY', '');
+    try {
+      const response = await POST(
+        makeRequest({ messages: [{ role: 'user', content }] })
+      );
+      expect(response.headers.has('x-baci-chat-fallback')).toBe(false);
+      const text = await response.text();
+      expect(text).not.toMatch(/charge|balance|payment/i);
+      expect(text).toMatch(/support|contact/i);
+      expect(generateText).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
   it.each([
     'Compare MacBook Air M2 and MacBook Air M3',
@@ -651,6 +660,31 @@ describe('POST /api/chat', () => {
           ['Is the New Balance 550 available in size 42 in black?', true, 1],
           ['Is the New Balance 550 available in size 42 in black?', false, 0],
           ['Do you have New Balance 550 in black size 42?', true, 1],
+          [
+            'Is the New Balance 550 available in size 42 and colour black?',
+            true,
+            1,
+          ],
+          [
+            'Is the New Balance 550 available in color black and size 42?',
+            true,
+            1,
+          ],
+          [
+            'Is the New Balance 550 available in size 42 and colour black?',
+            false,
+            0,
+          ],
+          [
+            'Is the New Balance 550 available in size 43 and colour black?',
+            false,
+            1,
+          ],
+          [
+            'Is the New Balance 550 available in size 42 and colour red?',
+            false,
+            1,
+          ],
         ] as const) {
           const id = 'eeeeeeee-3333-4333-8333-333333333334';
           vi.mocked(fetch).mockResolvedValueOnce(
@@ -1611,8 +1645,31 @@ describe('POST /api/chat', () => {
       catalogRpc.mockReset();
     }
   });
-  it('preserves handover when a store has no private signing configuration', async () => {
+  it('keeps staff reachable through the store when there is no classifier or outage', async () => {
     chatProvider = 'gemini';
+    if (!mockTenant) throw new Error('missing fixture');
+    mockTenant.merchantId = crypto.randomUUID();
+    vi.stubEnv('EKAETTE_PRIVATE_SIGNING_KEY', '');
+    try {
+      const response = await POST(
+        makeRequest({
+          messages: [
+            { role: 'user', content: 'I want to speak to a human agent' },
+          ],
+        })
+      );
+      expect(response.headers.get('x-baci-chat-fallback')).toBeNull();
+      expect(await response.text()).toMatch(/contact page/i);
+      expect(generateText).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it('preserves handover when the primary fails on a store with no private signing configuration', async () => {
+    chatProvider = 'llm';
+    llmServerUrl = TEST_LLM_SERVER_URL;
+    llmServerBearer = TEST_LLM_SERVER_BEARER;
+    llmError = new Error('LLM upstream unavailable');
     if (!mockTenant) throw new Error('missing fixture');
     mockTenant.merchantId = crypto.randomUUID();
     vi.stubEnv('EKAETTE_PRIVATE_SIGNING_KEY', '');

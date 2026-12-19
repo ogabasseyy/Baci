@@ -61,10 +61,15 @@ function withoutVerifiedAttributes(
   let operand = ` ${canonical(input)} `;
   for (const [axis, value] of Object.entries(attributes)) {
     if (!axis.trim() || !value.trim()) continue;
-    const key = ` ${canonical(axis)} `;
-    const pair = `${key}${canonical(value)} `;
-    if (operand.includes(key) && !operand.includes(pair)) return null;
-    operand = operand.replace(pair, ' ');
+    const label = canonical(axis);
+    const aliases =
+      label === 'colour' || label === 'color' ? ['colour', 'color'] : [label];
+    for (const name of aliases) {
+      const key = ` ${name} `;
+      const pair = `${key}${canonical(value)} `;
+      if (operand.includes(key) && !operand.includes(pair)) return null;
+      operand = operand.replace(pair, ' ');
+    }
   }
   return operand.trim();
 }
@@ -161,10 +166,15 @@ export function merchantRefinements(
     const residual = catalogSearchTerms(omitPhoneOptions(local), true);
     const merchantAxis =
       hasSubject && !!residual && !isPhoneOptionOnlyText(residual);
-    if (merchantAxis)
-      checks.push(
-        (attributes) => withoutVerifiedAttributes(residual, attributes) === ''
-      );
+    if (merchantAxis) {
+      // A labelled option is a pair. Consume the complete merchant value
+      // before removing independent, typed colour or storage selections.
+      const complete = catalogSearchTerms(local, true);
+      checks.push((attributes) => {
+        const remaining = withoutVerifiedAttributes(complete, attributes);
+        return remaining !== null && !omitPhoneOptions(remaining).trim();
+      });
+    }
     const operand = hasSubject && !index ? `it ${local}` : local;
     options = fillMissingOptions(
       parsePhoneOptions(operand, !merchantAxis),

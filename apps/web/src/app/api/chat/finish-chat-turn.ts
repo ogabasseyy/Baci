@@ -61,9 +61,9 @@ export async function finishChatTurn({
   // service failing mid-turn retains the outage and handover policy.
   const catalogueOnly =
     catalogueAction === 'price' || catalogueAction === 'stock';
+  const localOnly = unconfigured && !catalogueAction;
   const offline =
-    privateWorkerUnavailable(tenant.merchantId) ||
-    (unconfigured && !catalogueAction);
+    privateWorkerUnavailable(tenant.merchantId) || (primaryFailed && localOnly);
   // Legacy contact-page guidance is a fallback for an abstention.
   // It must not overwrite the classified objective of a mixed question.
   const businessQuestion =
@@ -74,6 +74,7 @@ export async function finishChatTurn({
   if (
     latest?.role === 'user' &&
     (offline ||
+      localOnly ||
       boundary === 'workflow' ||
       businessQuestion ||
       (!advice &&
@@ -86,13 +87,15 @@ export async function finishChatTurn({
     // conversation requires a shopper request (above) or a real outage.
     const message = offline
       ? supportUnavailable
-      : unresolved
-        ? 'What would you like help with? For store support, say “I want to speak to a human agent”.'
-        : businessQuestion
-          ? 'Please check the store’s contact page for current hours and locations. Store support can also confirm them.'
-          : boundary !== 'workflow'
-            ? 'How can I help? Tell me what you’re looking for or ask for store support if you need a person.'
-            : 'For an existing order, open Orders in your account. For a new purchase, review your cart at checkout. To talk to the store, say “I want to speak to a human agent”. Please keep payment details out of chat.';
+      : localOnly && boundary !== 'workflow'
+        ? 'What are you looking for? I can check a product’s price or stock. To speak with the team, use Contact support or visit the store’s Contact page.'
+        : unresolved
+          ? 'What would you like help with? For store support, say “I want to speak to a human agent”.'
+          : businessQuestion
+            ? 'Please check the store’s contact page for current hours and locations. Store support can also confirm them.'
+            : boundary !== 'workflow'
+              ? 'How can I help? Tell me what you’re looking for or ask for store support if you need a person.'
+              : 'For an existing order, open Orders in your account. For a new purchase, review your cart at checkout. To talk to the store, say “I want to speak to a human agent”. Please keep payment details out of chat.';
     // A finished private notice ends its disclosure scope too. The
     // next free-form turn may request staff without replaying this one.
     const serviceComplete =

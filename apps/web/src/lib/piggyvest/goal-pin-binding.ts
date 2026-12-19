@@ -15,6 +15,7 @@ export type GoalPinPurpose =
   | 'goal_fund'
   | 'goal_cancel'
   | 'goal_complete'
+  | 'bank_refund'
   | 'wallet_pay';
 
 export type GoalPinBinding = {

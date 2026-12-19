@@ -5,8 +5,10 @@ import AppKeyboardAwareScrollView from '@/components/ui/AppKeyboardAwareScrollVi
 import { useRefetchOnRefocus } from '@/hooks/use-refetch-on-refocus';
 import { useUserPullRefresh } from '@/hooks/use-user-pull-refresh';
 import { useWalletCreditWatch } from '@/hooks/use-wallet-credit-watch';
+import { CommissionPayout } from './CommissionPayout';
 import { isPrimaryWallet } from './is-primary-wallet';
 import { PiggyvestSlowdownNotice } from './PiggyvestSlowdownNotice';
+import { RefundAccount } from './RefundAccount';
 import { renderWalletSavingsSheetStep } from './render-wallet-savings-sheet-step';
 import { SavingsToast } from './savings/SavingsToast';
 import { useSavingsDeviceSwap } from './use-savings-device-swap';
@@ -19,6 +21,7 @@ import { WalletHeroSection } from './WalletHeroSection';
 import { WalletInlineNotices } from './WalletInlineNotices';
 import { WalletPrimaryContext } from './WalletPrimaryContext';
 import { WalletRedeemPanel } from './WalletRedeemPanel';
+import { WalletRefundRequest } from './WalletRefundRequest';
 import { WalletSavingsPlanCard } from './WalletSavingsPlanCard';
 import { WalletSavingsPlanCardWithSetup } from './WalletSavingsPlanCardWithSetup';
 import { WalletSavingsProgressModal } from './WalletSavingsProgressModal';
@@ -185,6 +188,31 @@ export function WalletContent(props: WalletContentProps) {
             onResetRedeem={onResetRedeem}
             redeemPoints={redeemPoints}
           />
+        ) : null}
+        {props.walletUserId &&
+          props.merchantId === '6b5cb8a4-5575-456c-b936-8cdfae30db74' && (
+            <CommissionPayout
+              key={`${props.merchantId}:${props.walletUserId}`}
+              merchantId={props.merchantId}
+              colors={colors}
+            />
+          )}
+        {customerId &&
+        props.merchantId === '6b5cb8a4-5575-456c-b936-8cdfae30db74' ? (
+          <>
+            {props.walletUserId && (
+              <RefundAccount
+                key={props.walletUserId}
+                userId={props.walletUserId}
+                colors={colors}
+              />
+            )}
+            <WalletRefundRequest
+              key={customerId}
+              merchantId={props.merchantId}
+              colors={colors}
+            />
+          </>
         ) : null}
         <WalletActivitySection {...props} />
       </AppKeyboardAwareScrollView>

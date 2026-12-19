@@ -15,9 +15,12 @@ import { useCurrencyWithCountry } from '@/hooks/use-currency';
 import { useToast } from '@/hooks/use-toast';
 import { buildCsrfHeaders } from '@/lib/csrf';
 import { isImeComposing } from '@/lib/is-ime-composing';
+import { giftHandle } from '@/lib/share-earn';
+import { useShareGiftCode } from './use-share-gift-code';
 
 export interface DiscountResult {
   valid: boolean;
+  giftCart?: string;
   code: string;
   discount_type: 'percentage' | 'fixed';
   discount_value: number;
@@ -37,7 +40,8 @@ interface DiscountTargeting {
   categoryIds?: string[];
 }
 
-interface DiscountCodeInputProps extends DiscountTargeting {
+export interface DiscountCodeInputProps extends DiscountTargeting {
+  shareEarn?: boolean;
   merchantId: string;
   cartTotal: number;
   onApply: (discount: DiscountResult) => void;
@@ -111,24 +115,22 @@ async function requestDiscountValidation(
   }
 }
 
-export function DiscountCodeInput({
-  merchantId,
-  cartTotal,
-  onApply,
-  onRemove,
-  appliedDiscount,
-  productIds,
-  categoryIds,
-  currencyCountryCode,
-  payoutCurrency,
-}: DiscountCodeInputProps) {
+export function DiscountCodeInput(props: DiscountCodeInputProps) {
+  const {
+    shareEarn,
+    merchantId,
+    cartTotal,
+    onApply,
+    onRemove,
+    appliedDiscount,
+  } = props;
   const { toast } = useToast();
   const { formatCurrencyCompact } = useCurrencyWithCountry(
-    currencyCountryCode ?? 'NG',
-    payoutCurrency ?? null
+    props.currencyCountryCode ?? 'NG',
+    props.payoutCurrency ?? null
   );
   const discountInputId = useId();
-  const [code, setCode] = useState('');
+  const { code, setCode, validateGift } = useShareGiftCode(props);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -141,15 +143,9 @@ export function DiscountCodeInput({
     setLoading(true);
     setError(null);
 
-    const result = await requestDiscountValidation(
-      merchantId,
-      code,
-      cartTotal,
-      {
-        productIds,
-        categoryIds,
-      }
-    );
+    const result = validateGift
+      ? await validateGift()
+      : await requestDiscountValidation(merchantId, code, cartTotal, props);
     setLoading(false);
 
     if (!result) {
@@ -170,8 +166,10 @@ export function DiscountCodeInput({
     onApply(result);
     setCode('');
     toast({
-      title: 'Discount Applied',
-      description: `${result.discount_type === 'percentage' ? `${result.discount_value}% off` : `${formatCurrencyCompact(result.discount_value)} off`} applied to your order`,
+      title: validateGift ? 'Gift applied' : 'Discount Applied',
+      description: validateGift
+        ? result.description
+        : `${formatDiscount(result)} applied to your order`,
     });
   };
 
@@ -207,7 +205,9 @@ export function DiscountCodeInput({
                   {appliedDiscount.code}
                 </span>
                 <Badge variant="secondary" className="text-xs">
-                  {formatDiscount(appliedDiscount)}
+                  {shareEarn && giftHandle(appliedDiscount.code)
+                    ? 'Free gift'
+                    : formatDiscount(appliedDiscount)}
                 </Badge>
               </div>
               {appliedDiscount.description && (
@@ -254,7 +254,9 @@ export function DiscountCodeInput({
           <Input
             id={discountInputId}
             name="discountCode"
-            placeholder="Enter discount code"
+            placeholder={
+              shareEarn ? 'Discount code or @username' : 'Enter discount code'
+            }
             value={code}
             onChange={(e) => {
               setCode(e.target.value.toUpperCase());
@@ -279,6 +281,16 @@ export function DiscountCodeInput({
           {loading ? <Loader2 className="size-4 animate-spin" /> : 'Apply'}
         </Button>
       </div>
+      {shareEarn && (
+        <a
+          className="text-xs underline"
+          href="/terms#share-earn"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Gift and commission terms
+        </a>
+      )}
       {error && <p className="text-sm text-red-500">{error}</p>}
     </div>
   );

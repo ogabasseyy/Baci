@@ -98,7 +98,7 @@ describe('StartSavingsScreen errors', () => {
     );
     fireEvent.press(
       screen.getByRole('checkbox', {
-        name: 'Accept non-withdrawable savings terms',
+        name: 'Accept device savings and refund terms',
       })
     );
     fireEvent.press(getSavingsButton('Continue savings setup'));

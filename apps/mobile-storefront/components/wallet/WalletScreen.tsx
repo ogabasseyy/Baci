@@ -225,6 +225,7 @@ export function WalletScreen({
         colors={colors}
         presentation={presentation}
         walletContentProps={{
+          walletUserId: user?.id,
           activeSavingsGoal,
           hasSavedCards,
           canCreateFundingAccount,

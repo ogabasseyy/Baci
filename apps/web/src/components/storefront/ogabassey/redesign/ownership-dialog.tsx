@@ -74,7 +74,7 @@ export function OwnershipDialog({
         </div>
         <p className="oa-fineprint">
           Payment plans require eligibility and provider approval. Check your
-          offer for fees and total repayment. Check savings rates and withdrawal
+          offer for fees and total repayment. Check savings rates and refund
           terms before saving.
         </p>
         <DialogClose className="oa-button">Back to exploring</DialogClose>

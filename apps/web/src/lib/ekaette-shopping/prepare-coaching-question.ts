@@ -1,6 +1,6 @@
 import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
-import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
+import type { ShoppingAction } from '@/schemas/ekaette-shopping-action';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { advanceCoaching } from './advance-coaching';
 import { budgetClarification, decisionGuidance } from './decision-guidance';
@@ -10,8 +10,8 @@ import { shoppingProvider } from './shopping-provider';
 import { suspendCatalogueAction } from './suspend-shopping-lookup';
 
 export async function prepareCoachingQuestion(input: {
-  plan: ShoppingPlan;
-  missing: NonNullable<ShoppingPlan['missingDecisionInput']>;
+  plan: ShoppingAction;
+  missing: NonNullable<ShoppingAction['missingDecisionInput']>;
   prior?: ShoppingState;
   last: OgabasseyChatTurn;
   tenant: AgenticChatTenant;

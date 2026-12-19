@@ -1,7 +1,7 @@
 import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { tryFastCatalogChat } from '@/app/api/chat/fast-catalog-flow';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
-import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
+import type { ShoppingAction } from '@/schemas/ekaette-shopping-action';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { advanceCoaching } from './advance-coaching';
 import { decisionGuidance } from './decision-guidance';
@@ -18,7 +18,7 @@ import type { ShoppingReply } from './shopping-reply';
 // Apply the resolved decision, then save only the offers that actually
 // reached the shopper. No provider can change the stored choice directly.
 export async function fulfilShoppingPlan(input: {
-  plan: ShoppingPlan;
+  plan: ShoppingAction;
   prior?: ShoppingState;
   last: OgabasseyChatTurn;
   tenant: AgenticChatTenant;

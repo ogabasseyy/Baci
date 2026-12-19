@@ -22,13 +22,17 @@ export function ChatSuggestionsRow({
   messagesCount,
   onSuggestionPress,
 }: ChatSuggestionsRowProps) {
-  if (messagesCount > 2 || isLoading) {
+  if (isLoading) {
     return null;
   }
 
+  const visible =
+    messagesCount > 2
+      ? SUGGESTIONS.filter((item) => item.destination === 'staff')
+      : SUGGESTIONS;
   return (
     <View style={styles.suggestionsContainer}>
-      {SUGGESTIONS.map((suggestion) => (
+      {visible.map((suggestion) => (
         <Pressable
           key={suggestion.label}
           style={[styles.suggestionChip, { borderColor: colors.border }]}

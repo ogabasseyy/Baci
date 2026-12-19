@@ -35,3 +35,15 @@ describe('merchant catalogue constraints', () => {
     expect(matchesAttributes?.({ Width: 'Wide' })).toBe(false);
   });
 });
+it('uses the same merchant identity for a sanitized query and the original listing', async () => {
+  const { merchantSearchTerms } = await import('./fast-catalog-intent');
+  const verify = merchantConstraint(
+    merchantSearchTerms("How much is Levi's 501?", 'NGN')
+  );
+  expect(verify({ brand: null, name: "Levi's 501", category: 'Jeans' })).toBe(
+    true
+  );
+  expect(verify({ brand: null, name: "Levi's 502", category: 'Jeans' })).toBe(
+    false
+  );
+});

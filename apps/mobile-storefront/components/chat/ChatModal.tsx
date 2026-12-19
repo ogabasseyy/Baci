@@ -39,6 +39,7 @@ interface ChatModalProps {
   composerDisabled?: boolean;
   supportRecovery?: ReactNode;
   composerAccessory?: ReactNode;
+  supportActive?: boolean;
   messages: ChatMessage[];
   input: string;
   isLoading: boolean;
@@ -85,6 +86,7 @@ function ChatModalContent({
   letterMode = false,
   composerDisabled = false,
   supportRecovery,
+  supportActive,
   composerAccessory,
   messages,
   input,
@@ -196,7 +198,7 @@ function ChatModalContent({
               {supportRecovery}
               {letterMode ? (
                 composerAccessory
-              ) : (
+              ) : supportActive || santaMode ? null : (
                 <ChatSuggestionsRow
                   colors={colors}
                   isLoading={isLoading}

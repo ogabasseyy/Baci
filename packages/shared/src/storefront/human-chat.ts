@@ -181,7 +181,11 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
         queued.length = 0;
         release();
       }),
-    request(ai: () => Promise<Response>, history: Turn[]) {
+    request(
+      ai: () => Promise<Response>,
+      history: Turn[],
+      destination?: 'staff'
+    ) {
       // Capture the destination before an in-flight poll can close the session.
       const forStaff = !!active();
       return serialize(async () => {
@@ -212,6 +216,9 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
             );
           }
         }
+        // An explicit support control already establishes consent. It
+        // must work even when this store has no conversational provider.
+        if (destination === 'staff') return start(history);
         let response: Response | undefined;
         try {
           response = await ai();

@@ -11,6 +11,7 @@ jest.mock('./use-chat', () => ({ useChat: jest.fn() }));
 const mockChat = {
   messages: [],
   supportOffline: false,
+  supportActive: false,
   leaveSupport: jest.fn(),
   input: 'Question draft',
   isLoading: false,

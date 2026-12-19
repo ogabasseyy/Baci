@@ -147,7 +147,12 @@ export function useChat(
     setMessages([createWelcomeMessage(santaMode)]);
   }
 
-  const handleSend = (messageText: string, newLetter = false) => {
+  const handleSend = (
+    messageText: string,
+    newLetter = false,
+    destination?: 'staff'
+  ) => {
+    if (destination && (!support || support.active())) return;
     const text = messageText
       .trim()
       .slice(0, storefrontChatCardContext.maxMessageLength)
@@ -161,7 +166,7 @@ export function useChat(
     }
 
     const userMessage: ChatMessage = {
-      ...(support?.active() ? { supportOnly: true } : {}),
+      ...(destination || support?.active() ? { supportOnly: true } : {}),
       id: `user-${++_msgCounter.current}`,
       role: 'user',
       text,
@@ -184,6 +189,7 @@ export function useChat(
         : undefined;
     void requestChatReply({
       support,
+      destination,
       createMessageId: (prefix) => `${prefix}-${++_msgCounter.current}`,
       history,
       messageText: text,
@@ -233,7 +239,7 @@ export function useChat(
       return;
     }
 
-    handleSend(suggestion);
+    handleSend(suggestion, false, match?.destination);
   };
 
   return {
@@ -241,6 +247,7 @@ export function useChat(
     input,
     setInput,
     supportOffline,
+    supportActive: !!support?.active(),
     leaveSupport,
     isLoading,
     flatListRef,

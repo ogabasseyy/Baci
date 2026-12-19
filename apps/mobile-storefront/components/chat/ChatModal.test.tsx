@@ -296,3 +296,8 @@ describe('ChatModal', () => {
     expect(headerAvatar).toHaveStyle({ width: 40, height: 40 });
   });
 });
+it('does not offer a second handover while the team owns the chat', () => {
+  renderChatModal({ supportActive: true });
+  expect(screen.queryByLabelText('Suggestion: Contact support')).toBeNull();
+  expect(screen.getByLabelText('Chat message input')).toBeOnTheScreen();
+});

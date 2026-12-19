@@ -406,3 +406,35 @@ it('keeps a completed service exchange out of subsequent conversations', () => {
   ]);
   expect(result.previous?.shoppingState).toBe('catalogue');
 });
+
+it('sends an explicit support control to staff with history even if no assistant is configured', async () => {
+  const ai = vi.fn().mockResolvedValue(new Response('Use the contact page'));
+  const send = vi
+    .fn()
+    .mockResolvedValue(
+      Response.json(
+        { closed: false, messages: [] },
+        { headers: { 'x-baci-santa-merchant-slug': 'store' } }
+      )
+    );
+  const chat = humanChat({
+    slug: 'store',
+    load: () => '',
+    save: vi.fn(),
+    uuid: () => crypto.randomUUID(),
+    send,
+  });
+  const history = [
+    { role: 'user', content: 'My question' },
+    { role: 'assistant', content: 'Can I help?' },
+    { role: 'user', content: 'Contact support' },
+  ];
+  await chat.request(ai, history, 'staff');
+  expect(ai).not.toHaveBeenCalled();
+  expect(send).toHaveBeenCalledOnce();
+  expect(send.mock.calls[0]?.[0]).toMatchObject({
+    op: 'start',
+    messages: history,
+  });
+  expect(chat.active()).toBe(true);
+});

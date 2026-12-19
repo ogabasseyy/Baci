@@ -2,76 +2,19 @@ import {
   allowsPublicHtmlHeaders,
   OGABASSEY_CACHEABLE_CATEGORY_SEGMENTS,
 } from './bot-cache-policy.mjs';
+import { publishedIndex } from './comparison-publication.mjs';
+import {
+  maxHeaders,
+  origin,
+  originOptions,
+  pageAge,
+} from './constants/comparison-policy.mjs';
 import {
   eligibleResponse,
   publicDocument,
   publicResponseHeaders,
   readBoundedBody,
 } from './variant-cache.mjs';
-
-const originOptions = {
-  cf: { cacheEverything: false, cacheTtl: -1 },
-  redirect: 'manual',
-};
-const indexAge = 120_000;
-const pageAge = 300_000;
-const maxHeaders = 16384;
-const origin = 'https://ogabassey.com';
-
-function validIndex(index, category) {
-  const age = Date.now() - index?.generatedAt;
-  return (
-    index?.version === 1 &&
-    index.category === category &&
-    Number.isSafeInteger(index.generatedAt) &&
-    age >= -5000 &&
-    age < indexAge &&
-    typeof index.revision === 'string' &&
-    /^[1-9]\d{0,19}$/.test(index.revision) &&
-    Array.isArray(index.routes) &&
-    index.routes.length > 0 &&
-    index.routes.every(
-      (route) =>
-        typeof route === 'string' &&
-        route.length <= 514 &&
-        /^[a-z0-9_~-]+-vs-[a-z0-9_~-]+$/.test(route)
-    )
-  );
-}
-
-// A global per-category object amortizes the publication read across PoPs.
-// Never create a key for an unapproved pair, even for a negative result.
-async function publishedIndex(bucket, category, fetchImpl) {
-  const key = `v1/index/${category}`;
-  const saved = await bucket.get(key);
-  if (saved && saved.size <= 1024 * 1024) {
-    const index = await saved.json();
-    if (validIndex(index, category)) return index;
-  }
-  const request = new Request(
-    `${origin}/api/storefront/comparison-index?category=${category}`,
-    {
-      headers: { accept: 'application/json' },
-      redirect: 'manual',
-      signal: AbortSignal.timeout(3500),
-    }
-  );
-  const response = await fetchImpl(request, originOptions);
-  if (
-    response.status !== 200 ||
-    response.headers.has('set-cookie') ||
-    !response.headers.get('content-type')?.startsWith('application/json')
-  )
-    return null;
-  const bytes = await readBoundedBody(response);
-  if (!bytes) return null;
-  const index = JSON.parse(new TextDecoder().decode(bytes));
-  if (!validIndex(index, category)) return null;
-  await bucket.put(key, bytes, {
-    onlyIf: saved ? { etagMatches: saved.etag } : { etagDoesNotMatch: '*' },
-  });
-  return index;
-}
 
 function lifetime(headers, mode) {
   const cdn = headers.get('cdn-cache-control') ?? '';
@@ -231,7 +174,7 @@ export async function handleComparison(request, url, ctx, bucket, fetchImpl) {
   const index = await publishedIndex(bucket, category, fetchImpl).catch(
     () => null
   );
-  if (!index || !validIndex(index, category)) return bypass();
+  if (!index) return bypass();
   if (!index.routes.includes(slug)) {
     return new Response(
       '<!doctype html><title>Comparison unavailable</title><h1>Comparison unavailable</h1><a href="/">Shop Ogabassey</a>',
@@ -248,7 +191,8 @@ export async function handleComparison(request, url, ctx, bucket, fetchImpl) {
   }
   const mode = document.bucket;
   const key = ['v1/pages', category, mode, slug].join('/');
-  const hit = await readPage(bucket, key, index.revision).catch(() => null);
+  const { version } = index;
+  const hit = await readPage(bucket, key, version).catch(() => null);
   if (hit) return hit;
 
   // Do not forward caller headers, cookies or routing overrides on a fill.
@@ -273,14 +217,9 @@ export async function handleComparison(request, url, ctx, bucket, fetchImpl) {
   )
     return response;
   ctx.waitUntil(
-    savePage(
-      bucket,
-      key,
-      response.clone(),
-      canonical,
-      index.revision,
-      expires
-    ).catch(() => undefined)
+    savePage(bucket, key, response.clone(), canonical, version, expires).catch(
+      () => undefined
+    )
   );
   return downstream(response.body, new Headers(h), 'MISS');
 }

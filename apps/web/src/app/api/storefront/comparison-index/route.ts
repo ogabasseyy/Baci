@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { getNextDeploymentId } from '@/config/next-deployment-id';
 import {
   OGABASSEY_DOMAIN,
   OGABASSEY_MERCHANT_ID,
@@ -49,8 +50,17 @@ export async function GET(request: Request) {
     const routes = [...index.productRoutes];
     if (index.brandSlug) routes.push(index.brandSlug);
     if (!routes.length) return unavailable();
+    // A deployment can change route selection without a catalogue mutation.
+    const build = process.env.VERCEL_DEPLOYMENT_ID || getNextDeploymentId();
     return Response.json(
-      { version: 1, category, revision: index.revision, routes, generatedAt },
+      {
+        version: 1,
+        category,
+        revision: index.revision,
+        routes,
+        generatedAt,
+        build,
+      },
       { headers }
     );
   } catch {

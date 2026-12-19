@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { GET } from './route';
 
@@ -21,7 +21,9 @@ const manifest = {
   productRoutes: ['a-vs-b'],
 };
 describe('published comparison index', () => {
+  afterEach(() => vi.unstubAllEnvs());
   beforeEach(() => {
+    vi.stubEnv('VERCEL_DEPLOYMENT_ID', 'dpl_abcdef1234567890');
     vi.resetAllMocks();
     merchant.mockResolvedValue({
       id: OGABASSEY_MERCHANT_ID,
@@ -36,6 +38,7 @@ describe('published comparison index', () => {
     expect(response.headers.get('cache-control')).toContain('no-store');
     expect(await response.json()).toEqual({
       version: 1,
+      build: 'dpl_abcdef1234567890',
       category: 'smartphones',
       revision: '42',
       routes: ['a-vs-b', 'one-vs-two'],

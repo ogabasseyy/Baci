@@ -1,123 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { Miniflare } from 'miniflare';
+import { comparisonFixture } from './comparison-fixture.mjs';
 
-const root = fileURLToPath(new URL('.', import.meta.url));
 const prefix = 'https://ogabassey.com/smartphones/compare/';
 const slug = 'iphone-14-vs-iphone-15';
 const url = prefix + slug;
 const indexKey = 'v1/index/smartphones';
 const bot = { 'user-agent': 'Googlebot/2.1' };
-function fixture(t) {
-  const state = {
-    indexes: 0,
-    pages: 0,
-    revision: '1',
-    bad: '',
-    routes: [slug],
-  };
-  const mf = new Miniflare({
-    compatibilityDate: '2026-07-22',
-    modulesRoot: root,
-    r2Buckets: ['COMPARISONS'],
-    modules: [
-      {
-        type: 'ESModule',
-        path: `${root}fixture.mjs`,
-        contents: `
- import worker from './worker.mjs';
- export default {async fetch(req,env){
- const pending=[];
- const result=await worker.fetch(req,env,{waitUntil(p){pending.push(p)}});
- await Promise.all(pending);
- return result;
- }};
- `,
-      },
-      ...[
-        'worker.mjs',
-        'variant-cache.mjs',
-        'variant-document.mjs',
-        'variant-selection-key.mjs',
-        'constants/feed-selection-policy.mjs',
-        'bot-cache-policy.mjs',
-        'comparison-cache.mjs',
-      ].map((f) => ({ type: 'ESModule', path: root + f })),
-    ],
-    outboundService(req) {
-      const { bad } = state;
-      if (
-        req.url ===
-        'https://ogabassey.com/api/storefront/comparison-index?category=smartphones'
-      ) {
-        state.indexes++;
-        assert.equal(req.headers.get('cookie'), null);
-        if (bad === 'outage') return new Response(null, { status: 503 });
-        return Response.json({
-          version: 1,
-          category: 'smartphones',
-          routes: state.routes,
-          revision: state.revision,
-          generatedAt: Date.now() - (bad === 'stale' ? 300000 : 0),
-        });
-      }
-      state.pages++;
-      state.forwarded = req.headers.get('x-debug');
-      const headers = {
-        'content-type': 'text/html; charset=utf-8',
-        'cdn-cache-control': 'max-age=3600',
-        'cache-control': 'public, max-age=0, must-revalidate',
-        'x-content-type-options': 'nosniff',
-      };
-      if (req.headers.get('user-agent')?.includes('Googlebot')) {
-        headers['cache-control'] =
-          'private, no-store, max-age=0, must-revalidate';
-        headers['cdn-cache-control'] = 'private, no-store';
-        if (bad !== 'unmarked')
-          headers['x-baci-comparison-document'] = 'blocking-v1';
-      }
-      if (bad === 'cookie') headers['set-cookie'] = 'private=test';
-      if (bad === 'private') headers['cache-control'] = 'private, no-store';
-      if (bad === 'vary') headers.vary = 'Cookie';
-      if (bad === 'aged') headers.age = '320';
-      const html =
-        '<html><head><link rel="canonical" href="' +
-        url +
-        (bad === 'canonical' ? '-other' : '') +
-        '">' +
-        (bad === 'noindex' ? '<meta name="robots" content="noindex">' : '') +
-        (bad === 'legacy'
-          ? '<meta name="robots" content="noindex, follow">'
-          : '') +
-        '</head><body>' +
-        (bad === 'shell'
-          ? ''
-          : '<h1 data-cwv-lcp-copy="compare">Compare</h1>') +
-        'price ' +
-        state.pages +
-        (bad === 'error' ? 'NEXT_REDIRECT;' : '') +
-        '</body></html>';
-      return new Response(bad === 'partial' ? html.slice(0, -9) : html, {
-        headers,
-        status: bad === 'status' ? 429 : 200,
-      });
-    },
-  });
-  t.after(() => mf.dispose());
-  const get = async (target = url, headers = {}) => {
-    const r = await mf.dispatchFetch(target, {
-      headers: { accept: 'text/html', ...headers },
-    });
-    return {
-      status: r.status,
-      headers: r.headers,
-      source: r.headers.get('x-baci-compare-cache'),
-      html: await r.text(),
-    };
-  };
-  return { state, get, bucket: () => mf.getR2Bucket('COMPARISONS') };
-}
+const fixture = (t) => comparisonFixture(t, url, slug);
 
 test('a complete shared index rejects long-tail pairs without per-pair fetches or objects', async (t) => {
   const { get, state, bucket } = fixture(t);
@@ -130,7 +20,7 @@ test('a complete shared index rejects long-tail pairs without per-pair fetches o
   assert.equal(state.indexes, 1);
   assert.deepEqual(
     (await (await bucket()).list()).objects.map((o) => o.key),
-    [indexKey]
+    [indexKey, 'v1/publication']
   );
 });
 
@@ -236,4 +126,99 @@ test('approved legacy content retains noindex, follow on a saved page', async (t
   assert.equal(hit.source, 'HIT');
   assert.match(hit.html, /noindex, follow/);
   assert.equal(state.pages, 1);
+});
+
+const laptopUrl =
+  'https://ogabassey.com/laptops/compare/macbook-air-vs-macbook-pro';
+
+async function ageObject(bucket, key, ms) {
+  const saved = await bucket.get(key);
+  const data = await saved.json();
+  await bucket.put(
+    key,
+    JSON.stringify({ ...data, generatedAt: Date.now() - ms })
+  );
+}
+
+test('one published revision check covers other categories without sharing routes or extending the check', async (t) => {
+  const { state, get, bucket } = fixture(t);
+  const r2 = await bucket();
+  await get();
+  await ageObject(r2, indexKey, 130000);
+  await ageObject(r2, 'v1/publication', 130000);
+  state.routes = ['macbook-air-vs-macbook-pro'];
+  await get(laptopUrl);
+  assert.equal((await get()).source, 'HIT');
+  assert.equal((await get(`${prefix}macbook-air-vs-macbook-pro`)).status, 404);
+  assert.equal(state.indexes, 2);
+  await ageObject(r2, 'v1/publication', 130000);
+  state.bad = 'outage';
+  assert.equal((await get(`${prefix}a-vs-b`)).status, 200);
+  assert.equal(state.indexes, 3);
+});
+
+for (const field of ['build', 'revision']) {
+  test(`a changed ${field} refreshes even a recently cached category and page`, async (t) => {
+    const { state, get } = fixture(t);
+    await get();
+    state[field] = field === 'build' ? 'dpl_second1234567890' : '2';
+    await get(laptopUrl);
+    assert.equal((await get()).source, 'MISS');
+    assert.equal(state.indexes, 3);
+  });
+}
+
+test('without a deployment marker only the original category lifetime applies', async (t) => {
+  const { state, get, bucket } = fixture(t);
+  state.build = undefined;
+  await get();
+  await ageObject(await bucket(), indexKey, 130000);
+  await get(laptopUrl);
+  await get();
+  assert.equal(state.indexes, 3);
+});
+
+test('three active categories need a single follow-up origin check with an unchanged publication', async (t) => {
+  const { state, get, bucket } = fixture(t);
+  const categories = ['smartphones', 'laptops', 'gaming-laptops'];
+  const r2 = await bucket();
+  const read = async () => {
+    for (const category of categories) {
+      const response = await get(
+        `https://ogabassey.com/${category}/compare/a-vs-b`
+      );
+      assert.equal(response.status, 404);
+    }
+  };
+  await read();
+  assert.equal(state.indexes, 3);
+  for (const category of categories)
+    await ageObject(r2, `v1/index/${category}`, 130000);
+  await ageObject(r2, 'v1/publication', 130000);
+  await read();
+  assert.equal(state.indexes, 4);
+  await ageObject(r2, indexKey, 1800001);
+  await get(`${prefix}a-vs-b`);
+  assert.equal(state.indexes, 5);
+  assert.equal(state.pages, 0);
+});
+
+test('two simultaneous nonmembers stay at the edge when their publication writes race', {
+  timeout: 5000,
+}, async (t) => {
+  const { state, get } = fixture(t);
+  const both = Promise.withResolvers();
+  state.beforeIndex = () => {
+    if (state.indexes === 2) both.resolve();
+    return both.promise;
+  };
+  const results = await Promise.all([
+    get(`${prefix}a-vs-b`),
+    get(`${prefix}c-vs-d`),
+  ]);
+  assert.deepEqual(
+    results.map((r) => r.source),
+    ['REJECT', 'REJECT']
+  );
+  assert.equal(state.pages, 0);
 });

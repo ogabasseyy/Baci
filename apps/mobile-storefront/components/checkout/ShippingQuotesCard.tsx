@@ -19,6 +19,7 @@ import { trackCheckoutProgress } from '@/services/checkout-progress';
 type ColorsScheme = (typeof Colors)['light'];
 
 interface ShippingQuotesCardProps {
+  analyticsEnabled?: boolean;
   colors: ColorsScheme;
   estimateOverride?: string | null;
   isDark: boolean;
@@ -32,6 +33,7 @@ interface ShippingQuotesCardProps {
 }
 
 export function ShippingQuotesCard({
+  analyticsEnabled = true,
   colors,
   estimateOverride,
   isDark,
@@ -46,7 +48,7 @@ export function ShippingQuotesCard({
   const focused = useIsFocused();
   const previousFee = useRef<number | undefined>(undefined);
   const fee =
-    focused && !isLoadingQuotes
+    analyticsEnabled && focused && !isLoadingQuotes
       ? (
           shippingQuotes.find(
             (q) => String(q.id) === String(selectedQuoteId)

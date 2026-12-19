@@ -256,6 +256,9 @@ it('only measures the visible fee after focus and once per displayed price', () 
   const { rerender } = render(<ShippingQuotesCard {...props} />);
   expect(mockCapture).not.toHaveBeenCalled();
   mockFocused = true;
+  rerender(<ShippingQuotesCard {...props} analyticsEnabled={false} />);
+  expect(screen.getByText('Road')).toBeTruthy();
+  expect(mockCapture).not.toHaveBeenCalled();
   rerender(<ShippingQuotesCard {...props} />);
   rerender(<ShippingQuotesCard {...props} />);
   expect(mockCapture).toHaveBeenCalledTimes(1);

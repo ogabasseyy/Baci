@@ -11,16 +11,17 @@ const mockProgress = jest.fn();
 jest.mock('@/services/analytics-core', () => ({
   trackEvent: (...args: unknown[]) => mockProgress(...args),
 }));
+const mockShipping = jest.fn((_props: unknown) => ({
+  setCommittedAddress: jest.fn(),
+  shipping: true,
+}));
 const mockSetIsContactCollapsed = jest.fn();
 
 jest.mock('@/services/tiktok-checkout-route-tracking', () => ({
   trackCheckoutRouteStarted: () => mockStart(),
 }));
 jest.mock('@/components/checkout/use-checkout-shipping', () => ({
-  useCheckoutShipping: () => ({
-    setCommittedAddress: jest.fn(),
-    shipping: true,
-  }),
+  useCheckoutShipping: (props: unknown) => mockShipping(props),
 }));
 jest.mock('./use-checkout-saved-addresses', () => ({
   useCheckoutSavedAddresses: () => ({
@@ -37,6 +38,15 @@ const baseProps = {
   subtotal: 0,
   user: null,
 };
+
+it('passes the analytics opt-out to shipping', () => {
+  renderHook(() =>
+    useCheckoutAddressState({ ...baseProps, analyticsEnabled: false })
+  );
+  expect(mockShipping).toHaveBeenLastCalledWith(
+    expect.objectContaining({ analyticsEnabled: false })
+  );
+});
 
 it('settles a guest email and reopens contact when it is edited', () => {
   mockSetIsContactCollapsed.mockClear();

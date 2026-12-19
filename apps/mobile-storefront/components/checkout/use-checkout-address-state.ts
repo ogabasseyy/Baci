@@ -131,6 +131,7 @@ export function useCheckoutAddressState({
   });
 
   const shipping = useCheckoutShipping({
+    analyticsEnabled,
     apiBaseUrl: CHECKOUT_API_BASE_URL,
     customer,
     items,

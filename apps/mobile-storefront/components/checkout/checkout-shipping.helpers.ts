@@ -42,6 +42,7 @@ export interface ShippingLocation {
 }
 
 export type FetchQuotesArgs = {
+  analyticsEnabled?: boolean;
   apiUrl: string;
   state: string;
   city: string;
@@ -139,6 +140,7 @@ function filterPickupQuotesByCity(
 }
 
 export const fetchShippingQuotes = async ({
+  analyticsEnabled = true,
   apiUrl,
   state,
   city,
@@ -163,6 +165,7 @@ export const fetchShippingQuotes = async ({
 }: FetchQuotesArgs) => {
   if (!state || !city || items.length === 0) return;
 
+  const trackQuote = analyticsEnabled ? trackCheckoutProgress : undefined;
   const receiverAddress = watchedAddress || `${city}, ${state}`;
   setIsLoadingQuotes(true);
   if (shouldResetSelection) {
@@ -173,7 +176,7 @@ export const fetchShippingQuotes = async ({
 
   try {
     const merchantId = getQuoteMerchantId();
-    trackCheckoutProgress('quote_requested');
+    trackQuote?.('quote_requested');
     const response = await fetch(`${apiUrl}/api/shipping/quotes`, {
       // Mobile checkout always requests fresh POST quotes; the cached GET
       // continuation is not used to restore this checkout's selected quote.
@@ -250,9 +253,7 @@ export const fetchShippingQuotes = async ({
               ...merchantPickupQuotes,
             ]
           : stationPickupQuotes;
-      trackCheckoutProgress(
-        selectableQuotes.length ? 'quote_received' : 'quote_empty'
-      );
+      trackQuote?.(selectableQuotes.length ? 'quote_received' : 'quote_empty');
       const quotedState =
         typeof data.receiverState === 'string' && data.receiverState.trim()
           ? data.receiverState.trim()
@@ -277,7 +278,7 @@ export const fetchShippingQuotes = async ({
         )
       );
     } else {
-      trackCheckoutProgress('quote_failed', { reason: 'http' });
+      trackQuote?.('quote_failed', { reason: 'http' });
       if (!shouldResetSelection) return;
       setShippingQuotes([]);
       setSelectedQuoteId('');
@@ -285,7 +286,7 @@ export const fetchShippingQuotes = async ({
     }
   } catch (_error) {
     if (signal?.aborted) return;
-    trackCheckoutProgress('quote_failed', { reason: 'request' });
+    trackQuote?.('quote_failed', { reason: 'request' });
     if (shouldResetSelection) {
       setShippingQuotes([]);
       setSelectedQuoteId('');

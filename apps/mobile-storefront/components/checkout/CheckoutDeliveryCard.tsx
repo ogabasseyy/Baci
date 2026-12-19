@@ -13,6 +13,7 @@ import { SavedAddressOptions } from './SavedAddressOptions';
 import { CollapsibleCheckoutCard } from './selection/CollapsibleCheckoutCard';
 
 export function CheckoutDeliveryCard({
+  analyticsEnabled = true,
   colors,
   control,
   currentDeliverySummary,
@@ -71,7 +72,8 @@ export function CheckoutDeliveryCard({
           isLoadingSavedAddresses={isLoadingSavedAddresses}
           onOpenNewAddressEditor={onOpenNewAddressEditor}
           onUseSavedAddress={(address, options) => {
-            trackCheckoutProgress('saved_address_selected');
+            if (analyticsEnabled)
+              trackCheckoutProgress('saved_address_selected');
             onUseSavedAddress(address, options);
           }}
           savedAddresses={savedAddresses}
@@ -106,13 +108,14 @@ export function CheckoutDeliveryCard({
                 <AddressAutocomplete
                   label="Street Address"
                   onChangeText={(text) => {
-                    if (text.trim() && !editing.current)
+                    if (analyticsEnabled && text.trim() && !editing.current)
                       trackCheckoutProgress('address_input_started');
                     editing.current = Boolean(text.trim());
                     onAddressTextChanged(text, onChange);
                   }}
                   onSelect={(place) => {
-                    trackCheckoutProgress('place_selected');
+                    if (analyticsEnabled)
+                      trackCheckoutProgress('place_selected');
                     editing.current = false;
                     onAddressSelected(place, onChange);
                   }}

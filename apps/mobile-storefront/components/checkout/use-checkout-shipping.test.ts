@@ -177,6 +177,23 @@ describe('useCheckoutShipping', () => {
     expect(result.current.selectedQuoteId).toBe('');
   });
 
+  it('passes the simulation opt-out to the quote request', async () => {
+    renderHook(() =>
+      useCheckoutShipping(
+        createParams({
+          analyticsEnabled: false,
+          watchedCity: 'Ikeja',
+          watchedState: 'Lagos',
+        })
+      )
+    );
+    await waitFor(() =>
+      expect(mockFetchShippingQuotes).toHaveBeenCalledWith(
+        expect.objectContaining({ analyticsEnabled: false })
+      )
+    );
+  });
+
   it('requests quotes for door delivery once state and city are present', async () => {
     const { rerender } = renderHook(
       (props: ShippingParams) => useCheckoutShipping(props),

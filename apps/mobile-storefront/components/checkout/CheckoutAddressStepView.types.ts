@@ -9,6 +9,7 @@ import type { DeliveryMethod, ShippingQuote } from './types';
 type ColorsScheme = (typeof Colors)['light'];
 
 export interface CheckoutAddressStepViewProps {
+  analyticsEnabled?: boolean;
   accountPassword: string;
   colors: ColorsScheme;
   contactSummary: string;

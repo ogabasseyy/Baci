@@ -164,7 +164,10 @@ export function verifiedBudget(
       const scalar = FAST_CATALOG_AMOUNT.exec(
         operand.slice(prefix?.length ?? 0)
       );
-      if (scalar && !scalar[3]) {
+      // A verified slot has already consumed the full monetary expression.
+      // Reinterpreting a magnitude as a loose number would let an unrelated
+      // product-spec parser overrule the currency and unit we just verified.
+      if (scalar) {
         if ((scalar[2].split('.')[1]?.length ?? 0) > 2) return;
         return { ...limit.price, currency };
       }

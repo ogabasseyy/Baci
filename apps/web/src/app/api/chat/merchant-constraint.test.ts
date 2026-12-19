@@ -64,3 +64,22 @@ it.each([
   expect(matches(parent, { ...attributes, Size: 'S' })).toBe(false);
   expect(matches(parent, { ...attributes, Width: 'Narrow' })).toBe(false);
 });
+
+it.each([
+  ['Color Printer', 'Color', 'Black', 'White'],
+  ['Travel Size Kit', 'Size', 'M', 'L'],
+  ['Storage Box', 'Storage', '32GB', '64GB'],
+])('binds %s as the parent identity before checking a separate %s option', (name, key, value, other) => {
+  const parent = { name, brand: null, category: null };
+  const attrs = { [key]: value };
+  expect(merchantConstraint(name)(parent, attrs)).toBe(true);
+  expect(merchantConstraint(`${name} ${key} ${value}`)(parent, attrs)).toBe(
+    true
+  );
+  expect(merchantConstraint(`${name} ${key} ${other}`)(parent, attrs)).toBe(
+    false
+  );
+  expect(
+    merchantConstraint(`${name} ${key} ${other} ${key} ${value}`)(parent, attrs)
+  ).toBe(false);
+});

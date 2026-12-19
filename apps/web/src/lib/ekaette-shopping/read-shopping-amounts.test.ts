@@ -255,3 +255,21 @@ it.each([
     exclusive,
   });
 });
+
+it.each([
+  4, 5, 8,
+])('lets a verified spending slot own a complete %ik scalar without treating specs as money', async (n) => {
+  const { spendingAnswer } = await import('./read-shopping-amounts');
+  for (const currency of ['NGN', 'GHS']) {
+    for (const prefix of ['', 'under ']) {
+      const operand = `${prefix + n}k`;
+      expect(spendingAnswer(operand, currency)).toEqual({
+        amount: n * 1000,
+        currency,
+        exclusive: !!prefix,
+      });
+      expect(spendingAnswer(`${operand} video`, currency)).toBeUndefined();
+      expect(spendingAnswer(`${operand} 60fps`, currency)).toBeUndefined();
+    }
+  }
+});

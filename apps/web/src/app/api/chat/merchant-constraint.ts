@@ -57,9 +57,18 @@ const canonical = (value: string) =>
 // The remaining operand must still identify its parent product.
 function withoutVerifiedAttributes(
   input: string,
-  attributes: Record<string, string>
+  attributes: Record<string, string>,
+  parent?: string
 ) {
-  let operand = ` ${canonical(input)} `;
+  // Bind the verified title before consuming any axis. Its words may also
+  // be SKU labels. Keep both sides separate so a pair cannot span a title.
+  const original = ` ${canonical(input)} `;
+  const title = parent && canonical(parent);
+  const index = title ? original.indexOf(` ${title} `) : -1;
+  const parts =
+    index >= 0 && title
+      ? [original.slice(0, index + 1), original.slice(index + 1 + title.length)]
+      : [original];
   for (const [axis, value] of Object.entries(attributes)) {
     if (!axis.trim() || !value.trim()) continue;
     const label = canonical(axis);
@@ -68,16 +77,19 @@ function withoutVerifiedAttributes(
     for (const name of aliases) {
       const key = ` ${name} `;
       const pair = `${key}${canonical(value)} `;
-      if (operand.includes(key) && !operand.includes(pair)) return null;
-      operand = operand.replace(pair, ' ');
+      for (const [i, part] of parts.entries()) {
+        const rest = part.replace(pair, ' ');
+        if (rest.includes(key)) return null;
+        parts[i] = rest;
+      }
     }
   }
-  return operand.trim();
+  return parts.join(title ?? '').trim();
 }
 
 // A parent index need not contain its SKUs' attributes. Try a bounded
 // set of parent candidates by peeling off trailing attribute pairs.
-// The search budget stays fixed regardless of the number of axes. Only the full, original operand can validate an offer.
+// Only the original operand can validate an offer.
 export function parentSearchTerms(query: string) {
   const full = catalogSearchTerms(query, true);
   const base = omitPhoneOptions(full).replace(/\s+/gu, ' ').trim();
@@ -131,7 +143,7 @@ export function merchantConstraint(query: string) {
     )
       return false;
     const operand = attributes
-      ? withoutVerifiedAttributes(subject, attributes)
+      ? withoutVerifiedAttributes(subject, attributes, item.name)
       : subject;
     if (!operand) return false;
     // A verified size or colour may leave a trailing preposition. Only

@@ -5,7 +5,7 @@ import { isPhoneOptionOnlyText } from './is-phone-option-only-text';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 
 const REFERENCE =
-  /\b(?:it|them|they|both|each|(?:that|this|which) (?:one|phone)|(?:that|this)(?=\s+(?:(?:(?:currently|still)\s+)?(?:available|in stock)\s+)?(?:in|with)\b)|(?:first|second|former|latter)(?: (?:one|phone|option|model))?)\b/gi;
+  /\b(?:it|them|they|both|each|(?:that|this|which) (?:one|phone)|(?:that|this)(?=$|\s+(?:(?:(?:currently|still)\s+)?(?:available|in stock)\s+)?(?:in|with)\b)|(?:first|second|former|latter)(?: (?:one|phone|option|model))?)\b/gi;
 const BETWEEN =
   /^(?:[\s,/:+–-]*\b(?:a|an|the|apple|and|or|but|in|with|on|is|are|that|must|should|be|has|have|available|come|comes|stock|currently|still|only|please|storage|colou?rs?|condition|capacity|version|option|finish|of|preferably|ideally|(?:i|we)(?:\s+(?:want|need|prefer)|(?:\s+would|['’]d)\s+(?:like|prefer)))\b)*[\s,/:+–-]*$/i;
 const AFTER =

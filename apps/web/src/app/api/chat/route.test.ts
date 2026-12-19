@@ -570,6 +570,49 @@ describe('POST /api/chat', () => {
           expect.any(AbortSignal)
         );
         expect(handleSearchProducts).not.toHaveBeenCalled();
+
+        const card = {
+          role: 'assistant',
+          content: appendStorefrontChatCardContext('Your selection', [
+            [{ id, name }],
+          ]),
+        };
+        for (const question of [
+          'Is this available?',
+          'Is it available under USD 500?',
+          'Is that available under USD 500?',
+        ]) {
+          vi.mocked(fetch).mockResolvedValueOnce(
+            Response.json({ action: 'stock', priority: null, subject: null })
+          );
+          vi.mocked(handleGetProductDetails)
+            .mockClear()
+            .mockResolvedValueOnce(null);
+          vi.mocked(handleSearchProducts).mockClear();
+          const original = { role: 'user', content: question };
+          const first = await POST(makeRequest({ messages: [card, original] }));
+          if (question.includes('USD')) {
+            const token = first.headers.get('x-baci-shopping-state');
+            expect(token).toMatch(/^ek1/);
+            const answer = makeRequest({
+              messages: [
+                original,
+                { role: 'assistant', content: await first.text() },
+                { role: 'user', content: '₦400,000' },
+              ],
+            });
+            answer.headers.set('x-baci-shopping-state', String(token));
+            await POST(answer);
+          }
+          expect
+            .soft(handleGetProductDetails, question)
+            .toHaveBeenCalledWith(
+              { productId: id },
+              expect.objectContaining({ merchantId: mockTenant.merchantId }),
+              expect.any(AbortSignal)
+            );
+          expect.soft(handleSearchProducts, question).not.toHaveBeenCalled();
+        }
       }
       if (name === 'MacBook Air M2') {
         vi.mocked(fetch).mockResolvedValueOnce(

@@ -352,6 +352,95 @@ it('records an unresolved currency question and accepts its next numeric answer'
     exclusive: false,
   });
 });
+it.each([
+  ['How much is the iPhone 15 under USD 500?', null, 'iphone 15', 256, 'blue'],
+  [
+    'How much is the second one under USD 500?',
+    'second',
+    'iphone 15',
+    128,
+    'red',
+  ],
+  [
+    'How much is the first one in black under USD 500?',
+    'first',
+    'iphone 15',
+    128,
+    'black',
+  ],
+] as const)('resolves the configured selection before a currency correction for %s', async (question, subject, model, size, color) => {
+  const { shoppingProvider } = await import('./shopping-provider');
+  const { shoppingCheckpoint, hasPendingReceipt } = await import(
+    './shopping-checkpoint'
+  );
+  mock.plan.mockResolvedValueOnce({
+    intent: 'clarify',
+    targets: [],
+    priority: null,
+    budget: null,
+    needsBudget: true,
+    missingDecisionInput: 'budget',
+  });
+  const before = {
+    ...prior,
+    targets: [
+      { ...target, model: subject === 'first' ? 'iphone 15' : 'iphone 12' },
+      {
+        ...target,
+        model: subject === 'second' ? 'iphone 15' : 'iphone 13',
+        colors: ['red'],
+      },
+    ],
+    coaching: { requirements: { storage: [256], colors: ['blue'] } },
+    budget: { currency: 'NGN', amount: 300000, exclusive: false },
+  };
+  const first = await shoppingProvider.run(() => {
+    shoppingProvider.setAdvice({ action: 'price', subject, priority: null });
+    return orchestrateShoppingTurn({ ...request(question), prior: before });
+  });
+  expect(first?.state?.budget).toBeNull();
+  expect(first?.checkpoint).toBeDefined();
+  if (!first?.checkpoint) throw Error('No budget question');
+  const state = await shoppingCheckpoint(options().tenant.merchantId).read(
+    first.checkpoint,
+    first.reply.text
+  );
+  expect(hasPendingReceipt(state)).toBe(true);
+  mock.plan.mockResolvedValueOnce({
+    intent: 'clarify',
+    targets: [],
+    priority: 'battery',
+    continuesDecision: true,
+    budget: null,
+    missingDecisionInput: 'candidates',
+  });
+  const next = await orchestrateShoppingTurn({
+    ...options(),
+    checkpoint: first.checkpoint,
+    messages: [
+      { role: 'assistant', content: first.reply.text },
+      user('500000'),
+    ],
+  });
+  expect(next?.state?.targets).toContainEqual(
+    expect.objectContaining({ model, storage: [size], colors: [color] })
+  );
+  expect(mock.snapshot).toHaveBeenCalled();
+  expect(mock.plan).toHaveBeenCalledTimes(1);
+  const savedSelection = next?.state?.targets.find((t) => t.model === model);
+  if (subject) {
+    expect(next?.state?.budget).toBeNull();
+    expect(
+      next?.state?.targets.find((t) => t.model !== model)?.budget?.amount
+    ).toBe(300000);
+    expect(next?.state?.focusedIndex).toBe(subject === 'second' ? 1 : 0);
+  }
+  expect(subject ? savedSelection?.budget : next?.state?.budget).toEqual({
+    currency: 'NGN',
+    amount: 500000,
+    exclusive: false,
+  });
+});
 it('asks about an unverifiable requirement without guessing a new spending limit', async () => {
   mock.plan.mockResolvedValueOnce({
     intent: 'clarify',

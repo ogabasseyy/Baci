@@ -2,6 +2,7 @@ import { advanceCoaching } from './advance-coaching';
 import { executeShoppingAction } from './execute-shopping-action';
 import { decisionCriteria } from './resolve-shopping-action';
 import { decisionEvidence, shoppingBrief } from './shopping-evidence';
+import { suspendShoppingLookup } from './suspend-shopping-lookup';
 import 'server-only';
 import { getSantaHolidayState } from '@baci/shared/lib/santa-holiday';
 import { isStorefrontShoppingAcknowledgement } from '@baci/shared/storefront';
@@ -104,11 +105,21 @@ export async function orchestrateShoppingTurn(input: {
   ) {
     const amount = spendingAnswer(last.content, tenant.currencyCode);
     if (amount) {
-      if (saved.coaching.pendingLookup && saved.targets.length === 1) {
+      if (
+        saved.coaching.pendingLookup &&
+        saved.targets[saved.focusedIndex ?? 0]
+      ) {
         const priority = saved.coaching.pendingLookup;
+        const index = saved.focusedIndex ?? 0;
+        const comparison = saved.targets.length > 1;
         const resolved: ShoppingState = {
           ...saved,
-          budget: amount,
+          targets: comparison
+            ? saved.targets.map((item, i) =>
+                i === index ? { ...item, budget: amount } : item
+              )
+            : saved.targets,
+          budget: comparison ? null : amount,
           coaching: undefined,
         };
         input.onDecision?.('recheck');
@@ -121,7 +132,7 @@ export async function orchestrateShoppingTurn(input: {
           plan: {
             intent: 'recheck',
             readAnchor: 'saved',
-            selectionIndex: 0,
+            selectionIndex: index,
             priority,
             targets: [],
             budget: null,
@@ -130,7 +141,7 @@ export async function orchestrateShoppingTurn(input: {
         if (signal.aborted) return null;
         const state: ShoppingState = {
           ...(checked?.state ?? resolved),
-          budget: amount,
+          budget: resolved.budget,
           journey: resolved.journey,
         };
         return {
@@ -275,23 +286,13 @@ export async function orchestrateShoppingTurn(input: {
           shoppingProvider.advice(),
           prior
         );
-        if (
-          brief.models.length === 1 &&
-          !brief.requiresOptionClarification &&
-          (brief.action === 'price' ||
-            brief.action === 'lookup' ||
-            brief.action === 'stock')
-        ) {
-          state.targets = [{ model: brief.models[0], ...brief.options }];
-          state.coaching.pendingLookup =
-            brief.action === 'stock' ? 'stock' : 'price';
-          delete state.displayed;
-          delete state.productIds;
-          delete state.selectedSkus;
-          delete state.suggestion;
-          delete state.focusedIndex;
-          delete state.lowerStartingPriceIndex;
-        }
+        suspendShoppingLookup(
+          state,
+          brief,
+          prior,
+          last.content,
+          tenant.currencyCode
+        );
       }
       const text = replacingLimit
         ? budgetClarification(tenant.currencyCode)

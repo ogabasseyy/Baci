@@ -11,7 +11,10 @@ type Brief = ReturnType<typeof shoppingBrief>;
 
 // Build the complete candidate set from Baci's frame. Never merge a
 // provider's proposed edits, monetary values or product IDs into memory.
-function candidates(brief: Brief, prior?: ShoppingState): Target[] {
+export function recoveryCandidates(
+  brief: Brief,
+  prior?: ShoppingState
+): Target[] {
   if (brief.models.length) {
     const named: Target[] = brief.models.map((model, i) => ({
       anchor: 'named',
@@ -113,7 +116,7 @@ export function bindRecoveryDecision(
       !!brief.subject ||
       (proposal.continuesDecision !== false &&
         (proposal.continuesDecision === true || !!slot)));
-  const targets = candidates(
+  const targets = recoveryCandidates(
     brief,
     continuing && (!previousCategory || previousCategory === 'phones')
       ? prior

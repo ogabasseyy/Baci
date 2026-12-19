@@ -87,8 +87,28 @@ export function shoppingCheckpoint(
 export function turnReceipt(merchantId: string, purpose: 'service' | 'lookup') {
   const key = (token: string) =>
     `ekaette:turn:v1:${purpose}:${merchantId}:${token}`;
+  async function read(token: string | null, notice: string) {
+    if (!token || !checkpointSchema.safeParse(token).success) return;
+    try {
+      const redis = getRedis();
+      if (!redis) return;
+      const data = await withTimeout(
+        redis.get(key(token)),
+        450,
+        'Service receipt unavailable'
+      );
+      return z
+        .strictObject({
+          completed: z.literal(receipt(notice)),
+          productId: z.guid().optional(),
+        })
+        .safeParse(data).data;
+    } catch {
+      return;
+    }
+  }
   return {
-    async issue(notice: string) {
+    async issue(notice: string, productId?: string) {
       try {
         const redis = getRedis();
         if (!redis) return;
@@ -96,7 +116,7 @@ export function turnReceipt(merchantId: string, purpose: 'service' | 'lookup') {
         const saved = await withTimeout(
           redis.set(
             key(token),
-            { completed: receipt(notice) },
+            { completed: receipt(notice), ...(productId ? { productId } : {}) },
             { nx: true, ex: 1800 }
           ),
           450,
@@ -107,22 +127,9 @@ export function turnReceipt(merchantId: string, purpose: 'service' | 'lookup') {
         return;
       }
     },
+    read,
     async verifies(token: string | null, notice: string) {
-      if (!token || !checkpointSchema.safeParse(token).success) return false;
-      try {
-        const redis = getRedis();
-        if (!redis) return false;
-        const data = await withTimeout(
-          redis.get(key(token)),
-          450,
-          'Service receipt unavailable'
-        );
-        return z
-          .strictObject({ completed: z.literal(receipt(notice)) })
-          .safeParse(data).success;
-      } catch {
-        return false;
-      }
+      return !!(await read(token, notice));
     },
   };
 }

@@ -331,7 +331,11 @@ async function respondToTurn(req: Request) {
           brief.action === 'price' ||
           brief.action === 'stock' ||
           !!merchantLookupSubject(latest.content, tenant.currencyCode))
-          ? await lookup.issue(latest.content, prompt)
+          ? await lookup.issue(
+              latest.content,
+              prompt,
+              previous?.role === 'assistant' ? previous.content : undefined
+            )
           : undefined;
       return withChatTenantHeader(
         await negotiateChatAgentUiResponse(

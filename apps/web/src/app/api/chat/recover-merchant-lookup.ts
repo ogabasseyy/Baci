@@ -21,6 +21,18 @@ import { isChoiceReference } from './get-phone-option-attachment';
 import { parsePhoneOptions } from './ogabassey-phone-options';
 import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context';
 
+function lookupIdentity(text: string, currency: string, previous?: string) {
+  const query =
+    merchantLookupSubject(text, currency) ?? catalogSearchTerms(text);
+  const reference = !!query && isChoiceReference(query);
+  const cards =
+    reference && previous ? readOgabasseyChatCardContext(previous) : null;
+  const selected =
+    cards?.focus ?? (cards?.cards.length === 1 ? cards.cards[0] : undefined);
+  const productId = z.guid().safeParse(selected?.id).data;
+  return { query, reference, productId };
+}
+
 // A general merchant has no closed vocabulary of product names. Resolve
 // the subject inside the merchant catalogue and render verified rows
 // directly. No search phrase or unknown identifier goes to a planner.
@@ -29,7 +41,8 @@ export async function recoverMerchantLookup(
   tenant: AgenticChatTenant,
   text: string,
   brief: ReturnType<typeof shoppingBrief>,
-  previous?: string
+  previous?: string,
+  boundProductId?: string
 ) {
   // Keep the entire product phrase local. Resolve modifiers on either
   // side of an availability predicate using the same connector as cards.
@@ -48,15 +61,12 @@ export async function recoverMerchantLookup(
           )
         )
       : brief.options;
-  const query =
-    merchantLookupSubject(text, tenant.currencyCode) ??
-    catalogSearchTerms(text);
-  const reference = !!query && isChoiceReference(query);
-  const cards =
-    reference && previous ? readOgabasseyChatCardContext(previous) : null;
-  const selected =
-    cards?.focus ?? (cards?.cards.length === 1 ? cards.cards[0] : undefined);
-  const productId = z.guid().safeParse(selected?.id).data;
+  const {
+    query,
+    reference,
+    productId: displayed,
+  } = lookupIdentity(text, tenant.currencyCode, previous);
+  const productId = boundProductId ?? displayed;
   if (
     !query ||
     (reference && !productId) ||
@@ -121,8 +131,11 @@ export function pendingMerchantLookup(tenant: AgenticChatTenant) {
   const identity = (text: string, prompt: string) =>
     JSON.stringify([tenant.currencyCode, text, prompt]);
   return {
-    issue: (text: string, prompt: string) =>
-      receipt.issue(identity(text, prompt)),
+    issue: (text: string, prompt: string, previous?: string) =>
+      receipt.issue(
+        identity(text, prompt),
+        lookupIdentity(text, tenant.currencyCode, previous).productId
+      ),
     async resume(request: Request, history: readonly OgabasseyChatTurn[]) {
       const token = request.headers.get('x-baci-shopping-state');
       const [original, prompt, answer] = history.slice(-3);
@@ -134,20 +147,25 @@ export function pendingMerchantLookup(tenant: AgenticChatTenant) {
       )
         return;
       const budget = spendingAnswer(answer.content, tenant.currencyCode);
-      if (
-        !budget ||
-        !(await receipt.verifies(
-          token,
-          identity(original.content, prompt.content)
-        ))
-      )
-        return;
+      if (!budget) return;
+      const saved = await receipt.read(
+        token,
+        identity(original.content, prompt.content)
+      );
+      if (!saved) return;
       const brief = shoppingBrief(original.content, tenant.currencyCode);
-      return recoverMerchantLookup(request, tenant, original.content, {
-        ...brief,
-        budget,
-        requiresBudgetClarification: undefined,
-      });
+      return recoverMerchantLookup(
+        request,
+        tenant,
+        original.content,
+        {
+          ...brief,
+          budget,
+          requiresBudgetClarification: undefined,
+        },
+        undefined,
+        saved.productId
+      );
     },
   };
 }

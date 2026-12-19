@@ -78,6 +78,9 @@ export async function sendPushNotificationChunks(
 
   if (validMessages.length === 0) {
     // Locally rejected tokens never reached the provider: definitive.
+    if (options?.requireDefinitiveTickets) {
+      await options.onDeliveryRejected?.();
+    }
     return {
       deliveryUncertain: false,
       syntheticTicketIndexes: new Set<number>(),

@@ -1431,6 +1431,26 @@ describe('POST /api/chat', () => {
       expect(generateText).not.toHaveBeenCalled();
       if (!configured) expect(fetch).not.toHaveBeenCalled();
 
+      // The same reference must also succeed when its SKU is still available.
+      vi.mocked(handleGetProductDetails).mockResolvedValueOnce(product);
+      catalogRpc.mockResolvedValueOnce({
+        count: 2,
+        data: [first, quoted],
+        error: null,
+      });
+      const available = await POST(
+        makeRequest({
+          messages: [
+            original,
+            { role: 'assistant', content: previous },
+            { role: 'user', content: 'Is it still in stock?' },
+          ],
+        })
+      );
+      const confirmed = await available.text();
+      expect(confirmed).toMatch(/47,?000/);
+      expect(confirmed).not.toMatch(/33,?000/);
+
       // A deliberate size change keeps the quoted width. A cheaper
       // sibling with a different width is not an equivalent option.
       vi.mocked(handleGetProductDetails).mockResolvedValueOnce(product);

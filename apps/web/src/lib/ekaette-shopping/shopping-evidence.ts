@@ -3,8 +3,10 @@ import {
   hasAccessorySignal,
   resolveCatalogCategory,
 } from '@/app/api/chat/fast-catalog-language';
+import { fillMissingOptions } from '@/app/api/chat/fill-ogabassey-phone-options';
 import { getOgabasseyComparisonOptions } from '@/app/api/chat/get-ogabassey-comparison-options';
 import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
+import { getPhoneLookupSubject } from '@/app/api/chat/get-phone-lookup-subject';
 import {
   COMPARISON_REQUEST,
   getReferencedPhoneComparisonClauses,
@@ -12,6 +14,7 @@ import {
 import { hasNegatedPhoneSelection } from '@/app/api/chat/has-negated-phone-selection';
 import { hasUnsupportedPhoneSelection } from '@/app/api/chat/has-unsupported-phone-selection';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
+import { merchantRefinements } from '@/app/api/chat/merchant-constraint';
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
 import { readPhoneStorageBounds } from '@/app/api/chat/read-phone-storage-bounds';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
@@ -51,7 +54,13 @@ function collectEvidence(
       ? getReferencedPhoneComparisonClauses(text)
       : undefined;
   const namedClause = references?.[1].replace(COMPARISON_REQUEST, ' ') ?? text;
-  const { input, spans: detected, overflow } = ownedProducts(namedClause);
+  const lookup = action ? action === 'price' || action === 'stock' : undefined;
+  const {
+    input,
+    spans: detected,
+    overflow,
+    unboundModel,
+  } = ownedProducts(namedClause, lookup);
   // A compatible device is a constraint on an accessory, never the item
   // being offered. The catalogue connector owns category resolution.
   const category =
@@ -84,7 +93,7 @@ function collectEvidence(
   });
   const saved = !!(prior?.targets.length || prior?.displayed?.length);
   const unresolved =
-    ((spans.length > 0 || saved) &&
+    ((spans.length > 0 || unboundModel || saved) &&
       hasUnsupportedPhoneSelection(
         text,
         getOgabasseyPhoneSpecTopic(text) ?? undefined,
@@ -105,7 +114,19 @@ function collectEvidence(
           return values && { model, ...values };
         })
       : undefined;
-  const attached = parsePhoneOptions(input, true);
+  const subject =
+    spans.length === 1 && lookup !== false
+      ? getPhoneLookupSubject(input)
+      : null;
+  const tail = subject && input.slice(subject.requestEnd).trim();
+  const base = parsePhoneOptions(input, true);
+  // Apply verified refinements before either catalogue path selects a
+  // variant. Unknown merchant attributes are never projected onto a phone.
+  const supplemental = tail ? merchantRefinements(tail, currency, true) : null;
+  const attached =
+    supplemental && !supplemental.matchesAttributes
+      ? fillMissingOptions(supplemental.options, base)
+      : base;
   // The active decision can own a connector-recognized correction before
   // the shopper picks a model. Do not claim arbitrary free-standing names.
   const correction =
@@ -115,7 +136,7 @@ function collectEvidence(
   const options =
     unresolved || selections
       ? emptyOptions()
-      : spans.length || saved || correction
+      : spans.length || unboundModel || saved || correction
         ? validatedOptions(attached)
         : categoryOptions(input);
   const referenced =

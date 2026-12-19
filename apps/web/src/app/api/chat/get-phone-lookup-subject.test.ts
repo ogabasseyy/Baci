@@ -2,6 +2,9 @@ import { expect, it } from 'vitest';
 import { getPhoneLookupSubject } from './get-phone-lookup-subject';
 
 it.each([
+  ['Is it still in stock?', 'availability', 'it'],
+  ['Is my laptop currently available?', 'availability', 'my laptop'],
+  ['Is the second one still sold out?', 'availability', 'the second one'],
   ['How much does the yellow 128GB cost?', 'price', 'the yellow 128GB'],
   ['What is the price of the 128GB yellow?', 'price', 'the 128GB yellow?'],
   [

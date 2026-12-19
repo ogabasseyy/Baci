@@ -4,7 +4,7 @@ import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 const PRICE_SUBJECT =
   /^(?:please\s+)?(?:how\s+much\s+(?:(?:is|are|was|were)\s+|does\s+)|(?:(?:what(?:['’]s|\s+is)\s+)?(?:the\s+)?)?(?:price|cost)\s+(?:of|for)\s+)(.+)$/di;
 const AVAILABILITY_SUBJECT =
-  /^(?:please\s+)?(?:(?:is|are|was|were)\s+(.+?)\s+(?:available|in stock|sold out)\b|(?:do you (?:have|carry|sell|stock)|can i (?:get|buy))\s+(.+))/di;
+  /^(?:please\s+)?(?:(?:is|are|was|were)\s+(.+?)\s+(?:(?:still|currently)\s+)?(?:available|in stock|sold out)\b|(?:do you (?:have|carry|sell|stock)|can i (?:get|buy))\s+(.+))/di;
 const DIRECT_SHOPPING_SUBJECT =
   /^(?:please\s+)?(?:show(?:\s+me)?|find\s+me|(?:i(?:'m| am)\s+)?looking\s+for)\s+(.+)/di;
 const POSTFIX_DETAIL_SUBJECT =

@@ -152,15 +152,13 @@ export async function recoverMerchantLookup(
     resolveMerchantOffers(
       matched,
       (item) => {
-        const requirements = brief.models.length
+        const base = brief.models.length
           ? brief.options
           : fillMissingOptions(
-              suffix,
-              fillMissingOptions(
-                brief.options,
-                merchantOptions(subject?.value ?? query, item)
-              )
+              brief.options,
+              merchantOptions(subject?.value ?? query, item)
             );
+        const requirements = fillMissingOptions(suffix, base);
         return {
           models: brief.models,
           variantId,

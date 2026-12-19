@@ -1,0 +1,51 @@
+import { expect, it } from 'vitest';
+import { merchantOffer } from './merchant-offer';
+
+const item = {
+  id: crypto.randomUUID(),
+  name: 'Cotton shirt',
+  status: 'active',
+  stock: 4,
+  price: 1000,
+  brand: null,
+  category: 'Clothing',
+  description: null,
+  image_url: null,
+  manage_stock: true,
+};
+it('can only quote the selected merchant SKU while it remains sellable', () => {
+  const sku = {
+    id: crypto.randomUUID(),
+    product_id: item.id,
+    attributes: { Size: 'M' },
+    stock_quantity: 1,
+    price_override: 1800,
+  };
+  const cheaper = {
+    ...sku,
+    id: crypto.randomUUID(),
+    attributes: { Size: 'S' },
+    price_override: 1100,
+  };
+  const parent = { ...item, has_variants: true };
+  expect(
+    merchantOffer(parent, [cheaper, sku], { variantId: sku.id })
+  ).toMatchObject({ price: 1800, variant_id: sku.id });
+  expect(
+    merchantOffer(parent, [cheaper, { ...sku, stock_quantity: 0 }], {
+      variantId: sku.id,
+    })
+  ).toBeUndefined();
+  expect(
+    merchantOffer(parent, [cheaper], { variantId: sku.id })
+  ).toBeUndefined();
+});
+it('keeps simple listing minimum quantities and custom option constraints separate', () => {
+  expect(merchantOffer(item, [], {})).toBe(item);
+  expect(
+    merchantOffer({ ...item, minimum_order_quantity: 5 }, [], {})
+  ).toBeUndefined();
+  expect(
+    merchantOffer(item, [], { matchesAttributes: () => true })
+  ).toBeUndefined();
+});

@@ -4,7 +4,10 @@ import {
   hasCatalogProductCue,
   resolveCatalogCategory,
 } from '@/app/api/chat/fast-catalog-language';
-import { merchantLookupSubject } from '@/app/api/chat/get-phone-lookup-subject';
+import {
+  getPhoneLookupSubject,
+  merchantLookupSubject,
+} from '@/app/api/chat/get-phone-lookup-subject';
 import { COMPARISON_REQUEST } from '@/app/api/chat/get-referenced-phone-comparison-clauses';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
@@ -79,8 +82,17 @@ function productSpans(text: string) {
   }
   return { input, spans: result, overflow: detected.length > 2 };
 }
-export function ownedProducts(text: string) {
+export function ownedProducts(text: string, lookup?: boolean) {
   const { input, spans, overflow } = productSpans(text);
+  // The device connector may consume an identifier only when it accounts
+  // for the complete item being priced. Leave other names to the merchant,
+  // including parts and services whose titles contain a compatible model.
+  const subject = getPhoneLookupSubject(input);
+  if (spans.length === 1 && (lookup ?? !!subject)) {
+    const operand = subject?.value ?? input;
+    if (!isCatalogueSelection(operand, true))
+      return { input, spans: [], overflow, unboundModel: true };
+  }
   // Independent statements do not qualify one another. In a mixed
   // turn only a complete catalogue operand can own an identifier.
   const statements = [

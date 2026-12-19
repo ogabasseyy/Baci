@@ -1,3 +1,4 @@
+import { isCatalogueSelection } from '@/lib/ekaette-shopping/catalogue-operands';
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import { catalogSearchTerms } from './fast-catalog-intent';
 import {
@@ -93,8 +94,11 @@ export function parentSearchTerms(query: string) {
 export function merchantConstraint(query: string) {
   // Compatibility with a device is not evidence of being the device.
   // Use the same catalogue classification for the request and its offers.
+  // A model used in the name of a different article only constrains
+  // compatibility. The full article still has to match the offer below.
   const device = hasCatalogProductCue(query) && !hasAccessorySignal(query);
   const models = matchOgabasseyPhoneModels(query).map((m) => m.model);
+  const compoundTitle = models.length > 0 && !isCatalogueSelection(query, true);
   // A colour or capacity may belong to a child SKU, not its parent.
   // Keep a literal name as an alternative for brands containing option
   // words. The remaining constraints must be satisfied by the same offer.
@@ -112,7 +116,11 @@ export function merchantConstraint(query: string) {
     attributes?: Record<string, string>
   ) => {
     const offered = listingFamily(item);
-    if (device && (offered === 'accessories' || offered === 'earbuds'))
+    if (
+      device &&
+      (offered === 'accessories' || offered === 'earbuds') &&
+      !(compoundTitle && catalogMatchesModel(item.name, query, item.brand))
+    )
       return false;
     const operand = attributes
       ? withoutVerifiedAttributes(subject, attributes)

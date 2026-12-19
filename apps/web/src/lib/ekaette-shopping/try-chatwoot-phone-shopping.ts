@@ -106,7 +106,15 @@ export async function tryChatwootPhoneShopping(input: {
     return fallback();
   }
   if (!turn) return signal.aborted ? fallback() : null;
-  if (turn.reply.unavailable) return { ok: false, reason: 'unavailable' };
+  if (turn.reply.unavailable) {
+    if (!turn.state || !turn.checkpoint)
+      return { ok: false, reason: 'unavailable' };
+    return {
+      ok: true,
+      reply: { reply: '', needsHuman: true, confidence: 1 },
+      shoppingState: { ...turn.state, checkpoint: turn.checkpoint },
+    };
+  }
   if (turn.reply.catalogChecked === false) {
     const failure = fallback();
     return failure

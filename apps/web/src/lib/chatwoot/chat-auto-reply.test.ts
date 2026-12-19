@@ -295,3 +295,19 @@ describe('recordMerchantTakeover', () => {
     expect(mocks.labels).not.toHaveBeenCalled();
   });
 });
+it('retains the server checkpoint on the existing staff handover acknowledgement', async () => {
+  const shoppingState = {
+    version: 1,
+    targets: [],
+    budget: { amount: 300000, currency: 'NGN', exclusive: false },
+    checkpoint: 'ek1.00000000-0000-4000-8000-000000000001',
+  };
+  mocks.generate.mockResolvedValueOnce({
+    ...draft({ needsHuman: true, reply: '' }),
+    shoppingState,
+  });
+  expect(await runChatAutoReply(binding, event())).toBe('handed_over');
+  expect(mocks.post.mock.calls[0][1].contentAttributes).toEqual({
+    ekaette_shopping_state: shoppingState,
+  });
+});

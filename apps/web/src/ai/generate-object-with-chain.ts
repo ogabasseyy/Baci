@@ -55,6 +55,7 @@ export interface GenerateObjectWithChainOptions<T> {
   /** Defaults to the platform text chain; pass the vision chain for image input. */
   chain?: TextProvider[];
   system?: string;
+  systemForProvider?: (providerName: string) => string;
   prompt?: string;
   /** Scope the data disclosed to each provider independently. */
   schemaForProvider?: (providerName: string) => Schema<unknown> | undefined;
@@ -86,7 +87,7 @@ export interface GenerateObjectWithChainOptions<T> {
    * chain's missing-`content` lesson). Return an error string to reject the
    * attempt and fall through; return null to accept.
    */
-  validate?: (parsed: T, raw: unknown) => string | null;
+  validate?: (parsed: T, raw: unknown, providerName: string) => string | null;
   onProviderAttempt?: (providerName: string) => void;
   onUsage?: (providerName: string, usage: ChainTokenUsage) => void;
   onProviderError?: (
@@ -170,7 +171,8 @@ export async function generateObjectWithChain<T>(
           generateText({
             model: provider.model,
             output: Output.json(),
-            system: options.system,
+            system:
+              options.systemForProvider?.(provider.name) ?? options.system,
             ...(options.messages
               ? { messages: options.messages }
               : {
@@ -201,7 +203,7 @@ export async function generateObjectWithChain<T>(
         const nativeSchema = options.schemaForProvider?.(provider.name);
         const request = {
           model: provider.model,
-          system: options.system,
+          system: options.systemForProvider?.(provider.name) ?? options.system,
           ...(options.messages
             ? { messages: options.messages }
             : {
@@ -245,7 +247,8 @@ export async function generateObjectWithChain<T>(
         );
       }
 
-      const semanticError = options.validate?.(parsed.data, raw) ?? null;
+      const semanticError =
+        options.validate?.(parsed.data, raw, provider.name) ?? null;
       if (semanticError) {
         throw new Error(`response JSON rejected: ${semanticError}`);
       }

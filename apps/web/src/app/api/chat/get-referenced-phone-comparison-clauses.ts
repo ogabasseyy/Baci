@@ -1,6 +1,6 @@
 const COMPARISON_REFERENCE =
   /\b(?:(than|to|with|vs\.?|versus|over|against)\s+(?:it|that|this|the first|the second|former|latter)|(?:it|that|this|the first|the second|former|latter)(?:\s+one)?\s+(?:compare\s+)?(?:than|to|with|vs\.?|versus|over|against))\b/i;
-const COMPARISON_REQUEST =
+export const COMPARISON_REQUEST =
   /\b(?:compare|comparison|versus|vs|better|cheaper|difference|between|over|against)\b/i;
 
 export function getReferencedPhoneComparisonClauses(

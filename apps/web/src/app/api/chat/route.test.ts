@@ -323,6 +323,7 @@ describe('POST /api/chat', () => {
   });
   it.each([
     'My card was charged twice',
+    'My card was charged twice for an iPhone 13',
     'What is my wallet balance?',
     'What are your opening hours?',
     'Where is my order?',

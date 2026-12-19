@@ -298,3 +298,32 @@ it('retains a confirmed coaching limit for newly named candidates until explicit
   expect(resolve(false)?.plan.budget).toEqual(budget);
   expect(resolve(true)?.plan.budget).toBeNull();
 });
+it('requires new evidence before changing a confirmed condition for a continuing decision', () => {
+  const state: ShoppingState = {
+    version: 1,
+    targets: [],
+    budget: null,
+    coaching: { priority: 'battery', requirements: { conditions: ['used'] } },
+  };
+  const action = {
+    ...lookup,
+    intent: 'recommend',
+    continuesDecision: true,
+    targets: prior.targets.map((t) => ({
+      ...t,
+      anchor: 'named',
+      conditions: ['new'],
+    })),
+  };
+  expect(
+    resolveShoppingAction(action, 'iPhone 12 or iPhone 13?', 'NGN', state)
+  ).toBeNull();
+  expect(
+    resolveShoppingAction(
+      action,
+      'New iPhone 12 or new iPhone 13?',
+      'NGN',
+      state
+    )?.query[0].conditions
+  ).toEqual(['new']);
+});

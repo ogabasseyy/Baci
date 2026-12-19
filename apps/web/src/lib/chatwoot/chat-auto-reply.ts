@@ -1,4 +1,5 @@
 import { PRODUCT_CARD_READ_BUDGET_MS } from '@/config/product-card-read-budget';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import 'server-only';
 
 import { generateChatAutoReply } from '@/ai/chat-auto-reply';
@@ -60,14 +61,16 @@ function needsHandover(draft: ChatAutoReply): string | null {
 function handOver(
   binding: ChatAutoReplyBinding,
   event: ChatWebhookMessageCreated,
-  reason: string
+  reason: string,
+  shoppingState?: ShoppingState
 ): Promise<ChatAutoReplyOutcome> {
   return transferToStaff(
     binding,
     event.conversation.id,
     reason,
     `chat-handover-${event.account.id}-${event.id}`,
-    event.sender?.name
+    event.sender?.name,
+    shoppingState
   );
 }
 
@@ -178,7 +181,7 @@ export async function runChatAutoReply(
   if (!result.ok || (result.cards?.length && !result.storeSlug))
     return handOver(binding, event, 'the assistant was unavailable');
   const reason = needsHandover(result.reply);
-  if (reason) return handOver(binding, event, reason);
+  if (reason) return handOver(binding, event, reason, result.shoppingState);
   const partialCards = cards.length < (result.cards?.length ?? 0);
   if (
     (partialCards &&

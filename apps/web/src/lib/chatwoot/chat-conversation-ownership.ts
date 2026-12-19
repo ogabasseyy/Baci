@@ -1,3 +1,4 @@
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import 'server-only';
 import type { ChatAutoReplyOutcome } from './chat-auto-reply';
 import {
@@ -55,7 +56,8 @@ async function transferToStaff(
   conversationId: number,
   reason: string,
   eventKey: string,
-  name?: string | null
+  name?: string | null,
+  shoppingState?: ShoppingState
 ): Promise<ChatAutoReplyOutcome> {
   if (!(await isStillPending(binding, conversationId))) return 'skipped';
   // Only acknowledge a transfer after Chatwoot accepts the status change.
@@ -75,6 +77,9 @@ async function transferToStaff(
   await postAssistantMessage(binding, {
     conversationId,
     content: HANDOVER_MESSAGE,
+    ...(shoppingState?.checkpoint
+      ? { contentAttributes: { ekaette_shopping_state: shoppingState } }
+      : {}),
   });
   await postAssistantMessage(binding, {
     conversationId,

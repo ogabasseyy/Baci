@@ -329,3 +329,29 @@ it('preserves the initiating prompt for the shared privacy check when filtering 
     channelExchange: [...history, current],
   });
 });
+it('keeps the revised checkpoint on a catalogue outage requiring staff', async () => {
+  const revised = {
+    ...state,
+    budget: { amount: 300000, currency: 'NGN', exclusive: false },
+  };
+  mock.run.mockResolvedValueOnce({
+    state: revised,
+    checkpoint: 'ek1.00000000-0000-4000-8000-000000000001',
+    reply: { text: 'Offline', events: [], unavailable: true },
+  });
+  await expect(
+    tryChatwootPhoneShopping({
+      tenant,
+      history: [],
+      question: '₦300k',
+      deadlineMs: Date.now() + 15000,
+    })
+  ).resolves.toMatchObject({
+    ok: true,
+    reply: { needsHuman: true },
+    shoppingState: {
+      ...revised,
+      checkpoint: 'ek1.00000000-0000-4000-8000-000000000001',
+    },
+  });
+});

@@ -253,3 +253,53 @@ it('does not infer a comparison from a pair of usernames on abstention', () => {
   expect(publicShoppingScope([user(content)])).toBe(false);
   expect(shoppingBrief(content, 'NGN').models).toEqual([]);
 });
+
+it('binds a spending limit to the catalogue selection independently of a private hint', () => {
+  const hint = {
+    action: 'recommend',
+    priority: 'camera',
+    subject: null,
+  } as const;
+  for (const question of [
+    'Which phone should I buy if my rent is under ₦300,000?',
+    'Find me a phone, I paid my bills under ₦300k.',
+    'My phone bill is under ₦300k.',
+  ]) {
+    expect(shoppingBrief(question, 'NGN', hint).budget).toBeUndefined();
+  }
+  expect(
+    shoppingBrief('Which phone under ₦300k with a good camera?', 'NGN', hint)
+      .budget?.amount
+  ).toBe(300000);
+});
+it.each([
+  'at least 256GB',
+  'at most 256GB',
+  '256GB or more',
+])('keeps %s unresolved rather than requiring exact storage', (option) => {
+  const result = shoppingBrief(`iPhone 13 ${option}`, 'NGN');
+  expect(result.options.storage).toEqual([]);
+  expect(result.requiresOptionClarification).toBe(true);
+});
+it('retains both catalogue operands during an interpreter outage', () => {
+  const question = 'Compare iPhone 12 and iPhone 13';
+  expect(publicShoppingScope([user(question)])).toBe(true);
+  expect(shoppingBrief(question, 'NGN')).toMatchObject({
+    models: ['iphone 12', 'iphone 13'],
+    action: 'compare',
+  });
+});
+
+it('avoids treating an account complaint as a lookup when its product appears first', () => {
+  expect(
+    publicShoppingScope([user('iPhone 13. My bank charged me twice.')])
+  ).toBe(false);
+});
+it('does not turn named accounts into catalogue comparisons on an unrelated recommendation hint', () => {
+  const brief = shoppingBrief('Usernames: iphone13 or iphone14', 'NGN', {
+    action: 'recommend',
+    priority: null,
+    subject: null,
+  });
+  expect(brief.models).toEqual([]);
+});

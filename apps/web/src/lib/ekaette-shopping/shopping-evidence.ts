@@ -1,18 +1,18 @@
-import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
 import { catalogSearchTerms } from '@/app/api/chat/fast-catalog-intent';
 import {
   hasCatalogProductCue,
   resolveCatalogCategory,
 } from '@/app/api/chat/fast-catalog-language';
+import { getFastCatalogBudgetCues } from '@/app/api/chat/get-fast-catalog-budget-cues';
+import { COMPARISON_REQUEST } from '@/app/api/chat/get-referenced-phone-comparison-clauses';
 import { hasNegatedPhoneSelection } from '@/app/api/chat/has-negated-phone-selection';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import { readPhoneStorageBounds } from '@/app/api/chat/read-phone-storage-bounds';
-import { ekaettePhoneOptionPatterns } from '@/config/ekaette-phone-option-patterns';
+
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import type { DecisionEvidence } from './advance-coaching';
 import type { Advice } from './private-interpretation';
 import { verifiedBudget } from './read-shopping-amounts';
-import { shoppingProvider } from './shopping-provider';
 import { expandVerifiedFamily } from './verifies-family-suffix';
 
 // Only connector identifiers can be proposed. Matching a word in a message
@@ -58,7 +58,7 @@ function optionTerms(text: string) {
         optionTerm(part) || ['or', 'vs', 'versus', 'against'].includes(part)
     );
 }
-function productSpans(text: string, action?: Advice['action']) {
+function productSpans(text: string) {
   const input = expandVerifiedFamily(catalogueInput(text));
   const detected = matchOgabasseyPhoneModels(input);
   const result: typeof detected = [];
@@ -73,8 +73,8 @@ function productSpans(text: string, action?: Advice['action']) {
     const prefix = input.slice(previous, start);
     const residual = catalogSearchTerms(prefix).toLowerCase();
     const pair =
-      (action === 'recommend' || action === 'compare') &&
       detected.length === 2 &&
+      COMPARISON_REQUEST.exec(residual)?.[0] === residual &&
       optionTerms(input.slice(detected[0].end, detected[1].start));
     if (
       !optionTerms(prefix) &&
@@ -89,8 +89,21 @@ function productSpans(text: string, action?: Advice['action']) {
   }
   return { input, spans: result.slice(0, 2) };
 }
-export function deviceModels(text: string) {
-  return productSpans(text).spans.map(({ model }) => model);
+// For an abstention require a complete catalogue expression. The presence
+// of a product inside an otherwise unknown message gives it no authority.
+export function isCatalogueSelection(text: string, requireModel = false) {
+  const { input, spans } = productSpans(text);
+  if (
+    !spans.length &&
+    (requireModel || !resolveCatalogCategory(input, categories))
+  )
+    return false;
+  let rest = input;
+  for (const { start, end } of spans.toReversed())
+    rest = `${rest.slice(0, start)} ${rest.slice(end)}`;
+  return optionTerms(
+    spans.length === 2 ? rest.replace(COMPARISON_REQUEST, ' ') : rest
+  );
 }
 function capacityToken(token: string) {
   const size = /^(\d{1,5})(gb|tb)(?:-only)?$/iu.exec(token);
@@ -104,7 +117,6 @@ function collectEvidence(
   text: string,
   currency: string,
   prior?: ShoppingState,
-  advice?: Advice,
   proposal?: ShoppingState['budget']
 ) {
   const amount = verifiedBudget(
@@ -117,40 +129,32 @@ function collectEvidence(
   const storage = new Set<number>();
   // Bind only a contiguous product identifier and its typed options.
   // Unattached strings, even real finishes, are not option identifiers.
-  const { input, spans } = productSpans(text, advice?.action);
+  const { input, spans } = productSpans(text);
   // The money field is owned by the same validated shopping request.
   // Never copy a bare or free-standing amount from another sentence.
   const pending = prior?.coaching?.missingDecisionInput === 'budget';
-  const residual =
-    amount && analyzeFastCatalogBudget(text, currency).searchText;
-  const terms = residual ? catalogSearchTerms(residual).toLowerCase() : '';
+  // A semantic topic is never evidence of what a number measures.
+  // Only the catalogue expression immediately owning the currency span,
+  // or a standalone answer to a pending question, can disclose a limit.
+  const cues = amount ? getFastCatalogBudgetCues(text).cues : [];
+  const prefix =
+    cues.length === 1 ? text.slice(0, cues[0].start).trim() : undefined;
   const direct =
-    (!terms && (pending || hasCatalogProductCue(text))) ||
-    (spans.length === 1 &&
-      matchOgabasseyPhoneModels(terms).some(
-        (t) =>
-          t.start === 0 && t.end === terms.length && t.model === spans[0].model
-      ));
-  const coherent =
-    Array.from(
-      new Intl.Segmenter('en', { granularity: 'sentence' }).segment(text)
-    ).length === 1;
-  // A primary planner with access to the turn can confirm a spending
-  // limit. A recovery caller receives no such proposal. The numeric value
-  // and currency must agree independently and belong to this single turn.
+    prefix !== undefined && (prefix ? isCatalogueSelection(prefix) : pending);
+  const standalone = pending && !cues.length && amount;
+  // Only a primary planner sees prose and can independently confirm a
+  // complex limit. It cannot authorize disclosure on this recovery turn.
   const confirmed =
     proposal &&
     amount &&
     proposal.amount === amount.amount &&
-    proposal.currency === amount.currency;
-  const budget =
-    amount &&
-    (direct ||
-      (coherent && (advice || confirmed)) ||
-      (pending && /^\s*\d[\d,.]*\s*$/u.test(text)))
-      ? amount
-      : undefined;
-  const excluded = hasNegatedPhoneSelection(text);
+    proposal.currency === amount.currency &&
+    Array.from(
+      new Intl.Segmenter('en', { granularity: 'sentence' }).segment(text)
+    ).length === 1;
+  const budget = direct || standalone || confirmed ? amount : undefined;
+  const unresolved =
+    readPhoneStorageBounds(input).size > 0 || hasNegatedPhoneSelection(text);
   const selections = spans.map(({ model }) => ({
     model,
     storage: new Set<number>(),
@@ -162,7 +166,7 @@ function collectEvidence(
   for (const { start, end } of spans.toReversed()) {
     phrase = `${phrase.slice(0, start)}\u0000${phrase.slice(end)}`;
   }
-  const normalized = (excluded ? '' : phrase)
+  const normalized = (unresolved ? '' : phrase)
     .toLowerCase()
     .replace(/\b(\d+)\s+(gb|tb)\b/gu, '$1$2')
     .replace(/\bopen[ -]box\b/gu, 'open_box')
@@ -173,12 +177,6 @@ function collectEvidence(
     catalogSearchTerms(normalized.replace(/\p{Extended_Pictographic}/gu, ' '))
   );
   if (scalar) storage.add(scalar);
-  const bounds = readPhoneStorageBounds(normalized);
-  for (const match of normalized.matchAll(ekaettePhoneOptionPatterns.storage)) {
-    if (!bounds.has(match.index)) continue;
-    const gb = capacityToken(match[0]);
-    if (gb) storage.add(gb);
-  }
   const tokens = normalized.split(/\s+/u);
   const rows = tokens.map((token) =>
     token.replace(/^[(!,]+|[.,!?;:)]+$/gu, '')
@@ -220,9 +218,10 @@ function collectEvidence(
   }
   return {
     budget,
+    unresolved,
     models: spans.map(({ model }) => model),
     selections:
-      !excluded && spans.length > 1
+      !unresolved && spans.length > 1
         ? selections.map(({ model, storage, colors, conditions }) => ({
             model,
             storage: [...storage],
@@ -244,13 +243,7 @@ export function decisionEvidence(
   prior?: ShoppingState,
   proposal?: ShoppingState['budget']
 ): DecisionEvidence {
-  const { budget, options } = collectEvidence(
-    text,
-    currency,
-    prior,
-    shoppingProvider.advice(),
-    proposal
-  );
+  const { budget, options } = collectEvidence(text, currency, prior, proposal);
   return { budget, options };
 }
 
@@ -262,17 +255,18 @@ export function shoppingBrief(
   advice?: Advice,
   prior?: ShoppingState
 ) {
-  const { budget, options, models, selections } = collectEvidence(
+  const { budget, options, models, selections, unresolved } = collectEvidence(
     text,
     currency,
-    prior,
-    advice
+    prior
   );
   return {
     category: models.length
       ? 'phones'
       : resolveCatalogCategory(text, categories)?.slug,
-    action: advice?.action ?? (models.length ? 'lookup' : 'clarify'),
+    action:
+      advice?.action ??
+      (models.length === 2 ? 'compare' : models.length ? 'lookup' : 'clarify'),
     subject:
       prior?.targets.length || prior?.displayed?.length
         ? advice?.subject
@@ -281,7 +275,7 @@ export function shoppingBrief(
     models,
     selections,
     options: selections ? { storage: [], conditions: [], colors: [] } : options,
-    requiresOptionClarification: hasNegatedPhoneSelection(text) || undefined,
+    requiresOptionClarification: unresolved || undefined,
     budget,
   };
 }

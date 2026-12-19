@@ -1,4 +1,5 @@
 import { jsonSchema } from 'ai';
+import z from 'zod';
 import { shoppingBrief } from './shopping-evidence';
 import 'server-only';
 
@@ -49,6 +50,30 @@ Decide two independent fields. First classify the scope of the question. Use com
 Then classify creditUpdate from the latest shopper message ONLY. Use accept for an explicit willingness to borrow or reversal of a previous refusal, even alongside urgency, an availability question or a comparison. Use decline for rejecting borrowing even when the shopper also asks to save. Use unchanged for everything else, including questions about availability, hypothetical comparisons, urgency alone and a preference for saving. Never copy a past preference into this field. The server maintains it.
 Use this JSON Schema exactly. Omit optional fields unless relevant. Use [] for unspecified storage and colors only. Omit optional arrays when unused. An empty option list in the previous selection means no preference was made, so narrowing that choice requires lookup.
 `;
+// Recovery has a separate output contract. No service navigation,
+// payment preferences or seasonal actions exist on this boundary.
+const {
+  journey: _journey,
+  paymentQuestion: _paymentQuestion,
+  ...shoppingFields
+} = shoppingPlanSchema.shape;
+const recoverySchema = z.strictObject({
+  ...shoppingFields,
+  intent: shoppingFields.intent.extract([
+    'lookup',
+    'compare',
+    'recommend',
+    'clarify',
+    'advice',
+    'discover',
+    'other',
+  ]),
+});
+const restrictedProvider = (name?: string) =>
+  !!(name?.startsWith('google:') || name?.startsWith('qwen:'));
+const recoverySystem =
+  `You advise a shopper from a validated catalogue brief. Give one practical reason to choose based on their goal. Return only JSON. Use previous for references and continuity. A question about price or availability is lookup. Use named anchors for new models and saved references for existing choices. Preserve explicit constraints per target, omit all unrequested edits and never invent spending limits or inventory. Use empty arrays for unspecified colors and storage. For recommendations give modelPreference and practicalAdvice about a concrete trade-off without prices, numbers or product names. Clarify unresolved options. For inspection advice include checks. Follow this JSON schema. ` +
+  JSON.stringify(recoverySchema.toJSONSchema({ io: 'input' }));
 const shoppingSystem =
   SYSTEM + JSON.stringify(shoppingPlanSchema.toJSONSchema({ io: 'input' }));
 const seasonalSystem =
@@ -212,8 +237,15 @@ export async function planShoppingTurn(input: {
   const schema = input.santaPhase
     ? seasonalShoppingPlanSchema
     : shoppingPlanSchema;
-  const generate = (system: string, timeoutMs: number, chain = providers) =>
-    generateObjectWithChain({
+  const generate = (system: string, timeoutMs: number, chain = providers) => {
+    const primarySystem = amountsMentioned.length
+      ? system +
+        (input.santaPhase
+          ? '\nOnly for ordinary shopping, apply this guidance. A Christmas wish can mention an amount without requesting a lookup.'
+          : '') +
+        '\nThe shopper mentioned a monetary amount. Determine its role from context. If the shopper sets a spending limit, include the numeric budget. Preserve the requested action (lookup, compare or recommend) and the relevant selections. A price quote is not necessarily a spending limit.  Ask for clarification if unsure.'
+      : system;
+    return generateObjectWithChain({
       chain,
       onProviderError(name, error) {
         if (
@@ -227,26 +259,26 @@ export async function planShoppingTurn(input: {
           overloaded = name;
       },
       schema,
+      validate: (_decision, raw, name) =>
+        restrictedProvider(name) && !recoverySchema.safeParse(raw).success
+          ? 'unsupported shopping operation'
+          : null,
       schemaForProvider: (name) =>
         publicRecovery && name.startsWith('google:')
           ? // Zod types all supported dialects together. The SDK takes draft 7.
             jsonSchema(
-              schema.toJSONSchema({
+              recoverySchema.toJSONSchema({
                 io: 'input',
                 target: 'draft-7',
               }) as Parameters<typeof jsonSchema>[0]
             )
           : undefined,
-      system: amountsMentioned.length
-        ? system +
-          (input.santaPhase
-            ? '\nOnly for ordinary shopping, apply this guidance. A Christmas wish can mention an amount without requesting a lookup.'
-            : '') +
-          '\nThe shopper mentioned a monetary amount. Determine its role from context. If the shopper sets a spending limit, include the numeric budget. Preserve the requested action (lookup, compare or recommend) and the relevant selections. A price quote is not necessarily a spending limit.  Ask for clarification if unsure.'
-        : system,
+      system: primarySystem,
       prompt: makePrompt(publicRecovery),
       ...(publicRecovery
         ? {
+            systemForProvider: (name: string) =>
+              restrictedProvider(name) ? recoverySystem : primarySystem,
             promptForProvider: (name: string) =>
               makePrompt(!name.startsWith('openai:')),
           }
@@ -270,10 +302,18 @@ export async function planShoppingTurn(input: {
       abortSignal: input.signal,
       providerOptions: shoppingModelOptions(),
       maxOutputTokens: 500,
+    }).then((result) => {
+      if (
+        restrictedProvider(result.providerName) &&
+        !recoverySchema.safeParse(result.object).success
+      )
+        throw new Error('Invalid shopping recovery decision');
+      return result;
     });
+  };
 
   try {
-    const { object: decision, providerName } = await generate(
+    const { object: proposed, providerName } = await generate(
       instructions,
       budgetMs
     ).catch((error) => {
@@ -285,10 +325,22 @@ export async function planShoppingTurn(input: {
       const respondingChain = [shoppingGoogle(shoppingStandby)];
       return generate(instructions, remaining, respondingChain);
     });
-    if (
-      providerName?.startsWith('qwen:') ||
-      providerName?.startsWith('google:')
-    ) {
+    const recovered = restrictedProvider(providerName);
+    const decision =
+      recovered &&
+      proposed.intent === 'discover' &&
+      !proposed.priority &&
+      advice?.action === 'recommend' &&
+      advice.priority
+        ? {
+            ...proposed,
+            priority:
+              advice.priority === 'value'
+                ? ('price' as const)
+                : advice.priority,
+          }
+        : proposed;
+    if (recovered) {
       logger.info({
         event: 'ekaette_shopping_recovery',
         message: 'Public shopping decision recovered',
@@ -300,8 +352,7 @@ export async function planShoppingTurn(input: {
     const needsDecision =
       advice?.action === 'recommend' &&
       decision.intent === 'discover' &&
-      (providerName?.startsWith('qwen:') ||
-        providerName?.startsWith('google:'));
+      recovered;
     const object =
       (needsDecision ||
         decision.intent === 'recommend' ||

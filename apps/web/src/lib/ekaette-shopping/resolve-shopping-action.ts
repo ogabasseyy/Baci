@@ -165,6 +165,15 @@ export function resolveShoppingAction(
       !old?.conditions.includes(item.conditions[0]);
     const conditions = echoedCondition ? [] : item.conditions;
     if (
+      !conditions.every(
+        (condition) =>
+          evidence.finish(condition.replaceAll('_', ' ')) ||
+          old?.conditions.includes(condition) ||
+          requirements?.conditions?.includes(condition) ||
+          (item.adoptCondition &&
+            item.anchor === 'recommendation' &&
+            pick?.conditions.includes(condition))
+      ) ||
       !storage.every(
         (size) =>
           evidence.size(size) ||

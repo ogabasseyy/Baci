@@ -4,7 +4,7 @@ import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { canonicalPhoneModel } from './canonical-phone-model';
 import { pendingContact } from './pending-contact';
 import { hasPendingReceipt } from './shopping-checkpoint';
-import { capacity, deviceModels, finishes } from './shopping-evidence';
+import { capacity, finishes, isCatalogueSelection } from './shopping-evidence';
 import { shoppingProvider } from './shopping-provider';
 
 // A prompt that collects a private field owns every reply through the
@@ -48,7 +48,7 @@ export function publicShoppingScope(
   if (current?.role !== 'user') return false;
   return (
     !!shoppingProvider.advice() ||
-    deviceModels(current.content).length > 0 ||
+    isCatalogueSelection(current.content, true) ||
     hasPendingReceipt(prior)
   );
 }

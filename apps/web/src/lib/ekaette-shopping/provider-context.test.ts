@@ -345,7 +345,8 @@ it.each([
     currency: 'NGN',
     exclusive: true,
   });
-  expect(prompt.question.options.storage).toEqual([256]);
+  expect(prompt.question.options.storage).toEqual([]);
+  expect(prompt.question.requiresOptionClarification).toBe(true);
   expect(prompt.turns).toEqual([]);
   expect(result?.missingDecisionInput).toBe('candidates');
 });
@@ -734,7 +735,7 @@ it('keeps an interpreted buying decision in coaching when recovery proposes a br
     providerName: 'google:test',
     object: {
       intent: 'discover',
-      priority: 'battery',
+      priority: null,
       budget: null,
       targets: [],
     },
@@ -754,4 +755,34 @@ it('keeps an interpreted buying decision in coaching when recovery proposes a br
     priority: 'battery',
     missingDecisionInput: 'budget',
   });
+});
+it.each([
+  {
+    intent: 'payment_help',
+    journey: { situation: 'save_first', creditUpdate: 'decline' },
+  },
+  { intent: 'orders' },
+  { intent: 'lookup', paymentQuestion: 'wallet_activity' },
+  {
+    intent: 'clarify',
+    journey: { situation: 'need_now', creditUpdate: 'accept' },
+  },
+])('rejects service decisions and journey edits from recovery providers %o', async (proposal) => {
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
+  const object = { ...proposal, priority: null, budget: null, targets: [] };
+  run.mockResolvedValueOnce({ providerName: 'google:test', object });
+  expect(
+    await interpreted({
+      currency: 'NGN',
+      messages: [{ role: 'user', content: 'Which phone should I buy?' }],
+      timeoutMs: 4800,
+    })
+  ).toBeNull();
+  const options = run.mock.lastCall?.[0];
+  for (const provider of ['qwen:test', 'google:test']) {
+    expect(options.systemForProvider(provider)).not.toContain('payment_help');
+    expect(options.validate(object, object, provider)).toBeTruthy();
+  }
+
+  expect(options.validate(object, object, 'openai:test')).toBeNull();
 });

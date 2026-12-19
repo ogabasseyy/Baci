@@ -58,7 +58,10 @@ import {
   withPrivateInterpretation,
 } from '@/lib/ekaette-shopping/private-interpretation';
 import { protectedExchange } from '@/lib/ekaette-shopping/public-shopping-scope';
-import { shoppingBrief } from '@/lib/ekaette-shopping/shopping-evidence';
+import {
+  isCatalogueSelection,
+  shoppingBrief,
+} from '@/lib/ekaette-shopping/shopping-evidence';
 import { createLlmChatResponse } from '@/lib/llm-chat';
 import { sanitizeHtml } from '@/lib/sanitize';
 import { agenticChatRequestSchema } from '@/schemas/agentic-chat-request';
@@ -272,7 +275,7 @@ async function respondToTurn(req: Request) {
     // handoff when the answer requires private or merchant-specific data.
     if (
       latest?.role === 'user' &&
-      ((!brief.category && !advice) ||
+      ((!advice && !isCatalogueSelection(latest.content)) ||
         protectedExchange(sanitizedMessages) ||
         isBusinessFactRequest(latest.content))
     ) {

@@ -322,48 +322,12 @@ async function respondToTurn(req: Request) {
       }
     }
 
-    // An amount alone cannot start a shopping workflow. An outage or
-    // an abstention with no catalogue subject stays on the support path.
+    const offline = privateWorkerUnavailable(tenant.merchantId);
+    const abstained = privateWorkerAbstained(tenant.merchantId);
     const lookupSubject =
       latest?.role === 'user' && boundary === 'conversation'
         ? merchantLookupSubject(latest.content, tenant.currencyCode)
         : undefined;
-    if (
-      brief.requiresBudgetClarification &&
-      (advice ||
-        brief.models.length ||
-        (!!lookupSubject &&
-          !privateWorkerUnavailable(tenant.merchantId) &&
-          !privateWorkerAbstained(tenant.merchantId)))
-    ) {
-      const prompt = budgetClarification(tenant.currencyCode);
-      const pending =
-        boundary === 'conversation' &&
-        latest?.role === 'user' &&
-        (brief.models.length === 1 ||
-          brief.action === 'price' ||
-          brief.action === 'stock' ||
-          !!lookupSubject)
-          ? await lookup.issue(
-              latest.content,
-              prompt,
-              previous?.role === 'assistant' ? previous.content : undefined
-            )
-          : undefined;
-      return withChatTenantHeader(
-        await negotiateChatAgentUiResponse(
-          req,
-          new Response(prompt, {
-            headers: {
-              ...(pending ? { 'x-baci-shopping-state': pending } : {}),
-              'Content-Type': 'text/plain; charset=utf-8',
-              'Cache-Control': 'no-store',
-            },
-          })
-        ),
-        tenant.merchantSlug
-      );
-    }
     // Legacy contact-page guidance is a fallback for an abstention.
     // It must not overwrite the classified objective of a mixed question.
     const businessQuestion =
@@ -375,13 +339,14 @@ async function respondToTurn(req: Request) {
     // handoff when the answer requires private or merchant-specific data.
     if (
       latest?.role === 'user' &&
-      ((!advice && !isCatalogueSelection(latest.content)) ||
+      (offline ||
         boundary === 'workflow' ||
-        businessQuestion)
+        businessQuestion ||
+        (!advice &&
+          !isCatalogueSelection(latest.content) &&
+          (abstained || !lookupSubject)))
     ) {
-      const offline = privateWorkerUnavailable(tenant.merchantId);
-      const unresolved =
-        privateWorkerAbstained(tenant.merchantId) && !businessQuestion;
+      const unresolved = abstained && !businessQuestion;
       // Workflow ownership only restricts data access. Transferring the
       // conversation requires a shopper request (above) or a real outage.
       const message = offline
@@ -415,6 +380,37 @@ async function respondToTurn(req: Request) {
         tenant.merchantSlug
       );
     }
+    // Only admitted shopping turns can open a spending question. Support
+    // and outages take precedence over every piece of catalogue evidence.
+    if (brief.requiresBudgetClarification) {
+      const prompt = budgetClarification(tenant.currencyCode);
+      const pending =
+        boundary === 'conversation' &&
+        latest?.role === 'user' &&
+        (brief.models.length === 1 ||
+          brief.action === 'price' ||
+          brief.action === 'stock' ||
+          !!lookupSubject)
+          ? await lookup.issue(
+              latest.content,
+              prompt,
+              previous?.role === 'assistant' ? previous.content : undefined
+            )
+          : undefined;
+      return withChatTenantHeader(
+        await negotiateChatAgentUiResponse(
+          req,
+          new Response(prompt, {
+            headers: {
+              ...(pending ? { 'x-baci-shopping-state': pending } : {}),
+              'Content-Type': 'text/plain; charset=utf-8',
+              'Cache-Control': 'no-store',
+            },
+          })
+        ),
+        tenant.merchantSlug
+      );
+    }
     // This connector can only guarantee a single, positive option set.
     // Avoid presenting cards that silently drop a bound or mix two SKUs.
     if (
@@ -443,8 +439,7 @@ async function respondToTurn(req: Request) {
     if (
       latest?.role === 'user' &&
       !brief.models.length &&
-      (brief.action === 'price' || brief.action === 'stock') &&
-      brief.category !== 'phones'
+      (brief.action === 'price' || brief.action === 'stock')
     ) {
       return recoverMerchantLookup(
         req,

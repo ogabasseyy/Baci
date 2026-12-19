@@ -20,6 +20,7 @@ import {
 import { isChoiceReference } from './get-phone-option-attachment';
 import { parsePhoneOptions } from './ogabassey-phone-options';
 import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context';
+import { readPhoneOrdinals } from './read-phone-ordinals';
 
 function lookupIdentity(text: string, currency: string, previous?: string) {
   const query =
@@ -27,8 +28,14 @@ function lookupIdentity(text: string, currency: string, previous?: string) {
   const reference = !!query && isChoiceReference(query);
   const cards =
     reference && previous ? readOgabasseyChatCardContext(previous) : null;
+  // A positional reference is an address in the displayed list. An
+  // unavailable address never falls back to another card or the focus.
+  const position = reference ? readPhoneOrdinals(query).index : undefined;
   const selected =
-    cards?.focus ?? (cards?.cards.length === 1 ? cards.cards[0] : undefined);
+    position !== undefined
+      ? cards?.cards[position]
+      : (cards?.focus ??
+        (cards?.cards.length === 1 ? cards.cards[0] : undefined));
   const productId = z.guid().safeParse(selected?.id).data;
   return { query, reference, productId };
 }

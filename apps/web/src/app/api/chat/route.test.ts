@@ -503,6 +503,8 @@ describe('POST /api/chat', () => {
     ['camera', ''],
     ['gaming laptop', ' under ₦50,000'],
     ['MacBook Air M2', ''],
+    ['Nothing Phone 2', ''],
+    ['Nothing Phone 3', ''],
     ['iPad Pro', ''],
     ['linen dress', ' under ₦50,000'],
   ])('looks up %s%s locally using the resolved tenant', async (name, suffix) => {
@@ -571,18 +573,34 @@ describe('POST /api/chat', () => {
         );
         expect(handleSearchProducts).not.toHaveBeenCalled();
 
-        const card = {
-          role: 'assistant',
-          content: appendStorefrontChatCardContext('Your selection', [
-            [{ id, name }],
-          ]),
-        };
-        for (const question of [
-          'Is this available?',
-          'Is it available under USD 500?',
-          'Is that available under USD 500?',
-          'How much is it in black under USD 500?',
-        ]) {
+        const secondId = 'eeeeeeee-2222-4222-8222-222222222222';
+        const firstCard = { id, name, focused: true };
+        const secondCard = { id: secondId, name: 'MacBook Pro M3' };
+        for (const [question, items, wanted] of [
+          ['Is this available?', [firstCard], id],
+          ['Is it available under USD 500?', [firstCard], id],
+          ['Is that available under USD 500?', [firstCard], id],
+          ['How much is it in black under USD 500?', [firstCard], id],
+          ['How much is the second one?', [firstCard, secondCard], secondId],
+          [
+            'How much is the second one under USD 500?',
+            [firstCard, secondCard],
+            secondId,
+          ],
+          [
+            'Is the second one available?',
+            [{ id, name }, secondCard],
+            secondId,
+          ],
+          ['How much is the first one?', [{ id, name }, secondCard], id],
+          ['How much is the second one?', [firstCard], null],
+        ] as const) {
+          const card = {
+            role: 'assistant',
+            content: appendStorefrontChatCardContext('Your selection', [
+              [...items],
+            ]),
+          };
           vi.mocked(fetch).mockResolvedValueOnce(
             Response.json({ action: 'stock', priority: null, subject: null })
           );
@@ -605,10 +623,17 @@ describe('POST /api/chat', () => {
             answer.headers.set('x-baci-shopping-state', String(token));
             await POST(answer);
           }
+          if (!wanted) {
+            expect
+              .soft(handleGetProductDetails, question)
+              .not.toHaveBeenCalled();
+            expect.soft(handleSearchProducts, question).not.toHaveBeenCalled();
+            continue;
+          }
           expect
             .soft(handleGetProductDetails, question)
             .toHaveBeenCalledWith(
-              { productId: id },
+              { productId: wanted },
               expect.objectContaining({ merchantId: mockTenant.merchantId }),
               expect.any(AbortSignal)
             );
@@ -784,6 +809,7 @@ describe('POST /api/chat', () => {
   it.each([
     'I want to speak to a human agent',
     'I want to speak to a human agent about a charge under ₦50,000.',
+    'iPhone 13. I was debited less than ₦50,000.',
   ])('retains the human route during a private worker outage for %s', async (content) => {
     chatProvider = 'gemini';
     if (!mockTenant) throw new Error('Missing tenant fixture');

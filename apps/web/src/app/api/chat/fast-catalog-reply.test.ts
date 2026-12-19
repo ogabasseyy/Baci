@@ -304,3 +304,22 @@ it('honours a stricter reference against a saved inclusive cap', async () => {
     exclusive: true,
   });
 });
+
+it.each([
+  ['gaming', 300000, true],
+  ['gaming under ₦450000', 450000, true],
+  ['camera at most ₦200000', 200000, false],
+] as const)('uses a saved ceiling ahead of older prose but behind a new amount for %s', async (latest, amount, exclusive) => {
+  const load = vi.fn(async () => []);
+  const result = await buildFastCatalogReply(
+    ['Show me phones under ₦600000', latest],
+    categories,
+    load,
+    'NGN',
+    { amount: 300000, exclusive: true, currency: 'NGN' }
+  );
+  expect(load).toHaveBeenCalledWith(
+    expect.objectContaining({ maxPrice: amount, exclusiveMaxPrice: exclusive })
+  );
+  expect(result?.searchBudget).toEqual({ amount, currency: 'NGN', exclusive });
+});

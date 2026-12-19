@@ -161,3 +161,48 @@ describe('createChatPresentationEventCollector', () => {
     ]);
   });
 });
+
+it('keeps the newest quoted option and current stock for repeated discovery', () => {
+  const collector = createChatPresentationEventCollector();
+  const first = {
+    ...product(1),
+    has_variants: true,
+    variant_id: crypto.randomUUID(),
+  };
+  const second = {
+    ...first,
+    variant_id: crypto.randomUUID(),
+    price: 47000,
+    stock: 1,
+  };
+  const offer = (sku: typeof first) =>
+    collector.capture('searchProducts', { products: [sku] });
+  expect(offer(first)).toBe(true);
+  expect(offer(second)).toBe(true);
+  expect(offer(second)).toBe(false);
+  expect(offer({ ...second, price: 48000, stock: 2 })).toBe(true);
+  expect(collector.getEvents()).toMatchObject([
+    {
+      products: [
+        {
+          selection: { variant_id: second.variant_id },
+          price: 48000,
+          stock: 2,
+        },
+      ],
+    },
+  ]);
+});
+it('keeps distinct cart requests for two variants of one listing', () => {
+  const collector = createChatPresentationEventCollector();
+  for (const id of [crypto.randomUUID(), crypto.randomUUID()]) {
+    expect(
+      collector.capture(
+        'addToCart',
+        { ...product(1), has_variants: true, variant_id: id },
+        { quantity: 1 }
+      )
+    ).toBe(true);
+  }
+  expect(collector.getEvents()).toHaveLength(2);
+});

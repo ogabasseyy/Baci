@@ -246,8 +246,13 @@ export function interpretFastCatalogIntent(
     catalogLanguage.hasCompoundPlusModel(text)
   )
     return { kind: 'clarify', reason: 'product-type' };
+  // The current amount owns the turn. A verified continuing decision
+  // supersedes any ceiling reconstructed from older customer messages.
   const priceLimit =
-    latestBudget.price ?? priorBudgetLimit ?? contextualBudget.price;
+    latestBudget.price ??
+    priorBudgetLimit ??
+    options.savedLimit ??
+    contextualBudget.price;
   if (referencesPriorBudget && !latestBudget.price && !priorBudgetLimit)
     return { kind: 'clarify' };
   const wirelessEarbudsOnly =

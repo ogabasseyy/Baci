@@ -74,11 +74,11 @@ export async function buildFastCatalogReply(
   if (continuingBudget === null) {
     delete intent.maxPrice;
     delete intent.exclusiveMaxPrice;
-  } else if (continuingBudget && intent.maxPrice === undefined) {
-    if (continuingBudget.currency !== (currencyCode ?? 'NGN')) return null;
-    intent.maxPrice = continuingBudget.amount;
-    intent.exclusiveMaxPrice = continuingBudget.exclusive;
-  }
+  } else if (
+    continuingBudget &&
+    continuingBudget.currency !== (currencyCode ?? 'NGN')
+  )
+    return null;
   // A budget describes the search request even if no products are returned.
   const searchContext =
     intent.maxPrice !== undefined

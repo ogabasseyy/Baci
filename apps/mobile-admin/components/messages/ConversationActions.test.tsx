@@ -1,3 +1,4 @@
+import { UnsentInboxReplyError } from '@/hooks/useInboxOutbox';
 import '@testing-library/jest-dom/vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -78,6 +79,20 @@ describe('ConversationActions', () => {
 
     await waitFor(() =>
       expect(onUpdate).toHaveBeenCalledWith({ status: 'open' })
+    );
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('identifies the reply to check and keeps the conversation open when Done is blocked', async () => {
+    const { onDone } = renderActions(chat(), {
+      onUpdate: () => Promise.reject(new UnsentInboxReplyError()),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() =>
+      expect(Alert.alert).toHaveBeenCalledWith(
+        'Reply still pending',
+        expect.stringContaining('unsent reply')
+      )
     );
     expect(onDone).not.toHaveBeenCalled();
   });

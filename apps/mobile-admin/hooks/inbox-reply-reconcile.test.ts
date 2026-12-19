@@ -55,7 +55,7 @@ beforeEach(() => {
 });
 
 describe('reconcileUncertainReply', () => {
-  it('returns delivered immediately when refreshed messages match clientMessageId or legacy unclaimed reply', async () => {
+  it('requires the exact reply ID and treats an identical legacy message as uncertain', async () => {
     const byClientId = await reconcileUncertainReply({
       conversationId: 7,
       target,
@@ -81,7 +81,7 @@ describe('reconcileUncertainReply', () => {
       cachedThread: undefined,
       deliveredServerIds: new Set(['7:12']),
     });
-    expect(byLegacy).toEqual({ status: 'delivered', matchedId: 15 });
+    expect(byLegacy).toEqual({ status: 'incomplete' });
     expect(mocks.fetchInboxThread).not.toHaveBeenCalled();
   });
 

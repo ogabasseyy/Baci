@@ -25,9 +25,10 @@ const sent: InboxMessage = {
 
 function setup(
   refreshThread = vi.fn(async (): Promise<InboxMessage[]> => []),
-  ownershipToken?: string
+  ownershipToken?: string,
+  client = new QueryClient(),
+  merchantId = 'm1'
 ) {
-  const client = new QueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
@@ -35,7 +36,7 @@ function setup(
     () =>
       useInboxReply({
         conversationId: 5,
-        merchantId: 'm1',
+        merchantId,
         ownershipToken,
         refreshThread,
       }),
@@ -46,6 +47,16 @@ function setup(
 
 describe('useInboxReply (optimistic send queue)', () => {
   beforeEach(() => sendInboxReply.mockReset());
+
+  it('consumes a tap once even before React repaints the composer', async () => {
+    apiClient.mockResolvedValue({ message: sent });
+    const { result } = setup();
+    act(() => result.current.setDraft('Hello'));
+    await act(async () => {
+      await Promise.all([result.current.send(3), result.current.send(3)]);
+    });
+    expect(apiClient).toHaveBeenCalledOnce();
+  });
 
   it('clears the draft immediately, sends with clientMessageId + ownershipToken, and invalidates lists', async () => {
     apiClient.mockResolvedValue({ message: sent });
@@ -104,7 +115,14 @@ describe('useInboxReply (optimistic send queue)', () => {
       new NetworkError('slow', { isTimeout: true })
     );
     const { result, refreshThread, client } = setup(
-      vi.fn(async () => [{ ...sent, id: 11 }])
+      vi.fn(async () => [
+        {
+          ...sent,
+          id: 11,
+          clientMessageId: JSON.parse(sendInboxReply.mock.calls[0][1].body)
+            .clientMessageId,
+        },
+      ])
     );
     const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
     act(() => result.current.setDraft('Hello'));
@@ -120,6 +138,105 @@ describe('useInboxReply (optimistic send queue)', () => {
     expect(sendInboxReply).toHaveBeenCalledTimes(1);
     expect(result.current.status).toBe('idle');
     expect(result.current.optimisticMessages).toHaveLength(0);
+  });
+
+  it('never credits a legacy text match to this operator or silently retries it', async () => {
+    sendInboxReply.mockRejectedValueOnce(
+      new NetworkError('slow', { isTimeout: true })
+    );
+    const { result } = setup(vi.fn(async () => [{ ...sent, id: 11 }]));
+    act(() => result.current.setDraft('Hello'));
+    await act(() => result.current.send(3));
+    const id = result.current.optimisticMessages[0].clientMessageId;
+    await act(() => result.current.retryMessage(id));
+    expect(result.current.status).toBe('unconfirmed');
+    expect(sendInboxReply).toHaveBeenCalledTimes(1);
+    const close = vi.fn();
+    await act(async () => {
+      await expect(result.current.closeAfterReplies(close)).rejects.toThrow();
+    });
+    expect(close).not.toHaveBeenCalled();
+  });
+  it('keeps rejected replies and the Done barrier with their original store after remount', async () => {
+    let release = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    sendInboxReply.mockImplementationOnce(async () => {
+      await gate;
+      throw new NetworkError('failed', { statusCode: 403 });
+    });
+    const first = setup();
+    act(() => first.result.current.setDraft('Store A only'));
+    let delivery = Promise.resolve();
+    act(() => {
+      delivery = first.result.current.send(3);
+    });
+    const id = first.result.current.optimisticMessages[0].clientMessageId;
+    await waitFor(() => expect(sendInboxReply).toHaveBeenCalledTimes(1));
+    first.unmount();
+    const other = setup(undefined, undefined, first.client, 'm2');
+    expect(other.result.current.optimisticMessages).toEqual([]);
+    release();
+    await delivery;
+    other.unmount();
+    const back = setup(undefined, undefined, first.client);
+    expect(back.result.current.optimisticMessages).toMatchObject([
+      { clientMessageId: id, text: 'Store A only', deliveryStatus: 'failed' },
+    ]);
+    const close = vi.fn();
+    await act(async () => {
+      await expect(
+        back.result.current.closeAfterReplies(close)
+      ).rejects.toThrow();
+    });
+    expect(close).not.toHaveBeenCalled();
+    sendInboxReply.mockResolvedValueOnce({ message: sent });
+    await act(() => back.result.current.retryMessage(id));
+    expect(
+      JSON.parse(sendInboxReply.mock.calls[1][1].body).clientMessageId
+    ).toBe(id);
+    await act(async () => {
+      await back.result.current.closeAfterReplies(close);
+    });
+    expect(close).toHaveBeenCalledOnce();
+  });
+  it('shares delivery order across a remount and drops queued work after logout', async () => {
+    let release = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    sendInboxReply.mockImplementationOnce(async () => {
+      await gate;
+      return { message: sent };
+    });
+    const first = setup();
+    act(() => first.result.current.setDraft('First'));
+    let one = Promise.resolve();
+    act(() => {
+      one = first.result.current.send(3);
+    });
+    await waitFor(() => expect(sendInboxReply).toHaveBeenCalledOnce());
+    first.unmount();
+    const back = setup(undefined, undefined, first.client);
+    act(() => back.result.current.setDraft('Second'));
+    let two = Promise.resolve();
+    act(() => {
+      two = back.result.current.send(3);
+    });
+    expect(back.result.current.optimisticMessages.map((m) => m.text)).toEqual([
+      'First',
+      'Second',
+    ]);
+    back.unmount();
+    first.client.clear();
+    release();
+    await Promise.all([one, two]);
+    expect(sendInboxReply).toHaveBeenCalledOnce();
+    expect(
+      setup(undefined, undefined, first.client).result.current
+        .optimisticMessages
+    ).toEqual([]);
   });
 
   it('resends after a timeout only when the thread shows it never arrived', async () => {

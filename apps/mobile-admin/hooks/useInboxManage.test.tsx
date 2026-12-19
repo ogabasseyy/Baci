@@ -228,3 +228,40 @@ describe('useInboxManage', () => {
     expect(after?.pages[1].messages.map((m) => m.id)).toEqual([5]);
   });
 });
+
+it('finishes Done after the server commits while slow list refreshes run in the background', async () => {
+  let release = () => {};
+  const refresh = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const invalidate = vi
+    .spyOn(client, 'invalidateQueries')
+    .mockReturnValue(refresh);
+  const { result } = render();
+  const completed = vi.fn();
+  let pending: Promise<unknown> = Promise.resolve();
+  act(() => {
+    pending = result.current.update({ status: 'resolved' }).then(completed);
+  });
+  await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(4));
+  try {
+    expect(completed).toHaveBeenCalledOnce();
+  } finally {
+    await act(async () => {
+      release();
+      await pending;
+    });
+  }
+});
+
+it('cancels a stale thread refresh before each optimistic update', async () => {
+  const cancel = vi.spyOn(client, 'cancelQueries');
+  const write = vi.spyOn(client, 'setQueryData');
+  const { result } = render();
+  await act(() => result.current.update({ priority: 'high' }));
+  await act(() => result.current.update({ addTags: ['test'] }));
+  expect(cancel).toHaveBeenCalledWith({ queryKey: ['inbox-thread', 'm1', 9] });
+  expect(cancel.mock.invocationCallOrder[1]).toBeLessThan(
+    write.mock.invocationCallOrder[1]
+  );
+});

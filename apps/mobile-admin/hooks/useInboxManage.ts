@@ -3,7 +3,7 @@ import {
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import {
   inboxConversationsKey,
   inboxSearchPrefix,
@@ -80,13 +80,37 @@ export function useInboxManage({
   const queryClient = useQueryClient();
   const tail = useRef<Promise<unknown>>(Promise.resolve());
 
+  // ThreadSession is keyed by store and conversation. Never run an action
+  // left waiting on a reply after that session has been replaced.
+  const active = useRef(false);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+  const assertActive = () => {
+    if (!active.current) throw new Error('The conversation has changed.');
+  };
+
   const mutation = useMutation({
-    mutationFn: (update: InboxUpdate) =>
-      conversationId >= 4_000_000_000_000
-        ? updateInboxConversation(conversationId, update, ownershipToken)
-        : updateInboxConversation(conversationId, update),
-    onMutate: (change) => {
+    mutationFn: ({
+      change,
+      receipt,
+    }: {
+      change: InboxUpdate;
+      receipt?: string;
+    }) => {
+      assertActive();
+      return conversationId >= 4_000_000_000_000
+        ? updateInboxConversation(conversationId, change, receipt)
+        : updateInboxConversation(conversationId, change);
+    },
+    onMutate: async ({ change }) => {
+      assertActive();
       const key = inboxThreadKey(merchantId, conversationId);
+      await queryClient.cancelQueries({ queryKey: key });
+      assertActive();
       let previousConversation: InboxConversation | undefined;
       queryClient.setQueryData<
         InfiniteData<InboxThreadPage, number | undefined>
@@ -107,7 +131,7 @@ export function useInboxManage({
       });
       return { previousConversation };
     },
-    onError: (_error, change, context) => {
+    onError: (_error, { change }, context) => {
       const previous = context?.previousConversation;
       if (!previous) return;
       queryClient.setQueryData<
@@ -131,8 +155,10 @@ export function useInboxManage({
         };
       });
     },
-    onSettled: async () => {
-      await Promise.all([
+    onSettled: () => {
+      // Only the mutation determines success. Stale lists refresh independently
+      // and cannot delay navigation or turn a committed change into a failure.
+      void Promise.allSettled([
         queryClient.invalidateQueries({
           queryKey: inboxConversationsKey(merchantId),
         }),
@@ -152,7 +178,10 @@ export function useInboxManage({
   const update = (change: InboxUpdate) => {
     const run = tail.current
       .catch(() => undefined)
-      .then(() => mutation.mutateAsync(change));
+      .then(() => {
+        assertActive();
+        return mutation.mutateAsync({ change, receipt: ownershipToken });
+      });
     tail.current = run;
     return run;
   };

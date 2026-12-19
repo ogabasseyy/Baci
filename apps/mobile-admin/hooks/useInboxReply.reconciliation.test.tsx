@@ -170,7 +170,8 @@ describe('useInboxReply duplicate-reply reconciliation', () => {
         sentClientId = JSON.parse(init.body).clientMessageId;
         return Promise.reject(new NetworkError('slow', { isTimeout: true }));
       })
-      .mockResolvedValueOnce(
+      // History is read after the POST has assigned its message ID.
+      .mockImplementationOnce(async () =>
         threadPage(
           [
             {

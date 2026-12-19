@@ -1,13 +1,5 @@
 /* Loaded with the interactive footer. Leave the initial link list lightweight. */
 .ogabassey-footer[data-ogabassey-stamp] {
-  --ink-stamp: #1f1210;
-  --stamp-rule: #fffbf338;
-  --stamp-red: #d62027;
-  --stamp-mint: light-dark(#ecfdf5, #103729);
-  --stamp-sheet: light-dark(var(--footer-paper), #321e18);
-  --stamp-text: light-dark(var(--ink-stamp), var(--footer-paper));
-  --stamp-green: #045736;
-  --stamp-muted: #dfd1c6;
   padding: clamp(24px, 4vw, 48px) 0 88px;
   border-top: 4px solid var(--footer-gold);
   overflow-wrap: anywhere;

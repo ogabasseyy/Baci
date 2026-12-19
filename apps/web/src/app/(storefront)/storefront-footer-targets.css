@@ -16,9 +16,6 @@
 
 /* Shared by the server links and the deferred directory. */
 footer[data-ogabassey-stamp] {
-  --footer-espresso: light-dark(#1a110f, #140d0b);
-  --footer-paper: #fffbf3;
-  --footer-gold: #f7c948;
   background: var(--footer-espresso);
   color: var(--footer-paper);
 }

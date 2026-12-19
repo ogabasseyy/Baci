@@ -1,4 +1,8 @@
 import { STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM } from '@/config/storefront-metadata-cache-bots';
+import {
+  canonicalFeedAttributes,
+  resolveFeedFinish,
+} from '@/lib/feed-variant-attributes';
 import type { ProductVariant } from '@/lib/products';
 import type { CategoryProductRouteSearchParams } from './critical-variant-selection';
 
@@ -39,6 +43,10 @@ export function verifiedFeedVariantId(
     params.condition !== variant.condition
   )
     return undefined;
+  const attributes = canonicalFeedAttributes(
+    variant,
+    resolveFeedFinish(variant)
+  );
   let axes = 0;
   for (const [key, value] of Object.entries(params)) {
     if (key === 'variantId' || key === 'condition') continue;
@@ -53,7 +61,7 @@ export function verifiedFeedVariantId(
       !FEED_AXES.has(key) ||
       typeof value !== 'string' ||
       !value.trim() ||
-      variant.attributes?.[key] !== value
+      attributes[key] !== value
     )
       return undefined;
     axes++;

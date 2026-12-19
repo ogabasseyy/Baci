@@ -35,6 +35,26 @@ describe('verifiedFeedVariantId', () => {
     ).toBeUndefined();
   });
 
+  it('matches the canonical feed axes and trimmed values for an aliased SKU', () => {
+    const sku = {
+      ...variant,
+      attributes: {
+        ' Colour ': ' Rose Gold ',
+        ColourHex: ' #FCD ',
+        'SIM-Type': ' Dual ',
+        Storage: ' 512GB ',
+      },
+    };
+    const params = { ...feed, color_hex: '#FCD', sim_type: 'Dual' };
+    expect(verifiedFeedVariantId(params, sku)).toBe(variant.id);
+    expect(
+      verifiedFeedVariantId({ ...params, color: 'Black' }, sku)
+    ).toBeUndefined();
+    expect(
+      verifiedFeedVariantId({ ...params, color_hex: '#FFF' }, sku)
+    ).toBeUndefined();
+  });
+
   it('rejects a missing or unconditioned SKU', () => {
     expect(verifiedFeedVariantId(feed, undefined)).toBeUndefined();
     expect(

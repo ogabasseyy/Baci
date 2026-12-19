@@ -24,5 +24,6 @@ export type CandidatePerformanceInput = {
   rendererKind: 'client' | 'prerender';
   assets: LocalAsset[];
   sourceDigest: string;
+  stopOnFailure?: boolean;
   hostContaminated?: () => boolean;
 };

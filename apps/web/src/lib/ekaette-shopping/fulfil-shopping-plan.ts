@@ -82,11 +82,15 @@ export async function fulfilShoppingPlan(input: {
       };
     }
     const reply = await tryFastCatalogChat({
-      continuingBudget: plan.clearBudget
-        ? null
-        : plan.continuesDecision
-          ? (updated.budget ?? undefined)
-          : undefined,
+      // An explicit null prevents historical messages from restoring a
+      // limit the reducer removed when the item family changed.
+      continuingBudget:
+        plan.clearBudget ||
+        (plan.continuesDecision && prior?.budget && !updated.budget)
+          ? null
+          : plan.continuesDecision
+            ? (updated.budget ?? undefined)
+            : undefined,
       tenant,
       messages,
       signal,
@@ -137,19 +141,17 @@ export async function fulfilShoppingPlan(input: {
     }
     // The connector only supplies the displayed products. Consume the
     // reduced requirements once, and never reconstruct them from prior.
-    const continued =
-      plan.continuesDecision && prior?.coaching
-        ? {
-            ...updated,
-            coaching: updated.coaching && {
-              ...updated.coaching,
-              missingDecisionInput: undefined,
-            },
-          }
-        : prior && plan.clearBudget
-          ? { ...prior, budget: null }
-          : prior;
-    const state = discoveryChoices(reply, continued, plan.continuesDecision);
+    const state = discoveryChoices(
+      reply,
+      {
+        ...updated,
+        coaching: updated.coaching && {
+          ...updated.coaching,
+          missingDecisionInput: undefined,
+        },
+      },
+      plan.continuesDecision
+    );
     if (!state) return { reply };
     return { reply, state, checkpoint: await store.write(state) };
   }

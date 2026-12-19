@@ -29,3 +29,53 @@ it('does not fulfil a transfer as a shopping plan or save a shopping choice', as
   expect(retainChoice).not.toHaveBeenCalled();
   expect(store.write).not.toHaveBeenCalled();
 });
+
+it.each([
+  true,
+  false,
+])('the saved discovery and the catalogue use the same reduced ceiling after a category switch (prior coaching %s)', async (coached) => {
+  const catalog = await import('@/app/api/chat/fast-catalog-flow');
+  const search = vi
+    .spyOn(catalog, 'tryFastCatalogChat')
+    .mockResolvedValue({ text: 'Laptops', events: [] });
+  const last = { role: 'user' as const, content: 'Show me laptops' };
+  const id = crypto.randomUUID();
+  try {
+    const next = await fulfilShoppingPlan({
+      tenant,
+      store,
+      deadlineMs: Date.now() + 5000,
+      signal: new AbortController().signal,
+      last,
+      messages: [last],
+      admitted: true,
+      retainChoice: vi.fn(),
+      search: undefined,
+      prior: {
+        version: 1,
+        targets: [],
+        displayed: [{ model: 'iphone 13', productId: id }],
+        budget: { amount: 450000, currency: 'NGN', exclusive: true },
+        ...(coached
+          ? { coaching: { category: 'phones' as const, priority: null } }
+          : {}),
+      },
+      plan: {
+        intent: 'discover',
+        priority: null,
+        budget: null,
+        targets: [],
+        continuesDecision: true,
+      },
+    });
+    expect(next?.state?.budget).toBeNull();
+    expect(next?.state?.coaching?.category).toBe('laptops');
+    expect(next?.state?.displayed).toBeUndefined();
+    expect(store.write).toHaveBeenCalledWith(next?.state);
+    expect(search).toHaveBeenCalledWith(
+      expect.objectContaining({ continuingBudget: null })
+    );
+  } finally {
+    search.mockRestore();
+  }
+});

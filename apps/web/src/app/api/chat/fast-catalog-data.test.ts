@@ -62,7 +62,7 @@ describe('loadFastCatalogProducts', () => {
       didYouMean: null,
       query: 'iPhone 16',
     });
-    mocks.rpc.mockResolvedValue({ data: [], error: null });
+    mocks.rpc.mockResolvedValue({ data: [], count: 0, error: null });
   });
 
   it('limits ranked results to the resolved merchant and requested category', async () => {
@@ -135,12 +135,43 @@ describe('loadFastCatalogProducts', () => {
     expect(await loadFastCatalogProducts('merchant-1', intent)).toEqual([]);
   });
 
+  it.each([
+    2,
+    null,
+  ])('withholds a quote unless the complete option count is known (%s)', async (count) => {
+    mocks.query.limit.mockResolvedValue({
+      data: [{ ...row, has_variants: true, variant_model: 'sku_matrix' }],
+      error: null,
+    });
+    mocks.rpc.mockResolvedValue({
+      count,
+      data: [
+        {
+          id: 'one',
+          product_id: 'p1',
+          stock_quantity: 1,
+          price_override: 125000,
+        },
+      ],
+      error: null,
+    });
+    await expect(loadFastCatalogProducts('merchant-1', intent)).rejects.toThrow(
+      'Catalog options incomplete'
+    );
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      'get_storefront_product_variants',
+      { p_product_ids: ['p1'] },
+      { count: 'exact' }
+    );
+  });
+
   it('rejects a partially readable inventory before reporting availability', async () => {
     mocks.query.limit.mockResolvedValue({
       data: [{ ...row, has_variants: true, variant_model: 'sku_matrix' }],
       error: null,
     });
     mocks.rpc.mockResolvedValue({
+      count: 2,
       data: [
         { id: 'one', product_id: 'p1', stock_quantity: 0 },
         { id: 'two', product_id: 'p1', stock_quantity: 'broken' },
@@ -264,6 +295,7 @@ describe('loadFastCatalogProducts', () => {
       error: null,
     });
     mocks.rpc.mockResolvedValue({
+      count: 1,
       data: [
         {
           id: 'v1',

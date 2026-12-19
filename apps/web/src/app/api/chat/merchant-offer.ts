@@ -14,7 +14,12 @@ import {
   matchesCatalogConnectivity,
   offerWifiOnly,
 } from './fast-catalog-eligibility';
-import { hasAccessorySignal, PHONE_SIGNAL } from './fast-catalog-language';
+import {
+  hasAccessorySignal,
+  LAPTOP_SIGNAL,
+  PHONE_SIGNAL,
+  TABLET_SIGNAL,
+} from './fast-catalog-language';
 import { matchesPhoneFinish } from './matches-phone-finish';
 import { parsePhoneOptions } from './ogabassey-phone-options';
 import { readChatCatalogVariants } from './read-chat-catalog-variants';
@@ -65,13 +70,22 @@ export function merchantOffer(
 ): ChatProductResult | undefined {
   if (product.status !== 'active' || product.has_condition_offers) return;
   const minimum = Math.max(1, product.minimum_order_quantity ?? 1);
-  const phone =
+  // Catalogue metadata takes precedence over ambiguous brand names.
+  // An explicit connectivity requirement applies to any product family.
+  const category = product.category ?? '';
+  const otherFamily =
+    TABLET_SIGNAL.test(category) ||
+    LAPTOP_SIGNAL.test(category) ||
+    hasAccessorySignal(category);
+  const checkConnectivity =
     constraints.wifiOnly ||
     constraints.models?.length ||
-    PHONE_SIGNAL.test(product.category ?? '') ||
-    (!hasAccessorySignal(product.name) && PHONE_SIGNAL.test(product.name));
+    (!otherFamily &&
+      (PHONE_SIGNAL.test(category) ||
+        (!hasAccessorySignal(product.name) &&
+          PHONE_SIGNAL.test(product.name))));
   const connectivity = (attrs?: Record<string, unknown>) =>
-    !phone ||
+    !checkConnectivity ||
     matchesCatalogConnectivity(product, !!constraints.wifiOnly, attrs);
   if (!hasVariantInventory(product)) {
     if (

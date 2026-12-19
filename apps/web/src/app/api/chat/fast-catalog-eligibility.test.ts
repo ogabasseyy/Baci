@@ -320,11 +320,14 @@ it('uses storefront connectivity policy for parent and variant offers', async ()
     merchantOffer({ ...parent, name: 'iPhone 16 Wi-Fi Only' }, variants, {})
   ).toBeUndefined();
 });
-it('does not impose cellular service on a tablet with no connectivity constraint', async () => {
+it.each([
+  'iPad Pro',
+  'Google Pixel Tablet',
+])('respects the declared tablet category for %s', async (name) => {
   const { merchantOffer } = await import('./merchant-offer');
   const tablet = {
     ...phone,
-    name: 'iPad Pro',
+    name,
     category: 'Tablets',
     wifi_only: true,
     has_variants: false,

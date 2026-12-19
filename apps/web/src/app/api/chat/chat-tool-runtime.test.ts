@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
+  rpc: vi.fn().mockResolvedValue({ count: 0, data: [], error: null }),
   handleSearchProducts: vi.fn(),
   handleGetProductDetails: vi.fn(),
   handleCreateVirtualAccount: vi.fn(),
@@ -445,7 +445,7 @@ it('uses one validated offer for recovery search, details, recommendations and p
     product_id: 'unaffordable',
     price_override: 310000,
   };
-  mocks.rpc.mockResolvedValue({ data: [offer, other], error: null });
+  mocks.rpc.mockResolvedValue({ count: 2, data: [offer, other], error: null });
   mocks.handleSearchProducts.mockResolvedValueOnce({
     products: [row, bad],
     total: 2,
@@ -508,6 +508,7 @@ it('applies a search price floor before choosing between variants', async () => 
     total: 1,
   });
   mocks.rpc.mockResolvedValueOnce({
+    count: 2,
     data: [10000, 30000].map((price) => ({
       id: String(price),
       product_id: 'item',
@@ -554,7 +555,7 @@ it('intersects trusted model search with both tool price bounds', async () => {
       products: [row],
       total: 1,
     });
-    mocks.rpc.mockResolvedValueOnce({ data, error: null });
+    mocks.rpc.mockResolvedValueOnce({ count: data.length, data, error: null });
     const result = JSON.parse(
       await tools.searchProducts.execute({
         query: 'Candidate 1',

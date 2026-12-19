@@ -622,6 +622,7 @@ describe('POST /api/chat', () => {
             })),
           });
           catalogRpc.mockResolvedValueOnce({
+            count: ids.length,
             data: ids.map((product_id, index) => ({
               id: String(index),
               product_id,
@@ -675,6 +676,7 @@ describe('POST /api/chat', () => {
             ],
           });
           catalogRpc.mockResolvedValueOnce({
+            count: 2,
             data: [
               {
                 id: 'small',
@@ -742,6 +744,7 @@ describe('POST /api/chat', () => {
             ],
           });
           catalogRpc.mockResolvedValueOnce({
+            count: 1,
             data: [
               {
                 id: 'shoe-variant',
@@ -992,6 +995,7 @@ describe('POST /api/chat', () => {
           });
           vi.mocked(handleSearchProducts).mockClear();
           catalogRpc.mockReset().mockResolvedValueOnce({
+            count: 2,
             data: [
               {
                 id: 'small',
@@ -1063,6 +1067,7 @@ describe('POST /api/chat', () => {
                 status: 'active',
               });
             catalogRpc.mockResolvedValueOnce({
+              count: 2,
               data: [
                 {
                   id: 'eeeeeeee-5555-4555-8555-555555555555',
@@ -1334,8 +1339,9 @@ describe('POST /api/chat', () => {
         .mockResolvedValueOnce(product);
       catalogRpc
         .mockReset()
-        .mockResolvedValueOnce({ data: [first, quoted], error: null })
+        .mockResolvedValueOnce({ count: 2, data: [first, quoted], error: null })
         .mockResolvedValueOnce({
+          count: 2,
           data: [first, { ...quoted, stock_quantity: 0 }],
           error: null,
         });
@@ -1380,6 +1386,7 @@ describe('POST /api/chat', () => {
       // sibling with a different width is not an equivalent option.
       vi.mocked(handleGetProductDetails).mockResolvedValueOnce(product);
       catalogRpc.mockResolvedValueOnce({
+        count: 3,
         data: [
           {
             ...first,
@@ -1540,6 +1547,7 @@ describe('POST /api/chat', () => {
           return { products, total: products.length };
         });
       catalogRpc.mockReset().mockResolvedValue({
+        count: 2,
         data: [
           {
             ...sku,
@@ -2975,6 +2983,7 @@ describe('local merchandise identity and inventory', () => {
       products,
     });
     catalogRpc.mockResolvedValueOnce({
+      count: products.length,
       data: products.map((p, i) => ({
         id: String(i),
         product_id: p.id,

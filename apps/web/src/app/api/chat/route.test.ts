@@ -1799,10 +1799,18 @@ describe('POST /api/chat', () => {
     }
   });
   it.each([
-    ['Does the iPhone 13 support NFC?', 'nfc'],
+    ['Does the iPhone 13 support NFC?', 'nfc', undefined],
     ['Does the iPhone 13 support NFC under USD 500?', 'nfc', '₦400,000'],
-    ['Does the iPhone 13 charge on a wireless pad?', 'wireless_charging'],
-    ['Does the iPhone 13 support this particular connection?', undefined],
+    [
+      'Does the iPhone 13 charge on a wireless pad?',
+      'wireless_charging',
+      undefined,
+    ],
+    [
+      'Does the iPhone 13 support this particular connection?',
+      undefined,
+      undefined,
+    ],
   ] as const)('keeps a validated feature or asks rather than guessing: %s', async (content, topic, correction) => {
     chatProvider = 'gemini';
     if (!mockTenant) throw new Error('Missing tenant fixture');

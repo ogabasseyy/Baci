@@ -3,6 +3,12 @@
   "name": "baci-ogabassey-bot-cache",
   "main": "worker.mjs",
   "compatibility_date": "2026-12-15",
+  "r2_buckets": [
+    {
+      "binding": "COMPARISONS",
+      "bucket_name": "baci-ogabassey-comparison-pages"
+    }
+  ],
   "upload_source_maps": true,
   "observability": {
     "enabled": true,

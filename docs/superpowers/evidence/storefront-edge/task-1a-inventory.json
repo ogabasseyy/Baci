@@ -20,13 +20,13 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "f17c8d332f115b89d66a9d81b702406b20213475",
+  "originMainSha": "42274520686af2c5b599ba5af226ad37d1e720d9",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": [
     "baci-edge-pilot.usebaci.com"
   ],
-  "routeTreeSha256": "8a89d58423342a00056652ba4b50c623e5199a6dacd622f9f196be4a8643f23b",
-  "routingProxyInputSha256": "331802034cb10e45ab725d70a77b0471e5ff6fe02a3032b9f0f64c579262b14d",
+  "routeTreeSha256": "5820b4a27f79be16cc8c7591f797153bd6b7db3e78b1c697a2bbda266fe7f772",
+  "routingProxyInputSha256": "677a40def89d9de634096b551bf3813be6658de35123b0f701517d69fa6d9911",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -1464,6 +1464,19 @@
     },
     {
       "decision": "origin_dynamic",
+      "id": "api-route:storefront/comparison-index/route.ts",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "reason": "exact_storefront_api_route",
+      "routePattern": "/api/storefront/comparison-index",
+      "sourceKind": "api_route",
+      "sourcePath": "apps/web/src/app/api/storefront/comparison-index/route.ts"
+    },
+    {
+      "decision": "origin_dynamic",
       "id": "api-route:storefront/customer/route.ts",
       "methods": [
         "OPTIONS",
@@ -1825,6 +1838,20 @@
     },
     {
       "decision": "origin_dynamic",
+      "id": "api-route:storefront/customer/wallet/bank-refund/route.ts",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS",
+        "POST"
+      ],
+      "reason": "exact_storefront_api_route",
+      "routePattern": "/api/storefront/customer/wallet/bank-refund",
+      "sourceKind": "api_route",
+      "sourcePath": "apps/web/src/app/api/storefront/customer/wallet/bank-refund/route.ts"
+    },
+    {
+      "decision": "origin_dynamic",
       "id": "api-route:storefront/customer/wallet/funding-account/route.ts",
       "methods": [
         "GET",
@@ -1926,6 +1953,20 @@
       "routePattern": "/api/storefront/customer/wallet/primary-card/status",
       "sourceKind": "api_route",
       "sourcePath": "apps/web/src/app/api/storefront/customer/wallet/primary-card/status/route.ts"
+    },
+    {
+      "decision": "origin_dynamic",
+      "id": "api-route:storefront/customer/wallet/refund-account/route.ts",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS",
+        "POST"
+      ],
+      "reason": "exact_storefront_api_route",
+      "routePattern": "/api/storefront/customer/wallet/refund-account",
+      "sourceKind": "api_route",
+      "sourcePath": "apps/web/src/app/api/storefront/customer/wallet/refund-account/route.ts"
     },
     {
       "decision": "origin_dynamic",
@@ -6688,6 +6729,29 @@
     },
     {
       "decision": "origin_dynamic",
+      "reason": "request_state_or_origin_action_required",
+      "id": "storefront:r/[handle]/route.ts",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "routePattern": "/r/{handle}",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/r/[handle]/route.ts"
+    },
+    {
+      "decision": "origin_dynamic",
+      "id": "storefront:r/[handle]/route.ts:options",
+      "methods": [
+        "OPTIONS"
+      ],
+      "reason": "automatic_options_response",
+      "routePattern": "/r/{handle}",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/r/[handle]/route.ts"
+    },
+    {
+      "decision": "origin_dynamic",
       "reason": "finite_sitemap_id_dispatch_requires_origin",
       "id": "storefront:sitemap/[id]/route.ts",
       "methods": [
@@ -8572,6 +8636,37 @@
     },
     {
       "decision": "origin_dynamic",
+      "id": "storefront:r/[handle]/route.ts:options:slug-prefixed",
+      "methods": [
+        "OPTIONS"
+      ],
+      "reason": "automatic_options_response",
+      "routePattern": "/{storefrontIdentifier}/r/{handle}",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/r/[handle]/route.ts",
+      "hostCondition": {
+        "hostKind": "platform_root_domain",
+        "precedence": "before_path_decision"
+      }
+    },
+    {
+      "decision": "origin_dynamic",
+      "reason": "request_state_or_origin_action_required",
+      "id": "storefront:r/[handle]/route.ts:slug-prefixed",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "routePattern": "/{storefrontIdentifier}/r/{handle}",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/r/[handle]/route.ts",
+      "hostCondition": {
+        "hostKind": "platform_root_domain",
+        "precedence": "before_path_decision"
+      }
+    },
+    {
+      "decision": "origin_dynamic",
       "id": "storefront:sitemap/[id]/route.ts:options:slug-prefixed",
       "methods": [
         "OPTIONS"
@@ -10008,5 +10103,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "6b069c78ba4390e356590ba764aa0e15fa3fbc4c257f094088cf7a334df4ae6e"
+  "inventorySha256": "835b77c9b70b5ca778001b7367ce9214aae39dbd4410a6ed72c958429c44cec9"
 }

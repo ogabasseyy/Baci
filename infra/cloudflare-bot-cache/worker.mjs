@@ -6,6 +6,7 @@ import {
   isMetadataBlockingBotUserAgent,
   STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM,
 } from './bot-cache-policy.mjs';
+import { handleComparison } from './comparison-cache.mjs';
 import { handleVariant, VARIANT_CACHE_PREFIX } from './variant-cache.mjs';
 
 const DOWNSTREAM_BOT_CACHE_CONTROL =
@@ -85,7 +86,7 @@ function utilityDocumentResponse(response) {
 }
 
 export function createBotCacheHandler({ fetchImpl = fetch } = {}) {
-  return async function handleRequest(request, ctx) {
+  return async function handleRequest(request, ctx, comparisons) {
     const url = new URL(request.url);
     if (url.pathname.startsWith(VARIANT_CACHE_PREFIX)) {
       return new Response(null, { status: 404 });
@@ -99,6 +100,9 @@ export function createBotCacheHandler({ fetchImpl = fetch } = {}) {
       });
     }
 
+    if (comparisons && ctx && url.pathname.includes('/compare/')) {
+      return handleComparison(request, url, ctx, comparisons, fetchImpl);
+    }
     if (url.search) {
       const variant = await handleVariant(request, url, ctx, fetchImpl);
       if (variant) return variant;
@@ -173,7 +177,7 @@ export function createBotCacheHandler({ fetchImpl = fetch } = {}) {
 const defaultHandler = createBotCacheHandler();
 
 export default {
-  fetch(request, _env, ctx) {
-    return defaultHandler(request, ctx);
+  fetch(request, env, ctx) {
+    return defaultHandler(request, ctx, env?.COMPARISONS);
   },
 };

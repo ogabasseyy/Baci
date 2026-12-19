@@ -19,6 +19,14 @@ const MIN_INTERVAL_MS = 2_000;
 const SWEEP_BUDGET_MS = 6_000;
 
 let active = false;
+let idleConfirmed = false;
+
+// Never let a pending or failed publication lose its next retry tick.
+// Only a successful probe that found no schedule or retained work can park.
+export function isQuizEdgePublisherIdle() {
+  return idleConfirmed && !active && !dirty && !reportedConfigurationError;
+}
+
 let reportedConfigurationError = false;
 let dirty = false;
 let refreshOnNextPublish = false;
@@ -28,6 +36,7 @@ let retryNotBefore = Number.NEGATIVE_INFINITY;
 let lastObservedWatermarks: QuizSweepWatermarks | null = null;
 
 export function resetQuizEdgePublisher() {
+  idleConfirmed = false;
   active = false;
   reportedConfigurationError = false;
   dirty = false;
@@ -113,6 +122,7 @@ export async function runQuizEdgePublisher(
   )
     return;
 
+  idleConfirmed = false;
   active = true;
   const requestRefresh = refreshOnNextPublish;
   dirty = false;
@@ -134,7 +144,10 @@ export async function runQuizEdgePublisher(
     } else if (kind === 'active') {
       interval = ACTIVE_INTERVAL_MS;
     }
-    if (kind === 'idle') return;
+    if (kind === 'idle') {
+      idleConfirmed = true;
+      return;
+    }
     lastAttemptAt = performance.now();
     const { pending } = await runBestEffortQuizEdgeSync(
       client,

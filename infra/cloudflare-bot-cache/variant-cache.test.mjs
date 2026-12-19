@@ -41,6 +41,9 @@ function fixture(t, productUrl = base) {
       },
       ...[
         'worker.mjs',
+        'comparison-cache.mjs',
+        'comparison-publication.mjs',
+        'constants/comparison-policy.mjs',
         'bot-cache-policy.mjs',
         'variant-cache.mjs',
         'variant-document.mjs',

@@ -8,7 +8,7 @@ const AVAILABILITY_SUBJECT =
 const DIRECT_SHOPPING_SUBJECT =
   /^(?:please\s+)?(?:show(?:\s+me)?|find\s+me|(?:i(?:'m| am)\s+)?looking\s+for)\s+(.+)/di;
 const POSTFIX_DETAIL_SUBJECT =
-  /^(?!(?:what|how|is|are|do|can|does|which)\b)(.+?)\s+(?:price|cost|availability|(?:in\s+)?stock|specs?|specifications|details)(?:\s+please)?[?.!]*$/di;
+  /^(?!(?:what|how|is|are|do|can|does|which)\b)(.+?)\s+(?:(price|cost)|availability|(?:in\s+)?stock|specs?|specifications|details)(?:\s+please)?[?.!]*$/di;
 
 function readSubject(match: RegExpExecArray | null, group = 1) {
   const indices = match?.indices?.[group];
@@ -42,20 +42,29 @@ export function getPhoneLookupSubject(text: string) {
   if (stockSubject) return { kind: 'availability', ...stockSubject } as const;
   const direct = readSubject(DIRECT_SHOPPING_SUBJECT.exec(question));
   if (direct) return { kind: 'direct', ...direct } as const;
-  const postfix = readSubject(POSTFIX_DETAIL_SUBJECT.exec(question));
-  return postfix ? ({ kind: 'postfix', ...postfix } as const) : null;
+  const detail = POSTFIX_DETAIL_SUBJECT.exec(question);
+  const postfix = readSubject(detail);
+  if (!postfix) return null;
+  return detail?.[2]
+    ? ({ kind: 'price', ...postfix } as const)
+    : ({ kind: 'postfix', ...postfix } as const);
 }
 
 // General merchant search needs the complete product noun phrase. The fast
 // catalogue can remove categories only because it passes them separately.
-export function merchantLookupSubject(text: string, currency: string) {
+export function merchantLookupRequest(text: string, currency: string) {
   const { searchText } = analyzeFastCatalogBudget(text, currency);
-  const subject = getPhoneLookupSubject(searchText.trim())?.value;
+  const subject = getPhoneLookupSubject(searchText.trim());
   if (!subject) return;
-  return sanitizeSearchQuery(
-    subject
+  const query = sanitizeSearchQuery(
+    subject.value
       .trim()
       .replace(/^(?:an?|the)\s+/iu, '')
       .replace(/[?.!]+$/u, '')
   ).trim();
+  if (query) return { query, kind: subject.kind };
+}
+
+export function merchantLookupSubject(text: string, currency: string) {
+  return merchantLookupRequest(text, currency)?.query;
 }

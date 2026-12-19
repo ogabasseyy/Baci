@@ -133,3 +133,12 @@ it('routes a phone cover to accessories but a budget that will cover a phone to 
     categories[0]
   );
 });
+
+it('resolves an explicit tablet family before an ambiguous brand', () => {
+  expect(
+    resolveCatalogCategory('Google Pixel Tablet', [
+      { slug: 'phones' },
+      { slug: 'tablets' },
+    ])?.slug
+  ).toBe('tablets');
+});

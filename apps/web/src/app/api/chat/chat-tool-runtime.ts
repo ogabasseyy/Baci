@@ -23,6 +23,7 @@ import {
   type searchProductsSchema,
   TOOL_DESCRIPTIONS,
 } from '@/ai/chat-tools';
+import type { CatalogFamily } from '@/lib/ekaette-shopping/catalogue-operands';
 import { createRecoveryCatalogTools } from './create-recovery-catalog-tools';
 import type { CatalogBudgetLimit } from './ogabassey-catalog-agent-budget';
 
@@ -65,6 +66,7 @@ function didAiSdkToolCreateSideEffect(
 }
 
 export interface CreateAiSdkAgenticChatToolsOptions {
+  category?: CatalogFamily;
   wifiOnly?: boolean;
   catalogTenant?: { merchantId: string };
   abortSignal?: AbortSignal;

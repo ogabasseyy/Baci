@@ -1,8 +1,11 @@
+import { appendStorefrontChatCardContext } from '@baci/shared/storefront';
+import { z } from 'zod';
 import {
   classifyOgabasseyChatTurn,
   type OgabasseyChatTurn,
 } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shopping-history';
+import { readOgabasseyChatCardContext } from '@/app/api/chat/read-ogabassey-chat-card-context';
 
 // The assistant prompt and the reply it solicits form one disclosure
 // boundary. A reply to a private prompt cannot become historical shopping
@@ -36,6 +39,33 @@ export function shoppingTurnContext(source: OgabasseyChatTurn[]) {
   return { isolated, messages, admissionMessages, exchange };
 }
 
+// The adjacent card is an address for the checkout handler, never an
+// authorization to charge, a price, or evidence of current inventory.
+// Reject a partial group rather than changing the meaning of an ordinal.
+const references = z.array(
+  z.array(
+    z.object({
+      id: z.guid(),
+      name: z.string().min(1).max(500),
+      variantId: z.guid().optional(),
+      focused: z.boolean().optional(),
+    })
+  )
+);
+function displayedChoices(turn?: OgabasseyChatTurn): OgabasseyChatTurn[] {
+  if (turn?.role !== 'assistant') return [];
+  const cards = readOgabasseyChatCardContext(turn.content);
+  if (!cards) return [];
+  const groups = references.safeParse(cards.groups);
+  if (!groups.success) return [];
+  return [
+    {
+      role: 'assistant',
+      content: appendStorefrontChatCardContext('', groups.data),
+    },
+  ];
+}
+
 // Only the authorized workflow handler may see this window. Contiguous
 // prompts and their replies form a single exchange. An intervening answer
 // ends the exchange even if a new checkout starts in the same transcript.
@@ -55,7 +85,9 @@ export function activeWorkflowMessages(source: OgabasseyChatTurn[]) {
   if (
     request?.role === 'user' &&
     classifyOgabasseyChatTurn(request).currentCommerce
-  )
+  ) {
     start--;
+    return [...displayedChoices(turns[start - 1]), ...turns.slice(start)];
+  }
   return turns.slice(start);
 }

@@ -14,7 +14,7 @@ import {
 } from '@/ai/chat-tools';
 import { catalogPhoneTitle } from './catalog-phone-title';
 import type { CreateAiSdkAgenticChatToolsOptions } from './chat-tool-runtime';
-import { resolveMerchantOffers } from './merchant-offer';
+import { listingFamily, resolveMerchantOffers } from './merchant-offer';
 import { constrainSearchParamsWithBudget } from './ogabassey-catalog-agent-budget';
 
 // Reserve the first visible slots using actual, eligible model identities.
@@ -45,6 +45,7 @@ export function createRecoveryCatalogTools(
   const { catalogTenant, abortSignal } = options;
   const constrained =
     !!catalogTenant ||
+    !!options.category ||
     !!options.wifiOnly ||
     !!options.limit ||
     !!selected ||
@@ -56,7 +57,9 @@ export function createRecoveryCatalogTools(
   ) =>
     orderForComparison(
       await resolveMerchantOffers(
-        items,
+        options.category
+          ? items.filter((item) => listingFamily(item) === options.category)
+          : items,
         () => ({
           limit,
           minPrice,

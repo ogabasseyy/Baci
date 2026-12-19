@@ -1423,6 +1423,11 @@ describe('POST /api/chat', () => {
     }
   });
   it.each([
+    ['linen dress price', 0, 1, true, undefined],
+    ['linen dress cost please?', 0, 1, true, undefined],
+    ['linen dress availability', 0, 1, false, undefined],
+    ['linen dress stock', 0, 1, false, undefined],
+    ['linen dress price under ₦50,000', 0, 1, true, 50000],
     ['Is the linen dress available now?', 2, 1, true, undefined],
     ['Is the linen dress in stock today?', 2, 1, true, undefined],
     ['Is the linen dress available?', 0, 1, false, undefined],
@@ -1864,6 +1869,53 @@ describe('POST /api/chat', () => {
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();
     }
+  });
+  it('keeps just the preceding card reference through consecutive checkout fields', async () => {
+    chatProvider = 'llm';
+    llmServerUrl = TEST_LLM_SERVER_URL;
+    llmServerBearer = TEST_LLM_SERVER_BEARER;
+    const { appendStorefrontChatCardContext } = await import(
+      '@baci/shared/storefront'
+    );
+    const selected = {
+      id: crypto.randomUUID(),
+      name: 'Travel bag',
+      variantId: crypto.randomUUID(),
+      focused: true,
+    };
+    const old = crypto.randomUUID();
+    const messages = [
+      { role: 'assistant', content: 'Please enter your order number.' },
+      { role: 'user', content: 'OLD-4421' },
+      {
+        role: 'assistant',
+        content: appendStorefrontChatCardContext('Done', [
+          [{ id: old, name: 'Old purchase' }],
+        ]),
+      },
+      { role: 'user', content: 'Show me bags' },
+      {
+        role: 'assistant',
+        content: appendStorefrontChatCardContext('Personal aside', [
+          [selected],
+        ]),
+      },
+      { role: 'user', content: 'Add it to my cart' },
+      { role: 'assistant', content: 'Please enter your full name.' },
+      { role: 'user', content: 'QA Tester' },
+      { role: 'assistant', content: 'Please enter your delivery address.' },
+      { role: 'user', content: 'QA Street' },
+    ];
+    await POST(makeRequest({ messages }));
+    const sent = JSON.stringify(
+      vi.mocked(createLlmChatResponse).mock.calls[0]?.[0].messages
+    );
+    expect(sent).toContain('Add it to my cart');
+    expect(sent).toContain(selected.id);
+    expect(sent).toContain(selected.variantId);
+    expect(sent).not.toContain(old);
+    expect(sent).not.toMatch(/Personal aside|OLD-4421/);
+    expect(generateText).not.toHaveBeenCalled();
   });
   it('retains a pending order prompt through the next contact request on the authorized primary', async () => {
     chatProvider = 'llm';

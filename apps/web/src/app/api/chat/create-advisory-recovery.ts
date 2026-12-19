@@ -64,6 +64,7 @@ export function createAdvisoryRecovery(
         wifiOnly: brief.wifiOnly,
         messages: recoveryMessages,
         limit: brief.budget,
+        category: brief.category,
         models: brief.models,
         selection: Object.values(brief.options).some((values) => values.length)
           ? brief.options

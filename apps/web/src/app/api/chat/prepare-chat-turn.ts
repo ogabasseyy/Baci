@@ -24,10 +24,7 @@ import { withChatTenantHeader } from './chat-tenant';
 import type { OgabasseyChatTurn } from './classify-ogabassey-chat-turn';
 import { classifyOgabasseyChatTurn } from './classify-ogabassey-chat-turn';
 import { createAdvisoryRecovery } from './create-advisory-recovery';
-import {
-  getPhoneLookupSubject,
-  merchantLookupSubject,
-} from './get-phone-lookup-subject';
+import { merchantLookupRequest } from './get-phone-lookup-subject';
 import { negotiateChatAgentUiResponse } from './negotiate-chat-agent-ui-response';
 import { pendingMerchantLookup } from './pending-merchant-lookup';
 
@@ -35,14 +32,12 @@ import { pendingMerchantLookup } from './pending-merchant-lookup';
 // connector's structured operations. Parse the operation before deriving
 // limits so initial requests and signed resumptions use the same contract.
 function catalogueOperation(text: string, currency: string) {
-  const subject = merchantLookupSubject(text, currency);
+  const subject = merchantLookupRequest(text, currency);
   if (!subject && !isCatalogueSelection(text)) return;
   const { spans, overflow } = ownedProducts(text);
   if (overflow || spans.length === 2) return 'compare' as const;
   // A listing without a specific price request must be sellable.
-  return getPhoneLookupSubject(text)?.kind === 'price'
-    ? ('price' as const)
-    : ('stock' as const);
+  return subject?.kind === 'price' ? ('price' as const) : ('stock' as const);
 }
 
 export async function prepareChatTurn(

@@ -51,6 +51,7 @@ interface AgenticChatProviderResult extends ChainTextResult {
  */
 export async function runChatProviderChain({
   catalogTenant,
+  category,
   wifiOnly,
   limit,
   models,
@@ -64,6 +65,7 @@ export async function runChatProviderChain({
   sessionId,
   timeoutMs,
 }: {
+  category?: CreateAiSdkAgenticChatToolsOptions['category'];
   wifiOnly?: boolean;
   catalogTenant?: { merchantId: string };
   models?: string[];
@@ -92,6 +94,7 @@ export async function runChatProviderChain({
     presentationProviderName = providerName;
     const tools = createAiSdkAgenticChatTools(sessionId, {
       catalogTenant,
+      category,
       wifiOnly,
       abortSignal,
       limit,

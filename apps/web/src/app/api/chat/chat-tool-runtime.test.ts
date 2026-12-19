@@ -642,3 +642,55 @@ it('gives each eligible comparison model a visible card after filtering and dedu
   ]);
   expect(new Set(cards.map((p) => p.id)).size).toBe(cards.length);
 });
+
+it('binds recovery results and visible cards to the resolved category across all tools', async () => {
+  const onToolResult = vi.fn();
+  const tools = createAiSdkAgenticChatTools('public', {
+    category: 'laptops',
+    catalogTenant: { merchantId: 'shop' },
+    onToolResult,
+  });
+  const laptop = {
+    id: 'laptop',
+    name: 'ThinkPad T14',
+    category: 'Business Laptops',
+    status: 'active',
+    price: 500000,
+    stock: 1,
+    has_variants: false,
+  };
+  const accessory = {
+    ...laptop,
+    id: 'case',
+    name: 'ThinkPad Slim Sleeve',
+    category: 'Laptop Accessories',
+  };
+  const unrelated = {
+    ...laptop,
+    id: 'tablet',
+    name: 'Google Pixel Tablet',
+    category: 'Tablets',
+  };
+  const products = [accessory, unrelated, laptop];
+  mocks.handleSearchProducts.mockResolvedValueOnce({ products, total: 3 });
+  mocks.handleGetProductDetails.mockResolvedValueOnce(accessory);
+  mocks.handleGetRecommendations.mockResolvedValueOnce(products);
+  expect(
+    JSON.parse(await tools.searchProducts.execute({ query: 'laptops' }))
+  ).toEqual({ products: [laptop], total: 1 });
+  expect(
+    JSON.parse(
+      await tools.getProductDetails.execute({ productId: accessory.id })
+    )
+  ).toBeNull();
+  expect(
+    JSON.parse(
+      await tools.getRecommendations.execute({
+        productId: laptop.id,
+        type: 'upsell',
+      })
+    )
+  ).toEqual([laptop]);
+  expect(onToolResult).toHaveBeenCalledTimes(3);
+  expect(JSON.stringify(onToolResult.mock.calls)).not.toMatch(/Sleeve|Pixel/);
+});

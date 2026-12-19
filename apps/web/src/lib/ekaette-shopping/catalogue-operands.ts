@@ -31,6 +31,7 @@ function catalogueInput(text: string) {
 export const categories = (
   ['phones', 'laptops', 'tablets', 'accessories', 'earbuds'] as const
 ).map((slug) => ({ slug }));
+export type CatalogFamily = (typeof categories)[number]['slug'];
 function optionTerm(part: string) {
   return (
     !part ||

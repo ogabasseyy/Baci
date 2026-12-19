@@ -61,12 +61,13 @@ export function resolveCatalogCategory<T extends { slug: string }>(
         )
       : undefined;
   }
-  const aliases = PHONE_SIGNAL.test(text)
-    ? ['smartphones', 'mobile-phones', 'phones']
+  // A product family can disambiguate a brand shared across families.
+  const aliases = TABLET_SIGNAL.test(text)
+    ? ['tablets']
     : LAPTOP_SIGNAL.test(text)
       ? ['laptops', 'notebooks']
-      : TABLET_SIGNAL.test(text)
-        ? ['tablets']
+      : PHONE_SIGNAL.test(text)
+        ? ['smartphones', 'mobile-phones', 'phones']
         : [];
   return categories.find((category) =>
     aliases.includes(category.slug.toLowerCase())

@@ -4,9 +4,11 @@ import { z } from 'zod';
 import { hasVariantInventory } from '@/ai/chat-catalog-inventory';
 import type { ChatProductResult } from '@/ai/chat-product-result';
 import { isProductStockManaged } from '@/lib/chatwoot/product-card-is-stock-managed';
+import { categories } from '@/lib/ekaette-shopping/catalogue-operands';
 import { getNormalizedVariantAttribute } from '@/lib/product-schema-attribute';
 import { resolvePublicProductOption } from '@/lib/resolve-public-product-option';
 import { createPublicClient } from '@/lib/supabase/public';
+import { catalogPhoneTitle } from './catalog-phone-title';
 import { eligibleListing } from './eligible-listing';
 import {
   catalogVariantChoices,
@@ -16,9 +18,7 @@ import {
 } from './fast-catalog-eligibility';
 import {
   hasAccessorySignal,
-  LAPTOP_SIGNAL,
-  PHONE_SIGNAL,
-  TABLET_SIGNAL,
+  resolveCatalogCategory,
 } from './fast-catalog-language';
 import { matchesPhoneFinish } from './matches-phone-finish';
 import { parsePhoneOptions } from './ogabassey-phone-options';
@@ -61,6 +61,31 @@ function revisesSelection(
   return true;
 }
 
+// Use the same catalogue family for eligibility and connectivity. Some
+// merchants use more specific labels such as Gaming Laptops. A compatibility
+// target on a case or charger does not make that accessory a device.
+export function listingFamily(
+  product: Pick<ChatProductResult, 'name' | 'category'>
+) {
+  if (!product.name) return;
+  const category = product.category?.trim().toLowerCase() ?? '';
+  const declared = resolveCatalogCategory(category, categories)?.slug;
+  if (declared === 'earbuds') return declared;
+  if (
+    category.endsWith('accessories') ||
+    hasAccessorySignal(category) ||
+    hasAccessorySignal(product.name)
+  )
+    return resolveCatalogCategory(product.name, categories)?.slug === 'earbuds'
+      ? 'earbuds'
+      : 'accessories';
+  return (
+    declared ??
+    resolveCatalogCategory(product.name, categories)?.slug ??
+    (catalogPhoneTitle(product.name) ? 'phones' : undefined)
+  );
+}
+
 // Never combine a parent's stock or price with a different option.
 // Keep selection required on the card even when only one offer qualifies.
 export function merchantOffer(
@@ -70,20 +95,10 @@ export function merchantOffer(
 ): ChatProductResult | undefined {
   if (product.status !== 'active' || product.has_condition_offers) return;
   const minimum = Math.max(1, product.minimum_order_quantity ?? 1);
-  // Catalogue metadata takes precedence over ambiguous brand names.
-  // An explicit connectivity requirement applies to any product family.
-  const category = product.category ?? '';
-  const otherFamily =
-    TABLET_SIGNAL.test(category) ||
-    LAPTOP_SIGNAL.test(category) ||
-    hasAccessorySignal(category);
   const checkConnectivity =
     constraints.wifiOnly ||
     constraints.models?.length ||
-    (!otherFamily &&
-      (PHONE_SIGNAL.test(category) ||
-        (!hasAccessorySignal(product.name) &&
-          PHONE_SIGNAL.test(product.name))));
+    listingFamily(product) === 'phones';
   const connectivity = (attrs?: Record<string, unknown>) =>
     !checkConnectivity ||
     matchesCatalogConnectivity(product, !!constraints.wifiOnly, attrs);

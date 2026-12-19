@@ -311,3 +311,21 @@ it('hands a planner failure with retained choices to staff', async () => {
     })
   ).resolves.toEqual({ ok: false, reason: 'unavailable' });
 });
+it('preserves the initiating prompt for the shared privacy check when filtering planner history', async () => {
+  mock.run.mockResolvedValueOnce(null);
+  const question = '₦400k for the phone';
+  const history = [
+    { role: 'assistant' as const, content: 'How much have you paid?' },
+  ];
+  await tryChatwootPhoneShopping({
+    tenant,
+    history,
+    question,
+    deadlineMs: Date.now() + 10000,
+  });
+  const current = { role: 'user', content: question };
+  expect(mock.run.mock.lastCall?.[0]).toMatchObject({
+    messages: [current],
+    channelExchange: [...history, current],
+  });
+});

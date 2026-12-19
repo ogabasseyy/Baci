@@ -5,29 +5,51 @@ import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { canonicalPhoneModel } from './canonical-phone-model';
 import { pendingContact } from './pending-contact';
 import { hasPendingReceipt } from './shopping-checkpoint';
-import { capacity, finishes } from './shopping-evidence';
+import { capacity, deviceModels, finishes } from './shopping-evidence';
 import { shoppingProvider } from './shopping-provider';
 
 // Keep one service boundary for the isolated interpreter and the planner.
 // This check never grants permission to export a string.
+export function shoppingConversation(
+  messages: readonly OgabasseyChatTurn[],
+  prior?: ShoppingState
+) {
+  return (
+    !!prior?.targets.length ||
+    !!prior?.coaching ||
+    !!prior?.displayed?.length ||
+    messages.some(
+      (t) =>
+        t.role === 'user' &&
+        (hasCatalogProductCue(t.content) || !!canonicalPhoneModel(t.content))
+    )
+  );
+}
+
+// This protects sensitive field classes at the trust boundary. It never
+// chooses an action, a product or an answer. The same boundary is used by
+// every channel, including on a reply to a previously protected prompt.
+const financialData =
+  /\b(?:wallet|bank|debited|charged|deposit|account|cvv|cvc|mpin|otp|pin|passcode|password|invoice|transaction|basket|check out)\b/iu;
+export function protectedExchange(messages: readonly OgabasseyChatTurn[]) {
+  if (
+    pendingContact(messages) ||
+    resolveOgabasseyCommerceContext([...messages]).guarded
+  )
+    return true;
+  const start = messages.findLastIndex((turn) => turn.role === 'assistant');
+  return messages
+    .slice(Math.max(0, start))
+    .some((turn) => financialData.test(turn.content));
+}
 export function canInterpret(
   messages: readonly OgabasseyChatTurn[],
   prior?: ShoppingState
 ) {
-  const current = messages.at(-1);
-  const active =
-    !!prior?.targets.length || !!prior?.coaching || !!prior?.displayed?.length;
-  if (
-    !current ||
-    (!active &&
-      !hasCatalogProductCue(current.content) &&
-      !canonicalPhoneModel(current.content))
-  )
-    return false;
   return (
     messages.at(-1)?.role === 'user' &&
-    !pendingContact(messages) &&
-    !resolveOgabasseyCommerceContext([...messages]).guarded
+    shoppingConversation(messages, prior) &&
+    !protectedExchange(messages)
   );
 }
 
@@ -52,17 +74,12 @@ export function publicShoppingScope(
   messages: readonly OgabasseyChatTurn[],
   prior?: ShoppingState
 ) {
-  if (
-    !safeShoppingState(prior) ||
-    pendingContact(messages) ||
-    resolveOgabasseyCommerceContext([...messages]).guarded
-  )
-    return false;
+  if (!safeShoppingState(prior) || protectedExchange(messages)) return false;
   const current = messages.at(-1);
   if (current?.role !== 'user') return false;
   return (
     !!shoppingProvider.advice() ||
-    !!canonicalPhoneModel(current.content.trim()) ||
+    deviceModels(current.content).length > 0 ||
     hasPendingReceipt(prior)
   );
 }

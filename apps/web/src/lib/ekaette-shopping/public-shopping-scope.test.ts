@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { publicShoppingScope } from './public-shopping-scope';
+import { shoppingBrief } from './shopping-evidence';
 import { shoppingProvider } from './shopping-provider';
 
 function interpreted(...args: Parameters<typeof publicShoppingScope>) {
@@ -36,8 +37,12 @@ it('respects admitted public uses across the entire discussion without allowing 
   expect(
     interpreted([first, second, user('How much is the one you recommended?')])
   ).toBe(true);
-  expect(publicShoppingScope([user('iPhone 13 for max white')])).toBe(false);
-  expect(publicShoppingScope([user('iPhone 13 for Will Green')])).toBe(false);
+  for (const recipient of ['max white', 'Will Green']) {
+    const brief = shoppingBrief(`iPhone 13 for ${recipient}`, 'NGN');
+    expect(brief.models).toEqual(['iphone 13']);
+    expect(brief.options.colors).toEqual([]);
+    expect(JSON.stringify(brief)).not.toMatch(/white|green|will|max/i);
+  }
   expect(interpreted([user('Show phones for recording videos')])).toBe(true);
 });
 

@@ -52,8 +52,14 @@ import {
 } from '@/env';
 import { resolveAgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { getCurrencyConfig } from '@/lib/currency';
-import { privateAdvice } from '@/lib/ekaette-shopping/private-interpretation';
-import { canInterpret } from '@/lib/ekaette-shopping/public-shopping-scope';
+import {
+  privateAdvice,
+  withAdvice,
+} from '@/lib/ekaette-shopping/private-interpretation';
+import {
+  protectedExchange,
+  shoppingConversation,
+} from '@/lib/ekaette-shopping/public-shopping-scope';
 import { shoppingBrief } from '@/lib/ekaette-shopping/shopping-evidence';
 import { createLlmChatResponse } from '@/lib/llm-chat';
 import { sanitizeHtml } from '@/lib/sanitize';
@@ -168,21 +174,23 @@ export async function POST(req: Request) {
       req.signal
     );
     // An outage must not switch a shopping request back to raw chat.
-    const providerMessages =
-      process.env.EKAETTE_PRIVATE_SIGNING_KEY && canInterpret(sanitizedMessages)
-        ? [
-            {
-              role: 'user' as const,
-              content: JSON.stringify(
-                shoppingBrief(
-                  sanitizedMessages.at(-1)?.content ?? '',
-                  tenant.currencyCode,
-                  advice
-                )
-              ),
-            },
-          ]
-        : sanitizedMessages;
+    const providerMessages = withAdvice(sanitizedMessages, advice);
+    const recoveryMessages = shoppingConversation(sanitizedMessages)
+      ? [
+          {
+            role: 'user' as const,
+            content: JSON.stringify(
+              shoppingBrief(
+                protectedExchange(sanitizedMessages)
+                  ? ''
+                  : (sanitizedMessages.at(-1)?.content ?? ''),
+                tenant.currencyCode,
+                advice
+              )
+            ),
+          },
+        ]
+      : sanitizedMessages;
     const shouldTryLlm = chatProvider === 'auto' || chatProvider === 'llm';
     const shouldTryOllama =
       chatProvider === 'auto' || chatProvider === 'ollama';
@@ -263,7 +271,7 @@ export async function POST(req: Request) {
     let result: Awaited<ReturnType<typeof runChatProviderChain>> | null = null;
     try {
       result = await runChatProviderChain({
-        messages: providerMessages,
+        messages: recoveryMessages,
         abortSignal: req.signal,
         agenticCheckoutEnabled: tenant.agenticCheckoutEnabled,
         cartCardsEnabled,

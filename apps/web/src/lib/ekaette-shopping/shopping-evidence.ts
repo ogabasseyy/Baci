@@ -1,4 +1,5 @@
 import { hasCatalogProductCue } from '@/app/api/chat/fast-catalog-language';
+import { hasNegatedPhoneSelection } from '@/app/api/chat/has-negated-phone-selection';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import type { DecisionEvidence } from './advance-coaching';
@@ -15,8 +16,31 @@ export const finishes = new Set(
 export const capacity = (n: number) =>
   [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384].includes(n);
 
+// Never treat a substring inside a handle, URL or other compound
+// identifier as a catalogue field. Leave its whole token out of evidence.
+function catalogueInput(text: string) {
+  return text
+    .normalize('NFKC')
+    .split(/\s+/u)
+    .map((token) =>
+      /[@#/:=+_]|[\p{L}\p{N}]\.[\p{L}]/u.test(token) ? '…' : token
+    )
+    .join(' ');
+}
 export function deviceModels(text: string) {
-  return matchOgabasseyPhoneModels(expandVerifiedFamily(text))
+  const input = expandVerifiedFamily(catalogueInput(text));
+  const matches = matchOgabasseyPhoneModels(input);
+  let rest = input;
+  for (const { start, end } of matches.toReversed())
+    rest = `${rest.slice(0, start)} ${rest.slice(end)}`;
+  // An unexplained long number is neither a SKU nor safe context for a lookup.
+  if (/\b\d{5,}\b/u.test(rest) && !verifiedBudget(text, 'NGN')) return [];
+  return matches
+    .filter(
+      ({ start, end }) =>
+        /^([\s(]|$)/u.test(input[start - 1] ?? '') &&
+        /^[\s),.!?]*$/u.test(input[end] ?? '')
+    )
     .slice(0, 2)
     .map(({ model }) => model);
 }
@@ -37,7 +61,9 @@ export function decisionEvidence(
   const storage = new Set<number>();
   // Bind only a contiguous product identifier and its typed options.
   // Unattached strings, even real finishes, are not option identifiers.
-  const normalized = text
+  const normalized = (
+    hasNegatedPhoneSelection(text) ? '' : catalogueInput(text)
+  )
     .toLowerCase()
     .normalize('NFKC')
     .replace(/\b(\d+)\s+(gb|tb)\b/gu, '$1$2')
@@ -104,6 +130,7 @@ export function shoppingBrief(
     priority: advice?.priority,
     models,
     options,
+    requiresOptionClarification: hasNegatedPhoneSelection(text) || undefined,
     budget,
   };
 }

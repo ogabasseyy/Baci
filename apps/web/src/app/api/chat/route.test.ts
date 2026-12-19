@@ -326,6 +326,52 @@ describe('POST /api/chat', () => {
       vi.unstubAllEnvs();
     }
   });
+  it.each([
+    '',
+    'invalid',
+  ])('never discloses earlier shopping turns to generic recovery, key=%s', async (key) => {
+    vi.stubEnv('EKAETTE_PRIVATE_SIGNING_KEY', key);
+    try {
+      chatProvider = 'gemini';
+      const response = await POST(
+        makeRequest({
+          messages: [
+            {
+              role: 'user',
+              content: 'Which phone should I buy? My Kik is midnight.',
+            },
+            { role: 'assistant', content: 'Do you have a shortlist?' },
+            { role: 'user', content: 'Which would you recommend?' },
+          ],
+        })
+      );
+      expect(response.status).toBe(200);
+      expect(JSON.stringify(vi.mocked(generateText).mock.calls)).not.toContain(
+        'midnight'
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it('preserves the actual workload on the authorized primary during an interpreter outage', async () => {
+    vi.stubEnv('EKAETTE_PRIVATE_SIGNING_KEY', 'invalid');
+    try {
+      llmServerUrl = TEST_LLM_SERVER_URL;
+      llmServerBearer = TEST_LLM_SERVER_BEARER;
+      await POST(
+        makeRequest({
+          messages: [{ role: 'user', content: 'I need a laptop for AutoCAD' }],
+        })
+      );
+      expect(
+        JSON.stringify(
+          vi.mocked(createLlmChatResponse).mock.calls[0]?.[0].messages
+        )
+      ).toContain('AutoCAD');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it('returns 429 when rate limited', async () => {
     // Arrange
     rateLimitAllowed = false;

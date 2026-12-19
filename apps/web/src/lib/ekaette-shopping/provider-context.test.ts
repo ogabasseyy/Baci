@@ -685,3 +685,46 @@ function interpreted(input: Parameters<typeof planShoppingTurn>[0]) {
     return planShoppingTurn(input);
   });
 }
+it('does not use account identifiers as shopping candidates even when they look like products', async () => {
+  const { shoppingBrief } = await import('./shopping-evidence');
+  const frame = {
+    action: 'recommend',
+    subject: null,
+    priority: 'camera',
+  } as const;
+  for (const id of [
+    '@iphone13',
+    'https://example.com/iphone13',
+    'name+iphone13@example.org',
+    '@256GB',
+  ]) {
+    const brief = shoppingBrief(
+      `Which phone should I buy? Follow me on X ${id}`,
+      'NGN',
+      frame
+    );
+    expect(brief.models).toEqual([]);
+    expect(brief.options.storage).toEqual([]);
+  }
+  expect(
+    shoppingBrief("I don't want a used phone", 'NGN', frame).options.conditions
+  ).not.toContain('used');
+});
+it('keeps a canonical model lookup available during a private service outage', async () => {
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
+  vi.stubEnv('OPENAI_API_KEY', '');
+  vi.stubEnv('OPENAI_API_KEY_BACKUP', '');
+  run.mockClear().mockResolvedValue({
+    object: { intent: 'other', targets: [], priority: null, budget: null },
+  });
+  await planShoppingTurn({
+    messages: [{ role: 'user', content: 'How much is the iPhone 13?' }],
+    currency: 'NGN',
+    timeoutMs: 4000,
+  });
+  const request = run.mock.lastCall?.[0];
+  expect(
+    JSON.parse(request.promptForProvider('google:test')).question.models
+  ).toEqual(['iphone 13']);
+  expect(request.prompt).not.toContain('How much');
+});

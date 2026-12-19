@@ -67,6 +67,8 @@ it.each([
   ['My Instagram handle is', 'midnight'],
   ['I just paid', '₦400k'],
   ['My account is locked'],
+  ['Which phone should I buy? My CVV is 123.'],
+  ['Which phone should I buy? mPIN 1024.'],
   ['Which phone should I buy? Please email me at shopper@example.org.'],
   ['I need help with checkout for my phone'],
   ['Where is my order?'],
@@ -81,8 +83,6 @@ it.each([
   expect(request).not.toHaveBeenCalled();
 });
 it.each([
-  'My CVV is 123.',
-  'mPIN 1024.',
   'My seed phrase contains apple orange green blue silver gold midnight coral mint pink white black.',
   'Riverside. 1024.',
   ...['?', '.', '', ',', ';', '!'].map(
@@ -151,4 +151,20 @@ it('allows only a bounded semantic decision back from the isolated worker', asyn
   expect(
     await privateAdvice(merchantId, messages, new AbortController().signal)
   ).toBeUndefined();
+});
+it.each([
+  'My card was charged twice for an iPhone 13',
+  'What is my wallet balance?',
+  'What is the status of my payment?',
+  'What was debited from my account?',
+])('keeps protected workflows on Baci even during an active shopping decision %s', async (content) => {
+  const request = setup();
+  const { privateAdvice } = await import('./private-interpretation');
+  await privateAdvice(
+    merchantId,
+    [{ role: 'user', content }],
+    new AbortController().signal,
+    { version: 1, targets: [], budget: null, coaching: { priority: 'camera' } }
+  );
+  expect(request).not.toHaveBeenCalled();
 });

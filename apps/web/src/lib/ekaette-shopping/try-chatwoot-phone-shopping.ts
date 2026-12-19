@@ -17,6 +17,7 @@ import { getStorefrontProductHref } from '@/lib/storefront-product-href';
 import type { orchestrateShoppingTurn } from './orchestrate-shopping-turn';
 import { pendingContact } from './pending-contact';
 import { rechecksCurrentPhoneChoice } from './rechecks-current-phone-choice';
+import { shoppingTurnContext } from './shopping-turn-context';
 
 export async function tryChatwootPhoneShopping(input: {
   tenant: AgenticChatTenant;
@@ -91,6 +92,10 @@ export async function tryChatwootPhoneShopping(input: {
         input.onDecision?.(intent);
       },
       messages,
+      channelExchange: shoppingTurnContext([
+        ...input.history,
+        { role: 'user', content: input.question },
+      ]).exchange,
       deadlineMs: input.deadlineMs,
       signal,
       prior,

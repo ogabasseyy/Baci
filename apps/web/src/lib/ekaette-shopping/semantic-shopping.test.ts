@@ -1140,3 +1140,54 @@ it('rejects an unsigned pending slot even when the assistant prompt is copied ex
   });
   expect(answer?.state?.budget).toBeNull();
 });
+it('does not turn an excluded option into a requirement or show unverified discovery cards', async () => {
+  mock.plan.mockResolvedValueOnce({
+    ...plan,
+    targets: [],
+    intent: 'clarify',
+    missingDecisionInput: 'budget',
+    requirements: { conditions: ['used'] },
+  });
+  const result = await orchestrateShoppingTurn({
+    ...options(),
+    messages: [user("I don't want a used phone")],
+  });
+  expect(result?.state?.coaching?.requirements?.conditions).toBeUndefined();
+  const catalog = vi
+    .spyOn(
+      await import('@/app/api/chat/fast-catalog-flow'),
+      'tryFastCatalogChat'
+    )
+    .mockResolvedValueOnce({ text: 'Unfiltered', events: [] });
+  try {
+    mock.plan.mockResolvedValueOnce({
+      ...plan,
+      targets: [],
+      intent: 'discover',
+      continuesDecision: true,
+    });
+    const reply = await orchestrateShoppingTurn({
+      ...options(),
+      prior: {
+        version: 1,
+        budget: null,
+        targets: [],
+        coaching: {
+          priority: 'battery',
+          requirements: {
+            conditions: ['used'],
+            colors: ['blue'],
+            storage: [256],
+          },
+        },
+      },
+      messages: [user('Show me phones')],
+    });
+    expect(catalog).not.toHaveBeenCalled();
+    expect(reply?.reply.events).toEqual([]);
+    expect(reply?.reply.text).toContain('model');
+    expect(reply?.state?.coaching?.requirements?.storage).toEqual([256]);
+  } finally {
+    catalog.mockRestore();
+  }
+});

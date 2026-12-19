@@ -18,7 +18,7 @@ import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { santaLetterPlan } from '@/schemas/santa-letter-plan';
 import { decisionGuidance } from './decision-guidance';
-import { discoveryChoices } from './discovery-choices';
+import { discoveryChoices, withdrawRequirements } from './discovery-choices';
 import { independentChoice } from './independent-choice';
 import { merchantJourney } from './merchant-journey';
 import { paymentPreference } from './payment-preference';
@@ -40,6 +40,7 @@ type ShoppingReply = {
   checkpoint?: string;
 };
 export async function orchestrateShoppingTurn(input: {
+  channelExchange?: OgabasseyChatTurn[];
   santaLetters?: boolean;
   tenant: AgenticChatTenant;
   messages: OgabasseyChatTurn[];
@@ -53,8 +54,10 @@ export async function orchestrateShoppingTurn(input: {
   const { tenant, signal, deadlineMs } = input;
   const previous = input.messages.at(-2);
   if (pendingContact(input.messages)) return null;
-  const { messages, admissionMessages, exchange, isolated } =
-    shoppingTurnContext(input.messages);
+  const context = shoppingTurnContext(input.messages);
+  const { messages, isolated } = context;
+  const exchange = input.channelExchange ?? context.exchange;
+  const admissionMessages = input.channelExchange ?? context.admissionMessages;
   const last = messages.at(-1);
   if (
     last?.role !== 'user' ||
@@ -236,6 +239,34 @@ export async function orchestrateShoppingTurn(input: {
     };
   }
   if (plan.intent === 'discover') {
+    const retained =
+      plan.continuesDecision && prior?.coaching
+        ? withdrawRequirements(prior.coaching, plan.clearRequirements)
+        : undefined;
+    if (
+      prior &&
+      retained &&
+      (retained.unverifiedRequirements ||
+        retained.pendingAxes?.length ||
+        Object.values(retained.requirements ?? {}).some(
+          (values) => values?.length
+        ))
+    ) {
+      // The broad discovery connector returns products, not validated SKU
+      // combinations. Do not misrepresent those cards as exact matches.
+      const state: ShoppingState = {
+        ...prior,
+        coaching: { ...retained, missingDecisionInput: 'candidates' },
+        budget: plan.clearBudget ? null : (prior?.budget ?? null),
+      };
+      const text =
+        'Which model should I check? I need to verify your exact configuration before showing matching options.';
+      return {
+        reply: { events: [], text },
+        state,
+        checkpoint: await store.write(state, text),
+      };
+    }
     const reply = await tryFastCatalogChat({
       continuingBudget: plan.clearBudget
         ? null

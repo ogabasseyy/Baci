@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { Footer } from './Footer';
 
 vi.mock('next/link', () => ({
@@ -67,6 +68,19 @@ const merchantFixture = {
 describe('Ogabassey Footer', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('scopes the stamp footer to Ogabassey and retains merchant contact and repair links', () => {
+    const { rerender } = render(
+      <Footer storeSlug="ogabassey" merchant={{ ...merchantFixture, id: OGABASSEY_MERCHANT_ID }} />
+    );
+    expect(screen.getByRole('contentinfo')).toHaveAttribute('data-ogabassey-stamp');
+    expect(screen.getByText('Good Tech. Great Value.')).toBeVisible();
+    expect(screen.getByRole('link', { name: /Meet your repair team/ })).toHaveAttribute('href', '/ogabassey/repairs');
+    expect(screen.getByRole('link', { name: merchantFixture.email })).toHaveAttribute('href', 'mailto:support@ogabassey.com');
+    rerender(<Footer storeSlug="ogabassey" merchant={merchantFixture} />);
+    expect(screen.getByRole('contentinfo')).not.toHaveAttribute('data-ogabassey-stamp');
+    expect(screen.queryByText('Good Tech. Great Value.')).toBeNull();
   });
 
   it('uses the saved public support phone before the legacy phone', () => {

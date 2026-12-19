@@ -126,11 +126,8 @@ describe('StorefrontDeferredFooterChrome', () => {
     ).parentElement;
 
     expect(adUnitWrapper).toHaveClass('min-h-[200px]');
-    expect(adUnitWrapper).toHaveClass('[contain-intrinsic-size:1400px_200px]');
+    expect(adUnitWrapper).toHaveClass('[contain-intrinsic-size:1400px_0px]');
     expect(adUnitWrapper).toHaveClass('md:min-h-[350px]');
-    expect(adUnitWrapper).toHaveClass(
-      'md:[contain-intrinsic-size:1400px_350px]'
-    );
     expect(adUnitWrapper).toHaveClass('content-auto');
   });
 

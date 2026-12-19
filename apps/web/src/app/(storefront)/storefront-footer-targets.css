@@ -13,3 +13,39 @@
     line-height: 1.5rem;
   }
 }
+
+/* Shared by the server links and the deferred directory. */
+footer[data-ogabassey-stamp] {
+  --footer-espresso: light-dark(#1a110f, #140d0b);
+  --footer-paper: #fffbf3;
+  --footer-gold: #f7c948;
+  background: var(--footer-espresso);
+  color: var(--footer-paper);
+}
+footer[data-ogabassey-stamp][aria-label] :is(h2, a) {
+  color: inherit;
+}
+
+/* Estimate the deferred directory at each grid breakpoint. */
+footer[data-ogabassey-stamp] {
+  --directory-height: 1720px;
+}
+@media (min-width: 768px) {
+  footer[data-ogabassey-stamp] {
+    --directory-height: 1210px;
+  }
+}
+@media (min-width: 1024px) {
+  footer[data-ogabassey-stamp] {
+    --directory-height: 900px;
+  }
+}
+
+@media (scripting: enabled) {
+  footer[data-ogabassey-stamp][aria-label] {
+    min-height: var(--directory-height);
+  }
+}
+footer.ogabassey-footer[data-ogabassey-stamp] {
+  contain-intrinsic-block-size: auto calc(var(--directory-height) - 128px);
+}

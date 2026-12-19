@@ -1,13 +1,15 @@
-import { Leaf } from 'lucide-react';
+import { Leaf, Wrench } from 'lucide-react';
 import Link from 'next/link';
 import type { MerchantData } from '@/hooks/merchant/types';
 import { asRoute } from '@/lib/routes';
 import { AccessStoreReviews } from './access-store-reviews';
 
 export function AccessFooterIntro({
+  stamp = false,
   merchant,
   basePath,
 }: {
+  stamp?: boolean;
   merchant?: MerchantData;
   basePath: string;
 }) {
@@ -34,16 +36,26 @@ export function AccessFooterIntro({
         @media(min-width:768px){.oa-footer-intro,.oa-store-reviews{padding-inline:24px}}
         @media(max-width:640px){.oa-footer-intro{align-items:start;flex-direction:column}}
       `}</style>
-      {showReviews ? <AccessStoreReviews placeId={placeId} /> : null}
+      {showReviews ? <AccessStoreReviews placeId={placeId} stamp={stamp} /> : null}
       <section className="oa-footer-intro" aria-label="Keep good tech going">
         <div>
-          <h2>Your next chapter starts here.</h2>
-          <p>Good tech. More possibilities. A little help along the way.</p>
-          <p className="oa-footer-green">
-            <Leaf size={20} aria-hidden="true" /> We love the environment. Let’s
-            keep good tech going.
-          </p>
-          <p>Digital receipts. One less piece of paper.</p>
+          {stamp ? (
+            <>
+              <p className="oa-footer-kicker"><Wrench aria-hidden="true" size={17} /> Repairs</p>
+              <h2>Keep good tech going.</h2>
+              <p>Cracked screen or a battery that won’t last? Get a repair quote.</p>
+            </>
+          ) : (
+            <>
+              <h2>Your next chapter starts here.</h2>
+              <p>Good tech. More possibilities. A little help along the way.</p>
+              <p className="oa-footer-green">
+                <Leaf size={20} aria-hidden="true" /> We love the environment. Let’s
+                keep good tech going.
+              </p>
+              <p>Digital receipts. One less piece of paper.</p>
+            </>
+          )}
         </div>
         <Link
           className="inline-flex min-h-6 min-w-6 items-center"

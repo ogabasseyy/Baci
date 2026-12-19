@@ -64,7 +64,14 @@ export async function patchSource(
   }));
   for (const f of v.files)
     if (!files.some((p) => p.path === f.path)) files.push(f);
-  const manifest = parseExperienceManifest({ ...previous, ...mobile, files });
+  const manifest = parseExperienceManifest({
+    ...previous,
+    ...mobile,
+    files,
+    capabilities: v.addCapabilities
+      ? [...new Set([...previous.capabilities, ...v.addCapabilities])]
+      : previous.capabilities,
+  });
   const upload = await beginUpload(ctx, {
     manifest: { ...manifest, files: files.map((f) => ({ ...f, content: '' })) },
     files: {

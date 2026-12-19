@@ -16,7 +16,7 @@ export const experienceToolDescriptions: Record<
   edit_experience: {
     title: 'Edit private storefront draft',
     description:
-      'Replace files with patch or replace the current private source with a finalized upload using adopt-upload. Requires an exact baseDigest and expectedVersion. Read the latest draft before editing. This changes saved source only. It does not publish or run a build.',
+      'Replace files with patch or replace the current private source with a finalized upload using adopt-upload. Requires an exact baseDigest and expectedVersion. Read currentDraft.capabilities and packages before editing. For a requested feature missing a declared SDK capability, include only the needed additions in patch addCapabilities. Omission preserves existing capabilities. This changes saved source only. It does not publish or run a build.',
   },
   begin_experience_upload: {
     title: 'Begin bounded source upload',

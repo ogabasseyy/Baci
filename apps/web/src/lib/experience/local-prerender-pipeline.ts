@@ -215,6 +215,7 @@ function createPrerenderPipeline(
           execute: measure,
         }) =>
           measureCandidatePerformance({
+            stopOnFailure: Boolean(measure),
             execute: measure ?? settings.build.execute ?? runLocalQualification,
             manifest,
             bootstrap: async (view) => {

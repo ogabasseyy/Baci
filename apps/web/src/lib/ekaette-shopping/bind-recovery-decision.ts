@@ -106,14 +106,20 @@ export function bindRecoveryDecision(
   prior?: ShoppingState
 ): Proposal {
   const { previousCategory, compatible } = recoveryScope(brief, prior);
-  // The orchestrator strips unsigned pending questions. Answering the
-  // verified open slot is stronger evidence than a planner reset guess.
+  // A question about a named item's price or stock owns an independent
+  // lookup when the planner resets. A shortlist is a different operation.
+  const independentLookup =
+    proposal.continuesDecision === false &&
+    (brief.action === 'price' || brief.action === 'stock') &&
+    brief.models.length > 0 &&
+    !brief.subject;
   const slot = prior?.coaching?.missingDecisionInput;
   const answersSlot =
     (slot === 'candidates' && brief.models.length > 0) ||
     (slot === 'budget' && !!brief.budget) ||
     ((slot === 'use' || slot === 'priority') && !!brief.priority);
   const continuing =
+    !independentLookup &&
     compatible &&
     (answersSlot ||
       !!brief.withdrawal ||
@@ -161,10 +167,13 @@ export function bindRecoveryDecision(
   };
   if (brief.requiresBudgetClarification)
     return {
+      ...context,
       intent: 'clarify',
       targets: [],
-      priority: null,
       budget: null,
+      priority:
+        brief.action === 'price' || brief.action === 'stock' ? null : priority,
+      requirements: brief.options,
       missingDecisionInput: 'budget',
       needsBudget: true,
     };

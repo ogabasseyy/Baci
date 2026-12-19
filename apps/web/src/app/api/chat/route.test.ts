@@ -392,6 +392,7 @@ describe('POST /api/chat', () => {
     'My card was charged twice',
     'What is my wallet balance?',
     'Hello',
+    'My name is Ada',
     'Where is my order?',
   ])('offers an actionable handover after abstention without sending a transcript on %s', async (content) => {
     chatProvider = 'gemini';
@@ -541,36 +542,42 @@ describe('POST /api/chat', () => {
       );
       expect(response.headers.get('x-baci-chat-catalog')).toBe('checked');
       if (name === 'linen dress' && !suffix) {
-        vi.mocked(fetch).mockResolvedValueOnce(
-          Response.json({ action: 'price', subject: null, priority: null })
-        );
-        vi.mocked(handleSearchProducts).mockResolvedValueOnce({
-          total: 1,
-          products: [
-            {
-              id: 'eeeeeeee-3333-4333-8333-333333333333',
-              name: 'New Balance 550',
-              manage_stock: true,
-              has_variants: true,
-              price: 38000,
-              slug: 'new-balance-550',
-              image_url: null,
-              brand: 'New Balance',
-              category: 'Shoes',
-              description: null,
-              stock: 4,
-              status: 'active',
-            },
-          ],
-        });
-        const shoes = await POST(
-          makeRequest({
-            messages: [
-              { role: 'user', content: 'How much is the New Balance 550?' },
+        for (const title of [
+          'New Balance 550',
+          'New Balance 550 Sneakers',
+          'Mens New Balance 550 Trainers',
+        ]) {
+          vi.mocked(fetch).mockResolvedValueOnce(
+            Response.json({ action: 'price', subject: null, priority: null })
+          );
+          vi.mocked(handleSearchProducts).mockResolvedValueOnce({
+            total: 1,
+            products: [
+              {
+                id: 'eeeeeeee-3333-4333-8333-333333333333',
+                name: title,
+                manage_stock: true,
+                has_variants: true,
+                price: 38000,
+                slug: 'new-balance-550',
+                image_url: null,
+                brand: 'New Balance',
+                category: 'Shoes',
+                description: null,
+                stock: 4,
+                status: 'active',
+              },
             ],
-          })
-        );
-        expect(await shoes.text()).toContain('New Balance 550');
+          });
+          const shoes = await POST(
+            makeRequest({
+              messages: [
+                { role: 'user', content: 'How much is the New Balance 550?' },
+              ],
+            })
+          );
+          expect(await shoes.text()).toContain(title);
+        }
       }
       if (name === 'MacBook Air M2') {
         const { appendStorefrontChatCardContext } = await import(

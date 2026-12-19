@@ -414,13 +414,16 @@ async function respondToTurn(req: Request) {
             : boundary !== 'workflow'
               ? 'How can I help? Tell me what you’re looking for or ask for store support if you need a person.'
               : 'For an existing order, open Orders in your account. For a new purchase, review your cart at checkout. Store support can help with other questions. Please keep payment details out of chat.';
-      const receipt =
-        boundary === 'workflow' && !offline && !primaryFailed
-          ? await terminal.issue(message)
-          : undefined;
+      // A finished private notice ends its disclosure scope too. The
+      // next free-form turn may request staff without replaying this one.
+      const serviceComplete =
+        boundary !== 'conversation' && !offline && !primaryFailed;
+      const receipt = serviceComplete
+        ? await terminal.issue(message)
+        : undefined;
       const support = new Response(message, {
         headers: {
-          ...(boundary === 'workflow' && !offline && !primaryFailed
+          ...(serviceComplete
             ? { 'x-baci-chat-boundary': 'service-complete' }
             : {}),
           ...(receipt ? { 'x-baci-shopping-state': receipt } : {}),

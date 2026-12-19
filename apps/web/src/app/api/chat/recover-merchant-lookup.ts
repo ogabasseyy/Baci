@@ -23,6 +23,26 @@ import { parsePhoneOptions } from './ogabassey-phone-options';
 import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context';
 import { readPhoneOrdinals } from './read-phone-ordinals';
 
+// Catalogue fields establish product identity. Compare complete tokens so a
+// longer title can identify the same product, but a model suffix cannot
+// consume a different SKU. Only modifiers outside the identity are options.
+function includesIdentity(title: string, query: string) {
+  const words = (value: string) =>
+    Array.from(
+      new Intl.Segmenter('en', { granularity: 'word' }).segment(
+        value.normalize('NFKC').toLowerCase()
+      )
+    )
+      .filter((s) => s.isWordLike)
+      .map((s) => s.segment);
+  const terms = words(query);
+  const listing = words(title);
+  return (
+    terms.length > 0 &&
+    listing.some((_, i) => terms.every((term, j) => term === listing[i + j]))
+  );
+}
+
 function lookupIdentity(text: string, currency: string, previous?: string) {
   const query =
     merchantLookupSubject(text, currency) ?? catalogSearchTerms(text);
@@ -103,14 +123,10 @@ export async function recoverMerchantLookup(
           )
         ).products;
     const products = candidates.filter((item) => {
-      // An exact merchant title owns every word inside it. Only separately
-      // supplied modifiers can constrain that title's stock or variants.
       const titleMatch =
         !reference &&
         !brief.models.length &&
-        item.name
-          .trim()
-          .localeCompare(query, undefined, { sensitivity: 'accent' }) === 0;
+        includesIdentity(item.name, query);
       const requirements = titleMatch ? suffix : selection;
       return eligibleListing({
         models: brief.models,

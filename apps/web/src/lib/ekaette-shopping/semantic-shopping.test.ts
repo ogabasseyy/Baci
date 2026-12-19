@@ -1322,3 +1322,82 @@ it.each([
     catalog.mockRestore();
   }
 });
+it.each([
+  'price',
+  'stock',
+] as const)('keeps an independent %s request separate from an unfinished shortlist', async (action) => {
+  const { bindRecoveryDecision } = await import('./bind-recovery-decision');
+  const { shoppingBrief } = await import('./shopping-evidence');
+  const saved = {
+    ...prior,
+    targets: [],
+    budget: { amount: 300000, currency: 'NGN', exclusive: false },
+    coaching: {
+      missingDecisionInput: 'candidates' as const,
+      priority: 'battery' as const,
+      requirements: { storage: [256], conditions: ['used' as const] },
+    },
+  };
+  const text = 'How much is the iPhone 15? This is a separate purchase.';
+  const brief = shoppingBrief(
+    text,
+    'NGN',
+    { action, priority: null, subject: null },
+    saved
+  );
+  const result = bindRecoveryDecision(
+    {
+      intent: 'lookup',
+      priority: action,
+      budget: null,
+      targets: [],
+      continuesDecision: false,
+    },
+    brief,
+    saved
+  );
+  expect(result.continuesDecision).toBe(false);
+  expect(result.budget).toBeNull();
+  expect(result.targets[0]?.storage).toEqual([]);
+});
+it('changes only the unconfirmed currency slot while collecting recommendation requirements', async () => {
+  const { bindRecoveryDecision } = await import('./bind-recovery-decision');
+  const { shoppingBrief } = await import('./shopping-evidence');
+  const { shoppingProvider } = await import('./shopping-provider');
+  const hint = {
+    action: 'recommend' as const,
+    priority: 'camera' as const,
+    subject: null,
+  };
+  const text = 'Which used blue 256GB phone should I buy under USD 500?';
+  const brief = shoppingBrief(text, 'NGN', hint);
+  mock.plan.mockResolvedValueOnce(
+    bindRecoveryDecision(
+      { intent: 'recommend', budget: null, priority: 'camera', targets: [] },
+      brief
+    )
+  );
+  const question = await shoppingProvider.run(() => {
+    shoppingProvider.setAdvice(hint);
+    return orchestrateShoppingTurn({ ...options(), messages: [user(text)] });
+  });
+  expect(question?.state?.coaching?.missingDecisionInput).toBe('budget');
+  if (!question?.checkpoint) throw Error('No receipt');
+  const next = await orchestrateShoppingTurn({
+    ...options(),
+    checkpoint: question.checkpoint,
+    messages: [
+      { role: 'assistant', content: question.reply.text },
+      user('400000'),
+    ],
+  });
+  expect(next?.state).toMatchObject({
+    budget: { amount: 400000, currency: 'NGN' },
+    coaching: {
+      objective: 'recommend',
+      priority: 'camera',
+      missingDecisionInput: 'candidates',
+      requirements: { colors: ['blue'], storage: [256], conditions: ['used'] },
+    },
+  });
+});

@@ -172,3 +172,9 @@ describe('verifyGatewayCharge', () => {
     expect(isTerminalGatewayVerificationReason(reason)).toBe(true);
   });
 });
+it('never sends a direct Kora reference to platform reconciliation', async () => {
+  await expect(
+    verifyGatewayCharge('korapay', 'BAC-OGK-ABCDEFGHIJKL-0bafe22156d2698c')
+  ).resolves.toMatchObject({ ok: false });
+  expect(mocks.verifyKorapayPayment).not.toHaveBeenCalled();
+});

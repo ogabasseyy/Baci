@@ -223,3 +223,26 @@ describe('drainFailedPaidOrderSideEffectRow', () => {
     expect(h.finalizePayment).toHaveBeenCalledTimes(1);
   });
 });
+it('retains the direct merchant binding on drain retries', async () => {
+  const { drain } = harness();
+  mocks.verifyGatewayCharge.mockResolvedValue({
+    ok: false,
+    reason: 'unavailable',
+  });
+  const ref = 'BAC-OGK-ABCDEFGHIJKL-0bafe22156d2698c';
+  await drain(
+    row({ gateway: 'korapay', gateway_reference: ref, gateway_response: null })
+  );
+  expect(mocks.verifyGatewayCharge).toHaveBeenCalledWith(
+    'korapay',
+    ref,
+    {
+      koraOrder: {
+        merchantId: 'merchant-1',
+        orderId: 'order-1',
+        amount: 10000,
+      },
+    },
+    undefined
+  );
+});

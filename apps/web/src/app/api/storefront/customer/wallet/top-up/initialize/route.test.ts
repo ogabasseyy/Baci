@@ -214,6 +214,53 @@ describe('POST /api/storefront/customer/wallet/top-up/initialize', () => {
     expect(mockFrom).not.toHaveBeenCalled();
   });
 
+  it('does not route wallet deposits through an order-only Kora connection', async () => {
+    vi.stubEnv('OGABASSEY_KORAPAY_DIRECT_NO_PLATFORM_FEE', 'true');
+    try {
+      mockSupabaseTables({
+        merchant: {
+          ...defaultMerchant,
+          id: '6b5cb8a4-5575-456c-b936-8cdfae30db74',
+        },
+      });
+      const response = await POST(
+        makeRequest({
+          amount: 2500,
+          gateway: 'korapay',
+          merchantSlug: 'ogabassey',
+        })
+      );
+      expect(response.status).toBe(400);
+      expect(mockTransactionInsert).not.toHaveBeenCalled();
+      expect(mockInitializeKorapayPayment).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it('charges the customer for shared Kora wallet fees and stores only the principal', async () => {
+    mockSupabaseTables({
+      settings: { ...defaultSettings, korapay_enabled: true },
+    });
+    const response = await POST(
+      makeRequest({ amount: 2500, gateway: 'korapay', merchantSlug: 'example' })
+    );
+    expect(response.status).toBe(200);
+    expect(mockInitializeKorapayPayment).toHaveBeenCalledWith(
+      expect.objectContaining({
+        amount: 2500,
+        merchant_bears_cost: false,
+        reference: expect.stringMatching(/^WAL-KC-/),
+      })
+    );
+    expect(mockTransactionInsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        amount: 2500,
+        platform_fee: 0,
+        gateway: 'korapay',
+        gateway_reference: expect.stringMatching(/^WAL-KC-/),
+      })
+    );
+  });
   it('returns 400 for deliberate gateway-selection failures', async () => {
     mockSupabaseTables({
       merchant: { ...defaultMerchant, paystack_subaccount_code: null },

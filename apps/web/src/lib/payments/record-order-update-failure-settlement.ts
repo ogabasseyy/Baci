@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { ogabasseyKora } from '@/lib/payments/ogabassey-kora';
 import { resolveOrderGiglSettlementRpc } from '@/lib/payments/resolve-order-gigl-settlement-rpc';
 import {
   resolveSettlementRpcRouting,
@@ -35,10 +36,32 @@ type RecordOrderUpdateFailureSettlementArgs = {
 export async function recordOrderUpdateFailureSettlement(
   args: RecordOrderUpdateFailureSettlementArgs
 ): Promise<OrderUpdateFailureSettlementResult> {
-  const gatewayFee = extractVerifiedGatewayFeeNgn(
-    args.gateway,
-    args.gatewayResponse
-  );
+  if (
+    args.gateway === 'korapay' &&
+    (ogabasseyKora.reserved(args.reference) ||
+      ogabasseyKora.reserved(args.gatewayReference))
+  ) {
+    try {
+      await ogabasseyKora.record({
+        ...args,
+        orderId: args.orderId ?? '',
+        amount: args.grossAmount,
+        storedReference: args.gatewayReference,
+      });
+      return { kind: 'recorded' };
+    } catch (error) {
+      return { kind: 'settlement_failed', error };
+    }
+  }
+  let gatewayFee: number;
+  try {
+    gatewayFee = extractVerifiedGatewayFeeNgn(
+      args.gateway,
+      args.gatewayResponse
+    );
+  } catch (error) {
+    return { kind: 'settlement_failed', error };
+  }
   const platformFee =
     Number(args.platformFee) ||
     calculatePlatformFee(args.grossAmount * 100).platformFee / 100;
@@ -66,8 +89,15 @@ export async function recordOrderUpdateFailureSettlement(
   // Same Paystack classification as the main settlement path: a verified
   // split is history only, Baci-collected money is marked spendable, and an
   // unprovable payload records nothing (fail closed).
+  // The GIGL RPC caps remaining retention after earlier credits and settlements.
   let routing: SettlementRpcRouting;
   try {
+    if (
+      args.gateway === 'korapay' &&
+      Math.round(gatewayFee * 100) + Math.round(platformFee * 100) >
+        Math.round(args.grossAmount * 100)
+    )
+      throw new Error('Kora settlement fees exceed gross amount');
     routing =
       args.gateway === 'paystack'
         ? resolveSettlementRpcRouting({

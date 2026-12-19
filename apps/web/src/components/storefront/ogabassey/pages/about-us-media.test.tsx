@@ -34,6 +34,28 @@ vi.mock('next/image', () => ({
 }));
 
 describe('AboutUsMedia', () => {
+  it('offers a captioned, click-to-play founder story only for Ogabassey', () => {
+    const { rerender } = render(<AboutUsMedia content={{}} isOgabassey />);
+    const player = screen.getByLabelText('Why I started Ogabassey', {
+      selector: 'video',
+    });
+    expect(player).toHaveAttribute('controls');
+    expect(player).toHaveAttribute('playsinline');
+    expect(player).toHaveAttribute('preload', 'none');
+    expect(player).not.toHaveAttribute('autoplay');
+    expect(player.getAttribute('poster')).toMatch(/founder-story-.*\.jpg$/);
+    expect(player.querySelector('source')?.src).toMatch(
+      /founder-story-.*\.mp4$/
+    );
+    expect(
+      player.querySelector('track[kind="captions"][srclang="en"]')
+    ).toHaveAttribute('src', expect.stringMatching(/\.vtt$/));
+    rerender(
+      <AboutUsMedia content={{ founder_name: 'Ada' }} isOgabassey={false} />
+    );
+    expect(screen.queryByLabelText('Why I started Ogabassey')).toBeNull();
+  });
+
   it('renders founder, team with validated LinkedIn links, and custom gallery', () => {
     const content: MerchantAboutPage = {
       founded_year: 2018,

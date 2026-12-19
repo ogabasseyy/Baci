@@ -25,10 +25,12 @@ export function discoveryChoices(
       ? withdrawRequirements(prior.coaching, clear)
       : undefined;
   const cards = displayed.some(Boolean);
-  if (!cards && !prior?.journey && !(continuing && prior?.coaching)) return;
+  const budget =
+    reply.searchBudget ?? (continuing ? (prior?.budget ?? null) : null);
+  if (!cards && !budget && !prior?.journey && !coaching) return;
   return {
     version: 1,
-    budget: reply.searchBudget ?? (continuing ? (prior?.budget ?? null) : null),
+    budget,
     ...(coaching ? { coaching } : {}),
     targets: [],
     ...(cards ? { displayed } : {}),

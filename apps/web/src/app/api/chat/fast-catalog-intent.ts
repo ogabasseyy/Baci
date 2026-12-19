@@ -75,7 +75,9 @@ export function catalogSearchTerms(
       (_, productType?: string) =>
         keepProductTypes && productType ? productType : ' '
     )
-    .replace(/\bbattery\b(?!\s+(?:charger|case)\b)/gi, ' ')
+    .replace(/\bbattery\b(?!\s+(?:charger|case)\b)/gi, (noun) =>
+      keepProductTypes ? noun : ' '
+    )
     .replace(/[?!.,;:]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()

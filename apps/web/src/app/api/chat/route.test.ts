@@ -569,7 +569,7 @@ describe('POST /api/chat', () => {
               has_variants: true,
               manage_stock: true,
               slug: `dress-${index}`,
-              name: index ? 'Sky Linen Dress' : 'Ocean Linen Dress',
+              name: index ? 'Sky Linen Dress' : 'Ocean Black Linen Dress',
               price: 25000,
               image_url: null,
               brand: null,
@@ -594,7 +594,7 @@ describe('POST /api/chat', () => {
           );
           const text = await answer.text();
           expect.soft(text, content).toContain('Sky Linen Dress');
-          expect.soft(text, content).not.toContain('Ocean Linen Dress');
+          expect.soft(text, content).not.toContain('Ocean Black Linen Dress');
         }
         for (const title of [
           'New Balance 550',
@@ -688,6 +688,12 @@ describe('POST /api/chat', () => {
             'MacBook Air M2 Silver',
             'Laptops',
             'MacBook Air M2 Black',
+          ],
+          [
+            'How much is a laptop battery?',
+            'Project Laptop',
+            'Laptops',
+            'Laptop Battery',
           ],
           [
             'How much is the Canon camera?',

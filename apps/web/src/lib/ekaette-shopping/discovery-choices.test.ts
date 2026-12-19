@@ -95,3 +95,22 @@ it('retains the revised spending limit independently of result count', async () 
   );
   expect(next?.budget?.amount).toBe(300000);
 });
+
+it('keeps a verified first-turn budget even when there are no cards or coaching', async () => {
+  const reply = await buildFastCatalogReply(
+    ['Show me phones under ₦300,000'],
+    [{ id: 'phones', name: 'Smartphones', slug: 'smartphones' }],
+    async () => [],
+    'NGN'
+  );
+  if (!reply) throw Error('missing reply');
+  const first = discoveryChoices(reply);
+  const budget = { amount: 300000, currency: 'NGN', exclusive: true };
+  expect(first).toEqual({ version: 1, targets: [], budget });
+  expect(
+    discoveryChoices({ text: 'empty', events: [] }, first, true)?.budget
+  ).toEqual(budget);
+  expect(
+    discoveryChoices({ text: 'empty', events: [] }, first, false)
+  ).toBeUndefined();
+});

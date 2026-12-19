@@ -12,39 +12,17 @@ import { turnReceipt } from '@/lib/ekaette-shopping/shopping-checkpoint';
 import { shoppingBrief } from '@/lib/ekaette-shopping/shopping-evidence';
 import type { OgabasseyChatTurn } from './classify-ogabassey-chat-turn';
 import { createChatPresentationEventCollector } from './create-chat-presentation-event-collector';
-import { catalogSearchTerms, merchantSearchTerms } from './fast-catalog-intent';
-import { catalogMatchesModel } from './fast-catalog-model';
+import { merchantSearchTerms } from './fast-catalog-intent';
 import { renderCatalogResponse } from './fast-catalog-response';
 import { fillMissingOptions } from './fill-ogabassey-phone-options';
 import { getPhoneLookupSubject } from './get-phone-lookup-subject';
 import { readChoiceReference } from './get-phone-option-attachment';
-import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
+import { merchantConstraint, withoutCatalogBrand } from './merchant-constraint';
 import { resolveMerchantOffers } from './merchant-offer';
 import { minimumPurchaseCost } from './ogabassey-catalog-agent-budget';
 import { parsePhoneOptions } from './ogabassey-phone-options';
-import { omitPhoneOptions } from './omit-phone-options';
 import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context';
 import { readPhoneOrdinals } from './read-phone-ordinals';
-
-// Catalogue fields establish product identity. Compare complete tokens so a
-// longer title can identify the same product, but a model suffix cannot
-// consume a different SKU. Only modifiers outside the identity are options.
-function includesIdentity(title: string, query: string) {
-  const words = (value: string) =>
-    Array.from(
-      new Intl.Segmenter('en', { granularity: 'word' }).segment(
-        value.normalize('NFKC').toLowerCase()
-      )
-    )
-      .filter((s) => s.isWordLike)
-      .map((s) => s.segment);
-  const terms = words(query);
-  const listing = words(title);
-  return (
-    terms.length > 0 &&
-    listing.some((_, i) => terms.every((term, j) => term === listing[i + j]))
-  );
-}
 
 function lookupIdentity(text: string, currency: string, previous?: string) {
   const query = merchantSearchTerms(text, currency);
@@ -74,31 +52,6 @@ export function usesMerchantLookup(brief: ReturnType<typeof shoppingBrief>) {
       brief.action === 'stock' ||
       (brief.action === 'recommend' && brief.namedMerchandise))
   );
-}
-
-function merchantConstraint(query: string) {
-  const models = matchOgabasseyPhoneModels(query).map((m) => m.model);
-  // A colour or capacity may belong to a child SKU, not its parent.
-  // Keep a literal name as an alternative for brands containing option
-  // words. The remaining constraints must be satisfied by the same offer.
-  const subject = catalogSearchTerms(query, true) || query;
-  const identity = omitPhoneOptions(subject).trim();
-  return (item: {
-    name: string;
-    brand: string | null;
-    category: string | null;
-  }) => {
-    const category = item.category?.trim() ?? '';
-    const label = category.endsWith('s') ? category.slice(0, -1) : category;
-    const metadata = [item.brand, category, label].filter(Boolean).join(' ');
-    if (
-      !catalogMatchesModel(subject, item.name, metadata) &&
-      (!identity || !catalogMatchesModel(identity, item.name, metadata))
-    )
-      return false;
-    const actual = matchOgabasseyPhoneModels(item.name);
-    return models.every((model) => actual.some((m) => m.model === model));
-  };
 }
 
 // A general merchant has no closed vocabulary of product names. Resolve
@@ -135,15 +88,6 @@ export async function recoverMerchantLookup(
     reference,
     productId: displayed,
   } = lookupIdentity(text, tenant.currencyCode, previous);
-  const selection = brief.models.length
-    ? brief.options
-    : fillMissingOptions(
-        suffix,
-        fillMissingOptions(
-          brief.options,
-          parsePhoneOptions(subject?.value ?? query)
-        )
-      );
   if (reference === 'group')
     return renderCatalogResponse(request, tenant, {
       events: [],
@@ -192,11 +136,17 @@ export async function recoverMerchantLookup(
     const available = await resolveMerchantOffers(
       matched,
       (item) => {
-        const titleMatch =
-          !reference &&
-          !brief.models.length &&
-          includesIdentity(item.name, query);
-        const requirements = titleMatch ? suffix : selection;
+        const requirements = brief.models.length
+          ? brief.options
+          : fillMissingOptions(
+              suffix,
+              fillMissingOptions(
+                brief.options,
+                parsePhoneOptions(
+                  withoutCatalogBrand(subject?.value ?? query, item.brand)
+                )
+              )
+            );
         return {
           models: brief.models,
           limit: brief.budget,

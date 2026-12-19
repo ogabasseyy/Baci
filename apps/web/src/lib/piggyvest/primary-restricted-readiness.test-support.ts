@@ -115,6 +115,11 @@ export function primaryReadinessFixture() {
         'piggyvest_primary.record_onboarding_ownership_hold(jsonb,uuid,uuid)',
         'piggyvest_primary.read_onboarding_review(jsonb)',
         'piggyvest_primary.read_rollout_cohort_membership(jsonb)',
+        'piggyvest_primary.bank_refund(jsonb,jsonb)',
+        'piggyvest_primary.commission_admin(jsonb,jsonb)',
+        'piggyvest_primary.commission_destination(jsonb,jsonb)',
+        'piggyvest_primary.refund_account(jsonb,jsonb)',
+        'piggyvest_primary.refund_event(jsonb)',
       ]),
       role(provisioning, 'piggyvest_primary_goal_provisioner', [
         'piggyvest_primary.read_goal_wallet(jsonb,uuid)',

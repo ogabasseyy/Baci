@@ -182,9 +182,7 @@ export function WalletScreen({
   if (authLoading) {
     return <WalletScreenView colors={colors} presentation={presentation} />;
   }
-  if (redirectTo) {
-    return <Redirect href={redirectTo} />;
-  }
+  if (redirectTo) return <Redirect href={redirectTo} />;
   if (
     !user ||
     !hasMerchantContext ||

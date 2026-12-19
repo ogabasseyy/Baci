@@ -6,7 +6,7 @@ import { OgabasseyV2PrivacyPolicy } from './privacy-policy';
 describe.each([
   { name: 'Privacy', Page: OgabasseyV2PrivacyPolicy },
   { name: 'Terms', Page: OgabasseyV2LegalDispute },
-])('$name document navigation', ({ Page }) => {
+])('$name document navigation', ({ name, Page }) => {
   it('links to actual policy headings and keeps one main heading', () => {
     render(<Page merchant={{ slug: 'ogabassey' }} />);
     const main = screen.getByRole('main');
@@ -43,7 +43,16 @@ describe.each([
     const navigation = within(main).getByRole('navigation', {
       name: 'On this page',
     });
-    expect(within(navigation).getAllByRole('link')).toHaveLength(2);
+    expect(within(navigation).getAllByRole('link')).toHaveLength(
+      name === 'Terms' ? 3 : 2
+    );
+    if (name === 'Terms') {
+      expect(
+        within(navigation).getByRole('link', {
+          name: 'Share & Earn gifts and commissions',
+        })
+      ).toHaveAttribute('href', '#share-earn');
+    }
     expect(
       within(navigation).queryByRole('link', { name: 'Information We Collect' })
     ).not.toBeInTheDocument();

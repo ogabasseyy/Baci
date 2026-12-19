@@ -96,3 +96,28 @@ describe('buildAnalyticsEventData', () => {
     });
   });
 });
+
+it('stores only consented search result metadata without outbound targets', () => {
+  const input = {
+    event_type: 'search_result_click',
+    merchant_id: 'shop',
+    product_id: 'product',
+    search_term: 'phone',
+    results_count: 28,
+    custom_data: { position: 21 },
+    session_id: 'sess_abc',
+  };
+  expect(buildAnalyticsEventData(input, input.event_type)).toEqual({});
+  expect(
+    buildAnalyticsEventData(
+      { ...input, analytics_consent: true },
+      input.event_type
+    )
+  ).toEqual({
+    session_id: 'sess_abc',
+    search_term: 'phone',
+    product_id: 'product',
+    position: 21,
+    results_count: 28,
+  });
+});

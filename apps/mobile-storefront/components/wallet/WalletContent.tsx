@@ -10,6 +10,7 @@ import { PiggyvestSlowdownNotice } from './PiggyvestSlowdownNotice';
 import { renderWalletSavingsSheetStep } from './render-wallet-savings-sheet-step';
 import { SavingsToast } from './savings/SavingsToast';
 import { useSavingsDeviceSwap } from './use-savings-device-swap';
+import { useSavingsWalletVerification } from './use-savings-wallet-verification';
 import { useWalletPrimaryUnknown } from './use-wallet-primary-unknown';
 import { WalletActionsRow } from './WalletActionsRow';
 import { WalletActivitySection } from './WalletActivitySection';
@@ -18,6 +19,7 @@ import { WalletHeroSection } from './WalletHeroSection';
 import { WalletInlineNotices } from './WalletInlineNotices';
 import { WalletPrimaryContext } from './WalletPrimaryContext';
 import { WalletRedeemPanel } from './WalletRedeemPanel';
+import { WalletSavingsPlanCard } from './WalletSavingsPlanCard';
 import { WalletSavingsPlanCardWithSetup } from './WalletSavingsPlanCardWithSetup';
 import { WalletSavingsProgressModal } from './WalletSavingsProgressModal';
 import type { WalletContentProps } from './wallet-content-props.types';
@@ -90,6 +92,7 @@ export function WalletContent(props: WalletContentProps) {
     props.merchantId,
     props.primaryUnreadable
   );
+  const verification = useSavingsWalletVerification(props, primaryUnknown);
   const savingsSheetOpen = showSavingsProgress && Boolean(activeSavingsGoal);
   return (
     <WalletPrimaryContext.Provider value={isPrimaryWallet(props)}>
@@ -136,7 +139,14 @@ export function WalletContent(props: WalletContentProps) {
           goalId={activeSavingsGoal?.id}
           savingsSheetOpen={savingsSheetOpen}
         />
-        {activeSavingsGoal ? (
+        {activeSavingsGoal && verification.open ? (
+          <WalletSavingsPlanCard
+            colors={colors}
+            goal={activeSavingsGoal}
+            onOpen={onStartSavings}
+            setupState="needs_setup"
+          />
+        ) : activeSavingsGoal ? (
           <WalletSavingsPlanCardWithSetup
             colors={colors}
             awaitingSettlement={props.goalAwaitingSettlement}
@@ -205,17 +215,22 @@ export function WalletContent(props: WalletContentProps) {
           onCloseSavingsProgress();
         }}
         onFundWallet={onFundSavingsWallet}
+        onGoalCancelled={props.onGoalCancelled}
         onRefreshWallet={async () => onRefresh()}
         onResolveVariant={() => setShowSavingsVariantResolution(true)}
         overlay={savingsSheetOpen ? props.pinPrompt : null}
-        phoneSwapStep={renderWalletSavingsSheetStep({
-          colors,
-          goal: activeSavingsGoal,
-          showVariantPick: showSavingsVariantResolution,
-          onCloseVariantPick: () => setShowSavingsVariantResolution(false),
-          onResolveVariant: onResolveSavingsVariant,
-          swap,
-        })}
+        onSetupWallet={verification.open}
+        phoneSwapStep={
+          verification.step ??
+          renderWalletSavingsSheetStep({
+            colors,
+            goal: activeSavingsGoal,
+            showVariantPick: showSavingsVariantResolution,
+            onCloseVariantPick: () => setShowSavingsVariantResolution(false),
+            onResolveVariant: onResolveSavingsVariant,
+            swap,
+          })
+        }
         visible={showSavingsProgress}
         walletBalance={walletBalance}
       />

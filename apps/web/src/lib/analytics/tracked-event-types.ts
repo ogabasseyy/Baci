@@ -8,6 +8,8 @@ export type EventType =
   | 'remove_from_cart'
   | 'begin_checkout'
   | 'purchase'
+  | 'search_results'
+  | 'search_result_click'
   | 'search'
   | 'add_to_wishlist'
   | 'share';
@@ -72,4 +74,11 @@ export type TrackedEvent =
   | PageViewEvent
   | ProductEvent
   | PurchaseEvent
-  | SearchEvent;
+  | SearchEvent
+  | (BaseEvent & {
+      event_type: 'search_results' | 'search_result_click';
+      search_term: string;
+      results_count: number;
+      product_id?: string;
+      custom_data: { page: number } | { position: number };
+    });

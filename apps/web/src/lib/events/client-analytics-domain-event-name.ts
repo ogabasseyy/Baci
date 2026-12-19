@@ -1,7 +1,12 @@
 import type { DomainEventV1 } from '@baci/shared/contracts';
 import { toAnalyticsDomainEventName } from './analytics-domain-event-name';
 
-const CLIENT_ANALYTICS_OBSERVATION_ONLY = new Set(['place_order', 'purchase']);
+const CLIENT_ANALYTICS_OBSERVATION_ONLY = new Set([
+  'place_order',
+  'purchase',
+  'search_results',
+  'search_result_click',
+]);
 
 export function toClientAnalyticsDomainEventName(
   eventType: string,

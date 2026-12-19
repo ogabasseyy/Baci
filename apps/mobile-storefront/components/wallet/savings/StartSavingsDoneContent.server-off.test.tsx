@@ -59,6 +59,21 @@ describe('StartSavingsDoneContent with PiggyVest off', () => {
 });
 
 describe('StartSavingsDoneContent for a PiggyVest wallet', () => {
+  it('distinguishes creating a plan from verifying and funding it', () => {
+    const controller = createPrimaryStartSavingsController({
+      needsWalletSetup: true,
+    });
+    render(
+      <StartSavingsDoneContent colors={Colors.light} controller={controller} />
+    );
+    expect(screen.getByText(/verify your wallet/i)).toBeOnTheScreen();
+    expect(screen.queryByText(/about a minute/)).toBeNull();
+    fireEvent.press(
+      screen.getByRole('button', { name: 'Continue to wallet setup' })
+    );
+    expect(controller.goToWallet).toHaveBeenCalledTimes(1);
+  });
+
   it('says the plan is getting ready in the wallet', () => {
     render(
       <StartSavingsDoneContent

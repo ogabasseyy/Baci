@@ -7,7 +7,8 @@ const mockAttribution = {
   utm_source: 'ogabassey',
   utm_medium: 'email',
   utm_campaign: 'santa_2026',
-  utm_content: '1a_02c0b105',
+  utm_content: '1a_17de8cd1',
+  cta: 'top',
 };
 jest.mock('@/services/analytics-core', () => ({
   trackEvent: (...args: unknown[]) => mockOpened(...args),

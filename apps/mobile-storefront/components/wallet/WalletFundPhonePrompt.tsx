@@ -5,11 +5,11 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import type Colors from '@/constants/Colors';
 import { WalletFundPhoneSchema } from '@/schemas/wallet-fund-phone';
+import { SavingsSheetTextInput } from './SavingsSheetTextInput';
 
 type WalletColors = (typeof Colors)['light'];
 
@@ -75,7 +75,7 @@ export function WalletFundPhonePrompt({
       <Text style={[styles.label, { color: colors.textSecondary }]}>
         PHONE NUMBER
       </Text>
-      <TextInput
+      <SavingsSheetTextInput
         accessibilityLabel="Phone number"
         style={[
           styles.input,

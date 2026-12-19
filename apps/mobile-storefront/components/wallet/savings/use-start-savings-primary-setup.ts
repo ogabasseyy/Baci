@@ -64,18 +64,29 @@ export function useStartSavingsPrimarySetup({
   if (answer.userId !== userId) setAnswer({ userId, value: null });
   const interestChoice = answer.userId === userId ? answer.value : null;
   const setInterestChoice = (value: boolean) => setAnswer({ userId, value });
+  const needsWalletSetup =
+    primary &&
+    primaryPending &&
+    !primaryWallet &&
+    wallet?.primary_unavailable !== true &&
+    wallet?.funding_account?.provider !== 'piggyvest';
   const startGoalWalletSetup =
     primary && typeof interestChoice === 'boolean'
-      ? (goalId: string) =>
-          setupExistingSavingsGoal({
+      ? (goalId: string) => {
+          // Keep the setup callback so submission remembers the interest
+          // choice. The wallet resumes provisioning after verification.
+          if (needsWalletSetup) return Promise.resolve();
+          return setupExistingSavingsGoal({
             goalId,
             merchantId: activeMerchantId,
             interestAccepted: interestChoice,
-          })
+          });
+        }
       : undefined;
   return {
     allowAutoDebit: !primary && walletKnown,
     askInterest: primary,
+    needsWalletSetup,
     /** For the form check: undefined when interest is not asked. */
     formInterestChoice: primary ? interestChoice : undefined,
     interestChoice,

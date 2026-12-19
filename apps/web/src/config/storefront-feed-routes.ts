@@ -10,6 +10,7 @@
  * - agentRepairs: structured JSONL feed of repair services for agent readers.
  */
 export const STOREFRONT_FEED_ROUTES = {
+  openaiAdsCsv: '/feeds/openai-ads.csv',
   openaiBusinessHubGzip: '/feeds/openai-products.jsonl.gz',
   openaiBusinessHub: '/feeds/openai-products.jsonl',
   openaiProductFeed: '/feeds/openai.jsonl',

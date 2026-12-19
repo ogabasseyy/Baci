@@ -11,7 +11,7 @@ import type { SavingsPlanFundingPhase } from './use-savings-plan-funding';
  * server: when the status reads not started and the form's interest answer
  * is still known (from this run, or saved on the device), it submits that
  * answer once (per screen), so the customer is not asked the same question
- * again. `resuming` is true from then until that submit fails; if it fails,
+ * again. `resuming` also covers the device lookup. If the submit fails,
  * the usual question shows with the answer preselected. Once the plan is
  * ready, the saved answer is forgotten.
  */
@@ -43,9 +43,14 @@ export function useResumeGoalSetup({
     goalId: string;
     answer: boolean | null;
   } | null>(null);
-  // After a restart the answer is only on the device: read it when needed.
+  // A pending read must not let a second choice replace a recoverable one.
+  const lookingUp =
+    active &&
+    inMemory === null &&
+    phase === 'not_started' &&
+    stored?.goalId !== goalId;
   useEffect(() => {
-    if (!active || inMemory !== null || phase !== 'not_started') return;
+    if (!lookingUp) return;
     let live = true;
     void loadPlanInterestAnswer(goalId).then((answer) => {
       // Recorded even when nothing was saved, so the lookup counts as done.
@@ -54,21 +59,31 @@ export function useResumeGoalSetup({
     return () => {
       live = false;
     };
-  }, [active, inMemory, phase, goalId]);
+  }, [lookingUp, goalId]);
   const answer = inMemory ?? (stored?.goalId === goalId ? stored.answer : null);
   const [sentFor, setSentFor] = useState<string | null>(null);
   const sent = sentFor === goalId;
   // biome-ignore lint/correctness/useExhaustiveDependencies: submit is a fresh closure each render; the phase, answer and goal identify the attempt.
   useEffect(() => {
-    if (answer === null || phase !== 'not_started' || sent || attempted) return;
+    if (
+      !active ||
+      answer === null ||
+      phase !== 'not_started' ||
+      sent ||
+      attempted
+    )
+      return;
     setSentFor(goalId);
     setChoice(answer);
     void submit(answer);
-  }, [answer, phase, sent, attempted, goalId]);
+  }, [active, answer, phase, sent, attempted, goalId]);
   useEffect(() => {
     if (active && phase === 'ready') void forgetPlanInterestAnswer(goalId);
   }, [active, phase, goalId]);
   // The customer submitted on this screen before any resume did.
   const customerSubmitted = attempted && !sent;
-  return { resuming: answer !== null && !failed && !customerSubmitted };
+  return {
+    resuming:
+      lookingUp || (active && answer !== null && !failed && !customerSubmitted),
+  };
 }

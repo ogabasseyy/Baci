@@ -1252,7 +1252,11 @@ it('keeps a configuration verification issue separate from a buying interview', 
   });
   expect(answer?.missingDecisionInput).toBeUndefined();
 });
-it('keeps confirmed constraints when the recovery provider tries to reset a pending shortlist', async () => {
+it.each([
+  [false, null, []],
+  [true, 400000, [256]],
+  [undefined, 400000, [256]],
+] as const)('applies a shortlist only for the same decision, continuation %s', async (continuesDecision, expectedLimit, storage) => {
   const { shoppingBrief } = await import('./shopping-evidence');
   const { bindRecoveryDecision } = await import('./bind-recovery-decision');
   const { resolveShoppingAction } = await import('./resolve-shopping-action');
@@ -1275,7 +1279,7 @@ it('keeps confirmed constraints when the recovery provider tries to reset a pend
       targets: [],
       priority: null,
       budget: null,
-      continuesDecision: false,
+      continuesDecision,
     },
     shoppingBrief(text, 'NGN', undefined, prior),
     prior
@@ -1286,8 +1290,14 @@ it('keeps confirmed constraints when the recovery provider tries to reset a pend
     'NGN',
     prior
   );
-  expect(resolved?.plan.budget).toEqual(prior.budget);
-  expect(resolved?.query.map((t) => t.storage)).toEqual([[256], [256]]);
+  expect(resolved?.plan.budget).toEqual(expectedLimit ? prior.budget : null);
+  expect(resolved?.plan.priority).toBe(
+    continuesDecision === false ? null : 'battery'
+  );
+  expect(resolved?.plan.intent).toBe(
+    continuesDecision === false ? 'compare' : 'recommend'
+  );
+  expect(resolved?.query.map((t) => t.storage)).toEqual([storage, storage]);
 });
 it('cannot substitute generic planner advice for feature evidence', async () => {
   const { shoppingBrief } = await import('./shopping-evidence');

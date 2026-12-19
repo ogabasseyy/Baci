@@ -52,3 +52,47 @@ it.each([
   if (continuesDecision) expect(next.missingDecisionInput).not.toBe('budget');
   else expect(next.missingDecisionInput).toBe('budget');
 });
+it.each([
+  'candidates',
+  'use',
+  'priority',
+  'budget',
+] as const)('honors a fresh decision instead of inferring an answer to a pending %s question', async (missingDecisionInput) => {
+  const { bindRecoveryDecision } = await import('./bind-recovery-decision');
+  const saved = {
+    version: 1 as const,
+    targets: [],
+    budget: { amount: 300000, exclusive: true, currency: 'NGN' },
+    coaching: {
+      objective: 'recommend' as const,
+      priority: 'battery' as const,
+      missingDecisionInput,
+      category: 'phones' as const,
+      requirements: { storage: [256] },
+    },
+  };
+  const brief = shoppingBrief(
+    'Compare iPhone 14 and iPhone 15 both under ₦800,000',
+    'NGN',
+    { action: 'compare', priority: 'camera', subject: null },
+    saved
+  );
+  const bound = bindRecoveryDecision(
+    {
+      intent: 'compare',
+      priority: 'camera',
+      budget: null,
+      targets: [],
+      continuesDecision: false,
+    },
+    brief,
+    saved
+  );
+  expect(bound).toMatchObject({
+    intent: 'compare',
+    priority: 'camera',
+    continuesDecision: false,
+    budget: { amount: 800000 },
+  });
+  expect(bound.targets.map((t) => t.storage)).toEqual([[], []]);
+});

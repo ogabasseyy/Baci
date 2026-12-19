@@ -102,31 +102,25 @@ export function recoveryScope(brief: Brief, prior?: ShoppingState) {
 
 export function bindRecoveryDecision(
   proposal: Proposal,
-  brief: Brief,
+  current: Brief,
   prior?: ShoppingState
 ): Proposal & { technicalTopic?: Brief['topic'] } {
-  const { previousCategory, compatible } = recoveryScope(brief, prior);
-  // A question about a named item's price or stock owns an independent
-  // lookup when the planner resets. A shortlist is a different operation.
-  const independentLookup =
-    proposal.continuesDecision === false &&
-    (brief.action === 'price' || brief.action === 'stock') &&
-    brief.models.length > 0 &&
-    !brief.subject;
-  const slot = prior?.coaching?.missingDecisionInput;
-  const answersSlot =
-    (slot === 'candidates' && brief.models.length > 0) ||
-    (slot === 'budget' && !!brief.budget) ||
-    ((slot === 'use' || slot === 'priority') && !!brief.priority);
+  const { previousCategory, compatible } = recoveryScope(current, prior);
+  // A missing continuity decision may be inferred from the pending
+  // question. An explicit reset always starts a separate purchase.
   const continuing =
-    !independentLookup &&
     compatible &&
-    (answersSlot ||
-      !!brief.withdrawal ||
-      !!brief.clear?.length ||
-      !!brief.subject ||
-      (proposal.continuesDecision !== false &&
-        (proposal.continuesDecision === true || !!slot)));
+    (proposal.continuesDecision ??
+      Boolean(
+        prior?.coaching?.missingDecisionInput ||
+          current.withdrawal ||
+          current.clear?.length ||
+          current.subject
+      ));
+  const brief =
+    continuing && current.pendingObjective
+      ? { ...current, action: current.pendingObjective }
+      : current;
   const targets = recoveryCandidates(
     brief,
     continuing && (!previousCategory || previousCategory === 'phones')

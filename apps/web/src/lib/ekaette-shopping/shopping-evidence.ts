@@ -216,13 +216,17 @@ export function shoppingBrief(
     wifiOnly: catalogConnectivity(text).wifiOnly,
     category,
     namedMerchandise,
-    action:
-      advice?.action ??
-      (models.length &&
+    // A pending question is context, never the shopper's current action.
+    // Only bind its objective after the planner resolves continuity.
+    pendingObjective:
+      !advice?.action &&
+      models.length &&
       prior?.coaching?.missingDecisionInput === 'candidates' &&
       (!prior.coaching.category || prior.coaching.category === category)
         ? prior.coaching.objective
-        : undefined) ??
+        : undefined,
+    action:
+      advice?.action ??
       (models.length === 2 ? 'compare' : models.length ? 'lookup' : 'clarify'),
     subject:
       prior?.targets.length || prior?.displayed?.length

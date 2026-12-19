@@ -1,4 +1,5 @@
 import { merchantShopping } from './merchant-shopping';
+import { tryMerchantListingTurn } from './try-merchant-listing-turn';
 import 'server-only';
 
 import { requiresProductSelection } from '@baci/shared/lib';
@@ -31,7 +32,6 @@ export async function tryChatwootPhoneShopping(input: {
   onDecision?: Parameters<typeof orchestrateShoppingTurn>[0]['onDecision'];
   conversationId?: number;
 }): Promise<ChatAutoReplyResult | null> {
-  if (!merchantShopping(input.tenant)) return null;
   if (pendingContact(input.history)) return null;
   const left = input.deadlineMs - Date.now();
   if (left <= 0) return null;
@@ -86,7 +86,21 @@ export async function tryChatwootPhoneShopping(input: {
   const signal = AbortSignal.timeout(left);
   let turn: Awaited<ReturnType<typeof orchestrateShoppingTurn>>;
   try {
-    turn = await orchestrateEkaetteTurn({
+    if (input.channelAllowsInterpretation !== false) {
+      turn =
+        (await tryMerchantListingTurn({
+          tenant: input.tenant,
+          messages: [
+            ...input.history,
+            { role: 'user', content: input.question },
+          ],
+          conversationId: input.conversationId,
+          checkpoint: prior?.checkpoint,
+          signal,
+        })) ?? null;
+    } else turn = null;
+    if (!turn && !merchantShopping(input.tenant)) return null;
+    turn ??= await orchestrateEkaetteTurn({
       kind: 'chat',
       tenant: input.tenant,
       onDecision(intent) {

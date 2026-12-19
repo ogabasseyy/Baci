@@ -171,3 +171,13 @@ it.each([
     classifyOgabasseyChatTurn({ role: 'user', content }).currentPersonal
   ).toBe(false);
 });
+
+it.each([
+  'It saves ₦100,000 on the minimum purchase. Compare these listings.',
+  'You save 120,500 with this model, depending on availability.',
+  'You save 40 USD. This tablet has more storage.',
+])('keeps a quoted price in its own sentence and field: %s', (content) => {
+  expect(
+    classifyOgabasseyChatTurn({ role: 'assistant', content }).sensitiveContext
+  ).toBe(false);
+});

@@ -256,6 +256,7 @@ export async function recoverMerchantLookup(
   const summary = prices.join('\n') || recommendation;
   return renderCatalogResponse(request, tenant, {
     events,
+    searchBudget: limit,
     catalogChecked: true,
     text:
       !events.length && checkStock && matched.length && !limit

@@ -19,6 +19,25 @@ export const shoppingStateSchema = z.strictObject({
     })
     .optional(),
   checkpoint: checkpointSchema.optional(),
+  // Only catalogue keys cross turns. Prices, availability and product
+  // descriptions are always reloaded from this merchant.
+  catalogue: z
+    .strictObject({
+      family: z.enum(['laptops', 'tablets']),
+      slots: z
+        .array(
+          z
+            .strictObject({
+              productId: z.guid(),
+              variantId: z.guid().optional(),
+            })
+            .nullable()
+        )
+        .min(1)
+        .max(6),
+      recommended: z.number().int().min(0).max(5).optional(),
+    })
+    .optional(),
   displayed: z
     .array(
       z

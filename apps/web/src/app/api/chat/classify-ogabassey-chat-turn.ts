@@ -43,7 +43,18 @@ function containsEmail(text: string): boolean {
 // merchant, or shopping intent. A price or a model number embedded in a
 // sentence is not a civic number at the start of a separate address field.
 export function containsPostalField(text: string): boolean {
-  const fields = text.normalize('NFKC').split(/[,;:\n\r!?]+|\.\s+/u);
+  // A locality cannot come from a different sentence. Keep numeric
+  // grouping intact so that a price suffix cannot become a house number.
+  return text
+    .normalize('NFKC')
+    .split(/[!?]+|\.\s+/u)
+    .some((sentence) =>
+      postalFields(
+        sentence.split(/[;:\n\r]+|(?<!\p{Nd}),|,(?!\p{Nd}{3}(?!\p{Nd}))/u)
+      )
+    );
+}
+function postalFields(fields: string[]) {
   for (let index = 0; index + 1 < fields.length; index++) {
     const line = fields[index].trim().split(/\s+/u);
     if (

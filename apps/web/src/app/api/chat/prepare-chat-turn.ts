@@ -20,10 +20,12 @@ import {
   activeWorkflowMessages,
   shoppingTurnContext,
 } from '@/lib/ekaette-shopping/shopping-turn-context';
+import { tryMerchantListingTurn } from '@/lib/ekaette-shopping/try-merchant-listing-turn';
 import { withChatTenantHeader } from './chat-tenant';
 import type { OgabasseyChatTurn } from './classify-ogabassey-chat-turn';
 import { classifyOgabasseyChatTurn } from './classify-ogabassey-chat-turn';
 import { createAdvisoryRecovery } from './create-advisory-recovery';
+import { renderCatalogResponse } from './fast-catalog-response';
 import { merchantLookupRequest } from './get-phone-lookup-subject';
 import { negotiateChatAgentUiResponse } from './negotiate-chat-agent-ui-response';
 import { pendingMerchantLookup } from './pending-merchant-lookup';
@@ -101,6 +103,19 @@ export async function prepareChatTurn(
     );
   };
   if (owner?.action === 'handoff') return connectToStaff();
+  if (boundary === 'conversation' && remainingRouteMs() > 0) {
+    const selection = await tryMerchantListingTurn({
+      tenant,
+      messages: exchange,
+      checkpoint: req.headers.get('x-baci-shopping-state'),
+      signal: AbortSignal.any([
+        req.signal,
+        AbortSignal.timeout(Math.max(1, Math.min(6000, remainingRouteMs()))),
+      ]),
+    });
+    if (selection)
+      return renderCatalogResponse(req, tenant, selection.reply, selection);
+  }
   const fastResponse = privateOnly
     ? null
     : await tryOgabasseyPreferredResponse(

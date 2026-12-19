@@ -91,7 +91,11 @@ function collectEvidence(
     action,
     categoryGoal: advice?.categoryGoal,
   });
-  const saved = !!(prior?.targets.length || prior?.displayed?.length);
+  const saved = !!(
+    prior?.targets.length ||
+    prior?.displayed?.length ||
+    prior?.catalogue?.slots.length
+  );
   // Single-listing recovery verifies connectivity against each SKU.
   // Other workflows must still reject constraints they cannot enforce.
   const validationText =
@@ -229,7 +233,9 @@ export function shoppingBrief(
       advice?.action ??
       (models.length === 2 ? 'compare' : models.length ? 'lookup' : 'clarify'),
     subject:
-      prior?.targets.length || prior?.displayed?.length
+      prior?.targets.length ||
+      prior?.displayed?.length ||
+      prior?.catalogue?.slots.length
         ? advice?.subject
         : undefined,
     topic: advice?.topic,

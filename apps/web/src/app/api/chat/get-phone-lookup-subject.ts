@@ -1,3 +1,6 @@
+import { sanitizeSearchQuery } from '@/lib/sanitize-core';
+import { analyzeFastCatalogBudget } from './fast-catalog-budget';
+
 const PRICE_SUBJECT =
   /^(?:please\s+)?(?:how\s+much\s+(?:(?:is|are|was|were)\s+|does\s+)|(?:(?:what(?:['’]s|\s+is)\s+)?(?:the\s+)?)?(?:price|cost)\s+(?:of|for)\s+)(.+)$/di;
 const AVAILABILITY_SUBJECT =
@@ -38,4 +41,18 @@ export function getPhoneLookupSubject(text: string) {
   if (direct) return { kind: 'direct', ...direct } as const;
   const postfix = readSubject(POSTFIX_DETAIL_SUBJECT.exec(question));
   return postfix ? ({ kind: 'postfix', ...postfix } as const) : null;
+}
+
+// General merchant search needs the complete product noun phrase. The fast
+// catalogue can remove categories only because it passes them separately.
+export function merchantLookupSubject(text: string, currency: string) {
+  const { searchText } = analyzeFastCatalogBudget(text, currency);
+  const subject = getPhoneLookupSubject(searchText.trim())?.value;
+  if (!subject) return;
+  return sanitizeSearchQuery(
+    subject
+      .trim()
+      .replace(/^(?:an?|the)\s+/iu, '')
+      .replace(/[?.!]+$/u, '')
+  ).trim();
 }

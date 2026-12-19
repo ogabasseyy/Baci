@@ -263,3 +263,17 @@ it.each([
   );
   expect(answer).toEqual(sample);
 });
+
+it('keeps an imperative order reference prompt on Baci', async () => {
+  const request = setup();
+  const { privateAdvice } = await import('./private-interpretation');
+  await privateAdvice(
+    merchantId,
+    [
+      { role: 'assistant', content: 'Please enter your order number.' },
+      { role: 'user', content: 'OGB-48291' },
+    ],
+    new AbortController().signal
+  );
+  expect(request).not.toHaveBeenCalled();
+});

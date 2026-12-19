@@ -5,6 +5,16 @@ const { generateTextWithChainMock } = vi.hoisted(() => ({
   generateTextWithChainMock: vi.fn(),
 }));
 
+const serviceReceipts = vi.hoisted(() => new Map<string, unknown>());
+vi.mock('@/lib/redis', () => ({
+  getRedis: () => ({
+    get: async (key: string) => serviceReceipts.get(key),
+    set: async (key: string, value: unknown) => {
+      serviceReceipts.set(key, value);
+      return 'OK';
+    },
+  }),
+}));
 // ---- Test fixtures ----
 const TEST_LLM_SERVER_URL = 'https://llm.example.com';
 const TEST_LLM_SERVER_BEARER = 'a'.repeat(64);
@@ -406,6 +416,24 @@ describe('POST /api/chat', () => {
       expect(response.headers.get('x-baci-chat-fallback')).toBeNull();
       const answer = await response.text();
       const workflow = content === 'Where is my order?';
+      const receipt = response.headers.get('x-baci-shopping-state');
+      const followUp = (body: unknown) => {
+        const follow = makeRequest(body);
+        if (receipt) follow.headers.set('x-baci-shopping-state', receipt);
+        return follow;
+      };
+      if (workflow) {
+        expect(receipt).toMatch(/^ek1/);
+        await POST(
+          followUp({
+            messages: [
+              { role: 'assistant', content: 'Please enter your order number.' },
+              { role: 'user', content: 'OGB-48291' },
+            ],
+          })
+        );
+        expect(fetch).not.toHaveBeenCalled();
+      }
       expect(answer).toContain(
         workflow ? 'Orders' : 'I want to speak to a human agent'
       );
@@ -413,7 +441,7 @@ describe('POST /api/chat', () => {
         Response.json({ action: 'handoff', subject: null, priority: null })
       );
       const next = await POST(
-        makeRequest({
+        followUp({
           messages: [
             { role: 'user', content },
             { role: 'assistant', content: answer },
@@ -426,7 +454,7 @@ describe('POST /api/chat', () => {
         Response.json({ action: 'conversation', subject: null, priority: null })
       );
       const declined = await POST(
-        makeRequest({
+        followUp({
           messages: [
             { role: 'user', content },
             { role: 'assistant', content: answer },
@@ -446,6 +474,21 @@ describe('POST /api/chat', () => {
         merchantId: mockTenant.merchantId,
         text: 'No thanks, I prefer to stay with the assistant.',
       });
+      if (workflow) {
+        vi.mocked(fetch).mockResolvedValueOnce(
+          Response.json({ action: 'price', priority: null, subject: null })
+        );
+        const shopping = await POST(
+          followUp({
+            messages: [
+              { role: 'user', content },
+              { role: 'assistant', content: answer },
+              { role: 'user', content: 'How much is a gaming laptop?' },
+            ],
+          })
+        );
+        expect(shopping.headers.get('x-baci-chat-catalog')).toBe('checked');
+      }
       expect(generateText).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
@@ -454,6 +497,10 @@ describe('POST /api/chat', () => {
   });
   it.each([
     ['linen dress', ''],
+    ['gaming laptop', ''],
+    ['laptops', ''],
+    ['camera', ''],
+    ['gaming laptop', ' under ₦50,000'],
     ['MacBook Air M2', ''],
     ['iPad Pro', ''],
     ['linen dress', ' under ₦50,000'],

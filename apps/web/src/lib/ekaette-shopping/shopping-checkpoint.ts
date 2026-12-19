@@ -81,3 +81,48 @@ export function shoppingCheckpoint(
     },
   };
 }
+
+// The server explicitly closes an informational workflow response. A
+// shopping checkpoint, a different store or a different assistant prompt
+// cannot attest completion. Keep service and shopping records disjoint.
+export function serviceNotice(merchantId: string) {
+  const key = (token: string) => `ekaette:service:v1:${merchantId}:${token}`;
+  return {
+    async issue(notice: string) {
+      try {
+        const redis = getRedis();
+        if (!redis) return;
+        const token = `ek1.${randomUUID()}`;
+        const saved = await withTimeout(
+          redis.set(
+            key(token),
+            { completed: receipt(notice) },
+            { nx: true, ex: 1800 }
+          ),
+          450,
+          'Service receipt unavailable'
+        );
+        return saved === 'OK' ? token : undefined;
+      } catch {
+        return;
+      }
+    },
+    async verifies(token: string | null, notice: string) {
+      if (!token || !checkpointSchema.safeParse(token).success) return false;
+      try {
+        const redis = getRedis();
+        if (!redis) return false;
+        const data = await withTimeout(
+          redis.get(key(token)),
+          450,
+          'Service receipt unavailable'
+        );
+        return z
+          .strictObject({ completed: z.literal(receipt(notice)) })
+          .safeParse(data).success;
+      } catch {
+        return false;
+      }
+    },
+  };
+}

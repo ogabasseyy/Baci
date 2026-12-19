@@ -396,6 +396,7 @@ it('keeps financing consent and verified requirements when only the budget is be
 });
 it.each([
   ['1000000', 1000000],
+  ['1250000', 1250000],
   ['My budget is ₦400k', 400000],
   ['Budget: ₦350,000', 350000],
 ] as const)('consumes an amount only in the receipted spending slot without calling a planner: %s', async (answer, amount) => {
@@ -419,7 +420,20 @@ it.each([
   const next = await orchestrateShoppingTurn({
     ...options(),
     checkpoint,
-    messages: [{ role: 'assistant', content: prompt }, user(answer)],
+    messages: [
+      ...(amount === 1250000
+        ? [
+            user('Where is my order?'),
+            {
+              role: 'assistant' as const,
+              content: 'Open Orders in your account.',
+            },
+            user('Which phone works best for filming?'),
+          ]
+        : []),
+      { role: 'assistant', content: prompt },
+      user(answer),
+    ],
   });
   expect(next?.state?.budget?.amount).toBe(amount);
   expect(mock.plan).not.toHaveBeenCalled();

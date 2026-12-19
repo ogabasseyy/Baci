@@ -290,7 +290,7 @@ export function resolveShoppingAction(
                 : axis === 'colors'
                   ? !item.colors.every(evidence.finish)
                   : !item.conditions.every((condition) =>
-                      evidence.finish(condition.replace('_', ' '))
+                      conditionsInCatalog.includes(condition)
                     )))
         )) ||
       item.unverifiedRequirements ||

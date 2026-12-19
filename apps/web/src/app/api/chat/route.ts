@@ -61,6 +61,7 @@ import {
   withPrivateInterpretation,
 } from '@/lib/ekaette-shopping/private-interpretation';
 import { turnBoundary } from '@/lib/ekaette-shopping/public-shopping-scope';
+import { serviceNotice } from '@/lib/ekaette-shopping/shopping-checkpoint';
 import {
   advisoryQuestion,
   isCatalogueSelection,
@@ -169,24 +170,34 @@ async function respondToTurn(req: Request) {
       );
     }
 
-    const boundary = turnBoundary(sanitizedMessages);
+    const terminal = serviceNotice(tenant.merchantId);
+    const previous = sanitizedMessages.at(-2);
+    const current = sanitizedMessages.at(-1);
+    const completed =
+      current?.role === 'user' &&
+      previous?.role === 'assistant' &&
+      turnBoundary(sanitizedMessages) === 'workflow' &&
+      (await terminal.verifies(
+        req.headers.get('x-baci-shopping-state'),
+        previous.content
+      ));
+    // A server-issued terminal notice ends this exchange. Every path,
+    // including fallback and prefetch, starts from the same new turn.
+    const exchange = completed ? [current] : sanitizedMessages;
+    const boundary = turnBoundary(exchange);
     const privateOnly = boundary === 'private';
     const fastResponse = privateOnly
       ? null
       : await tryOgabasseyPreferredResponse(
           req,
-          sanitizedMessages,
+          exchange,
           tenant,
           chatProvider,
           remainingRouteMs
         );
     if (fastResponse)
       return withChatTenantHeader(fastResponse, tenant.merchantSlug);
-    const advice = await privateAdvice(
-      tenant.merchantId,
-      sanitizedMessages,
-      req.signal
-    );
+    const advice = await privateAdvice(tenant.merchantId, exchange, req.signal);
     if (advice?.action === 'handoff') {
       const handoff = new Response(
         'I’ll connect you with store support. Please keep private details out of chat.',
@@ -204,12 +215,10 @@ async function respondToTurn(req: Request) {
       );
     }
     // An outage must not switch a shopping request back to raw chat.
-    const providerMessages = privateOnly
-      ? []
-      : withAdvice(sanitizedMessages, advice);
+    const providerMessages = privateOnly ? [] : withAdvice(exchange, advice);
     // Construct this projection even on abstention and unknown categories.
     // A generic provider never inherits a primary provider's transcript.
-    const latest = sanitizedMessages.at(-1);
+    const latest = exchange.at(-1);
     const brief = shoppingBrief(
       latest?.role === 'user' &&
         boundary !== 'workflow' &&
@@ -340,26 +349,29 @@ async function respondToTurn(req: Request) {
         privateWorkerAbstained(tenant.merchantId) && !businessQuestion;
       // Workflow ownership only restricts data access. Transferring the
       // conversation requires a shopper request (above) or a real outage.
-      const support = new Response(
-        offline
-          ? 'I’m having trouble answering here. I’ll connect you with store support. Please keep payment details out of chat.'
-          : unresolved
-            ? 'What would you like help with? For store support, say “I want to speak to a human agent”.'
-            : businessQuestion
-              ? 'Please check the store’s contact page for current hours and locations. Store support can also confirm them.'
-              : boundary !== 'workflow'
-                ? 'How can I help? Tell me what you’re looking for or ask for store support if you need a person.'
-                : 'For an existing order, open Orders in your account. For a new purchase, review your cart at checkout. Store support can help with other questions. Please keep payment details out of chat.',
-        {
-          headers: {
-            'Content-Type': 'text/plain; charset=utf-8',
-            'Cache-Control': 'no-store',
-            ...(offline || (boundary === 'workflow' && primaryFailed)
-              ? { 'x-baci-chat-fallback': 'handoff' }
-              : {}),
-          },
-        }
-      );
+      const message = offline
+        ? 'I’m having trouble answering here. I’ll connect you with store support. Please keep payment details out of chat.'
+        : unresolved
+          ? 'What would you like help with? For store support, say “I want to speak to a human agent”.'
+          : businessQuestion
+            ? 'Please check the store’s contact page for current hours and locations. Store support can also confirm them.'
+            : boundary !== 'workflow'
+              ? 'How can I help? Tell me what you’re looking for or ask for store support if you need a person.'
+              : 'For an existing order, open Orders in your account. For a new purchase, review your cart at checkout. Store support can help with other questions. Please keep payment details out of chat.';
+      const receipt =
+        boundary === 'workflow' && !offline && !primaryFailed
+          ? await terminal.issue(message)
+          : undefined;
+      const support = new Response(message, {
+        headers: {
+          ...(receipt ? { 'x-baci-shopping-state': receipt } : {}),
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Cache-Control': 'no-store',
+          ...(offline || (boundary === 'workflow' && primaryFailed)
+            ? { 'x-baci-chat-fallback': 'handoff' }
+            : {}),
+        },
+      });
       return withChatTenantHeader(
         await negotiateChatAgentUiResponse(req, support),
         tenant.merchantSlug

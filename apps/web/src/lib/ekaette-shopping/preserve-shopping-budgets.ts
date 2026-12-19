@@ -25,7 +25,7 @@ function referenceIndex(label: string) {
   return /^(?:first|former)$/i.test(label) ? 0 : 1;
 }
 
-function budgetRemovalScope(text: string, removal: RegExpExecArray) {
+export function budgetRemovalScope(text: string, removal: RegExpExecArray) {
   const prefix = text.slice(0, removal.index);
   const suffix = text.slice(removal.index + removal[0].length);
   const scope =
@@ -40,7 +40,7 @@ function budgetRemovalScope(text: string, removal: RegExpExecArray) {
   return models.length === 1 ? { model: models[0].model } : null;
 }
 
-function appliesToBudgetTarget(
+export function appliesToBudgetTarget(
   scope: NonNullable<ReturnType<typeof budgetRemovalScope>>,
   target: ShoppingPlan['targets'][number],
   index: number,

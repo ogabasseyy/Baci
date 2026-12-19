@@ -4,7 +4,7 @@ import type { shoppingBrief } from '@/lib/ekaette-shopping/shopping-evidence';
 import { createChatPresentationEventCollector } from './create-chat-presentation-event-collector';
 import { catalogSearchTerms } from './fast-catalog-intent';
 import { renderCatalogResponse } from './fast-catalog-response';
-import { getPhoneLookupSubject } from './get-phone-lookup-subject';
+import { merchantLookupSubject } from './get-phone-lookup-subject';
 import { isProductWithinBudget } from './ogabassey-catalog-agent-budget';
 
 // A general merchant has no closed vocabulary of product names. Resolve
@@ -16,8 +16,9 @@ export async function recoverMerchantLookup(
   text: string,
   brief: ReturnType<typeof shoppingBrief>
 ) {
-  const subject = getPhoneLookupSubject(text)?.value ?? text;
-  const query = catalogSearchTerms(subject);
+  const query =
+    merchantLookupSubject(text, tenant.currencyCode) ??
+    catalogSearchTerms(text);
   if (!query || Object.values(brief.options).some((values) => values.length))
     return renderCatalogResponse(request, tenant, {
       events: [],

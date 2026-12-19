@@ -6,7 +6,7 @@ import {
 } from '@/app/api/chat/fast-catalog-language';
 import { getFastCatalogBudgetCues } from '@/app/api/chat/get-fast-catalog-budget-cues';
 import { getOgabasseyComparisonOptions } from '@/app/api/chat/get-ogabassey-comparison-options';
-import { getPhoneLookupSubject } from '@/app/api/chat/get-phone-lookup-subject';
+import { merchantLookupSubject } from '@/app/api/chat/get-phone-lookup-subject';
 import { COMPARISON_REQUEST } from '@/app/api/chat/get-referenced-phone-comparison-clauses';
 import { hasNegatedPhoneSelection } from '@/app/api/chat/has-negated-phone-selection';
 import { hasUnsupportedPhoneSelection } from '@/app/api/chat/has-unsupported-phone-selection';
@@ -14,10 +14,11 @@ import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
 import { omitPhoneConditions } from '@/app/api/chat/omit-phone-options';
 import { readPhoneStorageBounds } from '@/app/api/chat/read-phone-storage-bounds';
+import { CLEAR_SHOPPING_BUDGET } from '@/config/clear-shopping-budget-pattern';
 import { ekaettePhoneOptionPatterns } from '@/config/ekaette-phone-option-patterns';
-
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import type { DecisionEvidence } from './advance-coaching';
+import { budgetRemovalScope } from './preserve-shopping-budgets';
 import type { Advice } from './private-interpretation';
 import { spendingAnswer, verifiedBudget } from './read-shopping-amounts';
 import { expandVerifiedFamily } from './verifies-family-suffix';
@@ -171,11 +172,10 @@ function collectEvidence(
     !spans.length &&
     category !== 'phones' &&
     (action === 'price' || action === 'stock')
-      ? getPhoneLookupSubject(prefix)
+      ? merchantLookupSubject(prefix, currency)
       : null;
   const merchantLimit =
     merchantSubject &&
-    !!catalogSearchTerms(merchantSubject.value) &&
     Array.from(
       new Intl.Segmenter('en', { granularity: 'sentence' }).segment(text)
     ).length === 1;
@@ -211,8 +211,23 @@ function collectEvidence(
             prior.budget.exclusive || limit.priorBudgetComparison === 'strict',
         }
       : undefined;
-  const budget = direct || standalone || confirmed ? amount : inherited;
+  const removal =
+    prior &&
+    !limit.price &&
+    !limit.unsupportedCurrency &&
+    !limit.ambiguousCurrency
+      ? CLEAR_SHOPPING_BUDGET.exec(text)
+      : null;
+  const withdrawal = removal
+    ? (budgetRemovalScope(text, removal) ?? ('all' as const))
+    : undefined;
+  const budget = withdrawal
+    ? undefined
+    : direct || standalone || confirmed
+      ? amount
+      : inherited;
   const requiresBudgetClarification =
+    !withdrawal &&
     !budget &&
     (limit.hasBudget ||
       limit.invalid ||
@@ -235,15 +250,17 @@ function collectEvidence(
           return values && { model, ...values };
         })
       : undefined;
+  const attached = parsePhoneOptions(input, true);
   const options =
     unresolved || selections
       ? emptyOptions()
-      : spans.length || saved
-        ? validatedOptions(parsePhoneOptions(input, true))
+      : spans.length || saved || (prior?.coaching && attached.cleared?.length)
+        ? validatedOptions(attached)
         : categoryOptions(input);
   const rejected = options === null || selections?.includes(null);
   return {
     budget,
+    withdrawal,
     requiresBudgetClarification,
     unresolved: unresolved || rejected,
     models: spans.map(({ model }) => model),
@@ -337,6 +354,7 @@ export function shoppingBrief(
 ) {
   const {
     budget,
+    withdrawal,
     requiresBudgetClarification,
     options,
     models,
@@ -361,6 +379,7 @@ export function shoppingBrief(
     priority: advice?.priority,
     models,
     selections,
+    withdrawal,
     clear: options.clear,
     options: {
       storage: options.storage,

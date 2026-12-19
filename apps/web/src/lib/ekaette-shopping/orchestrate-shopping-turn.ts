@@ -100,7 +100,7 @@ export async function orchestrateShoppingTurn(input: {
   if (
     saved?.coaching?.missingDecisionInput === 'budget' &&
     hasPendingReceipt(saved) &&
-    !isolated
+    (!isolated || (prompt !== undefined && exchange.length === 2))
   ) {
     const amount = spendingAnswer(last.content, tenant.currencyCode);
     if (amount) {

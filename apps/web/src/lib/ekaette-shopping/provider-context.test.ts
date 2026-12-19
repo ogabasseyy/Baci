@@ -1352,3 +1352,105 @@ it('withdraws only a locally cleared requirement on a saved phone during recover
     { model: 'iphone 13', colors: ['blue'], storage: [], conditions: ['used'] },
   ]);
 });
+
+it('binds explicit removal of a budget without requiring a replacement', async () => {
+  const { shoppingBrief } = await import('./shopping-evidence');
+  const { bindRecoveryDecision } = await import('./bind-recovery-decision');
+  const { resolveShoppingAction } = await import('./resolve-shopping-action');
+  const { asShoppingOperation } = await import('./as-shopping-operation');
+  const prior = {
+    version: 1 as const,
+    targets: ['iphone 12', 'iphone 13'].map((model) => ({
+      model,
+      storage: [],
+      conditions: [],
+      colors: [],
+    })),
+    budget: { amount: 400000, currency: 'NGN', exclusive: false },
+  };
+  const text = 'How much is the second one? Ignore my budget.';
+  const action = bindRecoveryDecision(
+    { intent: 'other', targets: [], budget: null, priority: null },
+    shoppingBrief(
+      text,
+      'NGN',
+      { action: 'price', priority: null, subject: 'second' },
+      prior
+    ),
+    prior
+  );
+  expect(action).toMatchObject({ intent: 'lookup', clearBudget: true });
+  const resolved = resolveShoppingAction(
+    asShoppingOperation(action, prior),
+    text,
+    'NGN',
+    prior
+  );
+  expect(resolved?.query[0].model).toBe('iphone 13');
+  expect(resolved?.plan.budget).toBeNull();
+});
+it('carries an option withdrawal while waiting for the shortlist', async () => {
+  const { shoppingBrief } = await import('./shopping-evidence');
+  const { bindRecoveryDecision } = await import('./bind-recovery-decision');
+  const prior = {
+    version: 1 as const,
+    targets: [],
+    budget: null,
+    coaching: {
+      priority: 'camera' as const,
+      requirements: { storage: [256] },
+      missingDecisionInput: 'candidates' as const,
+    },
+  };
+  const action = bindRecoveryDecision(
+    {
+      intent: 'clarify',
+      continuesDecision: true,
+      targets: [],
+      budget: null,
+      priority: null,
+    },
+    shoppingBrief('Any storage is fine.', 'NGN', undefined, prior),
+    prior
+  );
+  expect(action.clearRequirements).toEqual(['storage']);
+});
+it.each([
+  'pre-owned',
+  'second-hand',
+  'open box',
+])('accepts normalized evidence to resolve pending %s requirements', async (condition) => {
+  const { resolveShoppingAction } = await import('./resolve-shopping-action');
+  const prior = {
+    version: 1 as const,
+    targets: [],
+    budget: null,
+    coaching: {
+      priority: 'camera' as const,
+      pendingAxes: ['conditions' as const],
+    },
+  };
+  const text = `Show me a ${condition} iPhone 13`;
+  const resolved = resolveShoppingAction(
+    {
+      intent: 'lookup',
+      priority: 'price',
+      continuesDecision: true,
+      budget: null,
+      targets: [
+        {
+          model: 'iphone 13',
+          anchor: 'named',
+          storage: [],
+          colors: [],
+          conditions: [condition === 'open box' ? 'open_box' : 'used'],
+        },
+      ],
+    },
+    text,
+    'NGN',
+    prior
+  );
+  expect(resolved?.query[0].model).toBe('iphone 13');
+  expect(resolved?.query[0].unverifiedRequirements).toBeUndefined();
+});

@@ -1,6 +1,7 @@
 import type z from 'zod';
 import type { proposedActionSchema } from '@/schemas/ekaette-proposed-action';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { appliesToBudgetTarget } from './preserve-shopping-budgets';
 import { candidateLabel, type shoppingBrief } from './shopping-evidence';
 import { suggestedPhoneTarget } from './suggested-phone-target';
 
@@ -92,6 +93,8 @@ export function bindRecoveryDecision(
   const continuing =
     compatible &&
     (answersSlot ||
+      !!brief.withdrawal ||
+      !!brief.clear?.length ||
       !!brief.subject ||
       (proposal.continuesDecision !== false &&
         (proposal.continuesDecision === true || !!slot)));
@@ -101,6 +104,13 @@ export function bindRecoveryDecision(
       ? prior
       : undefined
   );
+  const withdrawal = brief.withdrawal;
+  if (withdrawal && withdrawal !== 'all') {
+    for (const [index, target] of targets.entries()) {
+      if (appliesToBudgetTarget(withdrawal, target, index, prior))
+        target.budget = null;
+    }
+  }
   const budget = brief.budget ?? null;
   const priority =
     brief.action === 'price' || brief.action === 'stock'
@@ -110,6 +120,7 @@ export function bindRecoveryDecision(
         : (brief.priority ?? proposal.priority);
   const continuesDecision = !!prior?.coaching && continuing;
   const context = {
+    ...(withdrawal === 'all' ? { clearBudget: true } : {}),
     priority,
     budget,
     continuesDecision,
@@ -142,6 +153,7 @@ export function bindRecoveryDecision(
   )
     return {
       intent: 'discover',
+      ...(withdrawal === 'all' ? { clearBudget: true } : {}),
       targets: [],
       budget,
       priority: null,

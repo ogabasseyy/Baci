@@ -204,7 +204,8 @@ export async function handleGetProductDetails(
 export async function handleGetRecommendations(
   params: GetRecommendationsParams,
   resolvedTenant?: Pick<AgenticChatTenant, 'merchantId'>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onFailure: 'throw' | 'empty' = 'empty'
 ): Promise<ChatProductResult[]> {
   const tenant = resolvedTenant ?? (await resolveChatCatalogTenant());
   if (!tenant) return [];
@@ -222,11 +223,8 @@ export async function handleGetRecommendations(
       .eq('status', 'active')
       .maybeSingle();
 
-    if (sourceError || !sourceProduct) {
-      if (sourceError)
-        console.error('[Chat Tools] Source product error:', sourceError);
-      return [];
-    }
+    if (sourceError) throw sourceError;
+    if (!sourceProduct) return [];
 
     let query = supabase
       .from('products')
@@ -261,14 +259,14 @@ export async function handleGetRecommendations(
 
     const { data, error: recError } = await query;
 
-    if (recError) {
-      console.error('[Chat Tools] Recommendations error:', recError);
-      return [];
-    }
+    if (recError) throw recError;
 
     return await readChatCatalogInventory(supabase, merchantId, data ?? []);
-  } catch (err) {
-    console.error('[Chat Tools] Recommendations error:', err);
+  } catch {
+    // Missing products are valid empty results. An incomplete read must
+    // never be presented to the recovery planner as verified inventory.
+    if (onFailure === 'throw')
+      throw new Error('Catalog recommendations temporarily unavailable');
     return [];
   }
 }

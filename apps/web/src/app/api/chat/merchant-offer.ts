@@ -11,6 +11,7 @@ import {
   catalogVariantChoices,
   type FastCatalogVariant,
   matchesCatalogConnectivity,
+  offerWifiOnly,
 } from './fast-catalog-eligibility';
 import { hasAccessorySignal, PHONE_SIGNAL } from './fast-catalog-language';
 import { matchesPhoneFinish } from './matches-phone-finish';
@@ -102,6 +103,7 @@ export function merchantOffer(
     const candidate = {
       ...product,
       has_variants: true,
+      wifi_only: offerWifiOnly(product, attrs),
       price: option.price,
       stock: option.stockQuantity,
       manage_stock: manageStock,

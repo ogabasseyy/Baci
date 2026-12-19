@@ -40,6 +40,20 @@ export function catalogVariantChoices(
 // A variant's explicit connectivity takes precedence over an inherited
 // parent specification. An explicitly named Wi-Fi-only phone is never
 // an ordinary cellular offer.
+export function offerWifiOnly(
+  product: ChatProductResult,
+  attributes?: Record<string, unknown>,
+  parentWifiOnly = false
+) {
+  if (hasConnectivityValue(attributes))
+    return isWifiOnlyConnectivity(attributes);
+  return (
+    WIFI_ONLY_PHONE_NAME.test(product.name) ||
+    parentWifiOnly ||
+    product.wifi_only
+  );
+}
+
 export function matchesCatalogConnectivity(
   product: ChatProductResult,
   wifiOnly: boolean,
@@ -48,10 +62,7 @@ export function matchesCatalogConnectivity(
 ) {
   const named = WIFI_ONLY_PHONE_NAME.test(product.name);
   if (named && !wifiOnly) return false;
-  const actual = hasConnectivityValue(attributes)
-    ? isWifiOnlyConnectivity(attributes)
-    : named || product.wifi_only === true || parentWifiOnly;
-  return actual === wifiOnly;
+  return !!offerWifiOnly(product, attributes, parentWifiOnly) === wifiOnly;
 }
 
 export function selectFastCatalogProducts(

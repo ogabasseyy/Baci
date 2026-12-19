@@ -308,7 +308,14 @@ it('uses storefront connectivity policy for parent and variant offers', async ()
   expect(merchantOffer(parent, inherited, { wifiOnly: true })?.price).toBe(
     100000
   );
-  expect(merchantOffer(parent, variants, {})?.price).toBe(200000);
+  expect(merchantOffer(parent, variants, {})).toMatchObject({
+    price: 200000,
+    wifi_only: false,
+  });
+  expect(merchantOffer(phone, variants, { wifiOnly: true })).toMatchObject({
+    price: 100000,
+    wifi_only: true,
+  });
   expect(
     merchantOffer({ ...parent, name: 'iPhone 16 Wi-Fi Only' }, variants, {})
   ).toBeUndefined();

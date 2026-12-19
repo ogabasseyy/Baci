@@ -123,7 +123,12 @@ export function createRecoveryCatalogTools(
       inputSchema: getRecommendationsSchema,
       execute: async (params: GetRecommendationsParams) => {
         const items = constrained
-          ? await handleGetRecommendations(params, catalogTenant, abortSignal)
+          ? await handleGetRecommendations(
+              params,
+              catalogTenant,
+              abortSignal,
+              'throw'
+            )
           : await handleGetRecommendations(params);
         const result = constrained ? await offers(items) : items;
         options.onToolResult?.('getRecommendations', result);

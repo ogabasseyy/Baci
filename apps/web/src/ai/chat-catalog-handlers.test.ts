@@ -97,6 +97,49 @@ describe('read-only catalog handlers', () => {
       else expect(result?.manage_stock).toBe(false);
     }
   });
+  it.each([
+    'source',
+    'results',
+    'inventory',
+  ] as const)('propagates %s outages only to strict recommendation callers', async (stage) => {
+    const error = new Error('unavailable');
+    const product = {
+      id: 'item',
+      price: 10,
+      category: 'Dresses',
+      has_variants: false,
+    };
+    const query = createQueryMock({
+      data: [product],
+      error: stage === 'results' ? error : null,
+    });
+    query.maybeSingle.mockResolvedValue({
+      data: product,
+      error: stage === 'source' ? error : null,
+    });
+    const rpc = vi.fn().mockResolvedValue({ data: null, error });
+    mocks.createPublicClient.mockReturnValue({ from: () => query, rpc });
+    const params = { productId: 'another', type: 'upsell' } as const;
+    await expect(
+      handleGetRecommendations(
+        params,
+        { merchantId: OGABASSEY_MERCHANT_ID },
+        undefined,
+        'throw'
+      )
+    ).rejects.toThrow('Catalog recommendations temporarily unavailable');
+    await expect(handleGetRecommendations(params)).resolves.toEqual([]);
+    query.maybeSingle.mockResolvedValue({ data: null, error: null });
+    await expect(
+      handleGetRecommendations(
+        params,
+        { merchantId: OGABASSEY_MERCHANT_ID },
+        undefined,
+        'throw'
+      )
+    ).resolves.toEqual([]);
+  });
+
   it('keeps missing, failed and unverified inventory reads distinct for recovery', async () => {
     const query = createQueryMock();
     const rpc = vi

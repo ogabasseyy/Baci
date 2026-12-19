@@ -1,5 +1,6 @@
 import { FAST_CATALOG_AMOUNT } from '@/config/fast-catalog-amount';
 import { getFastCatalogBudgetCues } from './get-fast-catalog-budget-cues';
+import { NUMERIC_FEATURE_TOKEN } from './ogabassey-catalog-agent-grounding-tokens';
 import { readFastCatalogCurrencySuffix } from './read-fast-catalog-currency-suffix';
 import { readFastCatalogCurrencyToken as currencyToken } from './read-fast-catalog-currency-token';
 
@@ -41,6 +42,39 @@ function isProductModelMax(text: string, index: number): boolean {
   );
 }
 
+// Normalize only the numeric operand of an identified budget. Preserve
+// offsets for catalogue evidence and comparisons. Never join arbitrary
+// numbers in free text (model identifiers, quantities or account details).
+export function normalizeBudgetGroups(
+  text: string,
+  cues = getFastCatalogBudgetCues(text).cues
+) {
+  let normalized = text;
+  for (const { start, phrase } of cues) {
+    const at = start + phrase.length;
+    const unit = currencyToken(text.slice(at), true);
+    const from = at + (unit?.length ?? 0);
+    const amount =
+      /^\s*(?:n(?=\d))?(\d{1,3}(?:\p{Zs}\d{3})+)(?![\p{L}\p{N}_]|\s+\d)/iu.exec(
+        text.slice(from)
+      );
+    if (!amount) continue;
+    const end = from + amount[0].length;
+    const groups = amount[1];
+    const last = groups.slice(-3);
+    const next = text
+      .slice(end)
+      .trimStart()
+      .split(/[\s,.?!]/u, 1)[0];
+    if (NUMERIC_FEATURE_TOKEN.test(last + next)) continue;
+    normalized =
+      normalized.slice(0, end - groups.length) +
+      groups.replace(/\p{Zs}/gu, ',') +
+      normalized.slice(end);
+  }
+  return normalized;
+}
+
 /** Parse and remove only complete budget spans; unknown currencies fail closed. */
 export function analyzeFastCatalogBudget(
   text: string,
@@ -58,6 +92,7 @@ export function analyzeFastCatalogBudget(
   unsupportedCurrency: boolean;
 } {
   const { cues, referenceSpans } = getFastCatalogBudgetCues(text);
+  const operands = normalizeBudgetGroups(text, cues);
   const spans: { start: number; end: number }[] = [...referenceSpans];
   let price: { amount: number; exclusive: boolean } | undefined;
   let priceStart: number | undefined;
@@ -70,7 +105,7 @@ export function analyzeFastCatalogBudget(
   let unsupportedCurrency = false;
 
   for (const { amountSpan, phrase, start, exclusive } of cues) {
-    const tail = text.slice(start + phrase.length);
+    const tail = operands.slice(start + phrase.length);
     const prefixCurrency = currencyToken(tail);
     const amountTail = tail.slice(prefixCurrency?.length ?? 0);
     const amount = FAST_CATALOG_AMOUNT.exec(amountTail);
@@ -145,6 +180,7 @@ export function analyzeFastCatalogBudget(
       range ||
       !amount ||
       wrongCurrency ||
+      /^\s+\d/u.test(afterAmount) ||
       malformedMultiplier
     ) {
       invalid = true;

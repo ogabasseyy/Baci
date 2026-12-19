@@ -292,3 +292,26 @@ it('requires an amount before treating a comparison as a budget range', () => {
   ])
     expect(analyzeFastCatalogBudget(text, 'NGN').invalid).toBe(true);
 });
+
+it.each([
+  ['iPhone 15 under ₦500 000', 'NGN', 500000],
+  ['iPhone 15 under NGN 1\u00a0250\u00a0000', 'NGN', 1250000],
+  ['iPhone 15 under USD 1 250', 'USD', 1250],
+] as const)('consumes the complete grouped budget in %s', (text, currency, amount) => {
+  const result = analyzeFastCatalogBudget(text, currency);
+  expect(result.price).toEqual({ amount, exclusive: true });
+  expect(result.searchText.trim()).toBe('iPhone 15');
+  expect(result.priceStart).toBe('iPhone 15 '.length);
+});
+it.each([
+  '₦500 12',
+  'USD 500 2000',
+  '₦500 128 GB',
+])('never accepts a partial or ambiguous limit in %s', (amount) => {
+  const result = analyzeFastCatalogBudget(
+    `iPhone 15 under ${amount}`,
+    amount.startsWith('USD') ? 'USD' : 'NGN'
+  );
+  expect(result.invalid).toBe(true);
+  expect(result.price).toBeUndefined();
+});

@@ -465,6 +465,12 @@ it('uses one validated offer for recovery search, details, recommendations and p
       })
     )
   ).toEqual([expected]);
+  expect(mocks.handleGetRecommendations).toHaveBeenCalledWith(
+    { productId: 'another', type: 'upsell' },
+    undefined,
+    undefined,
+    'throw'
+  );
   expect(onToolResult).toHaveBeenCalledTimes(3);
   expect(JSON.stringify(onToolResult.mock.calls)).not.toContain('unaffordable');
   mocks.rpc.mockResolvedValueOnce({

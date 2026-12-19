@@ -117,3 +117,18 @@ it.each([
   const { spendingAnswer } = await import('./read-shopping-amounts');
   expect(spendingAnswer(value, 'NGN')).toBeUndefined();
 });
+
+it.each([
+  ['iPhone 15 under ₦500 000', 'NGN', 500000],
+  ['iPhone 15 under NGN 1\u202f250\u202f000', 'NGN', 1250000],
+  ['dress under USD 1\u00a0250', 'USD', 1250],
+  ['dress under 1 250 GHS', 'GHS', 1250],
+] as const)('binds a complete grouped price on the first turn in %s', async (text, currency, amount) => {
+  const { verifiedBudget } = await import('./read-shopping-amounts');
+  expect([...readShoppingAmounts(text, currency)]).toEqual([amount]);
+  expect(verifiedBudget(text, currency)).toEqual({
+    amount,
+    currency,
+    exclusive: true,
+  });
+});

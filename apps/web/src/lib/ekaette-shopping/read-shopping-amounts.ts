@@ -1,4 +1,7 @@
-import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
+import {
+  analyzeFastCatalogBudget,
+  normalizeBudgetGroups,
+} from '@/app/api/chat/fast-catalog-budget';
 import {
   getFastCatalogBudgetCues,
   isBudgetRemainder,
@@ -17,7 +20,7 @@ export function readShoppingAmounts(
   allowBare = true
 ) {
   const amounts = new Set<number>();
-  const words = text.split(/\s+/u);
+  const words = normalizeBudgetGroups(text).split(/\s+/u);
   // Explicit ISO prices work independently of a merchant's language. A bare
   // number, hardware size or ambiguous currency symbol cannot authorize a cap.
   if (currency !== 'NGN' && /^[A-Z]{3}$/.test(currency)) {

@@ -1,4 +1,6 @@
 .pf {
+  /* Keep native controls in sync with the finder’s fixed cream palette. */
+  color-scheme: light;
   --ink: #1f1210;
   --mint: #ecfdf5;
   --green: #045736;
@@ -11,6 +13,10 @@
   font-size: 16px;
   font-variant-numeric: tabular-nums;
   outline: none;
+}
+.pf button,
+.pf input {
+  color: inherit;
 }
 .pf button,
 .pf a {
@@ -211,6 +217,7 @@
   align-items: center;
 }
 .pf-money input {
+  background: transparent;
   width: 100%;
   outline: none;
   font: inherit;
@@ -688,9 +695,6 @@
 }
 .pf .pf-card p {
   line-height: 1.4;
-}
-.pf-dialog button {
-  color: #1f1210;
 }
 .pf-tray .pf-go:disabled {
   opacity: 1;

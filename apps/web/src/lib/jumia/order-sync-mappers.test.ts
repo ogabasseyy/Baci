@@ -226,7 +226,7 @@ describe('Jumia order sync mappers', () => {
     );
     const orderItems = buildOrderItems('baci-order-id', [item]);
 
-    expect(cacheRow.notification_sent).toBe(true);
+    expect(cacheRow).not.toHaveProperty('notification_sent');
     expect(cacheRow.baci_order_id).toBe('baci-order-id');
     expect(cacheRow.marketplace_key).toBe('NG-main');
     expect(cacheRow.items).toHaveLength(1);
@@ -293,7 +293,7 @@ describe('Jumia order sync mappers', () => {
     );
 
     expect(buildOrderItems('baci-order-id', [])).toHaveLength(0);
-    expect(cacheRow.notification_sent).toBe(true);
+    expect(cacheRow).not.toHaveProperty('notification_sent');
     expect(cacheRow.baci_order_id).toBe('baci-order-id');
     expect(cacheRow.items).toHaveLength(0);
   });

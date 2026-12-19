@@ -171,7 +171,16 @@ BEGIN
     IF mode IN ('cache-reassigned','canonical-reassigned','notification-already-sent','other-grant','null-country','distinct-country') THEN
       SET LOCAL ROLE NONE;
       SET LOCAL SESSION AUTHORIZATION DEFAULT;
-      IF mode='cache-reassigned' THEN UPDATE public.jumia_orders SET merchant_id=other WHERE jumia_order_id=ext;
+      IF mode='cache-reassigned' THEN
+        -- Simulate pre-guard cache drift only in this rollback-only owner fixture.
+        BEGIN
+          UPDATE public.jumia_orders SET merchant_id=other WHERE jumia_order_id=ext;
+        EXCEPTION WHEN raise_exception THEN
+          IF SQLERRM <> 'Jumia cache identity mismatch' THEN RAISE; END IF;
+          ALTER TABLE public.jumia_orders DISABLE TRIGGER guard_jumia_cache_identity;
+          UPDATE public.jumia_orders SET merchant_id=other WHERE jumia_order_id=ext;
+          ALTER TABLE public.jumia_orders ENABLE TRIGGER guard_jumia_cache_identity;
+        END;
       ELSIF mode='canonical-reassigned' THEN UPDATE public.orders SET import_metadata='{}' WHERE id=b;
       ELSIF mode='notification-already-sent' THEN UPDATE public.jumia_orders SET notification_sent=true WHERE jumia_order_id=ext;
       ELSE

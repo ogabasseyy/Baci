@@ -3,8 +3,10 @@ import Expo, {
   type ExpoPushTicket,
 } from 'expo-server-sdk';
 import { createDeliveryStartBoundary } from '@/lib/push-delivery-boundary';
+import { getExpoSingleAttemptSender } from './expo-push-lazy-client';
 
 export type DeliveryStartOptions = {
+  requireDefinitiveTickets?: boolean;
   onDeliveryStart?: () => void | Promise<void>;
   onDeliveryRejected?: () => void | Promise<void>;
   requiredShipmentUpdateCapability?: number;
@@ -65,7 +67,9 @@ export async function sendPushNotificationChunks(
         index: i,
         ticket: {
           status: 'error',
-          message: `Invalid Expo push token: ${invalidToken}`,
+          message: options?.requireDefinitiveTickets
+            ? 'Invalid Expo push token'
+            : `Invalid Expo push token: ${invalidToken}`,
           details: { error: 'DeviceNotRegistered' },
         },
       });
@@ -82,6 +86,7 @@ export async function sendPushNotificationChunks(
   }
 
   const chunks = expo.chunkPushNotifications(validMessages);
+  const verifiedIds = new Set<string>();
   const sdkTickets: ExpoPushTicket[] = [];
   const sdkTicketSynthetic: boolean[] = [];
   const { markDeliveryStarted } = createDeliveryStartBoundary(
@@ -94,9 +99,31 @@ export async function sendPushNotificationChunks(
 
     let chunkTickets: ExpoPushTicket[];
     try {
-      chunkTickets = await expo.sendPushNotificationsAsync(chunk);
+      if (options?.requireDefinitiveTickets) {
+        const sendOnce = getExpoSingleAttemptSender(expo);
+        if (!sendOnce) throw new Error('Strict Expo transport unavailable');
+        const tickets = await sendOnce(chunk);
+        if (!Array.isArray(tickets) || tickets.length !== chunk.length)
+          throw new Error('Incomplete Expo ticket vector');
+        chunkTickets = tickets.map((ticket) => {
+          if (!definitiveTicket(ticket, verifiedIds))
+            throw new Error('Unverified Expo ticket');
+          return ticket.status === 'ok'
+            ? ticket
+            : {
+                status: 'error',
+                message: 'Expo rejected the push notification',
+                details: { error: ticket.details?.error },
+              };
+        });
+      } else {
+        chunkTickets = await expo.sendPushNotificationsAsync(chunk);
+      }
     } catch (error) {
-      if (isMixedProjectPushError(error)) {
+      if (
+        !options?.requireDefinitiveTickets &&
+        isMixedProjectPushError(error)
+      ) {
         console.warn(
           '[expo-push] Mixed-project token batch detected, retrying chunk per message'
         );
@@ -120,7 +147,11 @@ export async function sendPushNotificationChunks(
         // code — Expo's own definitive tickets can carry it too.
         sdkTickets.push({
           status: 'error',
-          message: error instanceof Error ? error.message : 'Unknown error',
+          message: options?.requireDefinitiveTickets
+            ? 'Expo delivery not confirmed'
+            : error instanceof Error
+              ? error.message
+              : 'Unknown error',
           details: { error: SYNTHETIC_DELIVERY_ERROR_CODE },
         });
         sdkTicketSynthetic.push(true);
@@ -194,4 +225,54 @@ async function sendChunkIndividually(
   }
 
   return { tickets, allProviderResponsesDefinitive, synthetic };
+}
+// Fail closed before ticket persistence, token pruning or the rejection hook.
+// A contradictory ticket must never authorize another delivery.
+function definitiveTicket(
+  input: unknown,
+  ids: Set<string>
+): input is ExpoPushTicket {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return false;
+  if (!('status' in input)) return false;
+  const ticket = input;
+  if (ticket.status === 'ok') {
+    if (!('id' in ticket)) return false;
+    const id = ticket.id;
+    if (
+      Object.keys(ticket).length !== 2 ||
+      typeof id !== 'string' ||
+      !id ||
+      id.length > 128 ||
+      /[^A-Za-z0-9._~:+/=-]/.test(id) ||
+      ids.has(id)
+    )
+      return false;
+    ids.add(id);
+    return true;
+  }
+  if (!('details' in ticket)) return false;
+  const details = ticket.details;
+  return (
+    ticket.status === 'error' &&
+    !('id' in ticket) &&
+    Object.keys(ticket).every((key) =>
+      ['status', 'message', 'details'].includes(key)
+    ) &&
+    (!('message' in ticket) || typeof ticket.message === 'string') &&
+    !!details &&
+    typeof details === 'object' &&
+    !Array.isArray(details) &&
+    Object.keys(details).every((key) =>
+      ['error', 'expoPushToken'].includes(key)
+    ) &&
+    'error' in details &&
+    typeof details.error === 'string' &&
+    [
+      'DeviceNotRegistered',
+      'MessageRateExceeded',
+      'MessageTooBig',
+      'InvalidCredentials',
+      'MismatchSenderId',
+    ].includes(details.error)
+  );
 }

@@ -1,0 +1,3 @@
+supabase/tests/jumia_shared_expo_delivery.sql
+supabase/tests/jumia_manual_order_origin.sql
+supabase/tests/jumia_order_cache_identity.sql

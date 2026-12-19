@@ -2,6 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JumiaClient } from '@/lib/jumia/client';
 import { getAllOrders, getOrderItems } from '@/lib/jumia/orders';
+import { createSupabaseMock } from './order-sync.test-helpers';
+import { createCursorQuery } from './order-sync-cursor.test-helpers';
 
 const mocks = vi.hoisted(() => ({
   forIntegration: vi.fn(),
@@ -106,19 +108,40 @@ describe('syncJumiaOrderIntegration', () => {
     expect(mocks.forIntegration).not.toHaveBeenCalled();
   });
 
-  it('propagates provider listing failures to the integration caller', async () => {
-    mocks.forIntegration.mockResolvedValue({ client: true });
-    vi.mocked(getAllOrders).mockRejectedValueOnce(
-      new Error('provider unavailable')
-    );
-
+  it('rejects an empty acknowledgment before fetching the first listing', async () => {
+    const cursor = createCursorQuery({ data: null, error: null });
     await expect(
       syncJumiaOrderIntegration(
-        {} as SupabaseClient,
+        createSupabaseMock({ marketplace_integrations: [cursor] }),
         integration,
         structuredClone(result),
         dependencies
       )
-    ).rejects.toThrow('provider unavailable');
+    ).rejects.toThrow('cursor');
+    expect(cursor.is).toHaveBeenCalledWith('last_sync_at', null);
+    expect(getAllOrders).not.toHaveBeenCalled();
+  });
+  it('propagates provider listing failures to the integration caller', async () => {
+    const stamp = createCursorQuery();
+    mocks.forIntegration.mockResolvedValue({ client: true });
+    vi.mocked(getAllOrders).mockRejectedValueOnce(
+      new Error('Jumia API Error (503): synthetic upstream body')
+    );
+
+    await expect(
+      syncJumiaOrderIntegration(
+        createSupabaseMock({ marketplace_integrations: [stamp] }),
+        { ...integration, last_sync_at: '2026-04-25T07:00:00Z' },
+        structuredClone(result),
+        dependencies
+      )
+    ).rejects.toThrow(/^Jumia API error: 503$/);
+    expect(stamp.update).toHaveBeenCalledWith({
+      sync_error: 'Jumia API error: 503',
+    });
+    expect(stamp.eq).toHaveBeenCalledWith(
+      'last_sync_at',
+      '2026-04-25T07:00:00Z'
+    );
   });
 });

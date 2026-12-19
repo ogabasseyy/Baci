@@ -25,6 +25,14 @@ function setup(fetch: typeof globalThis.fetch) {
   };
 }
 
+const candidate = {
+  id: 'candidate',
+  merchant_id: 'merchant',
+  shop_id: 'shop',
+  connection_method: 'oauth',
+  sync_config: { orders: true },
+};
+
 it('preserves the legacy active Jumia query filters and propagates discovery cancellation', async () => {
   const fetch = vi.fn<typeof globalThis.fetch>(async (_input, init) => {
     job.controller.abort();
@@ -56,15 +64,28 @@ it.each([
   const job = setup(async (input) => {
     const url = new URL(String(input));
     if (url.pathname.endsWith('/marketplace_integrations')) {
-      return Response.json([
-        { id: 'owned', merchant_id: 'merchant', sync_config: { orders: true } },
-      ]);
+      return Response.json(
+        [
+          { ...candidate, id: 'owned' },
+          { ...candidate, id: 'sibling' },
+        ],
+        { headers: { 'Content-Range': '0-1/2' } }
+      );
     }
     expect(url.pathname).toBe('/rest/v1/jumia_legacy_edge_owners');
-    expect(url.searchParams.get('integration_id')).toBe('in.(owned)');
+    expect(url.searchParams.get('merchant_id')).toBe('in.(merchant)');
     return failed
       ? Response.json({ message: 'blocked' }, { status: 403 })
-      : Response.json([{ integration_id: 'owned' }]);
+      : Response.json(
+          [
+            {
+              integration_id: 'owned',
+              merchant_id: 'merchant',
+              shop_id: 'shop',
+            },
+          ],
+          { headers: { 'Content-Range': '0-0/1' } }
+        );
   });
   if (failed)
     await expect(job.run()).rejects.toThrow(
@@ -86,6 +107,54 @@ it('preserves a database discovery error for the legacy adapter', async () => {
   await expect(job.run()).rejects.toThrow(
     'Failed to load Jumia integrations: Scope unavailable'
   );
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(job.unexpected).not.toHaveBeenCalled();
+});
+
+it.each([
+  { name: 'null', data: null, range: '*/0' },
+  { name: 'uncounted', data: [], range: '*/*' },
+  { name: 'truncated', data: [], range: '*/1' },
+])('rejects $name ownership discovery before admitting any integration', async ({
+  data,
+  range,
+}) => {
+  const job = setup(async (input) =>
+    String(input).includes('/marketplace_integrations')
+      ? Response.json([candidate], { headers: { 'Content-Range': '0-0/1' } })
+      : Response.json(data, { headers: { 'Content-Range': range } })
+  );
+  await expect(job.run()).rejects.toThrow('Jumia scheduler ownership');
+  expect(job.unexpected).not.toHaveBeenCalled();
+});
+
+it.each([
+  { name: 'null', data: null, range: '*/0' },
+  { name: 'uncounted', data: [], range: '*/*' },
+  { name: 'truncated', data: [candidate], range: '0-0/2' },
+])('rejects $name active inventory before looking up ownership', async ({
+  data,
+  range,
+}) => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+    Response.json(data, { headers: { 'Content-Range': range } })
+  );
+  const job = setup(fetch);
+
+  await expect(job.run()).rejects.toThrow('Jumia integration inventory');
+
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(job.unexpected).not.toHaveBeenCalled();
+});
+
+it('accepts a confirmed empty active inventory', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+    Response.json([], { headers: { 'Content-Range': '*/0' } })
+  );
+  const job = setup(fetch);
+
+  await expect(job.run()).resolves.toMatchObject({ integrations: [] });
+
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(job.unexpected).not.toHaveBeenCalled();
 });

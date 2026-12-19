@@ -9,6 +9,7 @@ export function buildJumiaOrderSyncScope(
     | 'merchant_id'
     | 'shop_id'
     | 'country_code'
+    | 'connection_method'
     | 'marketplace_key'
     | 'jumia_authorization_id'
   >
@@ -18,7 +19,7 @@ export function buildJumiaOrderSyncScope(
   // business-client parameter. Integrations sharing the same authorization
   // grant therefore receive the same provider order set; run one sync for
   // that provider scope rather than fetching and processing it repeatedly.
-  return `${integration.merchant_id}:${integration.shop_id ?? 'oauth'}:${integration.country_code ?? ''}:${authorizationId}`;
+  return `${integration.merchant_id}:${integration.shop_id ?? 'oauth'}:${integration.connection_method === 'oauth' || integration.marketplace_key === 'oauth' ? '' : (integration.country_code ?? '')}:${authorizationId}`;
 }
 
 /**
@@ -67,7 +68,7 @@ export function selectJumiaOrderSyncIntegrations(
             ).localeCompare(right.marketplace_key?.trim() || '');
             return keyComparison || left.id.localeCompare(right.id);
           })
-        : candidates;
+        : [...candidates].sort((a, b) => a.id.localeCompare(b.id));
     return [
       marketplaceKeys.size > 1
         ? { ...selected, orderSyncScope: 'shared' as const }

@@ -51,7 +51,7 @@ const reviewedSources = new Map([
   [wire, '143aa373d7e77e400c7c2351f6f3e0751c20ed959d6726035c221b20a481a58e'],
   [
     webBinder,
-    '92eff5c7622cb1d8c85519630b27c6bba1b86f0ef2bcd4f55ff66fcf6c00c0a6',
+    '5708157f7c0cb12f8290a0d6e4f3527937990e84b89c6f885b49e1b77ba9d574',
   ],
   [
     selfAuthorization,

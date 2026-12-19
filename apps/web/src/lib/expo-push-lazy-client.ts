@@ -1,4 +1,15 @@
-import Expo from 'expo-server-sdk';
+import Expo, { type ExpoPushMessage } from 'expo-server-sdk';
+import { sendExpoPushOnce } from './expo-push-single-attempt';
+
+type SingleAttemptSender = (messages: ExpoPushMessage[]) => Promise<unknown[]>;
+const senders = new WeakMap<Expo, SingleAttemptSender>();
+
+/** Return the fixed-destination sender, never the credential itself. */
+export function getExpoSingleAttemptSender(
+  expo: Expo
+): SingleAttemptSender | undefined {
+  return senders.get(expo);
+}
 
 /**
  * Lazy Expo client factory (avoids a module-level constructor for
@@ -18,6 +29,7 @@ export function createLazyExpoGetter(
         );
       }
       expo = new Expo({ accessToken });
+      senders.set(expo, (messages) => sendExpoPushOnce(messages, accessToken));
     }
     return expo;
   };

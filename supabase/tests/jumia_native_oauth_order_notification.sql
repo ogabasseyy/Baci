@@ -37,7 +37,15 @@ BEGIN
   -- historical OAuth attempt intact and build an independently signed SA proof.
   UPDATE public.marketplace_integrations SET is_active=false WHERE id=origin.integration_id;
   UPDATE public.orders SET external_id='prior-fixture-'||origin.order_id WHERE id=origin.canonical_id;
-  UPDATE public.jumia_orders SET jumia_order_id='prior-fixture-'||origin.order_id WHERE id=origin.cache_id;
+  -- Simulate pre-guard cache drift only in this disposable owner fixture.
+  BEGIN
+    UPDATE public.jumia_orders SET jumia_order_id='prior-fixture-'||origin.order_id WHERE id=origin.cache_id;
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'Jumia cache identity mismatch' THEN RAISE; END IF;
+    ALTER TABLE public.jumia_orders DISABLE TRIGGER guard_jumia_cache_identity;
+    UPDATE public.jumia_orders SET jumia_order_id='prior-fixture-'||origin.order_id WHERE id=origin.cache_id;
+    ALTER TABLE public.jumia_orders ENABLE TRIGGER guard_jumia_cache_identity;
+  END;
   shop:=replace(upper(origin.shop_id::text),'-','');
   ASSERT shop<>origin.shop_id::text AND shop::uuid=origin.shop_id,
     'signed SA fixture must use PostgreSQL-equivalent alternate UUID spelling';

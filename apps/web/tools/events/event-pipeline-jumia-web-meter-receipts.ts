@@ -15,7 +15,7 @@ const consignmentStock = `${api}consignment/get-jumia-consignment-stock.ts`;
 const routes = [
   [
     'actions/route.ts',
-    '63cc59a1608c47f29584952de97c56efa8e3fe894e2bd17f8d1a1745225b3136',
+    'a1f40d067372d5e6352a20f79e64fc3affc20d8f44da8c6758b2dc4a11aafc02',
   ],
   [
     'attribute-sets/[attributeSetId]/route.ts',
@@ -66,7 +66,7 @@ const pins = new Map<string, string>([
     `${api}${path}`,
     digest,
   ]),
-  [binder, '92eff5c7622cb1d8c85519630b27c6bba1b86f0ef2bcd4f55ff66fcf6c00c0a6'],
+  [binder, '5708157f7c0cb12f8290a0d6e4f3527937990e84b89c6f885b49e1b77ba9d574'],
   [connect, 'dc8d02c9b9b8ec5c06da434a221228df14e8e680c1dc9744673c5e32af2a216a'],
   [post, '9123427709e792e64b2efbdcac0707587668f8a6a99094f776df262a1d78899f'],
   [

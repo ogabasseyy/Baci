@@ -1,10 +1,13 @@
 import type { z } from 'zod';
 import { JumiaApiError } from './jumia-api-error';
-import type { JumiaRetainedRequestMethod } from './jumia-retained-transport';
+import {
+  type JumiaRetainedRequestMethod,
+  JumiaRetainedTransportError,
+} from './jumia-retained-transport';
 
 const REQUEST_TIMEOUT_MS = 30_000;
 
-/** Historical unselected path, including its existing 401 handling. */
+/** Legacy JSON path, including the historical single refresh after a 401. */
 export async function requestLegacyJumiaJson(
   url: string,
   method: JumiaRetainedRequestMethod,
@@ -12,7 +15,8 @@ export async function requestLegacyJumiaJson(
   schema: z.ZodType | undefined,
   body: unknown,
   send: (url: string, init: RequestInit) => Promise<Response>,
-  refresh: () => Promise<string | null>
+  refresh: () => Promise<string | null>,
+  expectMutationAcknowledgement = false
 ): Promise<unknown> {
   const headers: Record<string, string> = {
     Authorization: `Bearer ${token}`,
@@ -75,7 +79,17 @@ export async function requestLegacyJumiaJson(
       );
     }
     if (schema) {
-      return schema.parse(json);
+      try {
+        return schema.parse(json);
+      } catch (error) {
+        if (expectMutationAcknowledgement) {
+          throw new JumiaRetainedTransportError({
+            phase: 'attempted',
+            reason: 'malformed',
+          });
+        }
+        throw error;
+      }
     }
     return json;
   } catch (error) {

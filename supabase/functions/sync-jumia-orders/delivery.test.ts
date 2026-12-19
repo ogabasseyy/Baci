@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { settleNotifications } from './delivery';
+import { enqueueNotifications, settleNotifications } from './delivery';
 import type { MarketplaceIntegration } from './types';
 
 const scope = {
@@ -7,7 +7,7 @@ const scope = {
   merchant_id: 'merchant',
   shop_id: 'shop',
 } as MarketplaceIntegration;
-function fixture() {
+function fixture(tokens = [{ token: 'synthetic-token' }]) {
   const entry: Record<string, unknown> = {
     jumia_order_id: 'order',
     shop_id: 'shop',
@@ -27,25 +27,36 @@ function fixture() {
     customer_name: 'Buyer',
     notification_sent: false,
   };
+  const detached = {
+    ...entry,
+    jumia_order_id: 'old',
+    integration_id: 'predecessor',
+    state: 'sending',
+  };
+  let includeDetached = false;
   let markerFails = false;
   const db = {
     from(table: string) {
       let patch: Record<string, unknown> | undefined;
       const row: Record<string, unknown> =
         table === 'jumia_orders' ? cache : entry;
-      const filters: Array<() => boolean> = [];
+      const filters: Array<(candidate: Record<string, unknown>) => boolean> =
+        [];
       const query = {
         select: () => query,
+        async upsert() {
+          return { error: null };
+        },
         eq(k: string, v: unknown) {
-          filters.push(() => row[k] === v);
+          filters.push((candidate) => candidate[k] === v);
           return query;
         },
         neq(k: string, v: unknown) {
-          filters.push(() => row[k] !== v);
+          filters.push((candidate) => candidate[k] !== v);
           return query;
         },
         in(k: string, v: unknown[]) {
-          filters.push(() => v.includes(row[k]));
+          filters.push((candidate) => v.includes(candidate[k]));
           return query;
         },
         update(p: Record<string, unknown>) {
@@ -53,14 +64,18 @@ function fixture() {
           return query;
         },
         async limit() {
-          if (table === 'push_tokens')
-            return { data: [{ token: 'synthetic-token' }] };
+          if (table === 'push_tokens') return { data: tokens };
           return {
-            data: filters.every((fn) => fn()) ? [structuredClone(row)] : [],
+            data: (table === 'jumia_edge_expo_delivery' && includeDetached
+              ? [detached, row]
+              : [row]
+            )
+              .filter((candidate) => filters.every((fn) => fn(candidate)))
+              .map((candidate) => structuredClone(candidate)),
           };
         },
         async maybeSingle() {
-          if (!filters.every((fn) => fn())) return { data: null };
+          if (!filters.every((fn) => fn(row))) return { data: null };
           if (table === 'jumia_orders' && patch && markerFails)
             return { error: 'failed' };
           if (patch) Object.assign(row, patch);
@@ -76,15 +91,40 @@ function fixture() {
     entry,
     cache,
     transport,
+    includeDetached: () => {
+      includeDetached = true;
+    },
     failMarker: (fail: boolean) => {
       markerFails = fail;
     },
     run: () => settleNotifications(db as never, scope),
+    enqueue: () => enqueueNotifications(db as never, scope, new Set(['order'])),
   };
 }
 afterEach(() => vi.unstubAllGlobals());
+it.each([
+  'ready',
+  'sending',
+  'accepted',
+])('holds detached %s obligations without sending', async (state) => {
+  const f = fixture();
+  f.entry.integration_id = 'predecessor';
+  f.entry.state = state;
+  await expect(f.enqueue()).rejects.toThrow();
+  await expect(f.run()).rejects.toThrow();
+  expect(f.transport).not.toHaveBeenCalled();
+  expect(f.entry.state).toBe(state);
+});
 const ticket = () => Response.json({ data: [{ id: 'ticket', status: 'ok' }] });
 const receipt = () => Response.json({ data: { ticket: { status: 'ok' } } });
+it('drains current obligations while holding detached ones', async () => {
+  const f = fixture();
+  f.includeDetached();
+  f.transport.mockResolvedValueOnce(ticket()).mockResolvedValueOnce(receipt());
+  await expect(f.run()).rejects.toThrow('reconciliation');
+  expect(f.entry.state).toBe('done');
+  expect(f.cache.notification_sent).toBe(true);
+});
 it('holds an unknown send without ever resending', async () => {
   const f = fixture();
   f.transport.mockRejectedValueOnce(new Error('lost acknowledgement'));
@@ -138,4 +178,20 @@ it('one concurrent claimant wins; a losing invocation cannot send', async () => 
   const result = await Promise.allSettled([f.run(), f.run()]);
   expect(result.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
   expect(f.transport).toHaveBeenCalledTimes(2);
+});
+it('identifies the Edge sender and holds a lost acknowledgement across worker changes', async () => {
+  const f = fixture();
+  f.transport.mockRejectedValueOnce(new Error('network'));
+  await expect(f.run()).rejects.toThrow();
+  expect(f.entry.sender).toBe('edge');
+  f.entry.sender = 'vps';
+  await expect(f.run()).rejects.toThrow();
+  expect(f.transport).toHaveBeenCalledOnce();
+});
+it('does not mark a zero-recipient obligation as delivered', async () => {
+  const f = fixture([]);
+  await f.run();
+  expect(f.entry.state).toBe('done');
+  expect(f.cache.notification_sent).toBe(false);
+  expect(f.transport).not.toHaveBeenCalled();
 });

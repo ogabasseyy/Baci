@@ -23,6 +23,11 @@ const integration = {
 };
 
 describe('Jumia order sync operations', () => {
+  it('does not treat a missing cache response as a new order', async () => {
+    const missing = createQuery({ data: null, error: null });
+    const db = createSupabaseMock({ jumia_orders: [missing] });
+    await expect(loadExistingJumiaOrders(db, 'm', ['o'])).rejects.toThrow();
+  });
   it('chunks order ids into bounded batches', () => {
     const orderIds = Array.from(
       { length: 201 },
@@ -257,11 +262,11 @@ describe('Jumia order sync operations', () => {
       'baci-order-1'
     );
 
+    expect(row).not.toHaveProperty('notification_sent');
     expect(row).toMatchObject({
       merchant_id: 'merchant-1',
       jumia_order_id: order.id,
       baci_order_id: 'baci-order-1',
-      notification_sent: true,
       items: [
         expect.objectContaining({
           id: item.id,

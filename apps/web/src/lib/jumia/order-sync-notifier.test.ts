@@ -11,12 +11,12 @@ describe('Jumia order sync notifier', () => {
     notifyMerchant.mockReset();
   });
 
-  it('returns the notification result when delivery has no sent count', async () => {
+  it('rejects a missing delivery result', async () => {
     notifyMerchant.mockResolvedValue(undefined);
 
     await expect(
       notifySyncedJumiaOrder('merchant-1', order, 'baci-order-1')
-    ).resolves.toEqual({ sent: 0, failed: 0, errors: [] });
+    ).rejects.toThrow('Missing Jumia delivery result');
   });
 
   it('returns the notification result when delivery sends a push', async () => {

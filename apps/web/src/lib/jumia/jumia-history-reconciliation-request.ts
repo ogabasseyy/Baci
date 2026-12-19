@@ -97,18 +97,24 @@ export function createJumiaHistoryReconciliationRequest(infra: Infrastructure) {
       )
         return null;
       if (!existing) {
-        const work = exact(
-          await protectedStore.load(target.attemptId, signal),
-          intent,
-          target
+        const now = createJumiaDeadlineClock();
+        const eligible = (value: unknown) => {
+          const work = exact(value, intent, target);
+          return work &&
+            work.checkpoint.stage !== 'finished' &&
+            !signal.aborted &&
+            work.expiresAt > now()
+            ? work
+            : null;
+        };
+        const work = eligible(
+          await protectedStore.load(
+            target.attemptId,
+            signal,
+            (value) => eligible(value) !== null
+          )
         );
-        if (
-          !work ||
-          work.checkpoint.stage === 'finished' ||
-          work.expiresAt <= Date.now() ||
-          signal.aborted
-        )
-          return null;
+        if (!work) return null;
         const pending: JumiaHistoryReconciliationRecord = {
           revision: crypto.randomUUID(),
           intent,

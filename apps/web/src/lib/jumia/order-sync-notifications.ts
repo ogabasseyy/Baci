@@ -1,6 +1,4 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { readDeliveredTokens } from '@/lib/expo-push-retry';
-import { logger } from '@/lib/logger';
 import type { JumiaOrder } from '@/schemas/jumia';
 import type { ExistingJumiaOrderRow } from './order-sync-mappers';
 import { JUMIA_NOTIFICATION_MARKER_RETRY_CODES } from './order-sync-notification-retry-codes';
@@ -18,6 +16,7 @@ interface SyncErrorLike {
 }
 
 interface MarkNotificationOptions {
+  shopId?: string;
   attempts?: number;
   retryDelayMs?: number;
 }
@@ -44,61 +43,37 @@ export function getJumiaNotificationAttemptKey(
   return `${encodeURIComponent(merchantId)}:${encodeURIComponent(jumiaOrderId)}`;
 }
 
-/**
- * Reports whether a new-order push for this Jumia order was already
- * delivered, consulting the durable push-attempt log. When the provider
- * accepts a push but the notification marker write keeps failing, the
- * sync cursor parks with `notification_sent` false and the next run
- * would resend; this pre-dispatch check closes that resend hole.
- *
- * Fails open: a lookup failure returns false so first-time
- * notifications are never suppressed by a best-effort dedup query.
- */
-export async function shouldSkipDeliveredJumiaNotification(
-  supabase: SupabaseClient,
-  merchantId: string,
-  jumiaOrderId: string,
-  signal?: AbortSignal
-): Promise<boolean> {
-  // A previous run may have delivered the push while the marker write
-  // failed; the durable attempt log suppresses the resend and the stale
-  // marker is repaired best-effort so later runs skip via the cheap check.
-  const alreadyDelivered = await hasSentJumiaOrderNotification(
-    supabase,
-    merchantId,
-    jumiaOrderId
-  );
-  if (!alreadyDelivered || signal?.aborted) return alreadyDelivered;
-  await markJumiaNotificationSent(supabase, merchantId, jumiaOrderId);
-  return true;
+const TABLE = 'jumia_edge_expo_delivery';
+function hold(): never {
+  throw new Error('Jumia notification pending reconciliation');
 }
 
-export async function hasSentJumiaOrderNotification(
-  supabase: SupabaseClient,
+// Never create an obligation from an unmarked historical cache row.
+// The caller registers new orders BEFORE the cache upsert.
+export async function enqueueJumiaNotification(
+  db: SupabaseClient,
   merchantId: string,
-  jumiaOrderId: string
-): Promise<boolean> {
-  try {
-    const { data, error } = await supabase
-      .from('push_notification_attempts')
-      .select('id')
-      .eq('merchant_id', merchantId)
-      .eq('notification_type', 'new_order')
-      .eq('payload->>jumia_order_id', jumiaOrderId)
-      // Only fully delivered pushes suppress a resend. A partial_failure
-      // row means some devices never got the alert, so the next run must
-      // deliver again (at-least-once) rather than skip.
-      .in('status', ['sent']);
-    if (error || !data) return false;
-    return data.length > 0;
-  } catch {
-    return false;
-  }
+  integrationId: string,
+  shopId: string,
+  orderId: string
+) {
+  const { error } = await db.from(TABLE).upsert(
+    {
+      merchant_id: merchantId,
+      integration_id: integrationId,
+      shop_id: shopId,
+      jumia_order_id: orderId,
+    },
+    { onConflict: 'merchant_id,jumia_order_id', ignoreDuplicates: true }
+  );
+  if (error) hold();
 }
 
 export interface SendJumiaOrderNotificationArgs {
   merchantId: string;
   integrationId: string;
+  shopId: string;
+  historical?: boolean;
   order: JumiaOrder;
   canonicalOrderId: string;
   notificationKey: string;
@@ -110,138 +85,156 @@ export interface SendJumiaOrderNotificationArgs {
   onNotified: () => void;
 }
 
-/**
- * Returns the union of tokens already reached by earlier partial attempts
- * for this order, so a retry resends only to the failed subset instead of
- * duplicating alerts on delivered devices.
- */
-export async function getDeliveredJumiaNotificationTokens(
-  supabase: SupabaseClient,
-  merchantId: string,
-  jumiaOrderId: string
-): Promise<string[]> {
-  try {
-    const { data, error } = await supabase
-      .from('push_notification_attempts')
-      .select('payload')
-      .eq('merchant_id', merchantId)
-      .eq('payload->>jumia_order_id', jumiaOrderId)
-      .eq('status', 'partial_failure');
-    if (error || !data) {
-      return [];
-    }
-    const delivered = new Set<string>();
-    for (const row of data) {
-      for (const token of readDeliveredTokens(row.payload)) {
-        delivered.add(token);
-      }
-    }
-    return [...delivered];
-  } catch {
-    // A failed lookup must not fail the order: fall back to notifying all
-    // tokens, matching hasSentJumiaOrderNotification's mercy rule.
-    return [];
-  }
-}
-
-/**
- * Sends the new-order push unless a previous run already delivered it,
- * then persists the notification marker. Reports delivery through
- * `onNotified` once every recipient succeeds (even when a later marker
- * write fails). Throws when delivery or the marker write fails so the
- * sync cursor parks the order for retry; partial delivery stays
- * unmarked so the failed subset is retried on the next run.
- */
+// The generic attempt log cannot distinguish an unknown transport outcome.
+// Only an acknowledged shared ledger claim permits a send. Edge tickets
+// remain receipt-only work for Edge; VPS must never replay them.
 export async function sendJumiaOrderNotification(
-  supabase: SupabaseClient,
+  db: SupabaseClient,
   args: SendJumiaOrderNotificationArgs
 ): Promise<void> {
   if (args.signal?.aborted) return;
-  if (
-    await shouldSkipDeliveredJumiaNotification(
-      supabase,
-      args.merchantId,
-      args.order.id,
-      args.signal
-    )
-  ) {
+  const { merchantId, integrationId, shopId, order } = args;
+  const scope = {
+    merchant_id: merchantId,
+    integration_id: integrationId,
+    shop_id: shopId,
+    jumia_order_id: order.id,
+  };
+  const mark = async () => {
+    const failure = await markJumiaNotificationSent(db, merchantId, order.id, {
+      shopId,
+    });
+    if (failure)
+      throw new Error(
+        `Failed to mark Jumia notification as sent: ${failure.message}`
+      );
+  };
+  const { data, error } = await db
+    .from(TABLE)
+    .select('state,vps_delivered')
+    .match(scope)
+    .maybeSingle();
+  // A historical cache row predating the ledger is not an obligation.
+  // A predecessor may already have finished this order without recipients.
+  // Never re-arm its attempt or infer a sent marker from terminal state alone.
+  if (error === null && data === null) {
+    const prior = await db
+      .from(TABLE)
+      .select('state,shop_id,vps_delivered')
+      .match({ merchant_id: merchantId, jumia_order_id: order.id })
+      .maybeSingle();
+    if (prior.error !== null) hold();
+    if (args.historical && prior.data === null) return;
+    if (prior.data?.state === 'done' && prior.data.shop_id === shopId) {
+      if (prior.data.vps_delivered === true) await mark();
+      return;
+    }
+    hold();
+  }
+  if (error || !data) hold();
+  if (data.state === 'done') {
+    if (data.vps_delivered === true) await mark();
     return;
   }
+  if (data.state !== 'ready') hold();
   if (args.signal?.aborted) return;
   args.attemptedNotificationKeys.add(args.notificationKey);
-  const deliveredTokens = await getDeliveredJumiaNotificationTokens(
-    supabase,
-    args.merchantId,
-    args.order.id
-  );
-  if (args.signal?.aborted) return;
-  const rawNotificationResult = await args.notifySyncedJumiaOrder(
-    args.merchantId,
-    args.order,
-    args.canonicalOrderId,
-    deliveredTokens.length > 0 ? { excludeTokens: deliveredTokens } : undefined
-  );
-  if (!rawNotificationResult) {
-    logger.warn({
-      message: 'Jumia order notification returned no delivery result',
-      merchantId: args.merchantId,
-      integrationId: args.integrationId,
-      jumiaOrderId: args.order.id,
-      baciOrderId: args.canonicalOrderId,
-    });
-  }
-  const notificationResult = rawNotificationResult ?? {
-    sent: 0,
-    failed: 0,
-    errors: [],
+  const attempt = crypto.randomUUID();
+  const claim = await db
+    .from(TABLE)
+    .update({ state: 'sending', sender: 'vps', attempt_id: attempt })
+    .match(scope)
+    .eq('state', 'ready')
+    .select('state,attempt_id,sender')
+    .maybeSingle();
+  if (
+    claim.error ||
+    claim.data?.attempt_id !== attempt ||
+    claim.data.state !== 'sending' ||
+    claim.data.sender !== 'vps'
+  )
+    hold();
+
+  const settle = async (reopen: boolean, delivered: boolean) => {
+    const next = reopen ? 'ready' : 'done';
+    const attemptId = reopen ? null : attempt;
+    const settled = await db
+      .from(TABLE)
+      .update({
+        state: next,
+        attempt_id: attemptId,
+        sender: reopen ? 'edge' : 'vps',
+        vps_delivered: delivered,
+      })
+      .match(scope)
+      .eq('state', 'sending')
+      .eq('sender', 'vps')
+      .eq('attempt_id', attempt)
+      .select('state,attempt_id,vps_delivered')
+      .maybeSingle();
+    if (
+      settled.error ||
+      settled.data?.state !== next ||
+      settled.data.attempt_id !== attemptId ||
+      settled.data.vps_delivered !== delivered
+    )
+      hold();
   };
-  // A partial batch (some pushes accepted, some rejected) must not mark
-  // the order notified: the parked cursor's next run would otherwise skip
-  // delivery and the failed devices would never be alerted.
-  const fullyNotified =
-    notificationResult.sent > 0 &&
-    notificationResult.failed === 0 &&
-    notificationResult.errors.length === 0;
-  if (fullyNotified) {
-    // Complete the receipt for an already-started push even after cancel.
-    args.onNotified();
-    // The push provider accepted the notification. Keep duplicated Jumia
-    // pages in this run from rebuilding a stale cache row as unnotified.
-    args.existingJumiaOrders.set(
-      args.order.id,
-      args.buildExistingJumiaCacheEntry(
-        args.order.id,
-        true,
-        args.canonicalOrderId
-      )
-    );
-    const notificationUpdateError = await markJumiaNotificationSent(
-      supabase,
-      args.merchantId,
-      args.order.id
-    );
-    if (notificationUpdateError) {
-      const markerErrorMessage = `Failed to mark Jumia notification as sent: ${notificationUpdateError.message}`;
-      logger.error({
-        message: 'Failed to mark Jumia order notification as sent',
-        merchantId: args.merchantId,
-        integrationId: args.integrationId,
-        jumiaOrderId: args.order.id,
-        error: notificationUpdateError,
-      });
-      throw new Error(markerErrorMessage);
+  if (args.signal?.aborted) {
+    await settle(true, false);
+    return;
+  }
+
+  let rejected = false;
+  const result = await args.notifySyncedJumiaOrder(
+    merchantId,
+    order,
+    args.canonicalOrderId,
+    {
+      onDeliveryRejected: () => {
+        rejected = true;
+      },
     }
+  );
+  if (
+    !result ||
+    result.deliveryOutcome !== undefined ||
+    !Number.isSafeInteger(result.sent) ||
+    result.sent < 0 ||
+    !Array.isArray(result.errors)
+  )
+    hold();
+  if (result.deliveryNotStarted === true) {
+    if (
+      rejected ||
+      result.sent !== 0 ||
+      result.failed !== 0 ||
+      !result.errors.length
+    )
+      hold();
+    await settle(true, false);
+    throw new Error('Jumia notification failed before dispatch');
   }
-  if (notificationResult.failed > 0 || notificationResult.errors.length > 0) {
-    const failureDetails = [
-      ...notificationResult.errors,
-      notificationResult.failed > 0 &&
-        `${notificationResult.failed} push notification(s) failed`,
-    ].filter(Boolean);
-    throw new Error(
-      `Failed to notify merchant for Jumia order: ${failureDetails.join('; ')}`
-    );
-  }
+  // Only the transport's complete explicit rejection callback establishes
+  // that no message could have reached a device. Counts alone cannot.
+  if (rejected) {
+    if (
+      result.sent !== 0 ||
+      !Number.isSafeInteger(result.failed) ||
+      result.failed <= 0
+    )
+      hold();
+  } else if (result.failed !== 0 || result.errors.length !== 0) hold();
+  const delivered = result.sent > 0;
+  await settle(rejected, delivered);
+  if (rejected) throw new Error('Jumia notification rejected');
+  if (!delivered) return;
+  args.onNotified();
+  args.existingJumiaOrders.set(
+    order.id,
+    args.buildExistingJumiaCacheEntry(order.id, true, args.canonicalOrderId)
+  );
+  await mark();
 }
 
 export async function markJumiaNotificationSent(
@@ -256,15 +249,17 @@ export async function markJumiaNotificationSent(
   let lastError: SyncErrorLike | null = null;
 
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    const { data, error } = await supabase
+    const query = supabase
       .from('jumia_orders')
       .update({ notification_sent: true })
       .eq('merchant_id', merchantId)
-      .eq('jumia_order_id', jumiaOrderId)
+      .eq('jumia_order_id', jumiaOrderId);
+    if (options.shopId) query.eq('jumia_shop_id', options.shopId);
+    const { data, error } = await query
       .select('jumia_order_id')
       .maybeSingle<{ jumia_order_id: string }>();
     if (!error) {
-      if (data) return null;
+      if (data?.jumia_order_id === jumiaOrderId) return null;
       return {
         message: `No Jumia order notification marker updated for ${jumiaOrderId}`,
       };

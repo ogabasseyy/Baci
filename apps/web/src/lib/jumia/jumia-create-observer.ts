@@ -51,6 +51,7 @@ export function makeJumiaCreateObserver(
     signal: AbortSignal,
     expected?: Readonly<{
       merchantId: string;
+      scope?: JumiaCreateSettlementWork['scope'];
       batchId: string;
       feedId: string;
       leaseDeadline: number;
@@ -64,22 +65,33 @@ export function makeJumiaCreateObserver(
     const now = createJumiaDeadlineClock();
     const leaseDeadline = expected?.leaseDeadline ?? Number.POSITIVE_INFINITY;
     const leaseOpen = () => !signal.aborted && now() < leaseDeadline;
+    function exact(raw: unknown) {
+      const parsed = createSettlementWorkSchema.safeParse(raw);
+      if (!parsed.success) return null;
+      const work = parsed.data;
+      if (
+        work.attemptId !== attemptId ||
+        (expected &&
+          (work.scope.merchantId !== expected.merchantId ||
+            work.batchId !== expected.batchId ||
+            work.feedId !== expected.feedId ||
+            (expected.scope !== undefined &&
+              !isDeepStrictEqual(work.scope, expected.scope))))
+      )
+        return null;
+      return leaseOpen() && now() < work.expiresAt ? work : null;
+    }
     let read: JumiaCreateSettlementPorts['readOnce'] | undefined;
     return await reconcileJumiaCreateStep(
       {
         async load(bounded) {
           if (!leaseOpen()) return null;
-          const raw = await store.load(attemptId, bounded);
-          if (!leaseOpen()) return null;
-          if (!expected) return raw;
-          const parsed = createSettlementWorkSchema.safeParse(raw);
-          if (!parsed.success) return null;
-          const work = parsed.data;
-          return work.scope.merchantId === expected.merchantId &&
-            work.batchId === expected.batchId &&
-            work.feedId === expected.feedId
-            ? work
-            : null;
+          const raw = await store.load(
+            attemptId,
+            bounded,
+            (value) => exact(value) !== null
+          );
+          return exact(raw);
         },
         async reserveRead(work, request, bounded) {
           if (!leaseOpen()) return null;

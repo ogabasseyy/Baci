@@ -70,7 +70,10 @@ export function createRecoveryCatalogTools(
     );
   return {
     searchProducts: {
-      description: TOOL_DESCRIPTIONS.searchProducts,
+      description:
+        constrained && !models.length
+          ? `${TOOL_DESCRIPTIONS.searchProducts} Include a product or category. If only a budget is known, ask which product the shopper needs.`
+          : TOOL_DESCRIPTIONS.searchProducts,
       inputSchema: searchProductsSchema,
       execute: async (params: SearchProductsParams) => {
         // Never send arbitrary candidate labels to catalogue search.

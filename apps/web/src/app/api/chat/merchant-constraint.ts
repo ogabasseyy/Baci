@@ -6,8 +6,10 @@ import {
   resolveCatalogCategory,
 } from './fast-catalog-language';
 import { catalogMatchesModel } from './fast-catalog-model';
+import { fillMissingOptions } from './fill-ogabassey-phone-options';
 import { isPhoneOptionOnlyText } from './is-phone-option-only-text';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
+import { parsePhoneOptions } from './ogabassey-phone-options';
 import { omitPhoneOptions } from './omit-phone-options';
 
 // Only a catalogued brand can consume a modifier as part of its name.
@@ -97,13 +99,38 @@ export function merchantConstraint(query: string) {
   };
 }
 
-// Unconsumed requirements stay within the merchant catalogue. The adapter
-// can prove a complete attribute pair on a single variant. It cannot turn
-// an unfamiliar requirement into an unrestricted availability search.
-export function remainingAttribute(remainder: string, currency: string) {
-  const local = analyzeFastCatalogBudget(remainder, currency).searchText;
-  const residual = catalogSearchTerms(omitPhoneOptions(local), true);
-  if (!residual || isPhoneOptionOnlyText(residual)) return;
-  return (attributes: Record<string, string>) =>
-    withoutVerifiedAttributes(residual, attributes) === '';
+// Resolve a refinement as one set of constraints. A merchant-defined
+// axis is itself an attachment point for colour, capacity and condition.
+// Only a SKU proving every residual attribute can use those options.
+export function merchantRefinements(
+  remainder: string,
+  currency: string,
+  hasSubject: boolean
+) {
+  const checks: ((attrs: Record<string, string>) => boolean)[] = [];
+  let options = parsePhoneOptions('', true);
+  const sentences = new Intl.Segmenter('en', {
+    granularity: 'sentence',
+  }).segment(remainder);
+  for (const { segment, index } of sentences) {
+    const local = analyzeFastCatalogBudget(segment, currency).searchText;
+    const residual = catalogSearchTerms(omitPhoneOptions(local), true);
+    const merchantAxis =
+      hasSubject && !!residual && !isPhoneOptionOnlyText(residual);
+    if (merchantAxis)
+      checks.push(
+        (attributes) => withoutVerifiedAttributes(residual, attributes) === ''
+      );
+    const operand = hasSubject && !index ? `it ${local}` : local;
+    options = fillMissingOptions(
+      parsePhoneOptions(operand, !merchantAxis),
+      options
+    );
+  }
+  return {
+    options,
+    matchesAttributes: checks.length
+      ? (attrs: Record<string, string>) => checks.every((check) => check(attrs))
+      : undefined,
+  };
 }

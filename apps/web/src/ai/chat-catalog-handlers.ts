@@ -72,6 +72,15 @@ export async function handleSearchProducts(
   const supabase = createChatCatalogSupabaseClient(signal);
   const merchantId = tenant.merchantId;
   const searchText = buildChatSearchText(params);
+  // The option-aware search RPC requires a searchable operand. A
+  // parent-only price scan cannot establish an affordable variant.
+  if (
+    priceSource === 'ranked-option-price' &&
+    !/[\p{L}\p{N}]/u.test(searchText)
+  )
+    throw new Error(
+      'Specify a product or category to search available options'
+    );
   let ranked: Pick<
     Awaited<ReturnType<typeof searchStorefrontProducts>>,
     'productIds' | 'count'
@@ -131,7 +140,7 @@ export async function handleSearchProducts(
 
   // Phone shopping rechecks the matching option on the product page. The
   // parent price can be higher or lower than the ranked variant/offer price.
-  if (!ranked || priceSource === 'parent-price') {
+  if (priceSource === 'parent-price') {
     if (params.maxPrice !== undefined) {
       query = query.lte('price', params.maxPrice);
     }

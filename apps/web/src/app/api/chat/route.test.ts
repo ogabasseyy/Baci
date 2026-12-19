@@ -630,13 +630,18 @@ describe('POST /api/chat', () => {
           expect.soft(text, content).toContain('Sky Linen Dress');
           expect.soft(text, content).not.toContain('Ocean Black Linen Dress');
         }
-        for (const [question, expected] of [
+        for (const [question, expected, remaining] of [
           ['Is the New Balance 550 available in size 42?', true],
           ['Is the New Balance 550 available in size 43?', false],
           ['Do you have New Balance 550 in size 42?', true],
           ['Do you have New Balance 550 in size 43?', false],
           ['Is New Balance 550 size 42 in stock?', true],
           ['Is New Balance 550 size 43 in stock?', false],
+          ['Is the New Balance 550 available in black size 42?', true, 1],
+          ['Is the New Balance 550 available in black size 42?', false, 0],
+          ['Is the New Balance 550 available in size 42 in black?', true, 1],
+          ['Is the New Balance 550 available in size 42 in black?', false, 0],
+          ['Do you have New Balance 550 in black size 42?', true, 1],
         ] as const) {
           const id = 'eeeeeeee-3333-4333-8333-333333333334';
           vi.mocked(fetch).mockResolvedValueOnce(
@@ -666,15 +671,18 @@ describe('POST /api/chat', () => {
               {
                 id: 'small',
                 product_id: id,
-                attributes: { Size: '41' },
+                attributes:
+                  remaining === undefined
+                    ? { Size: '41' }
+                    : { Size: '42', Colour: 'Blue' },
                 stock_quantity: 5,
                 price_override: 33000,
               },
               {
                 id: 'correct',
                 product_id: id,
-                attributes: { Size: '42' },
-                stock_quantity: 1,
+                attributes: { Size: '42', Colour: 'Black' },
+                stock_quantity: remaining ?? 1,
                 price_override: 47000,
               },
             ],
@@ -691,8 +699,8 @@ describe('POST /api/chat', () => {
             })
           );
           const reply = await response.text();
-          expect.soft(reply).not.toMatch(/33,?000/);
-          if (expected) expect.soft(reply).toMatch(/47,?000/);
+          expect.soft(reply, question).not.toMatch(/33,?000/);
+          if (expected) expect.soft(reply, question).toMatch(/47,?000/);
           else
             expect
               .soft(reply)
@@ -1908,7 +1916,8 @@ describe('POST /api/chat', () => {
         ),
         tools: expect.objectContaining({
           searchProducts: expect.objectContaining({
-            description: 'Search products',
+            description:
+              'Search products Include a product or category. If only a budget is known, ask which product the shopper needs.',
           }),
           getProductDetails: expect.objectContaining({
             description: 'Get product details',

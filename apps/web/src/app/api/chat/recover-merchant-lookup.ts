@@ -15,7 +15,7 @@ import { getPhoneLookupSubject } from './get-phone-lookup-subject';
 import { readChoiceReference } from './get-phone-option-attachment';
 import {
   merchantConstraint,
-  remainingAttribute,
+  merchantRefinements,
   withoutCatalogBrand,
 } from './merchant-constraint';
 import { resolveMerchantOffers } from './merchant-offer';
@@ -77,19 +77,10 @@ export async function recoverMerchantLookup(
   // The lookup parser owns its whole request. Only unconsumed refinements
   // can impose additional requirements on the same catalogue offer.
   const remainder = subject ? text.slice(subject.requestEnd) : text;
-  const matchesAttributes = subject
-    ? remainingAttribute(remainder, tenant.currencyCode)
-    : undefined;
-  const modifiers = Array.from(
-    new Intl.Segmenter('en', { granularity: 'sentence' }).segment(remainder)
-  );
-  const suffix = modifiers.reduce(
-    (options, { segment }, index) =>
-      fillMissingOptions(
-        parsePhoneOptions(subject && !index ? `it ${segment}` : segment, true),
-        options
-      ),
-    parsePhoneOptions('', true)
+  const { options: suffix, matchesAttributes } = merchantRefinements(
+    remainder,
+    tenant.currencyCode,
+    !!subject
   );
   const {
     query,

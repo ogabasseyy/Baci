@@ -170,6 +170,25 @@ describe('read-only catalog handlers', () => {
     );
   });
 
+  it.each([
+    '',
+    '  ',
+    '...',
+  ])('requires a searchable operand before ranking options for %s', async (query) => {
+    const from = vi.fn(() => createQueryMock());
+    mocks.createPublicClient.mockReturnValue({ from });
+    await expect(
+      handleSearchProducts(
+        { query, maxPrice: 80000 },
+        { merchantId: OGABASSEY_MERCHANT_ID },
+        undefined,
+        'ranked-option-price'
+      )
+    ).rejects.toThrow('product or category');
+    expect(from).not.toHaveBeenCalled();
+    expect(mocks.searchStorefrontProducts).not.toHaveBeenCalled();
+  });
+
   it('uses a public RLS client for catalog search rather than minting a checkout JWT', async () => {
     mocks.searchStorefrontProducts.mockResolvedValue({
       count: 0,

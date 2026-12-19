@@ -1,7 +1,7 @@
 # Baci capabilities and agent access
 
 Reviewed 19 December 2026 against source revision
-`d95f328ce581379160fea80747f06db26c3fbfab`. Rechecked Business Hub descriptions generated from public variant fields. Market eligibility, preview restrictions and agent access remain unchanged.
+`4610905ad9bbbf0aba4e85e029b90bb465e39ce4`. Rechecked Business Hub descriptions generated from public variant fields. Market eligibility, preview restrictions and agent access remain unchanged.
 
 Previously reviewed 18 December 2026 against source revision
 `79a85786e73194515e67bec21a2b879c096cdd97`. Rechecked Jumia shop selection

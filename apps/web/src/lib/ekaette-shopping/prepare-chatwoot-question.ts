@@ -4,7 +4,10 @@ import { spendingAnswer } from './read-shopping-amounts';
 import 'server-only';
 import type { ChatAutoReplyResult } from '@/ai/chat-auto-reply';
 import type { ChatAutoReplyTurn } from '@/ai/chat-auto-reply-prompt';
-import { classifyOgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
+import {
+  classifyOgabasseyChatTurn,
+  containsPostalField,
+} from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { orchestrateEkaetteTurn } from '@/lib/ekaette-shopping/orchestrate-ekaette-turn';
 
 export async function prepareChatwootQuestion(
@@ -26,6 +29,13 @@ export async function prepareChatwootQuestion(
       history: readonly ChatAutoReplyTurn[];
     }
 > {
+  // Apply the disclosure boundary before even the checkout-name model.
+  // A later turn must not replay a pasted field through catalogue history.
+  if (containsPostalField(input.question))
+    return { ok: false, reason: 'unavailable' };
+  const history = input.history.slice(
+    1 + input.history.findLastIndex((turn) => containsPostalField(turn.content))
+  );
   const lastAssistantTurn = input.history.at(-1);
   const awaitingCheckoutName =
     lastAssistantTurn?.role === 'assistant' &&
@@ -49,7 +59,7 @@ export async function prepareChatwootQuestion(
         ? { ...extracted, shoppingState: lastAssistantTurn.shoppingState }
         : extracted;
   }
-  // A pasted address is never part of a catalog query or a model prompt.
+  // Remove email tokens before constructing the catalogue query.
   const shoppingQuestion = input.question
     .split(/\s+/u)
     .filter((word) => !word.includes('@'))
@@ -76,7 +86,7 @@ export async function prepareChatwootQuestion(
       return {
         receiptOnly: true,
         shoppingQuestion: input.question,
-        history: input.history,
+        history,
       };
     }
     return { ok: false, reason: 'unavailable' };
@@ -91,6 +101,6 @@ export async function prepareChatwootQuestion(
             shoppingState: lastAssistantTurn?.shoppingState,
           },
         ]
-      : input.history,
+      : history,
   };
 }

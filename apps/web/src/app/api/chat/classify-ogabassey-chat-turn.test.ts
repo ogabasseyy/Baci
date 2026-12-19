@@ -144,3 +144,30 @@ it.each([
     classifyOgabasseyChatTurn({ role: 'assistant', content }).collectsContact
   ).toBe(false);
 });
+
+it.each([
+  '12 Admiralty Way, Lagos',
+  '5B Saint-Louis Place\nAccra',
+  '2A Rue du Marché, Cotonou',
+  'Can you check this? 9 Old Market Lane, Enugu',
+  '12 Admiralty Way, Lagos. Is it in stock?',
+])('isolates pasted postal fields independently of the language of the request: %s', (content) => {
+  expect(classifyOgabasseyChatTurn({ role: 'user', content })).toMatchObject({
+    currentPersonal: true,
+    explicitPersonal: true,
+    isolatesShoppingHistory: true,
+  });
+});
+it.each([
+  'Compare iPhone 12 Pro Max, iPhone 13 Pro and iPhone 14',
+  '128 GB, blue please',
+  '128 GB storage, blue please',
+  '65 W charger, black',
+  '₦400,000, blue',
+  '12,500 NGN',
+  '2 laptops, 3 phones',
+])('keeps catalogue operands separate from address fields: %s', (content) => {
+  expect(
+    classifyOgabasseyChatTurn({ role: 'user', content }).currentPersonal
+  ).toBe(false);
+});

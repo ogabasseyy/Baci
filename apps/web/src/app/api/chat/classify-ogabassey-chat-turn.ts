@@ -1,4 +1,7 @@
-import { analyzeFastCatalogBudget } from './fast-catalog-budget';
+import {
+  analyzeFastCatalogBudget,
+  numericFeature,
+} from './fast-catalog-budget';
 import { hasOgabasseyTransactionalIntent } from './has-ogabassey-transactional-intent';
 import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context';
 
@@ -36,6 +39,27 @@ function containsEmail(text: string): boolean {
   return false;
 }
 
+// Recognize pasted postal fields by structure, independently of language,
+// merchant, or shopping intent. A price or a model number embedded in a
+// sentence is not a civic number at the start of a separate address field.
+export function containsPostalField(text: string): boolean {
+  const fields = text.normalize('NFKC').split(/[,;:\n\r!?]+|\.\s+/u);
+  for (let index = 0; index + 1 < fields.length; index++) {
+    const line = fields[index].trim().split(/\s+/u);
+    if (
+      line.length < 3 ||
+      line.length > 10 ||
+      numericFeature(line[0], line[1]) ||
+      !/^\p{Nd}{1,6}(?:[-/]\p{Nd}{1,6})?\p{L}?$/u.test(line[0])
+    )
+      continue;
+    if (!/^\p{L}/u.test(fields[index + 1].trimStart())) continue;
+    if (line.slice(1).every((word) => /^[\p{L}\p{M}.'’-]+$/u.test(word)))
+      return true;
+  }
+  return false;
+}
+
 function isLikelyPersonal(text: string): boolean {
   if (LIKELY_PERSONAL.test(text) || containsEmail(text)) return true;
   if (!LONG_NUMBER.test(text)) return false;
@@ -53,6 +77,7 @@ function isSensitiveAssistantText(text: string): boolean {
     ASSISTANT_PHONE_DECLARATION.test(text) ||
     STANDALONE_PHONE.test(text.trim()) ||
     EXPLICIT_PROFILE.test(text) ||
+    containsPostalField(text) ||
     containsEmail(text)
   );
 }
@@ -70,7 +95,8 @@ export function classifyOgabasseyChatTurn({
 }: OgabasseyChatTurn) {
   if (role === 'user') {
     const commerce = hasOgabasseyTransactionalIntent(content);
-    const personal = isLikelyPersonal(content);
+    const postal = containsPostalField(content);
+    const personal = postal || isLikelyPersonal(content);
     return {
       collectsContact: false,
       workflowPrompt: false,
@@ -79,6 +105,7 @@ export function classifyOgabasseyChatTurn({
       currentCommerce: commerce || WARRANTY_POLICY.test(content),
       currentPersonal: personal,
       explicitPersonal:
+        postal ||
         EXPLICIT_PHONE.test(content) ||
         EXPLICIT_PROFILE.test(content) ||
         STANDALONE_PHONE.test(content.trim()) ||

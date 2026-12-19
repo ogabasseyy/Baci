@@ -1,10 +1,10 @@
 import { normalizeCanonicalProductCondition } from '@baci/shared/lib';
+import { resolveCatalogVariantAvailability } from '@baci/shared/lib/product-inventory';
 import { hasVariantInventory } from '@/ai/chat-catalog-inventory';
 import type { ChatProductResult } from '@/ai/chat-product-result';
 import { isProductStockManaged } from '@/lib/chatwoot/product-card-is-stock-managed';
 import { getNormalizedVariantAttribute } from '@/lib/product-schema-attribute';
 import { resolvePublicProductOption } from '@/lib/resolve-public-product-option';
-import { resolveVariantInventory } from '@/lib/resolve-variant-inventory';
 import { createPublicClient } from '@/lib/supabase/public';
 import { eligibleListing } from './eligible-listing';
 import {
@@ -69,7 +69,11 @@ export function merchantOffer(
       (best && best.price <= option.price)
     )
       continue;
-    const { manageStock } = resolveVariantInventory(product, variant);
+    const { manageStock, publicQuantity } = resolveCatalogVariantAvailability(
+      product,
+      variant,
+      { nullManageStockPolicy: 'managed' }
+    );
     if (manageStock && option.stockQuantity < minimum) continue;
     const attrs = variant.attributes;
     if (constraints.matchesAttributes && !constraints.matchesAttributes(attrs))
@@ -105,7 +109,7 @@ export function merchantOffer(
       has_variants: true,
       wifi_only: offerWifiOnly(product, attrs),
       price: option.price,
-      stock: option.stockQuantity,
+      stock: publicQuantity,
       manage_stock: manageStock,
       condition: variant.condition ?? product.condition,
     };

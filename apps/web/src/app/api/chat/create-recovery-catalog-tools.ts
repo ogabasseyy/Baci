@@ -13,8 +13,27 @@ import {
   TOOL_DESCRIPTIONS,
 } from '@/ai/chat-tools';
 import type { CreateAiSdkAgenticChatToolsOptions } from './chat-tool-runtime';
+import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { resolveMerchantOffers } from './merchant-offer';
 import { constrainSearchParamsWithBudget } from './ogabassey-catalog-agent-budget';
+
+// Reserve the first visible slots using actual, eligible model identities.
+// Search rankings may overlap or contain a different model entirely.
+// Keep every other offer in rank order for the planner and presentation.
+function orderForComparison<T extends { name: string }>(
+  products: T[],
+  models: string[]
+) {
+  if (models.length < 2) return products;
+  const leading = new Set<T>();
+  for (const model of models) {
+    const first = products.find(
+      (product) => matchOgabasseyPhoneModels(product.name)[0]?.model === model
+    );
+    if (first) leading.add(first);
+  }
+  return [...leading, ...products.filter((product) => !leading.has(product))];
+}
 
 export function createRecoveryCatalogTools(
   options: CreateAiSdkAgenticChatToolsOptions
@@ -30,21 +49,24 @@ export function createRecoveryCatalogTools(
     !!options.limit ||
     !!selected ||
     models.length > 0;
-  const offers = (
+  const offers = async (
     items: Parameters<typeof resolveMerchantOffers>[0],
     limit = options.limit,
     minPrice?: number
   ) =>
-    resolveMerchantOffers(
-      items,
-      () => ({
-        limit,
-        minPrice,
-        models,
-        selection: selected,
-        wifiOnly: options.wifiOnly,
-      }),
-      abortSignal
+    orderForComparison(
+      await resolveMerchantOffers(
+        items,
+        () => ({
+          limit,
+          minPrice,
+          models,
+          selection: selected,
+          wifiOnly: options.wifiOnly,
+        }),
+        abortSignal
+      ),
+      models
     );
   return {
     searchProducts: {

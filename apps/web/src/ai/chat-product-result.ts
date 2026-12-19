@@ -95,6 +95,8 @@ export function createChatProductResult(
     price: product.price,
     ...(product.slug !== undefined ? { slug: product.slug } : {}),
     status: product.status,
-    stock: getEffectiveProductStock(product),
+    // Unbounded stock has no public unit count. Never serialize a cart cap.
+    stock:
+      product.manage_stock === false ? null : getEffectiveProductStock(product),
   };
 }

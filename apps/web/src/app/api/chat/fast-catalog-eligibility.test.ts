@@ -336,3 +336,22 @@ it('does not impose cellular service on a tablet with no connectivity constraint
     merchantOffer({ ...tablet, wifi_only: false }, [], { wifiOnly: true })
   ).toBeUndefined();
 });
+
+it.each([
+  null,
+  'serialized_then_unlimited',
+  'continue',
+] as const)('keeps the purchase cap out of unbounded offers for %s', async (effective_policy) => {
+  const { merchantOffer } = await import('./merchant-offer');
+  const variant = {
+    ...variants[1],
+    effective_policy,
+    available_units: 0,
+    stock_quantity: 0,
+  };
+  expect(merchantOffer(phone, [variant], {})).toMatchObject({
+    price: 200000,
+    manage_stock: false,
+    stock: null,
+  });
+});

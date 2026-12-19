@@ -94,7 +94,7 @@ describe('read-only catalog handlers', () => {
       );
       if (effective_policy === 'serialized_strict')
         expect(result).toMatchObject({ manage_stock: true, stock: 0 });
-      else expect(result?.manage_stock).toBe(false);
+      else expect(result).toMatchObject({ manage_stock: false, stock: null });
     }
   });
   it.each([

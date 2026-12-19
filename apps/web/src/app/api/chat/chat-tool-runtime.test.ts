@@ -593,3 +593,48 @@ it.each([
     })(row)
   ).toBe(true);
 });
+
+it('gives each eligible comparison model a visible card after filtering and deduplication', async () => {
+  const { createChatPresentationEventCollector } = await import(
+    './create-chat-presentation-event-collector'
+  );
+  const collector = createChatPresentationEventCollector();
+  const tools = createAiSdkAgenticChatTools('public', {
+    models: ['iphone 12', 'iphone 13'],
+    onToolResult: (name, result) => collector.capture(name, result),
+  });
+  const item = (i: number, name: string) => ({
+    id: `eeeeeeee-3333-4333-8333-33333333333${i}`,
+    status: 'active',
+    name,
+    price: 200000 + i,
+    stock: 2,
+    manage_stock: true,
+    has_variants: false,
+    category: 'Phones',
+    slug: `item-${i}`,
+    brand: 'Apple',
+    description: null,
+    image_url: null,
+  });
+  const first = Array.from({ length: 7 }, (_, i) => item(i, 'iPhone 12'));
+  const second = item(7, 'iPhone 13');
+  const excluded = { ...item(8, 'iPhone 13'), stock: 0 };
+  mocks.handleSearchProducts
+    .mockResolvedValueOnce({ products: first, total: first.length })
+    .mockResolvedValueOnce({
+      products: [first[0], excluded, second],
+      total: 3,
+    });
+  const result = JSON.parse(
+    await tools.searchProducts.execute({ query: 'both' })
+  );
+  expect(result.total).toBe(8);
+  expect(result.products.slice(0, 2)).toEqual([first[0], second]);
+  const cards = collector.getEvents().flatMap((e) => e.products);
+  expect(cards.map((p) => p.name).slice(0, 2)).toEqual([
+    'iPhone 12',
+    'iPhone 13',
+  ]);
+  expect(new Set(cards.map((p) => p.id)).size).toBe(cards.length);
+});

@@ -305,7 +305,7 @@ export function storefrontConversation<
   for (const turn of history) {
     if (turn.role === 'model' && turn.shoppingState) previous = turn;
     if (turn.supportOnly) continue;
-    const before = transcript.at(-1);
+    const before = transcript[transcript.length - 1];
     if (
       turn.role === 'model' &&
       !failed(turn) &&

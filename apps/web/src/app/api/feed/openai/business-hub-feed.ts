@@ -14,6 +14,7 @@ import type { ImageManifestMap } from '../google-merchant/feed-builder';
 import type { OpenAIFeedVariant } from './feed-data';
 import type { Merchant, Product } from './feed-types';
 import { resolveLegacyFeedImages } from './legacy-feed-images';
+import { variantStorageDescription } from './variant-storage-description';
 
 // Only customer-facing options belong in the public feed, never arbitrary metadata.
 const options = new Set([
@@ -199,7 +200,7 @@ export function generateBusinessHubFeed(
           title: selection
             ? [title, ...Object.values(selection)].join(' - ')
             : title,
-          description,
+          description: variantStorageDescription(description, product, variant),
           url: link.href,
           brand,
           seller_name,

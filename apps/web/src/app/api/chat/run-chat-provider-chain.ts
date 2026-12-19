@@ -8,7 +8,10 @@ import { buildAgenticSystemPrompt } from '@/config/agentic-chat-system-prompt';
 import { buildStorefrontDisplayData } from '@/lib/agentic/storefront-display-data';
 import type { CurrencyConfig } from '@/lib/currency';
 import type { StorefrontAgentUiEvent } from '@/schemas/storefront-agent-ui-contract';
-import { createAiSdkAgenticChatTools } from './chat-tool-runtime';
+import {
+  type CreateAiSdkAgenticChatToolsOptions,
+  createAiSdkAgenticChatTools,
+} from './chat-tool-runtime';
 import { createChatPresentationEventCollector } from './create-chat-presentation-event-collector';
 
 const GEMINI_PROVIDER_PREFIX = 'google:';
@@ -60,8 +63,8 @@ export async function runChatProviderChain({
   timeoutMs,
 }: {
   models?: string[];
-  selection?: import('./chat-tool-runtime').CreateAiSdkAgenticChatToolsOptions['selection'];
-  limit?: import('./ogabassey-catalog-agent-budget').CatalogBudgetLimit;
+  selection?: CreateAiSdkAgenticChatToolsOptions['selection'];
+  limit?: CreateAiSdkAgenticChatToolsOptions['limit'];
   abortSignal: AbortSignal;
   agenticCheckoutEnabled: boolean;
   cartCardsEnabled?: boolean;

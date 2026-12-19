@@ -221,7 +221,7 @@ export function createAiSdkAgenticChatTools(
       execute: async (params: SearchProductsParams) => {
         // Never send arbitrary candidate labels to catalogue search.
         // Resolve the bounded set of slots locally on every tool attempt.
-        const queries = models.length
+        const queries: SearchProductsParams[] = models.length
           ? models.map((query) => ({ query }))
           : [params];
         const results = await Promise.all(

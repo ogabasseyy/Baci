@@ -80,6 +80,11 @@ function candidate(request, url) {
     !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
   )
     return null;
+  const document = publicDocument(request);
+  return document ? { ...selection, slug, category, ...document } : null;
+}
+
+export function publicDocument(request) {
   const h = request.headers;
   if (
     BYPASS.some((name) => h.has(name)) ||
@@ -99,10 +104,10 @@ function candidate(request, url) {
     return null;
   const dest = h.get('sec-fetch-dest');
   if (dest && dest !== 'document') return null;
-  return { ...selection, slug, category, bucket, agent };
+  return { bucket, agent };
 }
 
-function eligibleResponse(response) {
+export function eligibleResponse(response) {
   const h = response.headers;
   if (
     response.status !== 200 ||
@@ -128,44 +133,14 @@ function eligibleResponse(response) {
 }
 
 async function storeValidated(cache, key, response, id, canonical, started) {
-  const reader = response.body.getReader();
-  const chunks = [];
-  let size = 0;
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > MAX_BYTES) {
-      void reader.cancel().catch(() => undefined);
-      return;
-    }
-    chunks.push(value);
-  }
-  const bytes = await new Blob(chunks).arrayBuffer();
+  const bytes = await readBoundedBody(response);
+  if (!bytes) return;
   if (!(await isValidVariantDocument(bytes, id, canonical))) return;
   const ttl = FRESH_SECONDS - Math.ceil((Date.now() - started) / 1000);
   if (ttl <= 0) return;
   // Cache only the explicitly approved anonymous representation. Never replay
   // origin cookies, trace IDs or request headers, or re-encode compressed data.
-  const headers = new Headers();
-  for (const name of [
-    'content-type',
-    'content-language',
-    'link',
-    'content-security-policy',
-    'strict-transport-security',
-    'permissions-policy',
-    'referrer-policy',
-    'x-frame-options',
-    'cross-origin-opener-policy',
-    'cross-origin-resource-policy',
-    'x-content-type-options',
-    'x-robots-tag',
-    'vary',
-  ]) {
-    if (response.headers.has(name))
-      headers.set(name, response.headers.get(name));
-  }
+  const headers = publicResponseHeaders(response);
   headers.set('cache-control', `public, max-age=${ttl}`);
   headers.set('x-baci-expires', String(started + FRESH_SECONDS * 1000));
   await cache.put(key, new Response(bytes, { headers }));
@@ -246,4 +221,44 @@ export async function handleVariant(request, url, ctx, fetchImpl) {
   headers.set('cache-control', 'private, no-store, max-age=0, must-revalidate');
   headers.set('x-baci-variant-cache', 'MISS');
   return new Response(response.body, { headers });
+}
+
+export async function readBoundedBody(response) {
+  const reader = response.body.getReader();
+  const chunks = [];
+  let size = 0;
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BYTES) {
+      void reader.cancel().catch(() => undefined);
+      return;
+    }
+    chunks.push(value);
+  }
+  return new Blob(chunks).arrayBuffer();
+}
+
+export function publicResponseHeaders(response) {
+  const headers = new Headers();
+  for (const name of [
+    'content-type',
+    'content-language',
+    'link',
+    'content-security-policy',
+    'strict-transport-security',
+    'permissions-policy',
+    'referrer-policy',
+    'x-frame-options',
+    'cross-origin-opener-policy',
+    'cross-origin-resource-policy',
+    'x-content-type-options',
+    'x-robots-tag',
+    'vary',
+  ]) {
+    if (response.headers.has(name))
+      headers.set(name, response.headers.get(name));
+  }
+  return headers;
 }

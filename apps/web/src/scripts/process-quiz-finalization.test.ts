@@ -78,3 +78,35 @@ it('fails both VPS modes before any work when direct publication is not configur
     expect(runJob).not.toHaveBeenCalled();
   }
 });
+
+it('registers for wakeups before a sweep and immediately resumes after a wake', async () => {
+  const trace: string[] = [];
+  const listener = {
+    beforeSweep: vi.fn(async () => {
+      trace.push('listen');
+    }),
+    afterSweep: vi.fn(async () => {
+      trace.push('park');
+      return true;
+    }),
+    close: vi.fn(async () => {}),
+  };
+  const runJob = vi
+    .fn()
+    .mockImplementationOnce(async () => {
+      trace.push('sweep');
+      return { body: { failed: 0 }, status: 200, idleSafe: true };
+    })
+    .mockRejectedValueOnce(new Error('stop'));
+  const delay = vi.fn();
+  await runQuizFinalizationLoop({
+    env: baseEnv,
+    listener,
+    runJob,
+    delay,
+    logger: { error: vi.fn(), info: vi.fn() },
+  });
+  expect(trace).toEqual(['listen', 'sweep', 'park', 'listen']);
+  expect(delay).not.toHaveBeenCalled();
+  expect(listener.close).toHaveBeenCalledOnce();
+});

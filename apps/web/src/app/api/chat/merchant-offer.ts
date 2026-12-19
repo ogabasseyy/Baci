@@ -11,6 +11,7 @@ import { createPublicClient } from '@/lib/supabase/public';
 import { catalogPhoneTitle } from './catalog-phone-title';
 import { eligibleListing } from './eligible-listing';
 import {
+  canVerifyListing,
   catalogVariantChoices,
   type FastCatalogVariant,
   matchesCatalogConnectivity,
@@ -93,7 +94,7 @@ export function merchantOffer(
   variants: FastCatalogVariant[],
   constraints: Constraints
 ): ChatProductResult | undefined {
-  if (product.status !== 'active' || product.has_condition_offers) return;
+  if (!canVerifyListing(product)) return;
   const minimum = Math.max(1, product.minimum_order_quantity ?? 1);
   const checkConnectivity =
     constraints.wifiOnly !== undefined ||

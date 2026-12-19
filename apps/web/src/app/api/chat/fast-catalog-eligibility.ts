@@ -1,3 +1,5 @@
+import { requiresProductSelection } from '@baci/shared/lib';
+import { hasVariantInventory } from '@/ai/chat-catalog-inventory';
 import {
   type ChatProductResult,
   variantParentQuantity,
@@ -68,6 +70,16 @@ export function matchesCatalogConnectivity(
   return !!offerWifiOnly(product, attributes, parentWifiOnly) === wifiOnly;
 }
 
+// A parent cannot be quoted when a condition choice has no verifiable
+// SKU. The same selection metadata drives the storefront and both readers.
+export function canVerifyListing(product: ChatProductResult) {
+  return (
+    product.status === 'active' &&
+    !product.has_condition_offers &&
+    (hasVariantInventory(product) || !requiresProductSelection(product))
+  );
+}
+
 export function selectFastCatalogProducts(
   products: ChatProductResult[],
   variants: FastCatalogVariant[],
@@ -89,8 +101,7 @@ export function selectFastCatalogProducts(
     const isPhoneCategory =
       options.isPhoneCategory ||
       options.phoneProductIds?.has(product.id) === true;
-    if (product.status !== 'active' || product.has_condition_offers)
-      return false;
+    if (!canVerifyListing(product)) return false;
     const matchesConnectivity = (attributes?: Record<string, unknown>) =>
       !isPhoneCategory ||
       matchesCatalogConnectivity(
@@ -99,9 +110,7 @@ export function selectFastCatalogProducts(
         attributes,
         options.parentWifiOnlyIds?.has(product.id)
       );
-    const hasVariantOptions =
-      product.has_variants === true || product.variant_model === 'sku_matrix';
-    if (!hasVariantOptions) {
+    if (!hasVariantInventory(product)) {
       if (!matchesConnectivity()) return false;
       return (
         (!product.manage_stock || (product.stock ?? 0) > 0) &&

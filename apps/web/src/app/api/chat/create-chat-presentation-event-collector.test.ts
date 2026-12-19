@@ -206,3 +206,41 @@ it('keeps distinct cart requests for two variants of one listing', () => {
   }
   expect(collector.getEvents()).toHaveLength(2);
 });
+it.each([
+  true,
+  false,
+])('reconciles repeated offers across intents without changing a cart request, original SKU %s', (repeatOriginal) => {
+  const collector = createChatPresentationEventCollector();
+  const listing = (price: number) => ({
+    ...product(1),
+    price,
+    has_variants: true,
+    variant_id: crypto.randomUUID(),
+  });
+  const a = listing(100);
+  const b = listing(200);
+  const c = repeatOriginal ? a : listing(300);
+  collector.capture('searchProducts', { products: [a, product(2)] });
+  collector.capture('addToCart', a, { quantity: 2 });
+  collector.capture('getProductDetails', b);
+  expect(
+    collector.capture('searchProducts', { products: [c, product(2)] })
+  ).toBe(true);
+  const events = collector.getEvents();
+  expect(events).toHaveLength(3);
+  const repeated = events
+    .filter((e) => e.intent !== 'add_to_cart')
+    .flatMap((e) => e.products)
+    .filter((p) => p.id === a.id);
+  expect(repeated.at(-1)).toMatchObject({
+    price: c.price,
+    selection: { variant_id: c.variant_id },
+  });
+  expect(
+    events.find((e) => e.intent === 'add_to_cart')?.products[0]
+  ).toMatchObject({
+    price: a.price,
+    quantity: 2,
+    selection: { variant_id: a.variant_id },
+  });
+});

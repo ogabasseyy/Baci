@@ -174,13 +174,22 @@ export function createChatPresentationEventCollector() {
       const signature = identity(event);
       const index = events.findIndex((entry) => identity(entry) === signature);
       if (index >= 0) {
+        if (event.intent === 'add_to_cart') return false;
+        const overlaps = events
+          .slice(index + 1)
+          .some((later) =>
+            later.products.some((p) =>
+              event.products.some((current) => current.id === p.id)
+            )
+          );
         if (
-          event.intent === 'add_to_cart' ||
+          !overlaps &&
           JSON.stringify(events[index]) === JSON.stringify(event)
         )
           return false;
-        events[index] = event;
-        return true;
+        // Recency must follow the tool call even when the same search
+        // was previously shown before a different quote or a cart action.
+        events.splice(index, 1);
       }
 
       if (events.length >= storefrontAgentUiContract.maxEvents) {

@@ -49,3 +49,31 @@ it('keeps simple listing minimum quantities and custom option constraints separa
     merchantOffer(item, [], { matchesAttributes: () => true })
   ).toBeUndefined();
 });
+
+it.each([
+  null,
+  false,
+])('rejects an unresolved condition even when the offer flag is %s', (flag) => {
+  expect(
+    merchantOffer(
+      {
+        ...item,
+        available_conditions: ['new', 'used'],
+        has_condition_offers: flag,
+      },
+      [],
+      {}
+    )
+  ).toBeUndefined();
+  expect(
+    merchantOffer(
+      {
+        ...item,
+        available_conditions: ['New', 'new'],
+        has_condition_offers: flag,
+      },
+      [],
+      {}
+    )
+  ).toMatchObject({ price: 1000 });
+});

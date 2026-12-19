@@ -465,3 +465,18 @@ it('keeps the model identity of explicitly qualified Wi-Fi-only devices', async 
     })
   ).toBeUndefined();
 });
+it('never quotes a parent with several conditions and no purchasable SKU', () => {
+  const parent = {
+    ...phone,
+    has_variants: false,
+    variant_model: null,
+    has_condition_offers: false,
+    available_conditions: ['new', 'used'],
+  };
+  expect(
+    selectFastCatalogProducts([parent], [], {
+      isPhoneCategory: true,
+      wifiOnly: false,
+    })
+  ).toEqual([]);
+});

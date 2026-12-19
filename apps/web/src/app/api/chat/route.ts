@@ -452,7 +452,9 @@ async function respondToTurn(req: Request) {
         await negotiateChatAgentUiResponse(
           req,
           new Response(
-            'Which exact configuration should I check first? Please give me one model and the options you need.',
+            brief.requiresShortlist
+              ? 'Which two products should I compare first?'
+              : 'Which exact configuration should I check first? Please give me one model and the options you need.',
             {
               headers: {
                 'Content-Type': 'text/plain; charset=utf-8',
@@ -469,7 +471,10 @@ async function respondToTurn(req: Request) {
     if (brief.requiresBudgetClarification) {
       const prompt = budgetClarification(tenant.currencyCode);
       const objective =
-        advice && (advice.action === 'recommend' || advice.action === 'compare')
+        advice &&
+        (advice.action === 'recommend' ||
+          advice.action === 'compare' ||
+          advice.action === 'stock')
           ? advice
           : undefined;
       const pending =
@@ -509,7 +514,9 @@ async function respondToTurn(req: Request) {
     if (
       latest?.role === 'user' &&
       !brief.models.length &&
-      (brief.action === 'price' || brief.action === 'stock')
+      (brief.action === 'price' ||
+        brief.action === 'stock' ||
+        (brief.action === 'recommend' && !brief.category))
     ) {
       return recoverMerchantLookup(
         req,

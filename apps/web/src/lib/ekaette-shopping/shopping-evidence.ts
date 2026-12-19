@@ -98,18 +98,19 @@ function productSpans(text: string) {
       continue;
     result.push(match);
   }
-  return { input, spans: result.slice(0, 2) };
+  return { input, spans: result, overflow: detected.length > 2 };
 }
 function ownedProducts(text: string) {
-  const { input, spans } = productSpans(text);
+  const { input, spans, overflow } = productSpans(text);
   // Independent statements do not qualify one another. In a mixed
   // turn only a complete catalogue operand can own an identifier.
   const statements = [
     ...new Intl.Segmenter('en', { granularity: 'sentence' }).segment(input),
   ];
-  if (statements.length < 2) return { input, spans };
+  if (statements.length < 2 || overflow) return { input, spans, overflow };
   return {
     input,
+    overflow,
     spans: spans.filter(({ start }) => {
       const statement = statements.find(
         (s) => start >= s.index && start < s.index + s.segment.length
@@ -164,7 +165,7 @@ function collectEvidence(
       ? getReferencedPhoneComparisonClauses(text)
       : undefined;
   const namedClause = references?.[1].replace(COMPARISON_REQUEST, ' ') ?? text;
-  const { input, spans: detected } = ownedProducts(namedClause);
+  const { input, spans: detected, overflow } = ownedProducts(namedClause);
   // A compatible device is a constraint on an accessory, never the item
   // being offered. The catalogue connector owns category resolution.
   const category =
@@ -174,7 +175,8 @@ function collectEvidence(
       : detected.length
         ? 'phones'
         : undefined);
-  const spans = category === 'phones' ? detected : [];
+  const requiresShortlist = category === 'phones' && overflow;
+  const spans = category === 'phones' && !requiresShortlist ? detected : [];
   // The money field is owned by the same validated shopping request.
   // Never copy a bare or free-standing amount from another sentence.
   const pending = prior?.coaching?.missingDecisionInput === 'budget';
@@ -350,7 +352,8 @@ function collectEvidence(
     mixed,
     withdrawal,
     requiresBudgetClarification,
-    unresolved: unresolved || rejected,
+    requiresShortlist,
+    unresolved: requiresShortlist || unresolved || rejected,
     models: spans.map(({ model }) => model),
     category,
     selections: rejected
@@ -449,6 +452,7 @@ export function shoppingBrief(
     options,
     models,
     selections,
+    requiresShortlist,
     unresolved,
     category,
   } = collectEvidence(text, currency, prior, undefined, advice);
@@ -479,6 +483,7 @@ export function shoppingBrief(
       conditions: options.conditions,
     },
     requiresBudgetClarification: requiresBudgetClarification || undefined,
+    requiresShortlist: requiresShortlist || undefined,
     requiresOptionClarification: unresolved || undefined,
     budget,
   };

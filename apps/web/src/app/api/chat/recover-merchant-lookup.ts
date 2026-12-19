@@ -1,9 +1,11 @@
+import { requiresProductSelection } from '@baci/shared/lib';
 import { z } from 'zod';
 import {
   handleGetProductDetails,
   handleSearchProducts,
 } from '@/ai/chat-tool-handlers';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
+import { isProductStockManaged } from '@/lib/chatwoot/product-card-is-stock-managed';
 import { spendingAnswer } from '@/lib/ekaette-shopping/read-shopping-amounts';
 import type { Advice } from '@/lib/ekaette-shopping/shopping-advice';
 import { turnReceipt } from '@/lib/ekaette-shopping/shopping-checkpoint';
@@ -122,7 +124,7 @@ export async function recoverMerchantLookup(
             request.signal
           )
         ).products;
-    const products = candidates.filter((item) => {
+    const matched = candidates.filter((item) => {
       const titleMatch =
         !reference &&
         !brief.models.length &&
@@ -142,17 +144,55 @@ export async function recoverMerchantLookup(
             : undefined,
       })(item);
     });
+    const recommending = brief.action === 'recommend';
+    const checkStock = brief.action === 'stock' || recommending;
+    const available = checkStock
+      ? matched.filter(
+          (item) =>
+            !isProductStockManaged({ ...item }) ||
+            (item.stock ?? 0) >= Math.max(1, item.minimum_order_quantity ?? 1)
+        )
+      : matched;
+    // Order only by facts supplied by this merchant. Never let an
+    // unbound model query substitute items from an unrelated category.
+    const comparable = available.filter(
+      (item) => !requiresProductSelection(item) && item.price > 0
+    );
+    const cheapest = comparable.toSorted(
+      (a, b) =>
+        a.price * Math.max(1, a.minimum_order_quantity ?? 1) -
+        b.price * Math.max(1, b.minimum_order_quantity ?? 1)
+    )[0];
+    const products =
+      recommending && available.length ? [cheapest ?? available[0]] : available;
+    const choice = products[0];
+    const recommendation =
+      choice && recommending
+        ? requiresProductSelection(choice)
+          ? 'I’d start with this match. Check the option you want before deciding, since the price and stock can vary by option.'
+          : comparable.length > 1
+            ? 'I’d pick this one to keep your total down. It has the lowest minimum purchase cost among the matches I could verify.'
+            : (choice.minimum_order_quantity ?? 1) > 1
+              ? `This matches your search, but the store requires at least ${choice.minimum_order_quantity} units. Does that quantity work for you?`
+              : 'I’d start with this one. It matches your search and you can buy a single unit without choosing more options.'
+        : undefined;
     const collector = createChatPresentationEventCollector();
-    collector.capture('searchProducts', { products });
+    if (recommending) collector.capture('getRecommendations', products);
+    else collector.capture('searchProducts', { products });
     const events = collector.getEvents();
     if (products.length && !events.length)
       throw Error('Missing catalogue presentation');
     return renderCatalogResponse(request, tenant, {
       events,
       catalogChecked: true,
-      text: events.length
-        ? 'Here are the matching items from this store. Open a product to check its available options.'
-        : 'I couldn’t verify a matching item. What product name does the store show?',
+      text:
+        !events.length && checkStock && matched.length
+          ? 'I couldn’t verify enough stock for the minimum order. Would you like to check an alternative?'
+          : recommendation
+            ? recommendation
+            : events.length
+              ? 'Here are the matching items from this store. Open a product to check its available options.'
+              : 'I couldn’t verify a matching item. What product name does the store show?',
     });
   } catch {
     return renderCatalogResponse(request, tenant, {
@@ -203,7 +243,12 @@ export function pendingMerchantLookup(tenant: AgenticChatTenant) {
         tenant.currencyCode,
         saved.objective
       );
-      if (saved.objective)
+      if (
+        saved.objective &&
+        (brief.action === 'compare' ||
+          (brief.action === 'recommend' &&
+            (brief.category || brief.models.length)))
+      )
         return {
           decision: {
             ...brief,

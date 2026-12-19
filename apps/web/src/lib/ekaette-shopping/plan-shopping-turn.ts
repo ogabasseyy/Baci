@@ -182,6 +182,14 @@ export async function planShoppingTurn(input: {
     : shoppingSystem;
   const advice = shoppingProvider.advice();
   const brief = shoppingBrief(text, input.currency, advice, input.prior);
+  if (brief.requiresShortlist && !input.santaPhase)
+    return {
+      intent: 'clarify' as const,
+      priority: null,
+      targets: [],
+      budget: null,
+      missingDecisionInput: 'candidates' as const,
+    };
   const makePrompt = (restricted: boolean) => {
     return JSON.stringify({
       ...(restricted

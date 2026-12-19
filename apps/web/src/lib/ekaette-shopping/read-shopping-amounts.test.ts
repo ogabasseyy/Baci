@@ -90,3 +90,30 @@ it.each([
     expect(verifiedBudget(content, currency, true)).toBeUndefined();
   expect(verifiedBudget('500', currency)).toBeUndefined();
 });
+it.each([
+  '₦500 000',
+  '500 000',
+  '₦ 500 000',
+  'NGN 500 000',
+  '500\u202f000',
+  '500\u00a0000',
+])('reads the whole grouped amount %s', async (value) => {
+  const { spendingAnswer, verifiedBudget } = await import(
+    './read-shopping-amounts'
+  );
+  for (const amount of [
+    spendingAnswer(value, 'NGN'),
+    verifiedBudget(value, 'NGN', true),
+  ]) {
+    expect(amount?.amount).toBe(500000);
+  }
+});
+it.each([
+  '₦500 2000',
+  '₦500 0',
+  '500000 ₦500000',
+  '123 45',
+])('rejects partial or repeated amount tokens in %s', async (value) => {
+  const { spendingAnswer } = await import('./read-shopping-amounts');
+  expect(spendingAnswer(value, 'NGN')).toBeUndefined();
+});

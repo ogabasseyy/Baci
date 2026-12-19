@@ -504,3 +504,15 @@ it.each([
   );
   expect(brief.requiresOptionClarification).toBe(true);
 });
+it.each([
+  'iPhone 13 vs iPhone 14 vs iPhone 15',
+  'Compare iPhone 12, iPhone 13 and iPhone 14',
+])('requires a shortlist instead of silently dropping a product in %s', (text) => {
+  const brief = shoppingBrief(text, 'NGN', {
+    action: 'compare',
+    priority: null,
+    subject: null,
+  });
+  expect(brief.requiresShortlist).toBe(true);
+  expect(brief.models).toEqual([]);
+});

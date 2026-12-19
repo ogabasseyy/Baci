@@ -39,7 +39,7 @@ const criteria = {
     'Start with the task that slows you down most. That’s where an upgrade should make a noticeable difference.',
 };
 const questions = {
-  candidates: 'Which models are you deciding between?',
+  candidates: 'Which models should I compare? Please choose two.',
   budget: budgetQuestion,
   use: 'What will you use it for most often?',
   priority: 'What would you least want to compromise on?',

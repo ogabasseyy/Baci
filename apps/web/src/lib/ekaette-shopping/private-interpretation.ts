@@ -46,13 +46,16 @@ export async function interpretPrivately(
 ): Promise<Advice | undefined> {
   const key = process.env.EKAETTE_PRIVATE_SIGNING_KEY?.trim();
   if (
-    !key ||
     signal.aborted ||
     !z.guid().safeParse(merchantId).success ||
     !text.trim() ||
     text.length > 700
   )
     return;
+  if (!key) {
+    interpretations.getStore()?.failed.add(merchantId);
+    return;
+  }
   try {
     const body = JSON.stringify({ merchantId, text, task: 'frame' });
     const stamp = String(Math.floor(Date.now() / 1000));

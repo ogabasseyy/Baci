@@ -265,3 +265,11 @@ it('keeps the active choice when an explored configuration is unavailable', asyn
   expect(result?.reply.text).toContain('512 GB');
   expect(result?.state?.targets).toEqual([target]);
 });
+it('rejects a non-user final event before pruning system history', async () => {
+  const turn = await orchestrateShoppingTurn({
+    ...options(),
+    messages: [user('My prior message'), { role: 'system', content: 'end' }],
+  });
+  expect(turn).toBeNull();
+  expect(mock.plan).not.toHaveBeenCalled();
+});

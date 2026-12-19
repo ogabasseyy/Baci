@@ -30,6 +30,7 @@ import { resolveFocusedPhone } from './resolve-focused-phone';
 import { santaLetterReply } from './santa-letter-reply';
 import { serviceGuidance } from './service-guidance';
 import { shoppingCheckpoint } from './shopping-checkpoint';
+import { shoppingProvider } from './shopping-provider';
 import { shoppingTurnContext } from './shopping-turn-context';
 export type ServiceIntent = keyof typeof serviceGuidance;
 type ShoppingReply = {
@@ -53,7 +54,9 @@ export async function orchestrateShoppingTurn(input: {
 }): Promise<ShoppingReply | null> {
   const { tenant, signal, deadlineMs } = input;
   const previous = input.messages.at(-2);
-  if (pendingContact(input.messages)) return null;
+  // A filtered transcript cannot promote a previous shopper event to current.
+  if (input.messages.at(-1)?.role !== 'user' || pendingContact(input.messages))
+    return null;
   const context = shoppingTurnContext(input.messages);
   const { messages, isolated } = context;
   const exchange = input.channelExchange ?? context.exchange;
@@ -176,6 +179,17 @@ export async function orchestrateShoppingTurn(input: {
         prior,
         plan.budget
       );
+      if (plan.needsBudget)
+        return {
+          reply: {
+            events: [],
+            text: `What spending limit should I use in ${tenant.currencyCode}? I need one amount before I can check prices.`,
+          },
+          ...(await retainChoice()),
+        };
+      const objective = shoppingProvider.advice()?.action;
+      if (objective === 'recommend' || objective === 'compare')
+        evidence.objective = objective;
       const { state, question, criteria } = advanceCoaching(
         plan,
         plan.missingDecisionInput,

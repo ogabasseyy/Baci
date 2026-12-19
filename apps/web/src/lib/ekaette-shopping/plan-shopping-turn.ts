@@ -204,6 +204,7 @@ export async function planShoppingTurn(input: {
           ? {
               version: previous.version,
               coaching: previous.coaching && {
+                objective: previous.coaching.objective,
                 category: previous.coaching.category,
                 priority: previous.coaching.priority,
                 researchFocus: previous.coaching.researchFocus,

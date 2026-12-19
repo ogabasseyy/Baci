@@ -1,4 +1,7 @@
-import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
+import {
+  classifyOgabasseyChatTurn,
+  type OgabasseyChatTurn,
+} from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { resolveOgabasseyCommerceContext } from '@/app/api/chat/ogabassey-commerce-context';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { canonicalPhoneModel } from './canonical-phone-model';
@@ -9,17 +12,30 @@ import { shoppingProvider } from './shopping-provider';
 
 // A prompt that collects a private field owns every reply through the
 // next assistant turn. Do this before trimming the exchange for planning.
+export function turnBoundary(messages: readonly OgabasseyChatTurn[]) {
+  const last = messages.at(-1);
+  if (last?.role !== 'user' || pendingContact(messages)) return 'workflow';
+  const context = resolveOgabasseyCommerceContext([...messages]);
+  if (!context.guarded) return 'conversation';
+  // A contact detail in a new free-form question can be interpreted
+  // privately. It cannot grant a conversational provider access to prose.
+  // Existing service workflows retain ownership of their replies.
+  if (
+    context.explicitPersonal &&
+    !context.isolateHistory &&
+    !classifyOgabasseyChatTurn(last).currentCommerce
+  )
+    return 'private';
+  return 'workflow';
+}
 export function protectedExchange(messages: readonly OgabasseyChatTurn[]) {
-  return (
-    pendingContact(messages) ||
-    resolveOgabasseyCommerceContext([...messages]).guarded
-  );
+  return turnBoundary(messages) !== 'conversation';
 }
 
 // Free-form chat is classified inside the isolated worker, before we know
 // its topic. This route never authorizes a public model to read a turn.
 export function canInterpret(messages: readonly OgabasseyChatTurn[]) {
-  return messages.at(-1)?.role === 'user' && !protectedExchange(messages);
+  return turnBoundary(messages) !== 'workflow';
 }
 
 export function safeShoppingState(prior?: ShoppingState) {

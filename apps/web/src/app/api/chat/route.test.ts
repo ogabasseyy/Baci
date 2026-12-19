@@ -333,6 +333,51 @@ describe('POST /api/chat', () => {
     expect(await response.text()).not.toMatch(/charge|balance|payment/i);
     expect(generateText).not.toHaveBeenCalled();
   });
+  it('interprets a mixed contact turn privately and passes only the decision to recovery', async () => {
+    chatProvider = 'gemini';
+    if (!mockTenant) throw new Error('Missing tenant fixture');
+    mockTenant.merchantId = 'fceb64ff-2b81-4967-bdb3-f1211c466733';
+    const { generateKeyPairSync } = await import('node:crypto');
+    const { privateKey } = generateKeyPairSync('ed25519');
+    vi.stubEnv(
+      'EKAETTE_PRIVATE_SIGNING_KEY',
+      privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64')
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json({
+          action: 'recommend',
+          subject: null,
+          priority: 'camera',
+        })
+      )
+    );
+    try {
+      const response = await POST(
+        makeRequest({
+          messages: [
+            {
+              role: 'user',
+              content:
+                'Which phone should I buy for filming? My email is qa5031@example.org.',
+            },
+          ],
+        })
+      );
+      expect(response.status).toBe(200);
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(JSON.stringify(vi.mocked(fetch).mock.calls)).toContain(
+        'qa5031@example.org'
+      );
+      const publicCalls = JSON.stringify(vi.mocked(generateText).mock.calls);
+      expect(publicCalls).toContain('camera');
+      expect(publicCalls).not.toMatch(/qa5031|example.org|buy for filming/i);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
   it('routes a private human request directly to staff on a general merchant', async () => {
     chatProvider = 'gemini';
     if (!mockTenant) throw new Error('Missing tenant fixture');
@@ -365,6 +410,37 @@ describe('POST /api/chat', () => {
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();
     }
+  });
+  it('preserves handover when a store has no private signing configuration', async () => {
+    chatProvider = 'gemini';
+    if (!mockTenant) throw new Error('missing fixture');
+    mockTenant.merchantId = crypto.randomUUID();
+    vi.stubEnv('EKAETTE_PRIVATE_SIGNING_KEY', '');
+    try {
+      const response = await POST(
+        makeRequest({
+          messages: [
+            { role: 'user', content: 'I want to speak to a human agent' },
+          ],
+        })
+      );
+      expect(response.headers.get('x-baci-chat-fallback')).toBe('handoff');
+      expect(generateText).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it('never exposes a generic priced result when the currency cannot be applied', async () => {
+    chatProvider = 'gemini';
+    const response = await POST(
+      makeRequest({
+        messages: [
+          { role: 'user', content: 'How much is the iPhone 13 under USD 500?' },
+        ],
+      })
+    );
+    expect(await response.text()).toMatch(/budget|limit|NGN/i);
+    expect(generateText).not.toHaveBeenCalled();
   });
   it('retains the human route for a general store during a private worker outage', async () => {
     chatProvider = 'gemini';

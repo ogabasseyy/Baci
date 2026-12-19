@@ -96,16 +96,35 @@ export function bindRecoveryDecision(
     researchFocus: proposal.researchFocus,
     unverifiedRequirements: brief.requiresOptionClarification || undefined,
   };
-  // Category can narrow a lookup, but cannot turn advice about a use
-  // case into a request to list every accessory mentioned in it.
+  if (brief.requiresBudgetClarification)
+    return {
+      intent: 'clarify',
+      targets: [],
+      priority: null,
+      budget: null,
+      missingDecisionInput: 'budget',
+      needsBudget: true,
+    };
+  if (brief.requiresOptionClarification)
+    return { ...context, intent: 'clarify', targets: [] };
+  // Browsing a catalogue is distinct from deciding between products.
+  // A saved reference or an explicit goal always owns its own turn.
   if (
-    (brief.category === 'accessories' || brief.category === 'earbuds') &&
+    brief.category &&
+    !brief.models.length &&
+    !brief.subject &&
     (brief.action === 'price' ||
       brief.action === 'stock' ||
-      brief.action === 'lookup' ||
-      brief.action === 'clarify')
+      (brief.action === 'clarify' && !continuesDecision))
   )
-    return { intent: 'discover', targets: [], budget, priority: null };
+    return {
+      intent: 'discover',
+      targets: [],
+      budget,
+      priority: null,
+      continuesDecision,
+      requirements: brief.options,
+    };
   if (brief.action === 'inspection' && proposal.checks?.length)
     return {
       intent: 'advice',
@@ -115,8 +134,6 @@ export function bindRecoveryDecision(
       budget: null,
       practicalAdvice: proposal.practicalAdvice,
     };
-  if (brief.requiresOptionClarification)
-    return { ...context, intent: 'clarify', targets: [] };
   if (!targets.length || (brief.action === 'compare' && targets.length !== 2)) {
     if (
       proposal.intent === 'clarify' &&

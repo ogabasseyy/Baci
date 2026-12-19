@@ -65,7 +65,6 @@ it('abstains on outage, private messages, unknown labels and extra fields', asyn
 it.each([
   ['I just paid', '₦400k'],
   ['My account is locked'],
-  ['Which phone should I buy? Please email me at shopper@example.org.'],
   ['I need help with checkout for my phone'],
   ['Where is my order?'],
 ])('does not dispatch a protected exchange starting with %s', async (...values) => {
@@ -79,6 +78,7 @@ it.each([
   expect(request).not.toHaveBeenCalled();
 });
 it.each([
+  'Please email me at shopper@example.org.',
   'My seed phrase contains apple orange green blue silver gold midnight coral mint pink white black.',
   'Riverside. 1024.',
   ...['?', '.', '', ',', ';', '!'].map(

@@ -365,3 +365,10 @@ it('does not bind a leading account handle in a separate non-catalogue statement
   );
   expect(brief.models).toEqual([]);
 });
+it.each([
+  'Galaxy S24 Ultra 16GB RAM',
+  'Galaxy S24 Ultra 16GB RAM and 256GB storage',
+])('uses the catalogue distinction between RAM and storage for %s', (content) => {
+  const brief = shoppingBrief(content, 'NGN');
+  expect(brief.options.storage).not.toContain(16);
+});

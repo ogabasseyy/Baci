@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { planShoppingTurn } from './plan-shopping-turn';
 import { shoppingProvider as providers } from './shopping-provider';
 
@@ -1101,4 +1101,132 @@ it('retains laptop coaching independently of phone selections across turns', asy
   );
   expect(next.continuesDecision).toBe(true);
   expect(next.missingDecisionInput).not.toBe('budget');
+});
+describe('recovery execution from the current shopping frame', () => {
+  beforeEach(() => {
+    vi.stubEnv('GOOGLE_GENAI_API_KEY', 'test');
+    run.mockResolvedValue({
+      providerName: 'google:test',
+      object: { intent: 'discover', targets: [], budget: null, priority: null },
+    });
+  });
+  it.each([
+    'How much is the iPhone 13 under USD 500?',
+    'iPhone 13 under ₦400k or under ₦500k',
+  ])('never loosens an unresolved ceiling on %s', async (content) => {
+    const result = await providers.run(() => {
+      providers.setAdvice({ action: 'price', priority: null, subject: null });
+      return planShoppingTurn({
+        currency: 'NGN',
+        timeoutMs: 4500,
+        messages: [{ role: 'user', content }],
+      });
+    });
+    expect(result).toMatchObject({
+      intent: 'clarify',
+      targets: [],
+      missingDecisionInput: 'budget',
+    });
+  });
+  it.each([
+    'phones',
+    'tablets',
+    'laptops',
+  ])('browses %s when availability is requested', async (category) => {
+    const result = await providers.run(() => {
+      providers.setAdvice({ action: 'stock', priority: null, subject: null });
+      return planShoppingTurn({
+        currency: 'NGN',
+        timeoutMs: 4500,
+        messages: [
+          { role: 'user', content: `What ${category} do you have in stock?` },
+        ],
+      });
+    });
+    expect(result?.intent).toEqual('discover');
+  });
+  it('binds a finish to the saved second target even if the planner says it is unchanged', async () => {
+    const prior = {
+      version: 1 as const,
+      targets: ['iphone 12', 'iphone 13'].map((model) => ({
+        model,
+        colors: ['red'],
+        conditions: [],
+        storage: [128],
+      })),
+      budget: null,
+    };
+    run.mockResolvedValueOnce({
+      providerName: 'google:test',
+      object: {
+        intent: 'lookup',
+        priority: 'price',
+        targets: [
+          {
+            anchor: 'saved',
+            reference: 1,
+            model: 'Candidate 2',
+            storage: [],
+            conditions: [],
+            colors: [],
+          },
+        ],
+        unchangedSelection: true,
+        budget: null,
+      },
+    });
+    const result = await providers.run(() => {
+      providers.setAdvice({
+        action: 'price',
+        priority: null,
+        subject: 'second',
+      });
+      return planShoppingTurn({
+        currency: 'NGN',
+        timeoutMs: 4500,
+        messages: [
+          { role: 'user', content: 'How much is the second one in blue?' },
+        ],
+        prior,
+      });
+    });
+    expect(result).toMatchObject({
+      intent: 'lookup',
+      targets: [{ reference: 1, colors: ['blue'], model: 'iphone 13' }],
+    });
+  });
+  it('carries the buying decision to the candidate answer on worker abstention', async () => {
+    const prior = {
+      version: 1 as const,
+      targets: [],
+      coaching: {
+        objective: 'recommend' as const,
+        priority: 'battery' as const,
+        missingDecisionInput: 'candidates' as const,
+      },
+      budget: { currency: 'NGN', amount: 500000, exclusive: false },
+    };
+    run.mockResolvedValueOnce({
+      providerName: 'google:test',
+      object: {
+        intent: 'recommend',
+        continuesDecision: true,
+        targets: [],
+        budget: null,
+        priority: null,
+      },
+    });
+    const result = await providers.run(() =>
+      planShoppingTurn({
+        currency: 'NGN',
+        timeoutMs: 4500,
+        messages: [{ role: 'user', content: 'iPhone 12 or iPhone 13?' }],
+        prior,
+      })
+    );
+    expect(result).toMatchObject({
+      intent: 'recommend',
+      continuesDecision: true,
+    });
+  });
 });

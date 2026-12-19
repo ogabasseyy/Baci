@@ -1,3 +1,4 @@
+import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
 import { catalogSearchTerms } from '@/app/api/chat/fast-catalog-intent';
 import {
   hasCatalogProductCue,
@@ -46,7 +47,7 @@ function optionTerm(part: string) {
   );
 }
 function optionTerms(text: string) {
-  const terms = catalogSearchTerms(text)
+  const terms = catalogSearchTerms(text.replace(/\bbrand-new\b/giu, 'new'))
     .toLowerCase()
     .replace(/\b(\d+)\s+(gb|tb)\b/gu, '$1$2');
   return terms
@@ -140,9 +141,6 @@ function collectEvidence(
     currency,
     prior?.coaching?.missingDecisionInput === 'budget'
   );
-  const colors = new Set<string>();
-  const conditions = new Set<Condition>();
-  const storage = new Set<number>();
   // Bind only a contiguous product identifier and its typed options.
   // Unattached strings, even real finishes, are not option identifiers.
   const { input, spans: detected } = ownedProducts(text);
@@ -178,98 +176,88 @@ function collectEvidence(
       new Intl.Segmenter('en', { granularity: 'sentence' }).segment(text)
     ).length === 1;
   const budget = direct || standalone || confirmed ? amount : undefined;
+  const limit = analyzeFastCatalogBudget(text, currency);
+  const requiresBudgetClarification =
+    !budget &&
+    (limit.hasBudget ||
+      limit.invalid ||
+      limit.ambiguousCurrency ||
+      limit.unsupportedCurrency ||
+      (limit.referencesPriorBudget && !prior?.budget));
   const unresolved =
     readPhoneStorageBounds(input).size > 0 || hasNegatedPhoneSelection(text);
   const selections =
     !unresolved && spans.length === 2
-      ? spans.map(({ model }, index) => {
-          const requested = getOgabasseyComparisonOptions(input, spans, index);
-          return {
-            model,
-            storage: requested.storage.filter(capacity),
-            colors: requested.colors.filter((c) => finishes.has(c)),
-            conditions: requested.conditions.filter(
-              (c): c is Condition =>
-                c === 'used' || c === 'new' || c === 'open_box'
-            ),
-          };
-        })
+      ? spans.map(({ model }, index) => ({
+          model,
+          ...validatedOptions(
+            getOgabasseyComparisonOptions(input, spans, index)
+          ),
+        }))
       : undefined;
-  let phrase = input.replaceAll('\u0000', ' ');
-  for (const { start, end } of spans.toReversed()) {
-    phrase = `${phrase.slice(0, start)}\u0000${phrase.slice(end)}`;
-  }
-  const normalized = (unresolved ? '' : phrase)
-    .toLowerCase()
-    .replace(/\b(\d+)\s+(gb|tb)\b/gu, '$1$2')
-    .replace(/\bopen[ -]box\b/gu, 'open_box')
-    .replace(/\bbrand-new\b/gu, 'new');
-  // A standalone capacity correction must consume the entire catalogue
-  // request. A scalar inside another field cannot become a correction.
-  const scalar = capacityToken(
-    catalogSearchTerms(normalized.replace(/\p{Extended_Pictographic}/gu, ' '))
-  );
-  if (scalar) storage.add(scalar);
-  // Delegate local option attachment and synonyms to the same connector
-  // that verifies a lookup. Do not carry unattached tokens across products.
-  if (!unresolved && spans.length === 1 && isCatalogueSelection(input)) {
-    const attached = parsePhoneOptions(input, true);
-    for (const c of attached.colors) if (finishes.has(c)) colors.add(c);
-    for (const value of attached.storage)
-      if (capacity(value)) storage.add(value);
-    for (const c of attached.conditions)
-      if (c === 'used' || c === 'new' || c === 'open_box') conditions.add(c);
-  }
-  const tokens = (selections ? '' : normalized).split(/\s+/u);
-  const rows = tokens.map((token) =>
-    token.replace(/^[(!,]+|[.,!?;:)]+$/gu, '')
-  );
-  for (const [index, token] of rows.entries()) {
-    if (
-      token !== '\u0000' &&
-      (!hasCatalogProductCue(token) || matchOgabasseyPhoneModels(token).length)
-    )
-      continue;
-    // Only a category inside a catalogue operand may own options.
-    // A category mentioned later in unrelated prose is not an anchor.
-    if (token !== '\u0000' && !optionTerms(rows.slice(0, index).join(' ')))
-      continue;
-    for (const direction of [1, -1]) {
-      for (
-        let offset = index + direction;
-        offset >= 0 && offset < rows.length;
-        offset += direction
-      ) {
-        const value = rows[offset];
-        if (
-          tokens[Math.min(offset, offset - direction)] !==
-          rows[Math.min(offset, offset - direction)]
-        )
-          break;
-        if (value === 'new' || value === 'used' || value === 'open_box') {
-          conditions.add(value);
-        } else if (finishes.has(value)) {
-          colors.add(value);
-        } else {
-          const size = capacityToken(value);
-          if (!size) break;
-          storage.add(size);
-        }
-      }
-    }
-  }
+  const saved = !!(prior?.targets.length || prior?.displayed?.length);
+  const options =
+    unresolved || selections
+      ? emptyOptions()
+      : spans.length || saved
+        ? validatedOptions(parsePhoneOptions(input, true))
+        : categoryOptions(input);
   return {
     budget,
+    requiresBudgetClarification,
     unresolved,
     models: spans.map(({ model }) => model),
     category,
     selections,
-    options: {
-      storage: [...storage],
-      colors: [...colors],
-      conditions: [...conditions],
-    },
+    options,
   };
+}
+
+function emptyOptions() {
+  return {
+    storage: [] as number[],
+    colors: [] as string[],
+    conditions: [] as Condition[],
+  };
+}
+function validatedOptions(
+  requested: Pick<
+    ReturnType<typeof parsePhoneOptions>,
+    'storage' | 'colors' | 'conditions'
+  >
+) {
+  return {
+    storage: requested.storage.filter(capacity),
+    colors: requested.colors.filter((c) => finishes.has(c)),
+    conditions: requested.conditions.filter(
+      (c): c is Condition => c === 'used' || c === 'new' || c === 'open_box'
+    ),
+  };
+}
+
+// Category modifiers belong to the catalogue operand, not to a later
+// sentence. Delegate units, memory types and option semantics to the same
+// connector as named models and saved references.
+function categoryOptions(input: string) {
+  // A standalone unit-bearing value can be a correction. An untyped
+  // word could equally be a personal identifier and has no owner.
+  const scalar = catalogSearchTerms(
+    input.replace(/\p{Extended_Pictographic}/gu, ' ')
+  ).replace(/\b(\d+)\s+(gb|tb)\b/giu, '$1$2');
+  if (capacityToken(scalar)) return validatedOptions(parsePhoneOptions(scalar));
+  if (isCatalogueSelection(input))
+    return validatedOptions(parsePhoneOptions(input));
+  for (const { index, segment, isWordLike } of new Intl.Segmenter('en', {
+    granularity: 'word',
+  }).segment(input)) {
+    if (!isWordLike || !hasCatalogProductCue(segment)) continue;
+    const prefix = input.slice(0, index);
+    if (!optionTerms(prefix)) return emptyOptions();
+    return validatedOptions(
+      parsePhoneOptions(input.slice(0, index + segment.length))
+    );
+  }
+  return emptyOptions();
 }
 
 export function decisionEvidence(
@@ -295,12 +283,24 @@ export function shoppingBrief(
   advice?: Advice,
   prior?: ShoppingState
 ) {
-  const { budget, options, models, selections, unresolved, category } =
-    collectEvidence(text, currency, prior);
+  const {
+    budget,
+    requiresBudgetClarification,
+    options,
+    models,
+    selections,
+    unresolved,
+    category,
+  } = collectEvidence(text, currency, prior);
   return {
     category,
     action:
       advice?.action ??
+      (models.length &&
+      prior?.coaching?.missingDecisionInput === 'candidates' &&
+      (!prior.coaching.category || prior.coaching.category === category)
+        ? prior.coaching.objective
+        : undefined) ??
       (models.length === 2 ? 'compare' : models.length ? 'lookup' : 'clarify'),
     subject:
       prior?.targets.length || prior?.displayed?.length
@@ -310,6 +310,7 @@ export function shoppingBrief(
     models,
     selections,
     options: selections ? { storage: [], conditions: [], colors: [] } : options,
+    requiresBudgetClarification: requiresBudgetClarification || undefined,
     requiresOptionClarification: unresolved || undefined,
     budget,
   };

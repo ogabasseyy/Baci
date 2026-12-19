@@ -58,7 +58,7 @@ import {
   withAdvice,
   withPrivateInterpretation,
 } from '@/lib/ekaette-shopping/private-interpretation';
-import { protectedExchange } from '@/lib/ekaette-shopping/public-shopping-scope';
+import { turnBoundary } from '@/lib/ekaette-shopping/public-shopping-scope';
 import {
   advisoryQuestion,
   isCatalogueSelection,
@@ -166,13 +166,17 @@ async function respondToTurn(req: Request) {
       );
     }
 
-    const fastResponse = await tryOgabasseyPreferredResponse(
-      req,
-      sanitizedMessages,
-      tenant,
-      chatProvider,
-      remainingRouteMs
-    );
+    const boundary = turnBoundary(sanitizedMessages);
+    const privateOnly = boundary === 'private';
+    const fastResponse = privateOnly
+      ? null
+      : await tryOgabasseyPreferredResponse(
+          req,
+          sanitizedMessages,
+          tenant,
+          chatProvider,
+          remainingRouteMs
+        );
     if (fastResponse)
       return withChatTenantHeader(fastResponse, tenant.merchantSlug);
     const advice = await privateAdvice(
@@ -197,12 +201,16 @@ async function respondToTurn(req: Request) {
       );
     }
     // An outage must not switch a shopping request back to raw chat.
-    const providerMessages = withAdvice(sanitizedMessages, advice);
+    const providerMessages = privateOnly
+      ? []
+      : withAdvice(sanitizedMessages, advice);
     // Construct this projection even on abstention and unknown categories.
     // A generic provider never inherits a primary provider's transcript.
     const latest = sanitizedMessages.at(-1);
     const brief = shoppingBrief(
-      latest?.role === 'user' && !protectedExchange(sanitizedMessages)
+      latest?.role === 'user' &&
+        boundary !== 'workflow' &&
+        (!privateOnly || advice)
         ? latest.content
         : '',
       tenant.currencyCode,
@@ -214,9 +222,10 @@ async function respondToTurn(req: Request) {
         content: JSON.stringify(advisoryQuestion(brief)),
       },
     ];
-    const shouldTryLlm = chatProvider === 'auto' || chatProvider === 'llm';
+    const shouldTryLlm =
+      !privateOnly && (chatProvider === 'auto' || chatProvider === 'llm');
     const shouldTryOllama =
-      chatProvider === 'auto' || chatProvider === 'ollama';
+      !privateOnly && (chatProvider === 'auto' || chatProvider === 'ollama');
     const llmServerUrl = shouldTryLlm ? getLlmServerUrl() : undefined;
     const triedLlmServer = Boolean(llmServerUrl);
 
@@ -291,21 +300,44 @@ async function respondToTurn(req: Request) {
       }
     }
 
+    if (brief.requiresBudgetClarification) {
+      return withChatTenantHeader(
+        await negotiateChatAgentUiResponse(
+          req,
+          new Response(
+            `What spending limit should I use in ${tenant.currencyCode}? I need one amount before I can check prices.`,
+            {
+              headers: {
+                'Content-Type': 'text/plain; charset=utf-8',
+                'Cache-Control': 'no-store',
+              },
+            }
+          )
+        ),
+        tenant.merchantSlug
+      );
+    }
+    // Legacy contact-page guidance is a fallback for an abstention.
+    // It must not overwrite the classified objective of a mixed question.
+    const businessQuestion =
+      !advice &&
+      latest?.role === 'user' &&
+      isBusinessFactRequest(latest.content);
     // Recovery has no authority over the shopper's account or payment.
     // Preserve the primary handlers above, then use the channel's support
     // handoff when the answer requires private or merchant-specific data.
     if (
       latest?.role === 'user' &&
       ((!advice && !isCatalogueSelection(latest.content)) ||
-        protectedExchange(sanitizedMessages) ||
-        isBusinessFactRequest(latest.content))
+        boundary === 'workflow' ||
+        businessQuestion)
     ) {
       const offline = privateWorkerUnavailable(tenant.merchantId);
-      const transfer = protectedExchange(sanitizedMessages) || offline;
+      const transfer = boundary === 'workflow' || offline;
       const support = new Response(
         offline
           ? 'I’m having trouble answering here. I’ll connect you with store support. Please keep payment details out of chat.'
-          : isBusinessFactRequest(latest.content)
+          : businessQuestion
             ? 'Please check the store’s contact page for current hours and locations. Store support can also confirm them.'
             : !transfer
               ? 'How can I help? Tell me what you’re looking for or ask for store support if you need a person.'

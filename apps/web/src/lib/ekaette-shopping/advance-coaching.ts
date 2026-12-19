@@ -7,6 +7,7 @@ import { sameBudget } from './same-budget';
 type Requirements = NonNullable<ShoppingPlan['requirements']>;
 type Question = NonNullable<ShoppingPlan['missingDecisionInput']>;
 export type DecisionEvidence = {
+  objective?: NonNullable<ShoppingState['coaching']>['objective'];
   category?: NonNullable<ShoppingState['coaching']>['category'];
   budget?: NonNullable<ShoppingPlan['budget']>;
   options: Requirements;
@@ -83,6 +84,10 @@ export function advanceCoaching(
     budget,
     coaching: {
       ...criteria,
+      objective:
+        evidence.objective ??
+        previous?.objective ??
+        (plan.intent === 'discover' ? 'discover' : undefined),
       category: evidence.category ?? previous?.category,
       missingDecisionInput: question,
       ...(pending.size ? { pendingAxes: [...pending] } : {}),

@@ -80,24 +80,37 @@ export async function interpretPrivately(
         signal: AbortSignal.any([signal, AbortSignal.timeout(950)]),
       }
     );
-    if (response.status !== 200) return;
-    return advice.safeParse(await response.json()).data;
+    // An abstention is a valid decision. Transport and protocol failures
+    // instead need the channel's offline support path.
+    if (response.status === 204) return;
+    if (response.status === 200) {
+      const frame = advice.safeParse(await response.json());
+      if (frame.success) return frame.data;
+    }
   } catch {
-    return;
+    // Keep response bodies and transport errors out of telemetry.
   }
+  if (!signal.aborted) interpretations.getStore()?.failed.add(merchantId);
 }
 
 // One verified tenant per incoming turn. The scope surrounds both the
 // orchestrator and its channel fallback. Cache abstentions and failures too.
-const interpretations = new AsyncLocalStorage<
-  Map<string, Promise<Advice | undefined>>
->();
+const interpretations = new AsyncLocalStorage<{
+  byMerchant: Map<string, Promise<Advice | undefined>>;
+  failed: Set<string>;
+}>();
+export function privateWorkerUnavailable(merchantId: string) {
+  return interpretations.getStore()?.failed.has(merchantId) ?? false;
+}
 export function withPrivateInterpretation<T>(handle: () => T): T {
-  return interpretations.run(new Map(), handle);
+  return interpretations.run(
+    { byMerchant: new Map(), failed: new Set() },
+    handle
+  );
 }
 
 export function privateAdvice(...args: Parameters<typeof adviseTurn>) {
-  const scope = interpretations.getStore();
+  const scope = interpretations.getStore()?.byMerchant;
   const merchantId = args[0];
   const cached = scope?.get(merchantId);
   if (cached) return cached;

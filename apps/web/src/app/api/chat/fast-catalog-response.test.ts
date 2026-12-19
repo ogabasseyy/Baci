@@ -85,7 +85,7 @@ describe('tryFastCatalogResponse', () => {
   });
 });
 
-it('does not treat an unplanned empty search as a successful shopping answer', async () => {
+it('does not transfer a completed free-text catalogue search with zero matches', async () => {
   mocks.fast.mockResolvedValue({
     text: 'empty',
     catalogChecked: true,
@@ -97,8 +97,8 @@ it('does not treat an unplanned empty search as a successful shopping answer', a
     tenant,
     'auto'
   );
-  expect(response?.headers.get('x-baci-chat-fallback')).toBe('static');
-  expect(await response?.text()).not.toContain('empty');
+  expect(response?.headers.has('x-baci-chat-fallback')).toBe(false);
+  expect(await response?.text()).toContain('empty');
 });
 
 it('preserves a checked category search with zero products during a planner outage', async () => {

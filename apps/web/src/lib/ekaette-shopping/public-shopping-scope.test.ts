@@ -332,3 +332,36 @@ it('uses locally attached colour and capacity after intervening words', () => {
       .options
   ).toMatchObject({ colors: ['blue'], storage: [256] });
 });
+it('keeps a leading catalogue budget with the right product', () => {
+  const brief = shoppingBrief('Under ₦300,000, show me the iPhone 13', 'NGN');
+  expect(brief.budget).toEqual({
+    amount: 300000,
+    currency: 'NGN',
+    exclusive: true,
+  });
+  expect(brief.models).toEqual(['iphone 13']);
+});
+it('uses independently attached comparison options on either side', () => {
+  const brief = shoppingBrief(
+    'Compare iPhone 13 in blue with iPhone 14 in red',
+    'NGN'
+  );
+  expect(brief.selections).toMatchObject([
+    { model: 'iphone 13', colors: ['blue'] },
+    { model: 'iphone 14', colors: ['red'] },
+  ]);
+});
+it('keeps the requested accessory distinct from the compatible phone', () => {
+  expect(shoppingBrief('How much is an iPhone 13 case?', 'NGN')).toMatchObject({
+    category: 'accessories',
+    models: [],
+  });
+});
+it('does not bind a leading account handle in a separate non-catalogue statement', () => {
+  const brief = shoppingBrief(
+    'iphone13 is my Instagram username. Which phone should I buy?',
+    'NGN',
+    { action: 'recommend', subject: null, priority: null }
+  );
+  expect(brief.models).toEqual([]);
+});

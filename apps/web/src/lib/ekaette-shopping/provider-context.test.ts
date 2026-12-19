@@ -160,7 +160,7 @@ it('gives public recovery an addressable assistant pick without assistant prose 
     expect(JSON.parse(prompt)).toHaveProperty('referenceRule');
     expect(JSON.parse(prompt)).not.toHaveProperty('targetRule');
     expect(JSON.parse(prompt).recommendation).toEqual({
-      model: 'iphone 13',
+      model: 'Candidate 2',
       role: 'assistant',
       anchor: 'recommendation',
       reference: 1,
@@ -515,8 +515,8 @@ it('keeps both verified models in an abbreviated comparison on every provider', 
   expect(opts.promptForProvider('openai:test')).toContain(content);
   for (const name of ['qwen:test', 'google:test'])
     expect(JSON.parse(opts.promptForProvider(name)).question.models).toEqual([
-      'iphone 12',
-      'iphone 13',
+      'Candidate 1',
+      'Candidate 2',
     ]);
 });
 it('distinguishes software workloads with the same suggested priority on the primary', async () => {
@@ -720,7 +720,7 @@ it('keeps a canonical model lookup available during a private service outage', a
   const request = run.mock.lastCall?.[0];
   expect(
     JSON.parse(request.promptForProvider('google:test')).question.models
-  ).toEqual(['iphone 13']);
+  ).toEqual(['Candidate 1']);
   expect(request.prompt).not.toContain('How much');
 });
 it('keeps an interpreted buying decision in coaching when recovery proposes a broad listing', async () => {
@@ -1047,4 +1047,58 @@ it('gives an authorized primary provider consistent instructions and primary inp
   expect(req.systemForProvider('meta:test')).toBe(
     req.systemForProvider('openai:test')
   );
+});
+it('keeps the actual model name out of recovery planning even for a leading handle', async () => {
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'test');
+  run.mockResolvedValueOnce({
+    object: { intent: 'other', targets: [], priority: null, budget: null },
+  });
+  await interpreted({
+    currency: 'NGN',
+    messages: [
+      {
+        role: 'user',
+        content: 'iphone13 is my Instagram username. Which phone should I buy?',
+      },
+    ],
+    timeoutMs: 4800,
+  });
+  expect(run.mock.lastCall?.[0].promptForProvider('google:test')).not.toMatch(
+    /iphone|instagram/i
+  );
+});
+it('retains laptop coaching independently of phone selections across turns', async () => {
+  const { decisionEvidence } = await import('./shopping-evidence');
+  const { advanceCoaching } = await import('./advance-coaching');
+  const { bindRecoveryDecision } = await import('./bind-recovery-decision');
+  const { shoppingBrief } = await import('./shopping-evidence');
+  const budget = { amount: 600000, currency: 'NGN', exclusive: true };
+  const plan = {
+    intent: 'clarify',
+    priority: 'performance',
+    budget,
+    targets: [],
+  } as const;
+  const first = advanceCoaching(
+    { ...plan, targets: [] },
+    'candidates',
+    undefined,
+    decisionEvidence('Show me laptops under ₦600k', 'NGN')
+  );
+  expect(first.state.coaching).toMatchObject({
+    category: 'laptops',
+    priority: 'performance',
+  });
+  const next = bindRecoveryDecision(
+    { ...plan, budget: null, targets: [], continuesDecision: true },
+    shoppingBrief(
+      'Which laptop would you recommend?',
+      'NGN',
+      { action: 'recommend', priority: 'performance', subject: null },
+      first.state
+    ),
+    first.state
+  );
+  expect(next.continuesDecision).toBe(true);
+  expect(next.missingDecisionInput).not.toBe('budget');
 });

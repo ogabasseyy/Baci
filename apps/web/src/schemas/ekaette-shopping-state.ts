@@ -39,6 +39,9 @@ export const shoppingStateSchema = z.strictObject({
       missingDecisionInput: true,
     })
     .extend({
+      category: z
+        .enum(['phones', 'laptops', 'tablets', 'accessories', 'earbuds'])
+        .optional(),
       pendingAxes: z
         .array(z.enum(['storage', 'colors', 'conditions']))
         .max(3)

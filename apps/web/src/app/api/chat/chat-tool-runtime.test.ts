@@ -346,3 +346,21 @@ it('does not present a different configuration or a variant parent as an exact o
     total: 1,
   });
 });
+it('binds a private candidate to the matching merchant catalogue search and results', async () => {
+  const tools = createAiSdkAgenticChatTools('local', { models: ['iphone 13'] });
+  const phone = { id: 'ok', name: 'iPhone 13 Blue 256GB', price: 100 };
+  const products = [
+    phone,
+    { ...phone, id: 'other', name: 'iPhone 13 Pro' },
+    { ...phone, id: 'case', name: 'iPhone 13 case' },
+  ];
+  mocks.handleSearchProducts.mockResolvedValueOnce({
+    products,
+    total: products.length,
+  });
+  const result = await tools.searchProducts.execute({ query: 'Candidate 1' });
+  expect(mocks.handleSearchProducts).toHaveBeenCalledWith({
+    query: 'iphone 13',
+  });
+  expect(JSON.parse(result)).toEqual({ products: [phone], total: 1 });
+});

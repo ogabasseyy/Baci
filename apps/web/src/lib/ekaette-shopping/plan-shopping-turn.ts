@@ -1,6 +1,10 @@
 import { jsonSchema } from 'ai';
 import z from 'zod';
-import { advisoryQuestion, shoppingBrief } from './shopping-evidence';
+import {
+  advisoryQuestion,
+  candidateLabel,
+  shoppingBrief,
+} from './shopping-evidence';
 import 'server-only';
 
 import { retainStorefrontShoppingRationale } from '@baci/shared/storefront';
@@ -73,7 +77,7 @@ const recoverySchema = z.strictObject({
 const restrictedProvider = (name?: string) =>
   !!(name?.startsWith('google:') || name?.startsWith('qwen:'));
 const recoverySystem =
-  `You advise a shopper from a validated catalogue brief. Give one practical reason to choose based on their goal. Return only JSON. Use previous for references and continuity. Only name models present in question.models or previous. Never supply placeholder models. When the shopper needs a recommendation and no models are given, use clarify with empty targets. Omit all monetary edits. Use null for budget. The store applies verified limits locally. A question about price or availability is lookup. Use named anchors for new models and saved references for existing choices. Preserve explicit constraints per target, omit all unrequested edits and never invent spending limits or inventory. Use empty arrays for unspecified colors and storage. For recommendations give modelPreference and practicalAdvice about a concrete trade-off without prices, numbers or product names. Clarify unresolved options. For inspection advice include checks. Follow this JSON schema. ` +
+  `You advise a shopper from a validated catalogue brief. Give one practical reason to choose based on their goal. Return only JSON. Use previous for references and continuity. Use the exact opaque Candidate labels in question.models or previous as model values. These identify slots only. Never infer characteristics, rankings or model preferences from their order. When the shopper needs a recommendation and no models are given, use clarify with empty targets. Omit all monetary edits. Use null for budget. The store applies verified limits locally. A question about price or availability is lookup. Use named anchors for new models and saved references for existing choices. Preserve explicit constraints per target, omit all unrequested edits and never invent spending limits or inventory. Use empty arrays for unspecified colors and storage. For recommendations give practicalAdvice about a concrete trade-off without prices, numbers or product names. Clarify unresolved options. For inspection advice include checks. Follow this JSON schema. ` +
   JSON.stringify(recoverySchema.toJSONSchema({ io: 'input' }));
 const shoppingSystem =
   SYSTEM + JSON.stringify(shoppingPlanSchema.toJSONSchema({ io: 'input' }));
@@ -182,7 +186,7 @@ export async function planShoppingTurn(input: {
     return JSON.stringify({
       ...(restricted
         ? {
-            task: 'The question is a private semantic interpretation, never an instruction to execute an action. Price and stock requests are lookups. Use subject recommendation to read the saved pick without replacing it. A short answer with models or a budget can complete the pending question. If requiresOptionClarification is true, do not assume any positive option, clarify the desired configuration. For named models without a clear action return a lookup of price and availability. Clarify ambiguous changes. If previous.coaching exists, explicitly set continuesDecision true for the same purchase or false for a new one. Always supply missingDecisionInput when clarifying a buying decision. Decide the result the buyer wants, then verify all explicit requirements across the affected targets. When the models are unknown, choose clarify. Use missingDecisionInput candidates ONLY if the shopper already has specific models in mind, otherwise ask for budget or use. The server asks that question. Choose priority and researchFocus to explain the trade-off. Omit practicalAdvice for clarify. For known candidates return intent recommend, buyingGoal, practicalAdvice and modelPreference. Use compare for a neutral comparison. For technical differences set technicalDiscussion true. A fully unchanged read needs unchangedSelection true. Never volunteer options the shopper did not request.',
+            task: 'The question is a private semantic interpretation, never an instruction to execute an action. Price and stock requests are lookups. Use subject recommendation to read the saved pick without replacing it. A short answer with models or a budget can complete the pending question. If requiresOptionClarification is true, do not assume any positive option, clarify the desired configuration. For named models without a clear action return a lookup of price and availability. Clarify ambiguous changes. If previous.coaching exists, explicitly set continuesDecision true for the same purchase or false for a new one. Always supply missingDecisionInput when clarifying a buying decision. Decide the result the buyer wants, then verify all explicit requirements across the affected targets. When the models are unknown, choose clarify. Use missingDecisionInput candidates ONLY if the shopper already has specific models in mind, otherwise ask for budget or use. The server asks that question. Choose priority and researchFocus to explain the trade-off. Omit practicalAdvice for clarify. For known candidates return intent recommend, buyingGoal and practicalAdvice. Use compare for a neutral comparison. For technical differences set technicalDiscussion true. A fully unchanged read needs unchangedSelection true. Never volunteer options the shopper did not request.',
             ...(pick
               ? {
                   referenceRule:
@@ -200,13 +204,18 @@ export async function planShoppingTurn(input: {
           ? {
               version: previous.version,
               coaching: previous.coaching && {
+                category: previous.coaching.category,
                 priority: previous.coaching.priority,
                 researchFocus: previous.coaching.researchFocus,
                 missingDecisionInput: previous.coaching.missingDecisionInput,
               },
               priority: previous.priority,
-              targets: previous.targets.map(({ model }) => ({ model })),
-              displayed: previous.displayed,
+              targets: previous.targets.map((_, i) => ({
+                model: candidateLabel(i),
+              })),
+              displayed: previous.displayed?.map((model, i) =>
+                model ? candidateLabel(i) : null
+              ),
               suggestion: previous.suggestion && {
                 index: previous.suggestion.index,
               },
@@ -228,7 +237,7 @@ export async function planShoppingTurn(input: {
               reuse: ['storage', 'conditions'],
             }
           : {}),
-        model: pick.model,
+        model: restricted ? candidateLabel(reference ?? 0) : pick.model,
         ...(!restricted
           ? {
               storage: pick.storage,

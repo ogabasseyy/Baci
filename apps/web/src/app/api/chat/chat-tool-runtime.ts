@@ -28,6 +28,8 @@ import {
   searchProductsSchema,
   TOOL_DESCRIPTIONS,
 } from '@/ai/chat-tools';
+import { hasAccessorySignal } from './fast-catalog-language';
+import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import {
   type CatalogBudgetLimit,
   constrainSearchParamsWithBudget,
@@ -75,6 +77,7 @@ function didAiSdkToolCreateSideEffect(
 
 export interface CreateAiSdkAgenticChatToolsOptions {
   limit?: CatalogBudgetLimit;
+  models?: string[];
   selection?: { storage: number[]; colors: string[]; conditions: string[] };
   agenticCheckoutEnabled?: boolean;
   onSideEffect?: (toolName: string) => void;
@@ -186,9 +189,19 @@ export function createAiSdkAgenticChatTools(
   // Enforce the same local requirements before presenting a card or
   // returning a tool result. A configurable parent cannot prove its SKU.
   const selected = options.selection;
-  const constrained = !!options.limit || !!selected;
+  const models = options.models ?? [];
+  const constrained = !!options.limit || !!selected || models.length > 0;
   const eligible = (item: ChatProductResult) => {
     if (!isProductWithinBudget(item.price, options.limit)) return false;
+    if (models.length) {
+      const matches = matchOgabasseyPhoneModels(item.name);
+      if (
+        matches.length !== 1 ||
+        !models.includes(matches[0].model) ||
+        hasAccessorySignal(item.name)
+      )
+        return false;
+    }
     if (!selected) return true;
     if (requiresProductSelection(item)) return false;
     const facts = parsePhoneOptions(item.name);
@@ -206,9 +219,31 @@ export function createAiSdkAgenticChatTools(
       description: TOOL_DESCRIPTIONS.searchProducts,
       inputSchema: searchProductsSchema,
       execute: async (params: SearchProductsParams) => {
-        const found = await handleSearchProducts(
-          constrainSearchParamsWithBudget(params, options.limit)
+        // Never send arbitrary candidate labels to catalogue search.
+        // Resolve the bounded set of slots locally on every tool attempt.
+        const queries = models.length
+          ? models.map((query) => ({ query }))
+          : [params];
+        const results = await Promise.all(
+          queries.map((query) =>
+            handleSearchProducts(
+              constrainSearchParamsWithBudget(query, options.limit)
+            )
+          )
         );
+        const found =
+          results.length === 1
+            ? results[0]
+            : {
+                products: [
+                  ...new Map(
+                    results.flatMap((r) =>
+                      r.products.map((p) => [p.id, p] as const)
+                    )
+                  ).values(),
+                ],
+                total: 0,
+              };
         const products = constrained
           ? found.products.filter(eligible)
           : found.products;

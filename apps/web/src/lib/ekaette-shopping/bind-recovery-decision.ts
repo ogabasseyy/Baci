@@ -1,7 +1,7 @@
 import type z from 'zod';
 import type { proposedActionSchema } from '@/schemas/ekaette-proposed-action';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
-import type { shoppingBrief } from './shopping-evidence';
+import { candidateLabel, type shoppingBrief } from './shopping-evidence';
 import { suggestedPhoneTarget } from './suggested-phone-target';
 
 type Proposal = z.output<typeof proposedActionSchema>;
@@ -64,14 +64,23 @@ export function bindRecoveryDecision(
 ): Proposal {
   // Slot references are usable only inside their own product family.
   // An explicit reset takes precedence over a pending question.
-  const compatible = !brief.category || brief.category === 'phones';
+  const previousCategory =
+    prior?.coaching?.category ??
+    (prior?.targets.length || prior?.displayed?.length ? 'phones' : undefined);
+  const compatible =
+    !brief.category || !previousCategory || brief.category === previousCategory;
   const continuing =
     compatible &&
     proposal.continuesDecision !== false &&
     (proposal.continuesDecision === true ||
       !!brief.subject ||
       !!prior?.coaching?.missingDecisionInput);
-  const targets = candidates(brief, continuing ? prior : undefined);
+  const targets = candidates(
+    brief,
+    continuing && (!previousCategory || previousCategory === 'phones')
+      ? prior
+      : undefined
+  );
   const budget = brief.budget ?? null;
   const priority =
     brief.action === 'price' || brief.action === 'stock'
@@ -87,6 +96,16 @@ export function bindRecoveryDecision(
     researchFocus: proposal.researchFocus,
     unverifiedRequirements: brief.requiresOptionClarification || undefined,
   };
+  // Category can narrow a lookup, but cannot turn advice about a use
+  // case into a request to list every accessory mentioned in it.
+  if (
+    (brief.category === 'accessories' || brief.category === 'earbuds') &&
+    (brief.action === 'price' ||
+      brief.action === 'stock' ||
+      brief.action === 'lookup' ||
+      brief.action === 'clarify')
+  )
+    return { intent: 'discover', targets: [], budget, priority: null };
   if (brief.action === 'inspection' && proposal.checks?.length)
     return {
       intent: 'advice',
@@ -144,14 +163,14 @@ export function bindRecoveryDecision(
     targets.length === proposal.targets.length &&
     targets.every(
       (item, i) =>
-        item.model.toLowerCase() === proposal.targets[i].model.toLowerCase()
+        candidateLabel(item.reference ?? i) === proposal.targets[i].model
     );
   return {
     ...context,
     intent,
     targets,
     technicalDiscussion: brief.action === 'technical' || undefined,
-    modelPreference: ordered ? proposal.modelPreference : undefined,
+    // Slots carry no evidence of which device is better. Rank on verified facts only.
     practicalAdvice: ordered ? proposal.practicalAdvice : undefined,
     buyingGoal: intent === 'recommend' ? proposal.buyingGoal : undefined,
     unchangedSelection:

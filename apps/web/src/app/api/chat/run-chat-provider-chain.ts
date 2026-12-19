@@ -48,6 +48,7 @@ interface AgenticChatProviderResult extends ChainTextResult {
  */
 export async function runChatProviderChain({
   limit,
+  models,
   selection,
   abortSignal,
   agenticCheckoutEnabled,
@@ -58,6 +59,7 @@ export async function runChatProviderChain({
   sessionId,
   timeoutMs,
 }: {
+  models?: string[];
   selection?: import('./chat-tool-runtime').CreateAiSdkAgenticChatToolsOptions['selection'];
   limit?: import('./ogabassey-catalog-agent-budget').CatalogBudgetLimit;
   abortSignal: AbortSignal;
@@ -83,6 +85,7 @@ export async function runChatProviderChain({
     presentationProviderName = providerName;
     const tools = createAiSdkAgenticChatTools(sessionId, {
       limit,
+      models,
       selection,
       agenticCheckoutEnabled,
       onSideEffect: () => {

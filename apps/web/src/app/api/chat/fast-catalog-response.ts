@@ -6,10 +6,7 @@ import { withChatTenantHeader } from './chat-tenant';
 import { tryFastCatalogChat } from './fast-catalog-flow';
 import { formatFastCatalogText } from './fast-catalog-text';
 import { negotiateChatAgentUiResponse } from './negotiate-chat-agent-ui-response';
-import {
-  createClientClosedRequestResponse,
-  createStaticChatFallbackResponse,
-} from './route-helpers';
+import { createClientClosedRequestResponse } from './route-helpers';
 
 export async function tryFastCatalogResponse(
   request: Request,
@@ -31,17 +28,8 @@ export async function tryFastCatalogResponse(
       createClientClosedRequestResponse(),
       tenant.merchantSlug
     );
-  // Explicit discovery is handled by the orchestrator. An empty speculative
-  // search here has no evidence that the shopper even asked for a listing.
-  if (reply.catalogChecked && !reply.events.length && !reply.searchScope) {
-    return withChatTenantHeader(
-      await negotiateChatAgentUiResponse(
-        request,
-        createStaticChatFallbackResponse()
-      ),
-      tenant.merchantSlug
-    );
-  }
+  // A completed empty search is an answer. The storefront interprets
+  // a static fallback as a request to start a human conversation.
   return withChatTenantHeader(
     await negotiateChatAgentUiResponse(
       request,

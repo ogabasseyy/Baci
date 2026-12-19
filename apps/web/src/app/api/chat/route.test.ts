@@ -366,6 +366,32 @@ describe('POST /api/chat', () => {
       vi.unstubAllEnvs();
     }
   });
+  it('retains the human route for a general store during a private worker outage', async () => {
+    chatProvider = 'gemini';
+    if (!mockTenant) throw new Error('Missing tenant fixture');
+    mockTenant.merchantId = 'fceb64ff-2b81-4967-bdb3-f1211c466733';
+    const { generateKeyPairSync } = await import('node:crypto');
+    const { privateKey } = generateKeyPairSync('ed25519');
+    vi.stubEnv(
+      'EKAETTE_PRIVATE_SIGNING_KEY',
+      privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64')
+    );
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
+    try {
+      const response = await POST(
+        makeRequest({
+          messages: [
+            { role: 'user', content: 'I want to speak to a human agent' },
+          ],
+        })
+      );
+      expect(response.headers.get('x-baci-chat-fallback')).toBe('handoff');
+      expect(generateText).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
   it.each([
     'My card was charged twice',
     'My card was charged twice for an iPhone 13',

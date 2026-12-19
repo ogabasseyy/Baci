@@ -7,6 +7,7 @@ import { sameBudget } from './same-budget';
 type Requirements = NonNullable<ShoppingPlan['requirements']>;
 type Question = NonNullable<ShoppingPlan['missingDecisionInput']>;
 export type DecisionEvidence = {
+  category?: NonNullable<ShoppingState['coaching']>['category'];
   budget?: NonNullable<ShoppingPlan['budget']>;
   options: Requirements;
 };
@@ -19,7 +20,12 @@ export function advanceCoaching(
   prior: ShoppingState | undefined,
   evidence: DecisionEvidence
 ) {
-  const previous = plan.continuesDecision ? prior?.coaching : undefined;
+  const sameCategory =
+    !evidence.category ||
+    !prior?.coaching?.category ||
+    prior.coaching.category === evidence.category;
+  const previous =
+    plan.continuesDecision && sameCategory ? prior?.coaching : undefined;
   const requirements = { ...previous?.requirements };
   const pending = new Set(previous?.pendingAxes);
   function update<K extends keyof Requirements>(axis: K) {
@@ -61,7 +67,7 @@ export function advanceCoaching(
         : !limit && sameBudget(plan.budget, priorLimit)
           ? priorLimit
           : null;
-  const criteria = decisionCriteria(plan, prior);
+  const criteria = decisionCriteria(plan, previous ? prior : undefined);
   const question: Question =
     !plan.clearBudget && plan.budget && !budget
       ? 'budget'
@@ -77,6 +83,7 @@ export function advanceCoaching(
     budget,
     coaching: {
       ...criteria,
+      category: evidence.category ?? previous?.category,
       missingDecisionInput: question,
       ...(pending.size ? { pendingAxes: [...pending] } : {}),
       ...(Object.keys(requirements).length ? { requirements } : {}),

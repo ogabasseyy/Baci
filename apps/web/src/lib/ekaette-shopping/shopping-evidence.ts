@@ -4,6 +4,7 @@ import {
   resolveCatalogCategory,
 } from '@/app/api/chat/fast-catalog-language';
 import { getFastCatalogBudgetCues } from '@/app/api/chat/get-fast-catalog-budget-cues';
+import { getOgabasseyComparisonOptions } from '@/app/api/chat/get-ogabassey-comparison-options';
 import { COMPARISON_REQUEST } from '@/app/api/chat/get-referenced-phone-comparison-clauses';
 import { hasNegatedPhoneSelection } from '@/app/api/chat/has-negated-phone-selection';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
@@ -32,13 +33,9 @@ export const capacity = (n: number) =>
 function catalogueInput(text: string) {
   return text.normalize('NFKC').trim().replace(/\s+/gu, ' ');
 }
-const categories = [
-  'phones',
-  'laptops',
-  'tablets',
-  'accessories',
-  'earbuds',
-].map((slug) => ({ slug }));
+const categories = (
+  ['phones', 'laptops', 'tablets', 'accessories', 'earbuds'] as const
+).map((slug) => ({ slug }));
 function optionTerm(part: string) {
   return (
     !part ||
@@ -90,6 +87,24 @@ function productSpans(text: string) {
   }
   return { input, spans: result.slice(0, 2) };
 }
+function ownedProducts(text: string) {
+  const { input, spans } = productSpans(text);
+  // Independent statements do not qualify one another. In a mixed
+  // turn only a complete catalogue operand can own an identifier.
+  const statements = [
+    ...new Intl.Segmenter('en', { granularity: 'sentence' }).segment(input),
+  ];
+  if (statements.length < 2) return { input, spans };
+  return {
+    input,
+    spans: spans.filter(({ start }) => {
+      const statement = statements.find(
+        (s) => start >= s.index && start < s.index + s.segment.length
+      );
+      return statement && isCatalogueSelection(statement.segment, true);
+    }),
+  };
+}
 // For an abstention require a complete catalogue expression. The presence
 // of a product inside an otherwise unknown message gives it no authority.
 export function isCatalogueSelection(text: string, requireModel = false) {
@@ -130,7 +145,13 @@ function collectEvidence(
   const storage = new Set<number>();
   // Bind only a contiguous product identifier and its typed options.
   // Unattached strings, even real finishes, are not option identifiers.
-  const { input, spans } = productSpans(text);
+  const { input, spans: detected } = ownedProducts(text);
+  // A compatible device is a constraint on an accessory, never the item
+  // being offered. The catalogue connector owns category resolution.
+  const category =
+    resolveCatalogCategory(text, categories)?.slug ??
+    (detected.length ? 'phones' : undefined);
+  const spans = category === 'phones' ? detected : [];
   // The money field is owned by the same validated shopping request.
   // Never copy a bare or free-standing amount from another sentence.
   const pending = prior?.coaching?.missingDecisionInput === 'budget';
@@ -141,7 +162,10 @@ function collectEvidence(
   const prefix =
     cues.length === 1 ? text.slice(0, cues[0].start).trim() : undefined;
   const direct =
-    prefix !== undefined && (prefix ? isCatalogueSelection(prefix) : pending);
+    prefix !== undefined &&
+    (prefix
+      ? isCatalogueSelection(prefix)
+      : pending || isCatalogueSelection(text));
   const standalone = pending && !cues.length && amount;
   // Only a primary planner sees prose and can independently confirm a
   // complex limit. It cannot authorize disclosure on this recovery turn.
@@ -156,13 +180,21 @@ function collectEvidence(
   const budget = direct || standalone || confirmed ? amount : undefined;
   const unresolved =
     readPhoneStorageBounds(input).size > 0 || hasNegatedPhoneSelection(text);
-  const selections = spans.map(({ model }) => ({
-    model,
-    storage: new Set<number>(),
-    colors: new Set<string>(),
-    conditions: new Set<Condition>(),
-  }));
-  let selectionIndex = 0;
+  const selections =
+    !unresolved && spans.length === 2
+      ? spans.map(({ model }, index) => {
+          const requested = getOgabasseyComparisonOptions(input, spans, index);
+          return {
+            model,
+            storage: requested.storage.filter(capacity),
+            colors: requested.colors.filter((c) => finishes.has(c)),
+            conditions: requested.conditions.filter(
+              (c): c is Condition =>
+                c === 'used' || c === 'new' || c === 'open_box'
+            ),
+          };
+        })
+      : undefined;
   let phrase = input.replaceAll('\u0000', ' ');
   for (const { start, end } of spans.toReversed()) {
     phrase = `${phrase.slice(0, start)}\u0000${phrase.slice(end)}`;
@@ -188,7 +220,7 @@ function collectEvidence(
     for (const c of attached.conditions)
       if (c === 'used' || c === 'new' || c === 'open_box') conditions.add(c);
   }
-  const tokens = normalized.split(/\s+/u);
+  const tokens = (selections ? '' : normalized).split(/\s+/u);
   const rows = tokens.map((token) =>
     token.replace(/^[(!,]+|[.,!?;:)]+$/gu, '')
   );
@@ -202,8 +234,6 @@ function collectEvidence(
     // A category mentioned later in unrelated prose is not an anchor.
     if (token !== '\u0000' && !optionTerms(rows.slice(0, index).join(' ')))
       continue;
-    const target =
-      token === '\u0000' ? selections[selectionIndex++] : undefined;
     for (const direction of [1, -1]) {
       for (
         let offset = index + direction;
@@ -218,15 +248,12 @@ function collectEvidence(
           break;
         if (value === 'new' || value === 'used' || value === 'open_box') {
           conditions.add(value);
-          target?.conditions.add(value);
         } else if (finishes.has(value)) {
           colors.add(value);
-          target?.colors.add(value);
         } else {
           const size = capacityToken(value);
           if (!size) break;
           storage.add(size);
-          target?.storage.add(size);
         }
       }
     }
@@ -235,15 +262,8 @@ function collectEvidence(
     budget,
     unresolved,
     models: spans.map(({ model }) => model),
-    selections:
-      !unresolved && spans.length > 1
-        ? selections.map(({ model, storage, colors, conditions }) => ({
-            model,
-            storage: [...storage],
-            colors: [...colors],
-            conditions: [...conditions],
-          }))
-        : undefined,
+    category,
+    selections,
     options: {
       storage: [...storage],
       colors: [...colors],
@@ -258,8 +278,13 @@ export function decisionEvidence(
   prior?: ShoppingState,
   proposal?: ShoppingState['budget']
 ): DecisionEvidence {
-  const { budget, options } = collectEvidence(text, currency, prior, proposal);
-  return { budget, options };
+  const { budget, options, category } = collectEvidence(
+    text,
+    currency,
+    prior,
+    proposal
+  );
+  return { budget, options, category };
 }
 
 // Build a new object from scalar slots. Do not spread a message, planner
@@ -270,15 +295,10 @@ export function shoppingBrief(
   advice?: Advice,
   prior?: ShoppingState
 ) {
-  const { budget, options, models, selections, unresolved } = collectEvidence(
-    text,
-    currency,
-    prior
-  );
+  const { budget, options, models, selections, unresolved, category } =
+    collectEvidence(text, currency, prior);
   return {
-    category: models.length
-      ? 'phones'
-      : resolveCatalogCategory(text, categories)?.slug,
+    category,
     action:
       advice?.action ??
       (models.length === 2 ? 'compare' : models.length ? 'lookup' : 'clarify'),
@@ -295,6 +315,10 @@ export function shoppingBrief(
   };
 }
 
+// Slot labels never contain shopper data. Only Baci can resolve them
+// to the current operands or previous saved positions.
+export const candidateLabel = (index: number) => `Candidate ${index + 1}`;
+
 // A recovery provider advises on a task. All option values, identifiers
 // outside the connector and spending limits stay inside Baci.
 export function advisoryQuestion(brief: ReturnType<typeof shoppingBrief>) {
@@ -303,7 +327,7 @@ export function advisoryQuestion(brief: ReturnType<typeof shoppingBrief>) {
     category: brief.category,
     priority: brief.priority,
     subject: brief.subject,
-    models: brief.models,
+    models: brief.models.map((_, i) => candidateLabel(i)),
     hasBudget: !!brief.budget,
     requiresOptionClarification: brief.requiresOptionClarification,
   };

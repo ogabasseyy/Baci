@@ -54,6 +54,7 @@ import { resolveAgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { getCurrencyConfig } from '@/lib/currency';
 import {
   privateAdvice,
+  privateWorkerUnavailable,
   withAdvice,
   withPrivateInterpretation,
 } from '@/lib/ekaette-shopping/private-interpretation';
@@ -299,13 +300,16 @@ async function respondToTurn(req: Request) {
         protectedExchange(sanitizedMessages) ||
         isBusinessFactRequest(latest.content))
     ) {
-      const transfer = protectedExchange(sanitizedMessages);
+      const offline = privateWorkerUnavailable(tenant.merchantId);
+      const transfer = protectedExchange(sanitizedMessages) || offline;
       const support = new Response(
-        isBusinessFactRequest(latest.content)
-          ? 'Please check the store’s contact page for current hours and locations. Store support can also confirm them.'
-          : !transfer
-            ? 'How can I help? Tell me what you’re looking for or ask for store support if you need a person.'
-            : 'For an existing order, open Orders in your account. For a new purchase, review your cart at checkout. Store support can help with other questions. Please keep payment details out of chat.',
+        offline
+          ? 'I’m having trouble answering here. I’ll connect you with store support. Please keep payment details out of chat.'
+          : isBusinessFactRequest(latest.content)
+            ? 'Please check the store’s contact page for current hours and locations. Store support can also confirm them.'
+            : !transfer
+              ? 'How can I help? Tell me what you’re looking for or ask for store support if you need a person.'
+              : 'For an existing order, open Orders in your account. For a new purchase, review your cart at checkout. Store support can help with other questions. Please keep payment details out of chat.',
         {
           headers: {
             'Content-Type': 'text/plain; charset=utf-8',
@@ -348,6 +352,7 @@ async function respondToTurn(req: Request) {
       result = await runChatProviderChain({
         messages: recoveryMessages,
         limit: brief.budget,
+        models: brief.models,
         selection: Object.values(brief.options).some((values) => values.length)
           ? brief.options
           : undefined,

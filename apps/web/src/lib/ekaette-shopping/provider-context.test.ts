@@ -1230,3 +1230,88 @@ describe('recovery execution from the current shopping frame', () => {
     });
   });
 });
+it('keeps a configuration verification issue separate from a buying interview', async () => {
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'test');
+  run.mockResolvedValueOnce({
+    providerName: 'google:test',
+    object: { intent: 'other', priority: null, targets: [], budget: null },
+  });
+  const answer = await providers.run(() => {
+    providers.setAdvice({ action: 'price', priority: null, subject: null });
+    return planShoppingTurn({
+      messages: [
+        { role: 'user', content: 'How much is the Galaxy S24 Ultra 16GB RAM?' },
+      ],
+      currency: 'NGN',
+      timeoutMs: 4800,
+    });
+  });
+  expect(answer).toMatchObject({
+    intent: 'clarify',
+    unverifiedRequirements: true,
+  });
+  expect(answer?.missingDecisionInput).toBeUndefined();
+});
+it('keeps confirmed constraints when the recovery provider tries to reset a pending shortlist', async () => {
+  const { shoppingBrief } = await import('./shopping-evidence');
+  const { bindRecoveryDecision } = await import('./bind-recovery-decision');
+  const { resolveShoppingAction } = await import('./resolve-shopping-action');
+  const { asShoppingOperation } = await import('./as-shopping-operation');
+  const prior = {
+    version: 1 as const,
+    targets: [],
+    budget: { currency: 'NGN', amount: 400000, exclusive: false },
+    coaching: {
+      objective: 'recommend' as const,
+      priority: 'battery' as const,
+      requirements: { storage: [256] },
+      missingDecisionInput: 'candidates' as const,
+    },
+  };
+  const text = 'iPhone 12 or iPhone 13?';
+  const decision = bindRecoveryDecision(
+    {
+      intent: 'other',
+      targets: [],
+      priority: null,
+      budget: null,
+      continuesDecision: false,
+    },
+    shoppingBrief(text, 'NGN', undefined, prior),
+    prior
+  );
+  const resolved = resolveShoppingAction(
+    asShoppingOperation(decision, prior),
+    text,
+    'NGN',
+    prior
+  );
+  expect(resolved?.plan.budget).toEqual(prior.budget);
+  expect(resolved?.query.map((t) => t.storage)).toEqual([[256], [256]]);
+});
+it('cannot substitute generic planner advice for feature evidence', async () => {
+  const { shoppingBrief } = await import('./shopping-evidence');
+  const { bindRecoveryDecision } = await import('./bind-recovery-decision');
+  const result = bindRecoveryDecision(
+    {
+      intent: 'recommend',
+      targets: ['Candidate 1', 'Candidate 2'].map((model) => ({
+        model,
+        anchor: 'named' as const,
+        colors: [],
+        storage: [],
+        conditions: [],
+      })),
+      priority: 'camera',
+      budget: null,
+      practicalAdvice: 'Try recording with both in low light.',
+    },
+    shoppingBrief('iPhone 12 or iPhone 13?', 'NGN', {
+      action: 'recommend',
+      subject: null,
+      priority: 'camera',
+    })
+  );
+  expect(result.intent).toBe('recommend');
+  expect(result.practicalAdvice).toBeUndefined();
+});

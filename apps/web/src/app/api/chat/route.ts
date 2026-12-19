@@ -335,15 +335,17 @@ async function respondToTurn(req: Request) {
       const offline = privateWorkerUnavailable(tenant.merchantId);
       const unresolved =
         privateWorkerAbstained(tenant.merchantId) && !businessQuestion;
-      const transfer = boundary === 'workflow' || offline || unresolved;
+      const transfer = boundary === 'workflow' || offline;
       const support = new Response(
-        offline || unresolved
+        offline
           ? 'I’m having trouble answering here. I’ll connect you with store support. Please keep payment details out of chat.'
-          : businessQuestion
-            ? 'Please check the store’s contact page for current hours and locations. Store support can also confirm them.'
-            : !transfer
-              ? 'How can I help? Tell me what you’re looking for or ask for store support if you need a person.'
-              : 'For an existing order, open Orders in your account. For a new purchase, review your cart at checkout. Store support can help with other questions. Please keep payment details out of chat.',
+          : unresolved && !transfer
+            ? 'For an existing order or payment, open Orders in your account. For help from a person here, say “Connect me to store support”. Please keep account details out of chat.'
+            : businessQuestion
+              ? 'Please check the store’s contact page for current hours and locations. Store support can also confirm them.'
+              : !transfer
+                ? 'How can I help? Tell me what you’re looking for or ask for store support if you need a person.'
+                : 'For an existing order, open Orders in your account. For a new purchase, review your cart at checkout. Store support can help with other questions. Please keep payment details out of chat.',
         {
           headers: {
             'Content-Type': 'text/plain; charset=utf-8',
@@ -385,9 +387,7 @@ async function respondToTurn(req: Request) {
       latest?.role === 'user' &&
       !brief.models.length &&
       (brief.action === 'price' || brief.action === 'stock') &&
-      (!brief.category ||
-        brief.category === 'accessories' ||
-        brief.category === 'earbuds')
+      brief.category !== 'phones'
     ) {
       return recoverMerchantLookup(
         req,

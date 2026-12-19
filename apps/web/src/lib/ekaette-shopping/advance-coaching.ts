@@ -26,7 +26,9 @@ export function advanceCoaching(
     !prior?.coaching?.category ||
     prior.coaching.category === evidence.category;
   const previous =
-    plan.continuesDecision && sameCategory ? prior?.coaching : undefined;
+    (plan.continuesDecision || plan.needsBudget) && sameCategory
+      ? prior?.coaching
+      : undefined;
   const requirements = { ...previous?.requirements };
   const pending = new Set(previous?.pendingAxes);
   function update<K extends keyof Requirements>(axis: K) {
@@ -55,19 +57,20 @@ export function advanceCoaching(
   update('conditions');
   const priorLimit = previous ? (prior?.budget ?? null) : null;
   const limit = evidence.budget;
-  const budget = plan.clearBudget
-    ? null
-    : !plan.budget
-      ? previous?.missingDecisionInput === 'budget'
-        ? (limit ?? priorLimit)
-        : priorLimit
-      : limit &&
-          limit.currency === plan.budget.currency &&
-          limit.amount === plan.budget.amount
-        ? limit
-        : !limit && sameBudget(plan.budget, priorLimit)
-          ? priorLimit
-          : null;
+  const budget =
+    plan.needsBudget || plan.clearBudget
+      ? null
+      : !plan.budget
+        ? previous?.missingDecisionInput === 'budget'
+          ? (limit ?? priorLimit)
+          : priorLimit
+        : limit &&
+            limit.currency === plan.budget.currency &&
+            limit.amount === plan.budget.amount
+          ? limit
+          : !limit && sameBudget(plan.budget, priorLimit)
+            ? priorLimit
+            : null;
   const criteria = decisionCriteria(plan, previous ? prior : undefined);
   const question: Question =
     !plan.clearBudget && plan.budget && !budget
@@ -81,6 +84,11 @@ export function advanceCoaching(
     ...(previous && prior
       ? prior
       : { version: 1 as const, targets: [], journey: prior?.journey }),
+    ...(plan.needsBudget && previous && prior
+      ? {
+          targets: prior.targets.map(({ budget: _limit, ...target }) => target),
+        }
+      : {}),
     budget,
     coaching: {
       ...criteria,

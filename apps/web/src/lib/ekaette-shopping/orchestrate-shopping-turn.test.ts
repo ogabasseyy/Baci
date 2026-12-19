@@ -348,3 +348,96 @@ it('records an unresolved currency question and accepts its next numeric answer'
     exclusive: false,
   });
 });
+it('asks about an unverifiable requirement without guessing a new spending limit', async () => {
+  mock.plan.mockResolvedValueOnce({
+    intent: 'clarify',
+    targets: [],
+    priority: 'price',
+    budget: null,
+    unverifiedRequirements: true,
+  });
+  const answer = await orchestrateShoppingTurn(
+    request('How much is the Galaxy S24 Ultra 16GB RAM?')
+  );
+  expect(answer?.reply.events).toEqual([]);
+  expect(answer?.reply.text).toMatch(/can’t verify|couldn’t verify/i);
+  expect(answer?.reply.text).not.toMatch(/spend|budget/i);
+});
+it('keeps financing consent and verified requirements when only the budget is being replaced', async () => {
+  const saved = {
+    ...prior,
+    journey: { situation: 'save_first' as const, creditDeclined: true },
+    coaching: {
+      priority: 'camera' as const,
+      requirements: { colors: ['blue'] },
+    },
+    budget: { currency: 'NGN', amount: 400000, exclusive: true },
+  };
+  mock.plan.mockResolvedValueOnce({
+    intent: 'clarify',
+    priority: null,
+    targets: [],
+    budget: null,
+    needsBudget: true,
+    missingDecisionInput: 'budget',
+  });
+  const next = await orchestrateShoppingTurn({
+    ...request('Show iPhone 15 under USD 900'),
+    prior: saved,
+  });
+  expect(next?.state?.budget).toBeNull();
+  expect(next?.state?.journey).toEqual(saved.journey);
+  expect(next?.state?.coaching?.requirements).toEqual(
+    saved.coaching.requirements
+  );
+});
+it('consumes a seven digit amount only in the receipted spending slot without calling a planner', async () => {
+  const { shoppingCheckpoint } = await import('./shopping-checkpoint');
+  const prompt = 'How much would you like to spend?';
+  const checkpoint = await shoppingCheckpoint(
+    options().tenant.merchantId
+  ).write(
+    {
+      version: 1,
+      targets: [],
+      budget: null,
+      coaching: {
+        priority: 'battery',
+        objective: 'recommend',
+        missingDecisionInput: 'budget',
+      },
+    },
+    prompt
+  );
+  const next = await orchestrateShoppingTurn({
+    ...options(),
+    checkpoint,
+    messages: [{ role: 'assistant', content: prompt }, user('1000000')],
+  });
+  expect(next?.state?.budget?.amount).toBe(1000000);
+  expect(mock.plan).not.toHaveBeenCalled();
+});
+it('returns a fresh unsupported discovery to the channel catalogue', async () => {
+  const lookup = vi
+    .spyOn(
+      await import('@/app/api/chat/fast-catalog-flow'),
+      'tryFastCatalogChat'
+    )
+    .mockResolvedValueOnce(null);
+  try {
+    mock.plan.mockResolvedValueOnce({
+      intent: 'discover',
+      priority: null,
+      targets: [],
+      budget: null,
+    });
+    expect(
+      await orchestrateShoppingTurn({
+        ...options(),
+        messages: [user('Show me smartwatches')],
+      })
+    ).toBeNull();
+  } finally {
+    lookup.mockRestore();
+  }
+});

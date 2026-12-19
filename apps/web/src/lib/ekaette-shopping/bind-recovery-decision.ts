@@ -69,12 +69,19 @@ export function bindRecoveryDecision(
     (prior?.targets.length || prior?.displayed?.length ? 'phones' : undefined);
   const compatible =
     !brief.category || !previousCategory || brief.category === previousCategory;
+  // The orchestrator strips unsigned pending questions. Answering the
+  // verified open slot is stronger evidence than a planner reset guess.
+  const slot = prior?.coaching?.missingDecisionInput;
+  const answersSlot =
+    (slot === 'candidates' && brief.models.length > 0) ||
+    (slot === 'budget' && !!brief.budget) ||
+    ((slot === 'use' || slot === 'priority') && !!brief.priority);
   const continuing =
     compatible &&
-    proposal.continuesDecision !== false &&
-    (proposal.continuesDecision === true ||
+    (answersSlot ||
       !!brief.subject ||
-      !!prior?.coaching?.missingDecisionInput);
+      (proposal.continuesDecision !== false &&
+        (proposal.continuesDecision === true || !!slot)));
   const targets = candidates(
     brief,
     continuing && (!previousCategory || previousCategory === 'phones')
@@ -188,7 +195,10 @@ export function bindRecoveryDecision(
     targets,
     technicalDiscussion: brief.action === 'technical' || undefined,
     // Slots carry no evidence of which device is better. Rank on verified facts only.
-    practicalAdvice: ordered ? proposal.practicalAdvice : undefined,
+    // A comparison of features needs the evidence ranking step. Generic
+    // planner guidance would otherwise select a winner before that step.
+    practicalAdvice:
+      ordered && intent !== 'recommend' ? proposal.practicalAdvice : undefined,
     buyingGoal: intent === 'recommend' ? proposal.buyingGoal : undefined,
     unchangedSelection:
       intent === 'lookup' && proposal.unchangedSelection === true && ordered

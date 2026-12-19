@@ -8,6 +8,13 @@ import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { canInterpret } from './public-shopping-scope';
 import { verifiedBudget } from './read-shopping-amounts';
 
+// A successful non-shopping conversation is neither a shopping hint
+// nor an unresolved support case. In particular, respect a refusal.
+const conversation = z.strictObject({
+  action: z.literal('conversation'),
+  priority: z.null(),
+  subject: z.null(),
+});
 const advice = z.strictObject({
   action: z.enum([
     'handoff',
@@ -90,7 +97,9 @@ export async function interpretPrivately(
       return;
     }
     if (response.status === 200) {
-      const frame = advice.safeParse(await response.json());
+      const raw: unknown = await response.json();
+      if (conversation.safeParse(raw).success) return;
+      const frame = advice.safeParse(raw);
       if (frame.success) return frame.data;
     }
   } catch {

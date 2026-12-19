@@ -381,7 +381,8 @@ describe('POST /api/chat', () => {
   it.each([
     'My card was charged twice',
     'What is my wallet balance?',
-  ])('hands over an unclassified service request on a general store %s', async (content) => {
+    'Hello',
+  ])('offers an actionable handover after abstention without sending a transcript on %s', async (content) => {
     chatProvider = 'gemini';
     if (!mockTenant) throw new Error('Missing tenant fixture');
     mockTenant.merchantId = 'fceb64ff-2b81-4967-bdb3-f1211c466733';
@@ -401,14 +402,33 @@ describe('POST /api/chat', () => {
           messages: [{ role: 'user', content }],
         })
       );
-      expect(response.headers.get('x-baci-chat-fallback')).toBe('handoff');
+      expect(response.headers.get('x-baci-chat-fallback')).toBeNull();
+      const answer = await response.text();
+      expect(answer).toContain('Connect me to store support');
+      vi.mocked(fetch).mockResolvedValueOnce(
+        Response.json({ action: 'handoff', subject: null, priority: null })
+      );
+      const next = await POST(
+        makeRequest({
+          messages: [
+            { role: 'user', content },
+            { role: 'assistant', content: answer },
+            { role: 'user', content: 'Connect me to store support' },
+          ],
+        })
+      );
+      expect(next.headers.get('x-baci-chat-fallback')).toBe('handoff');
       expect(generateText).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();
     }
   });
-  it('looks up non-device merchandise locally using the resolved tenant', async () => {
+  it.each([
+    'linen dress',
+    'MacBook Air M2',
+    'iPad Pro',
+  ])('looks up %s locally using the resolved tenant', async (name) => {
     chatProvider = 'gemini';
     if (!mockTenant) throw new Error('Missing tenant fixture');
     mockTenant.merchantId = 'fceb64ff-2b81-4967-bdb3-f1211c466733';
@@ -429,16 +449,51 @@ describe('POST /api/chat', () => {
     try {
       const response = await POST(
         makeRequest({
-          messages: [{ role: 'user', content: 'How much is the linen dress?' }],
+          messages: [{ role: 'user', content: `How much is the ${name}?` }],
         })
       );
       const { handleSearchProducts } = await import('@/ai/chat-tool-handlers');
       expect(handleSearchProducts).toHaveBeenCalledWith(
-        { query: 'linen dress' },
+        { query: name },
         expect.objectContaining({ merchantId: mockTenant.merchantId }),
         expect.any(AbortSignal)
       );
       expect(response.headers.get('x-baci-chat-catalog')).toBe('checked');
+      expect(generateText).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+  it('keeps a private conversation decision in chat when a visitor declines an agent', async () => {
+    chatProvider = 'gemini';
+    if (!mockTenant) throw new Error('Missing tenant fixture');
+    mockTenant.merchantId = 'fceb64ff-2b81-4967-bdb3-f1211c466733';
+    const { generateKeyPairSync } = await import('node:crypto');
+    const { privateKey } = generateKeyPairSync('ed25519');
+    vi.stubEnv(
+      'EKAETTE_PRIVATE_SIGNING_KEY',
+      privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64')
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json({
+          action: 'conversation',
+          subject: null,
+          priority: null,
+        })
+      )
+    );
+    try {
+      const response = await POST(
+        makeRequest({
+          messages: [
+            { role: 'user', content: 'I prefer to stay with the assistant.' },
+          ],
+        })
+      );
+      expect(response.headers.get('x-baci-chat-fallback')).toBeNull();
       expect(generateText).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();

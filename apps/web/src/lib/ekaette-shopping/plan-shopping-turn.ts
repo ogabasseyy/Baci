@@ -364,6 +364,14 @@ export async function planShoppingTurn(input: {
         provider: providerName.split(':')[0],
       });
     }
+    // An unverified configuration is a catalogue limitation, independent
+    // of any missing input for a recommendation.
+    if (
+      decision.intent === 'clarify' &&
+      decision.unverifiedRequirements &&
+      !decision.missingDecisionInput
+    )
+      return asShoppingOperation(decision, input.prior);
     const object =
       (decision.intent === 'recommend' ||
         (decision.intent === 'clarify' &&

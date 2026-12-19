@@ -25,12 +25,13 @@ import { paymentPreference } from './payment-preference';
 import { pendingContact } from './pending-contact';
 import { phoneInspectionAdvice } from './phone-inspection-advice';
 import { canInterpret } from './public-shopping-scope';
+import { verifiedBudget } from './read-shopping-amounts';
 import { recheckShoppingSelection } from './recheck-shopping-selection';
 import { requestShoppingDecision } from './request-shopping-decision';
 import { resolveFocusedPhone } from './resolve-focused-phone';
 import { santaLetterReply } from './santa-letter-reply';
 import { serviceGuidance } from './service-guidance';
-import { shoppingCheckpoint } from './shopping-checkpoint';
+import { hasPendingReceipt, shoppingCheckpoint } from './shopping-checkpoint';
 import { shoppingProvider } from './shopping-provider';
 import { shoppingTurnContext } from './shopping-turn-context';
 export type ServiceIntent = keyof typeof serviceGuidance;
@@ -68,7 +69,6 @@ export async function orchestrateShoppingTurn(input: {
     last?.role !== 'user' ||
     signal.aborted ||
     Date.now() >= deadlineMs ||
-    classifyOgabasseyChatTurn(last).currentPersonal ||
     isStorefrontShoppingAcknowledgement(last.content)
   )
     return null;
@@ -95,6 +95,38 @@ export async function orchestrateShoppingTurn(input: {
       ? undefined
       : preferences;
   if (signal.aborted) return null;
+  // A bare number has a unit only if this store actually asked the
+  // spending question. Consume it here, before any provider or PII guess.
+  if (
+    saved?.coaching?.missingDecisionInput === 'budget' &&
+    hasPendingReceipt(saved) &&
+    /^\d{1,9}$/u.test(last.content.trim()) &&
+    !isolated
+  ) {
+    const amount = verifiedBudget(last.content, tenant.currencyCode, true);
+    if (amount) {
+      const plan = {
+        intent: 'clarify' as const,
+        priority: null,
+        targets: [],
+        budget: amount,
+        continuesDecision: true,
+      };
+      const { state, question, criteria } = advanceCoaching(
+        plan,
+        'budget',
+        saved,
+        { budget: amount, options: {} }
+      );
+      const text = decisionGuidance({ ...plan, ...criteria }, question);
+      return {
+        state,
+        reply: { events: [], text },
+        checkpoint: await store.write(state, text),
+      };
+    }
+  }
+  if (classifyOgabasseyChatTurn(last).currentPersonal) return null;
   const focused =
     !isolated &&
     input.conversationId === undefined &&
@@ -193,7 +225,7 @@ export async function orchestrateShoppingTurn(input: {
       const { state, question, criteria } = advanceCoaching(
         plan,
         plan.missingDecisionInput,
-        replacingLimit ? undefined : prior,
+        prior,
         evidence
       );
       const text = replacingLimit
@@ -203,6 +235,15 @@ export async function orchestrateShoppingTurn(input: {
         reply: { events: [], text },
         state,
         checkpoint: await store.write(state, text),
+      };
+    }
+    if (plan.intent === 'clarify' && plan.unverifiedRequirements) {
+      return {
+        reply: {
+          events: [],
+          text: 'I can’t verify that exact requirement from the catalogue. Would you like store support to check it before you buy?',
+        },
+        ...(await retainChoice()),
       };
     }
     if (plan.intent === 'clarify' && prior?.journey && !prior.targets.length) {
@@ -304,6 +345,20 @@ export async function orchestrateShoppingTurn(input: {
       signal,
       cartCardsEnabled: false,
     });
+    // No connector claimed this standalone search. A channel catalogue
+    // can still resolve it without losing a decision or relaxing a limit.
+    if (
+      !reply &&
+      !prior &&
+      !plan.continuesDecision &&
+      !updated.budget &&
+      !retained?.unverifiedRequirements &&
+      !retained?.pendingAxes?.length &&
+      !Object.values(retained?.requirements ?? {}).some(
+        (values) => values?.length
+      )
+    )
+      return null;
     if (!reply || reply.unavailable) {
       // This turn owns the lookup, including a failed result. Returning
       // null would retry through an unrelated path without the saved cap.

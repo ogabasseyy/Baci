@@ -7,6 +7,7 @@ import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-t
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { canInterpret } from './public-shopping-scope';
 import { spendingAnswer } from './read-shopping-amounts';
+import { type Advice, advice } from './shopping-advice';
 
 // A successful non-shopping conversation is neither a shopping hint
 // nor an unresolved support case. In particular, respect a refusal.
@@ -15,34 +16,8 @@ const conversation = z.strictObject({
   priority: z.null(),
   subject: z.null(),
 });
-const advice = z.strictObject({
-  action: z.enum([
-    'handoff',
-    'price',
-    'stock',
-    'technical',
-    'compare',
-    'recommend',
-    'explain',
-    'inspection',
-    'preference',
-  ]),
-  priority: z
-    .enum([
-      'battery',
-      'camera',
-      'performance',
-      'value',
-      'storage',
-      'display',
-      'sim',
-      'water_resistance',
-      'expandable_storage',
-    ])
-    .nullable(),
-  subject: z.enum(['first', 'second', 'original', 'recommendation']).nullable(),
-});
-export type Advice = z.infer<typeof advice>;
+
+export type { Advice } from './shopping-advice';
 
 // The caller supplies the authenticated store, never a client-selected profile.
 // There is deliberately no transcript, user identifier, or free-text result.

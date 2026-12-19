@@ -52,3 +52,28 @@ it('binds a pending field to the delivered question, without retaining the messa
       ?.missingDecisionInput
   ).toBeUndefined();
 });
+it('does not turn a verified pending question into permission to plan an unrelated debit', async () => {
+  const { publicShoppingScope } = await import('./public-shopping-scope');
+  const { hasPendingReceipt } = await import('./shopping-checkpoint');
+  const store = shoppingCheckpoint('store');
+  redis.set.mockResolvedValueOnce('OK');
+  const question = 'Which models would you like to compare?';
+  const id = await store.write(
+    {
+      version: 1,
+      targets: [],
+      budget: null,
+      coaching: { priority: 'camera', missingDecisionInput: 'candidates' },
+    },
+    question
+  );
+  redis.get.mockResolvedValueOnce(redis.set.mock.lastCall?.[1]);
+  const prior = await store.read(id, question);
+  expect(hasPendingReceipt(prior)).toBe(true);
+  expect(
+    publicShoppingScope(
+      [{ role: 'user', content: 'I was debited less than ₦50,000' }],
+      prior
+    )
+  ).toBe(false);
+});

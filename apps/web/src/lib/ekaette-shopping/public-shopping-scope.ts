@@ -6,7 +6,6 @@ import { resolveOgabasseyCommerceContext } from '@/app/api/chat/ogabassey-commer
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { canonicalPhoneModel } from './canonical-phone-model';
 import { pendingContact } from './pending-contact';
-import { hasPendingReceipt } from './shopping-checkpoint';
 import {
   capacity,
   isCatalogueSelection,
@@ -57,8 +56,8 @@ export function safeShoppingState(prior?: ShoppingState) {
   );
 }
 
-// A semantic frame, a catalogue identifier or a pending server question,
-// never a vocabulary check, justifies an advisory recovery request.
+// A receipt can authorize its own typed answer locally. Only current
+// shopping evidence can admit a new turn to an advisory provider.
 export function publicShoppingScope(
   messages: readonly OgabasseyChatTurn[],
   prior?: ShoppingState
@@ -67,8 +66,6 @@ export function publicShoppingScope(
   const current = messages.at(-1);
   if (current?.role !== 'user') return false;
   return (
-    !!shoppingProvider.advice() ||
-    isCatalogueSelection(current.content, true) ||
-    hasPendingReceipt(prior)
+    !!shoppingProvider.advice() || isCatalogueSelection(current.content, true)
   );
 }

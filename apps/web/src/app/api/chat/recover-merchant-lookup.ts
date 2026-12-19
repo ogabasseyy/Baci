@@ -5,6 +5,7 @@ import {
 } from '@/ai/chat-tool-handlers';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { spendingAnswer } from '@/lib/ekaette-shopping/read-shopping-amounts';
+import type { Advice } from '@/lib/ekaette-shopping/shopping-advice';
 import { turnReceipt } from '@/lib/ekaette-shopping/shopping-checkpoint';
 import { shoppingBrief } from '@/lib/ekaette-shopping/shopping-evidence';
 import type { OgabasseyChatTurn } from './classify-ogabassey-chat-turn';
@@ -58,14 +59,14 @@ export async function recoverMerchantLookup(
       new Intl.Segmenter('en', { granularity: 'sentence' }).segment(text)
     )[0]?.segment ?? '';
   const subject = getPhoneLookupSubject(requestText);
+  const suffix = subject
+    ? parsePhoneOptions(`it ${requestText.slice(subject.end)}`, true)
+    : undefined;
   const selection =
-    subject && !brief.models.length
+    subject && suffix && !brief.models.length
       ? fillMissingOptions(
           brief.options,
-          fillMissingOptions(
-            parsePhoneOptions(subject.value),
-            parsePhoneOptions(`it ${requestText.slice(subject.end)}`, true)
-          )
+          fillMissingOptions(parsePhoneOptions(subject.value), suffix)
         )
       : brief.options;
   const {
@@ -101,15 +102,30 @@ export async function recoverMerchantLookup(
             request.signal
           )
         ).products;
-    const products = candidates.filter(
-      eligibleListing({
+    const products = candidates.filter((item) => {
+      // An exact merchant title owns every word inside it. Only separately
+      // supplied modifiers can constrain that title's stock or variants.
+      const titleMatch =
+        !reference &&
+        !brief.models.length &&
+        item.name
+          .trim()
+          .localeCompare(query, undefined, { sensitivity: 'accent' }) === 0;
+      const requirements = titleMatch ? suffix : selection;
+      return eligibleListing({
         models: brief.models,
         limit: brief.budget,
-        selection: Object.values(selection).some((values) => values.length)
-          ? selection
-          : undefined,
-      })
-    );
+        selection:
+          requirements &&
+          [
+            requirements.colors,
+            requirements.conditions,
+            requirements.storage,
+          ].some((values) => values.length)
+            ? requirements
+            : undefined,
+      })(item);
+    });
     const collector = createChatPresentationEventCollector();
     collector.capture('searchProducts', { products });
     const events = collector.getEvents();
@@ -138,10 +154,16 @@ export function pendingMerchantLookup(tenant: AgenticChatTenant) {
   const identity = (text: string, prompt: string) =>
     JSON.stringify([tenant.currencyCode, text, prompt]);
   return {
-    issue: (text: string, prompt: string, previous?: string) =>
+    issue: (
+      text: string,
+      prompt: string,
+      previous?: string,
+      objective?: Advice
+    ) =>
       receipt.issue(
         identity(text, prompt),
-        lookupIdentity(text, tenant.currencyCode, previous).productId
+        lookupIdentity(text, tenant.currencyCode, previous).productId,
+        objective
       ),
     async resume(request: Request, history: readonly OgabasseyChatTurn[]) {
       const token = request.headers.get('x-baci-shopping-state');
@@ -160,7 +182,19 @@ export function pendingMerchantLookup(tenant: AgenticChatTenant) {
         identity(original.content, prompt.content)
       );
       if (!saved) return;
-      const brief = shoppingBrief(original.content, tenant.currencyCode);
+      const brief = shoppingBrief(
+        original.content,
+        tenant.currencyCode,
+        saved.objective
+      );
+      if (saved.objective)
+        return {
+          decision: {
+            ...brief,
+            budget,
+            requiresBudgetClarification: undefined,
+          },
+        };
       return recoverMerchantLookup(
         request,
         tenant,

@@ -540,6 +540,38 @@ describe('POST /api/chat', () => {
         expect.any(AbortSignal)
       );
       expect(response.headers.get('x-baci-chat-catalog')).toBe('checked');
+      if (name === 'linen dress' && !suffix) {
+        vi.mocked(fetch).mockResolvedValueOnce(
+          Response.json({ action: 'price', subject: null, priority: null })
+        );
+        vi.mocked(handleSearchProducts).mockResolvedValueOnce({
+          total: 1,
+          products: [
+            {
+              id: 'eeeeeeee-3333-4333-8333-333333333333',
+              name: 'New Balance 550',
+              manage_stock: true,
+              has_variants: true,
+              price: 38000,
+              slug: 'new-balance-550',
+              image_url: null,
+              brand: 'New Balance',
+              category: 'Shoes',
+              description: null,
+              stock: 4,
+              status: 'active',
+            },
+          ],
+        });
+        const shoes = await POST(
+          makeRequest({
+            messages: [
+              { role: 'user', content: 'How much is the New Balance 550?' },
+            ],
+          })
+        );
+        expect(await shoes.text()).toContain('New Balance 550');
+      }
       if (name === 'MacBook Air M2') {
         const { appendStorefrontChatCardContext } = await import(
           '@baci/shared/storefront'
@@ -676,6 +708,53 @@ describe('POST /api/chat', () => {
         );
       }
       expect(generateText).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+  it('resumes a general recommendation under a corrected limit without sending the raw turn to a provider', async () => {
+    chatProvider = 'gemini';
+    if (!mockTenant) throw Error('Missing tenant');
+    mockTenant.merchantId = crypto.randomUUID();
+    const { generateKeyPairSync } = await import('node:crypto');
+    const { privateKey } = generateKeyPairSync('ed25519');
+    vi.stubEnv(
+      'EKAETTE_PRIVATE_SIGNING_KEY',
+      privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64')
+    );
+    const worker = vi.fn().mockResolvedValue(
+      Response.json({
+        action: 'recommend',
+        subject: null,
+        priority: 'performance',
+      })
+    );
+    vi.stubGlobal('fetch', worker);
+    try {
+      const original = {
+        role: 'user',
+        content: 'Which laptop should I buy under USD 500?',
+      };
+      const first = await POST(makeRequest({ messages: [original] }));
+      const prompt = await first.text();
+      const token = first.headers.get('x-baci-shopping-state');
+      expect(token).toMatch(/^ek1/);
+      const request = makeRequest({
+        messages: [
+          original,
+          { role: 'assistant', content: prompt },
+          { role: 'user', content: '₦400,000' },
+        ],
+      });
+      request.headers.set('x-baci-shopping-state', String(token));
+      await POST(request);
+      expect(worker).toHaveBeenCalledOnce();
+      const sent = JSON.stringify(vi.mocked(generateText).mock.calls);
+      expect(sent).toContain('recommend');
+      expect(sent).toContain('performance');
+      expect(sent).not.toContain(original.content);
+      expect(sent).not.toContain('₦400,000');
     } finally {
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();

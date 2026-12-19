@@ -174,9 +174,71 @@ async function respondToTurn(req: Request) {
       );
     }
 
+    // Both a direct question and a verified correction use the same
+    // provider projection. A receipt never restores the raw transcript.
+    const recover = async (brief: ReturnType<typeof shoppingBrief>) => {
+      const recoveryMessages = [
+        {
+          role: 'user' as const,
+          content: JSON.stringify(advisoryQuestion(brief)),
+        },
+      ];
+      let result: Awaited<ReturnType<typeof runChatProviderChain>> | null =
+        null;
+      try {
+        result = await runChatProviderChain({
+          messages: recoveryMessages,
+          limit: brief.budget,
+          models: brief.models,
+          selection: Object.values(brief.options).some(
+            (values) => values.length
+          )
+            ? brief.options
+            : undefined,
+          abortSignal: req.signal,
+          agenticCheckoutEnabled: false,
+          cartCardsEnabled: false,
+          currency: getCurrencyConfig(undefined, tenant.currencyCode),
+          merchantName: tenant.businessName,
+          sessionId,
+          timeoutMs: remainingRouteMs(),
+        });
+      } catch (error) {
+        if (isChatAbortError(error, req.signal)) {
+          throw error;
+        }
+
+        console.error(
+          '[Agentic Chat] Cloud provider fallback failed; returning static response:',
+          getSafeChatBackendErrorMessage(error)
+        );
+      }
+
+      if (!result?.text.trim()) {
+        return withChatTenantHeader(
+          await negotiateChatAgentUiResponse(
+            req,
+            createStaticChatFallbackResponse(tenant.chatFallbackCopy)
+          ),
+          tenant.merchantSlug
+        );
+      }
+
+      return withChatTenantHeader(
+        await negotiateChatAgentUiResponse(
+          req,
+          new Response(result.text, {
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          }),
+          result.events
+        ),
+        tenant.merchantSlug
+      );
+    };
     const lookup = pendingMerchantLookup(tenant);
     const resumed = await lookup.resume(req, sanitizedMessages);
-    if (resumed) return resumed;
+    if (resumed)
+      return 'decision' in resumed ? await recover(resumed.decision) : resumed;
     const terminal = turnReceipt(tenant.merchantId, 'service');
     const previous = sanitizedMessages.at(-2);
     const current = sanitizedMessages.at(-1);
@@ -235,12 +297,6 @@ async function respondToTurn(req: Request) {
       tenant.currencyCode,
       advice
     );
-    const recoveryMessages = [
-      {
-        role: 'user' as const,
-        content: JSON.stringify(advisoryQuestion(brief)),
-      },
-    ];
     const shouldTryLlm =
       !privateOnly && (chatProvider === 'auto' || chatProvider === 'llm');
     const shouldTryOllama =
@@ -380,37 +436,6 @@ async function respondToTurn(req: Request) {
         tenant.merchantSlug
       );
     }
-    // Only admitted shopping turns can open a spending question. Support
-    // and outages take precedence over every piece of catalogue evidence.
-    if (brief.requiresBudgetClarification) {
-      const prompt = budgetClarification(tenant.currencyCode);
-      const pending =
-        boundary === 'conversation' &&
-        latest?.role === 'user' &&
-        (brief.models.length === 1 ||
-          brief.action === 'price' ||
-          brief.action === 'stock' ||
-          !!lookupSubject)
-          ? await lookup.issue(
-              latest.content,
-              prompt,
-              previous?.role === 'assistant' ? previous.content : undefined
-            )
-          : undefined;
-      return withChatTenantHeader(
-        await negotiateChatAgentUiResponse(
-          req,
-          new Response(prompt, {
-            headers: {
-              ...(pending ? { 'x-baci-shopping-state': pending } : {}),
-              'Content-Type': 'text/plain; charset=utf-8',
-              'Cache-Control': 'no-store',
-            },
-          })
-        ),
-        tenant.merchantSlug
-      );
-    }
     // This connector can only guarantee a single, positive option set.
     // Avoid presenting cards that silently drop a bound or mix two SKUs.
     if (
@@ -436,6 +461,48 @@ async function respondToTurn(req: Request) {
         tenant.merchantSlug
       );
     }
+    // Only admitted shopping turns can open a spending question. Support
+    // and outages take precedence over every piece of catalogue evidence.
+    if (brief.requiresBudgetClarification) {
+      const prompt = budgetClarification(tenant.currencyCode);
+      const objective =
+        advice && (advice.action === 'recommend' || advice.action === 'compare')
+          ? advice
+          : undefined;
+      const pending =
+        boundary === 'conversation' &&
+        latest?.role === 'user' &&
+        (objective ||
+          brief.models.length === 1 ||
+          brief.action === 'price' ||
+          brief.action === 'stock' ||
+          !!lookupSubject)
+          ? await lookup.issue(
+              latest.content,
+              prompt,
+              previous?.role === 'assistant' ? previous.content : undefined,
+              objective
+            )
+          : undefined;
+      return withChatTenantHeader(
+        await negotiateChatAgentUiResponse(
+          req,
+          new Response(
+            pending
+              ? prompt
+              : `Please send your product question and spending limit together in ${tenant.currencyCode} so I can check them.`,
+            {
+              headers: {
+                ...(pending ? { 'x-baci-shopping-state': pending } : {}),
+                'Content-Type': 'text/plain; charset=utf-8',
+                'Cache-Control': 'no-store',
+              },
+            }
+          )
+        ),
+        tenant.merchantSlug
+      );
+    }
     if (
       latest?.role === 'user' &&
       !brief.models.length &&
@@ -451,54 +518,7 @@ async function respondToTurn(req: Request) {
           : undefined
       );
     }
-    let result: Awaited<ReturnType<typeof runChatProviderChain>> | null = null;
-    try {
-      result = await runChatProviderChain({
-        messages: recoveryMessages,
-        limit: brief.budget,
-        models: brief.models,
-        selection: Object.values(brief.options).some((values) => values.length)
-          ? brief.options
-          : undefined,
-        abortSignal: req.signal,
-        agenticCheckoutEnabled: false,
-        cartCardsEnabled: false,
-        currency: getCurrencyConfig(undefined, tenant.currencyCode),
-        merchantName: tenant.businessName,
-        sessionId,
-        timeoutMs: remainingRouteMs(),
-      });
-    } catch (error) {
-      if (isChatAbortError(error, req.signal)) {
-        throw error;
-      }
-
-      console.error(
-        '[Agentic Chat] Cloud provider fallback failed; returning static response:',
-        getSafeChatBackendErrorMessage(error)
-      );
-    }
-
-    if (!result?.text.trim()) {
-      return withChatTenantHeader(
-        await negotiateChatAgentUiResponse(
-          req,
-          createStaticChatFallbackResponse(tenant.chatFallbackCopy)
-        ),
-        tenant.merchantSlug
-      );
-    }
-
-    return withChatTenantHeader(
-      await negotiateChatAgentUiResponse(
-        req,
-        new Response(result.text, {
-          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-        }),
-        result.events
-      ),
-      tenant.merchantSlug
-    );
+    return await recover(brief);
   } catch (error) {
     if (isChatAbortError(error, req.signal)) {
       return createClientClosedRequestResponse();

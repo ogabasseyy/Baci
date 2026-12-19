@@ -8,6 +8,7 @@ import {
   type ShoppingState,
   shoppingStateSchema,
 } from '@/schemas/ekaette-shopping-state';
+import { type Advice, advice } from './shopping-advice';
 
 const pendingReceipts = new WeakSet<ShoppingState>();
 export function hasPendingReceipt(state?: ShoppingState) {
@@ -101,6 +102,7 @@ export function turnReceipt(merchantId: string, purpose: 'service' | 'lookup') {
         .strictObject({
           completed: z.literal(receipt(notice)),
           productId: z.guid().optional(),
+          objective: advice.optional(),
         })
         .safeParse(data).data;
     } catch {
@@ -108,7 +110,7 @@ export function turnReceipt(merchantId: string, purpose: 'service' | 'lookup') {
     }
   }
   return {
-    async issue(notice: string, productId?: string) {
+    async issue(notice: string, productId?: string, objective?: Advice) {
       try {
         const redis = getRedis();
         if (!redis) return;
@@ -116,7 +118,11 @@ export function turnReceipt(merchantId: string, purpose: 'service' | 'lookup') {
         const saved = await withTimeout(
           redis.set(
             key(token),
-            { completed: receipt(notice), ...(productId ? { productId } : {}) },
+            {
+              completed: receipt(notice),
+              ...(productId ? { productId } : {}),
+              ...(objective ? { objective } : {}),
+            },
             { nx: true, ex: 1800 }
           ),
           450,

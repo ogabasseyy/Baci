@@ -114,7 +114,7 @@ async function respondToTurn(input: {
       input.history.findLast((turn) => turn.role === 'assistant')
         ?.checkoutNameRequested === true;
     const prepared = await prepareChatwootQuestion(
-      input,
+      { ...input, currencyCode: tenant.currencyCode },
       checkoutEnabled,
       openAIProvider,
       budget.generationTime()
@@ -131,7 +131,8 @@ async function respondToTurn(input: {
     let support = false;
     if (!formReply) {
       const phone = await tryChatwootPhoneShopping({
-        channelAllowsInterpretation,
+        channelAllowsInterpretation:
+          !prepared.receiptOnly && channelAllowsInterpretation,
         conversationId: input.conversationId,
         tenant,
         history,
@@ -149,7 +150,8 @@ async function respondToTurn(input: {
           : phone;
       }
     }
-    if (!openAIProvider) return { ok: false, reason: 'unavailable' };
+    if (prepared.receiptOnly || !openAIProvider)
+      return { ok: false, reason: 'unavailable' };
     // A failed or stalled search throws: an outage must never reach the model
     // as "no matching products", so the caller hands over instead.
     const [search, currency] = await budget.lookup(

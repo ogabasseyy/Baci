@@ -1,5 +1,6 @@
 import type { getOgabasseyPreferredProviders } from '@/app/api/chat/ogabassey-model-providers';
 import { pendingContact } from './pending-contact';
+import { spendingAnswer } from './read-shopping-amounts';
 import 'server-only';
 import type { ChatAutoReplyResult } from '@/ai/chat-auto-reply';
 import type { ChatAutoReplyTurn } from '@/ai/chat-auto-reply-prompt';
@@ -7,7 +8,11 @@ import { classifyOgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-cha
 import { orchestrateEkaetteTurn } from '@/lib/ekaette-shopping/orchestrate-ekaette-turn';
 
 export async function prepareChatwootQuestion(
-  input: { question: string; history: readonly ChatAutoReplyTurn[] },
+  input: {
+    currencyCode?: string;
+    question: string;
+    history: readonly ChatAutoReplyTurn[];
+  },
   checkoutEnabled: boolean,
   openAIProvider:
     | ReturnType<typeof getOgabasseyPreferredProviders>[number]
@@ -15,7 +20,11 @@ export async function prepareChatwootQuestion(
   overallTimeoutMs: number
 ): Promise<
   | ChatAutoReplyResult
-  | { shoppingQuestion: string; history: readonly ChatAutoReplyTurn[] }
+  | {
+      receiptOnly?: true;
+      shoppingQuestion: string;
+      history: readonly ChatAutoReplyTurn[];
+    }
 > {
   const lastAssistantTurn = input.history.at(-1);
   const awaitingCheckoutName =
@@ -48,12 +57,30 @@ export async function prepareChatwootQuestion(
     .trim();
   if (
     !shoppingQuestion ||
-    classifyOgabasseyChatTurn({ role: 'user', content: shoppingQuestion })
-      .currentPersonal ||
     (!awaitingCheckoutName && pendingContact(input.history))
   )
     return { ok: false, reason: 'unavailable' };
-
+  if (
+    classifyOgabasseyChatTurn({ role: 'user', content: shoppingQuestion })
+      .currentPersonal
+  ) {
+    // A seven-digit amount and a personal identifier can look identical.
+    // Only the local orchestrator can verify the prompt and consume it.
+    if (
+      !awaitingCheckoutName &&
+      lastAssistantTurn?.role === 'assistant' &&
+      lastAssistantTurn.shoppingState?.checkpoint &&
+      input.currencyCode &&
+      spendingAnswer(input.question, input.currencyCode)
+    ) {
+      return {
+        receiptOnly: true,
+        shoppingQuestion: input.question,
+        history: input.history,
+      };
+    }
+    return { ok: false, reason: 'unavailable' };
+  }
   return {
     shoppingQuestion,
     history: awaitingCheckoutName

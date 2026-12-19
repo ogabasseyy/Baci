@@ -23,6 +23,7 @@ describe('StorefrontSemanticFooterFallback', () => {
     const footer = screen.getByRole('contentinfo', {
       name: 'Semantic storefront footer',
     });
+    expect(footer).not.toHaveAttribute('data-ogabassey-stamp');
     expect(footer.className).toContain('min-h-[900px]');
     expect(
       screen.queryByRole('navigation', { name: 'Shop Categories' })
@@ -51,6 +52,7 @@ describe('StorefrontSemanticFooterFallback', () => {
     const footer = screen.getByRole('contentinfo', {
       name: 'Semantic storefront footer',
     });
+    expect(footer).toHaveAttribute('data-ogabassey-stamp');
     expect(footer.className).toContain('min-h-[968px]');
     expect(
       screen.getByRole('navigation', { name: 'Shop Categories' })

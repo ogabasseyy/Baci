@@ -73,3 +73,18 @@
   --store-holiday-savings-panel-background: oklch(26.2% 0.051 172.552);
   --store-holiday-savings-panel-accent: oklch(95% 0.052 163.051);
 }
+
+/* One palette for globals.css and the route-scoped storefront shell. */
+footer[data-ogabassey-stamp] {
+  --footer-espresso: light-dark(#1a110f, #140d0b);
+  --footer-paper: #fffbf3;
+  --footer-gold: #f7c948;
+  --ink-stamp: #1f1210;
+  --stamp-rule: #fffbf338;
+  --stamp-red: #d62027;
+  --stamp-mint: light-dark(#ecfdf5, #103729);
+  --stamp-sheet: light-dark(var(--footer-paper), #321e18);
+  --stamp-text: light-dark(var(--ink-stamp), var(--footer-paper));
+  --stamp-green: #045736;
+  --stamp-muted: #dfd1c6;
+}

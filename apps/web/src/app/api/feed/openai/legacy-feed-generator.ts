@@ -25,6 +25,7 @@ import type {
   ProductCondition,
 } from './feed-types';
 import { resolveLegacyFeedImages } from './legacy-feed-images';
+import { variantStorageDescription } from './variant-storage-description';
 
 const { normalizeParentProductIdentifiers, resolveVariantProductIdentifiers } =
   productManufacturerIdentifiers;
@@ -121,7 +122,11 @@ function buildVariantFeedItem({
     gtin: identifiers.gtin,
     mpn: identifiers.mpn,
     title: buildVariantTitle(product, variant),
-    description: buildPlainDescription(product),
+    description: variantStorageDescription(
+      buildPlainDescription(product),
+      product,
+      variant
+    ),
     link: buildAgentProductUrl({ baseUrl, product }),
     condition: resolveOpenAIFeedCondition(variant.condition, product.condition),
     product_type: product.category || product.google_product_category,

@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-19T01:49:27Z",
-  "source_revision": "f6055af16b669063be51959b375ebe4788b2ade3",
-  "evidence_digest": "09beffb116dbde42ef68fee0617377faf052eab4844f3ddac8e44d759ca011f2",
-  "claims_digest": "2721ee729cc7560d18a9d729106982fce61c948cbe62c764e0c8d740784acc54",
-  "review_scope": "Local checks cover owner draft capabilities, guarded edits, private previews, Antigravity OAuth/MCP, Muse authorization, token lifetimes, account switching and ChatGPT grant isolation. Hosted cart verification pending. Business Hub search eligibility includes Ogabassey in Nigeria with NGN pricing. Saved preview links keep search disabled. Other Nigerian merchants remain preview-only. Import success and product visibility are unverified. Jumia: order sync, store-scoped shop selection in Channels and Products, exact-shop Gaming staging (2 MiB confirmation limit), legacy catalog route retirement, saved submission history and recovery. Private builder: separate Muse PKCE client and signed onboarding. Live Muse validation and listing approval remain unverified. Legacy Jumia feed status is observational; provider history refresh, protected reconciliation and manual price dispatch remain disabled. No production activation or provider acceptance verified.",
+  "reviewed_at": "2026-12-19T02:59:49Z",
+  "source_revision": "6eda424dce28faccb9158b5199d4e23c7fcc3be4",
+  "evidence_digest": "981b87d48ed556d7830aa1d9cbc24ee616d14b4f6e55fc72525fe40bcf9f2a1d",
+  "claims_digest": "a2b4e98a06edc76781f3c18f1d24deaf329c0d8b154e1dd232f8cd08915a855c",
+  "review_scope": "Reviewed structured Business Hub specs. Local checks cover owner draft capabilities, guarded edits, private previews, Antigravity OAuth/MCP, Muse authorization, token lifetimes, account switching and ChatGPT grant isolation. Hosted cart verification pending. Business Hub includes Ogabassey NGN search. Saved preview links keep search disabled. Other Nigerian merchants remain preview-only. Import success and product visibility are unverified. Jumia: order sync, store-scoped shop selection in Channels and Products, exact-shop Gaming staging (2 MiB confirmation limit), legacy catalog route retirement, saved submission history and recovery. Private builder: separate Muse PKCE client and signed onboarding. Live Muse validation and listing approval remain unverified. Legacy Jumia feed status is observational; provider history refresh, protected reconciliation and manual price dispatch remain disabled. No production activation or provider acceptance verified.",
   "capabilities": [
     {
       "id": "payments",

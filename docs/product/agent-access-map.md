@@ -1,6 +1,9 @@
 # Baci capabilities and agent access
 
 Reviewed 19 December 2026 against source revision
+`6eda424dce28faccb9158b5199d4e23c7fcc3be4`. Reviewed structured Business Hub specs.
+
+Previously reviewed 19 December 2026 against source revision
 `f6055af16b669063be51959b375ebe4788b2ade3`. Owner-scoped private draft reads expose
 declared SDK capabilities and packages. Guarded edits can explicitly add
 supported capabilities for the requested feature. Existing merchant and

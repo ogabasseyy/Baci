@@ -1,16 +1,14 @@
 import { toGoogleListingCondition } from '@baci/shared/lib';
 import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { collectOfferClaimedImageUrls } from '@/lib/collect-offer-claimed-image-urls';
-import {
-  canonicalFeedAttributes,
-  resolveFeedFinish,
-} from '@/lib/feed-variant-attributes';
+import { canonicalFeedAttributes } from '@/lib/feed-variant-attributes';
 import {
   type FeedImageManifestEntry,
   resolveGmcAdditionalImages,
   resolveGmcPrimaryImage,
 } from '@/lib/gmc-feed-images';
 import { isOfferClaimedImage } from '@/lib/is-offer-claimed-image';
+import { resolveFeedFinish } from '@/lib/resolve-feed-finish';
 import { productManufacturerIdentifiers } from '@/lib/variant-product-identifiers';
 import { escapeXml } from '@/lib/xml-utils';
 import { buildFeedDescription } from './build-feed-description';

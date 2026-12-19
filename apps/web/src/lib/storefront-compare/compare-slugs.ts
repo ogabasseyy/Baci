@@ -1,27 +1,10 @@
+import {
+  COMPARE_DELIMITER,
+  COMPARE_ESCAPE_PREFIX,
+} from '@/config/compare-slug';
 import { generateSlug } from '../seo-utils';
 import type { ParsedCompareSlug } from './compare-types';
-
-const COMPARE_DELIMITER = '-vs-';
-const COMPARE_ESCAPE_PREFIX = '~';
-
-function shouldEscapeCompareKey(key: string) {
-  return (
-    key.includes(COMPARE_DELIMITER) || key.startsWith(COMPARE_ESCAPE_PREFIX)
-  );
-}
-
-function encodeCompareKey(key: string) {
-  if (!shouldEscapeCompareKey(key)) {
-    return key;
-  }
-
-  const bytes = new TextEncoder().encode(key);
-  const encodedBytes = Array.from(bytes, (byte) =>
-    byte.toString(16).padStart(2, '0')
-  ).join('');
-
-  return `${COMPARE_ESCAPE_PREFIX}${encodedBytes}`;
-}
+import { encodeCompareKey } from './encode-compare-key';
 
 function decodeCompareKey(key: string) {
   if (!key.startsWith(COMPARE_ESCAPE_PREFIX)) {
@@ -44,7 +27,7 @@ function decodeCompareKey(key: string) {
 
   try {
     const decoded = new TextDecoder().decode(bytes);
-    return shouldEscapeCompareKey(decoded) ? decoded : null;
+    return encodeCompareKey(decoded) !== decoded ? decoded : null;
   } catch {
     return null;
   }
@@ -87,26 +70,4 @@ export function parseCompareSlug(slug: string): ParsedCompareSlug | null {
     rightKey,
     canonicalSlug: buildCanonicalCompareSlug(leftKey, rightKey),
   };
-}
-
-// The manifest already stores canonical pairs. Encode just the two anchor
-// keys instead of decoding and re-sorting the entire category on every fill.
-export function selectRelatedCompareRoutes(
-  routes: readonly string[],
-  left: string,
-  right: string
-) {
-  const a = encodeCompareKey(left);
-  const b = encodeCompareKey(right);
-  const prefixA = a + COMPARE_DELIMITER;
-  const prefixB = b + COMPARE_DELIMITER;
-  const suffixA = COMPARE_DELIMITER + a;
-  const suffixB = COMPARE_DELIMITER + b;
-  return routes.filter(
-    (slug) =>
-      slug.startsWith(prefixA) ||
-      slug.startsWith(prefixB) ||
-      slug.endsWith(suffixA) ||
-      slug.endsWith(suffixB)
-  );
 }

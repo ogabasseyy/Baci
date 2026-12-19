@@ -1,34 +1,10 @@
 import { normalizeCanonicalProductCondition } from '@baci/shared/lib/product-condition';
+import { FEED_AXES } from '@/config/feed-variant-attributes';
 import { STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM } from '@/config/storefront-metadata-cache-bots';
-import {
-  canonicalFeedAttributes,
-  resolveFeedFinish,
-} from '@/lib/feed-variant-attributes';
+import { canonicalFeedAttributes } from '@/lib/feed-variant-attributes';
 import type { ProductVariant } from '@/lib/products';
+import { resolveFeedFinish } from '@/lib/resolve-feed-finish';
 import type { CategoryProductRouteSearchParams } from './critical-variant-selection';
-
-const FEED_AXES = new Set([
-  'storage',
-  'color',
-  'color_hex',
-  'ram',
-  'sim_type',
-  'processor',
-  'platform',
-  'connectivity',
-  'screen_size',
-  'graphics',
-  'display_type',
-  'pn',
-  'size',
-  'os',
-  'display',
-  'model',
-  'gpu',
-  'warranty',
-  'case_size',
-  'resolution',
-]);
 
 // Only narrow the resolver's input when every supplied axis describes the
 // named SKU. Offers, repeated parameters and conflicting attributes must

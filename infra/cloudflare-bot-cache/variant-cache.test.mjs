@@ -45,6 +45,7 @@ function fixture(t, productUrl = base) {
         'variant-cache.mjs',
         'variant-document.mjs',
         'variant-selection-key.mjs',
+        'constants/feed-selection-policy.mjs',
       ].map((f) => ({ type: 'ESModule', path: root + f })),
     ],
     async outboundService(request) {

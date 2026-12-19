@@ -52,13 +52,14 @@ import {
   logCompareRouteMiss,
   logNonCuratedCompareFallback,
 } from './compare-route-logging';
-import { parseCompareSlug, selectRelatedCompareRoutes } from './compare-slugs';
+import { parseCompareSlug } from './compare-slugs';
 import {
   type CompareCategoryInventoryProduct,
   getCachedCompareCategoryInventory,
 } from './get-cached-compare-category-inventory';
 import { getCompareRouteApproval } from './get-compare-route-approval';
 import { prevalidateCompareRequest } from './prevalidate-compare-request';
+import { selectRelatedCompareRoutes } from './select-related-compare-routes';
 
 interface CompareBreadcrumbItem {
   name: string;

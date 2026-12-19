@@ -10,11 +10,7 @@ const keyFor = (query) =>
 
 test('keeps the original key for a bare SKU and isolates each exact feed query', () => {
   assert.deepEqual(keyFor(exact), { id, key: id });
-  for (const query of [
-    feed,
-    `${feed}&storage=512GB`,
-    `${exact}&color=Rose+Gold&condition=used`,
-  ]) {
+  for (const query of [feed, `${feed}&storage=512GB`]) {
     assert.deepEqual(keyFor(query), {
       id,
       key: `feed-${encodeURIComponent(query)}`,
@@ -25,6 +21,9 @@ test('keeps the original key for a bare SKU and isolates each exact feed query',
 test('rejects incomplete, repeated, noncanonical and non-feed selections', () => {
   for (const query of [
     '?variantId=bad',
+    `${exact}&color=Rose+Gold&condition=used`,
+    `${exact}&condition=used&storage=512GB&color=Blue`,
+    `${feed}&storage=+512GB`,
     `${exact}&condition=used`,
     `${exact}&color=Blue`,
     feed.replace('used', 'unknown'),
@@ -57,9 +56,10 @@ test('bounds individual values, parameter count and total query length', () => {
     'platform',
     'sim_type',
   ];
+  axes.sort();
   const full = feed + axes.map((axis) => `&${axis}=x`).join('');
   assert.ok(keyFor(full));
-  assert.equal(keyFor(`${full}&connectivity=x`), null);
+  assert.equal(keyFor(`${full}&warranty=x`), null);
   assert.equal(
     keyFor(feed + axes.map((axis) => `&${axis}=${'x'.repeat(70)}`).join('')),
     null

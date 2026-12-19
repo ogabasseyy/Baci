@@ -48,3 +48,10 @@ describe('verifyGatewayPayment', () => {
     });
   });
 });
+it('does not verify a reserved Kora payment using the platform account', async () => {
+  const { verifyPayment } = await import('@/lib/korapay');
+  await expect(
+    verifyGatewayPayment('korapay', 'BAC-OGK-ABCDEFGHIJKL-0bafe22156d2698c')
+  ).resolves.toMatchObject({ success: false });
+  expect(verifyPayment).not.toHaveBeenCalled();
+});

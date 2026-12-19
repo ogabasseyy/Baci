@@ -1,4 +1,8 @@
 import { verifyPayment as verifyKorapayPayment } from '@/lib/korapay';
+import {
+  type DirectKoraOrder,
+  ogabasseyKora,
+} from '@/lib/payments/ogabassey-kora';
 import { readPaystackCheckoutCustomerFeeMinor } from '@/lib/payments/paystack-checkout-customer-fee';
 import type { GatewayVerificationResult } from '@/lib/payments/types';
 import { verifyTransaction as verifyPaystackPayment } from '@/lib/paystack';
@@ -32,7 +36,8 @@ export function getVerifiedAmount(
 
 export async function verifyGatewayPayment(
   gateway: string,
-  reference: string
+  reference: string,
+  order?: DirectKoraOrder
 ): Promise<GatewayVerificationResult> {
   if (gateway === 'paystack') {
     const result = await verifyPaystackPayment(reference);
@@ -48,7 +53,9 @@ export async function verifyGatewayPayment(
   }
 
   if (gateway === 'korapay') {
-    const result = await verifyKorapayPayment(reference);
+    const result = ogabasseyKora.reserved(reference)
+      ? await ogabasseyKora.verify(reference, order)
+      : await verifyKorapayPayment(reference);
     if (!result.success) {
       return result;
     }

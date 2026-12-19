@@ -141,9 +141,11 @@ vi.mock('@/lib/logger', () => ({
 }));
 
 // Supabase mocks
-const MERCHANT_ID = '6b5cb8a4-5575-456c-b936-8cdfae30db74';
+const MERCHANT_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const DIRECT_ID = '6b5cb8a4-5575-456c-b936-8cdfae30db74';
 const ORDER_ID = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
 
+let retainedShippingKobo: number | null = 0;
 let rpcResult: { data: unknown; error: unknown };
 let amendmentCheckoutClaimResult: { data: unknown; error: unknown };
 let rpcTransactionResult: { data: unknown; error: unknown };
@@ -173,7 +175,7 @@ function createMockSupabase() {
           error: null,
         });
       if (name === 'get_order_paystack_split_retained_shipping_kobo')
-        return Promise.resolve({ data: 0, error: null });
+        return Promise.resolve({ data: retainedShippingKobo, error: null });
       if (name === 'claim_checkout_for_paid_order_amendment') {
         onAmendmentClaim?.();
         return Promise.resolve(amendmentCheckoutClaimResult);
@@ -335,6 +337,7 @@ function makeRequest(
 }
 
 function setupDefaults() {
+  retainedShippingKobo = 0;
   rpcResult = {
     data: [
       {
@@ -659,10 +662,19 @@ describe('POST /api/payments/initialize', () => {
       routeMocks.getRedvaultPaymentAvailability.mockReturnValue({
         available: true,
       });
+      merchantResult = {
+        data: {
+          id: DIRECT_ID,
+          slug: 'ogabassey',
+          business_name: 'Ogabassey',
+          paystack_subaccount_code: 'ACCT_TESTMOCK1234567',
+        },
+        error: null,
+      };
       rpcResult = {
         data: [
           {
-            merchant_id: MERCHANT_ID,
+            merchant_id: DIRECT_ID,
             payment_method: 'uba_redvault',
             total: 5000,
             tracking_token: 'track-token-123',
@@ -741,6 +753,7 @@ describe('POST /api/payments/initialize', () => {
       });
       const request = makeRequest({
         ...validBody,
+        merchant_id: DIRECT_ID,
         amount: 1,
         payment_method: 'uba_redvault',
         tracking_token: 'track-token-123',
@@ -750,6 +763,7 @@ describe('POST /api/payments/initialize', () => {
       const second = await POST(
         makeRequest({
           ...validBody,
+          merchant_id: DIRECT_ID,
           payment_method: 'uba_redvault',
           tracking_token: 'track-token-123',
         })
@@ -776,7 +790,7 @@ describe('POST /api/payments/initialize', () => {
               banks: ['033'],
               card_brands: ['verve', 'visa', 'mastercard'],
             },
-            merchant_id: MERCHANT_ID,
+            merchant_id: DIRECT_ID,
             order_id: ORDER_ID,
           }),
           reference: 'RV-attempt-1',
@@ -791,10 +805,19 @@ describe('POST /api/payments/initialize', () => {
       routeMocks.getRedvaultPaymentAvailability.mockReturnValue({
         available: true,
       });
+      merchantResult = {
+        data: {
+          id: DIRECT_ID,
+          slug: 'ogabassey',
+          business_name: 'Ogabassey',
+          paystack_subaccount_code: 'ACCT_TESTMOCK1234567',
+        },
+        error: null,
+      };
       rpcResult = {
         data: [
           {
-            merchant_id: MERCHANT_ID,
+            merchant_id: DIRECT_ID,
             payment_method: 'uba_redvault',
             total: 5000,
             tracking_token: 'track-token-123',
@@ -879,6 +902,7 @@ describe('POST /api/payments/initialize', () => {
       const res = await POST(
         makeRequest({
           ...validBody,
+          merchant_id: DIRECT_ID,
           payment_method: 'uba_redvault',
           tracking_token: 'track-token-123',
         })
@@ -1172,6 +1196,113 @@ describe('POST /api/payments/initialize', () => {
       expect(mockInitializeKorapay).not.toHaveBeenCalled();
     });
 
+    function enableDirectKora() {
+      enableKorapayForTest();
+      rpcResult = {
+        data: [
+          {
+            merchant_id: DIRECT_ID,
+            total: 5000,
+            tracking_token: 'track-token-123',
+          },
+        ],
+        error: null,
+      };
+      merchantResult = {
+        data: { id: DIRECT_ID, slug: 'ogabassey', business_name: 'Ogabassey' },
+        error: null,
+      };
+    }
+    it('does not use the shared gateway for Ogabassey during credential removal', async () => {
+      enableDirectKora();
+      vi.stubEnv('OGABASSEY_KORAPAY_SECRET_KEY', undefined);
+      vi.stubEnv('OGABASSEY_KORAPAY_DIRECT_NO_PLATFORM_FEE', undefined);
+      try {
+        const res = await POST(
+          makeRequest({
+            ...validBody,
+            merchant_id: DIRECT_ID,
+            gateway: 'korapay',
+          })
+        );
+        expect(res.status).toBe(409);
+        expect(mockInitializeKorapay).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+    it('initializes a direct Ogabassey order, using the order amount and no wallet fee', async () => {
+      enableDirectKora();
+      vi.stubEnv('OGABASSEY_KORAPAY_DIRECT_NO_PLATFORM_FEE', 'true');
+      vi.stubEnv('OGABASSEY_KORAPAY_SECRET_KEY', 'dedicated');
+      const fetch = vi.fn(async (_url: string, init: RequestInit) =>
+        Response.json({
+          status: true,
+          data: {
+            reference: JSON.parse(String(init.body)).reference,
+            checkout_url: 'https://checkout.korapay.com/order/pay',
+          },
+        })
+      );
+      vi.stubGlobal('fetch', fetch);
+      try {
+        const res = await POST(
+          makeRequest({
+            ...validBody,
+            merchant_id: DIRECT_ID,
+            amount: 1,
+            gateway: 'korapay',
+          })
+        );
+        const json = await res.json();
+        expect(res.status).toBe(200);
+        expect(json.reference).toMatch(/^BAC-OGK-/);
+        expect(mockInitializeKorapay).not.toHaveBeenCalled();
+        expect(JSON.parse(String(fetch.mock.calls[0][1].body))).toMatchObject({
+          amount: 5000,
+          merchant_bears_cost: true,
+          redirect_url: `http://localhost:3000/ogabassey/checkout/success?reference=${json.reference}`,
+          reference: json.reference,
+          currency: 'NGN',
+        });
+        expect(
+          rpcCalls.find((c) => c.name === 'create_payment_transaction')?.args
+        ).toMatchObject({
+          p_reference: json.reference,
+          p_platform_fee: 0,
+          p_merchant_amount: 5000,
+        });
+      } finally {
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+      }
+    });
+    it('refuses a direct order with outstanding delivery retention', async () => {
+      enableDirectKora();
+      vi.stubEnv('OGABASSEY_KORAPAY_DIRECT_NO_PLATFORM_FEE', 'true');
+      vi.stubEnv('OGABASSEY_KORAPAY_SECRET_KEY', 'dedicated');
+      retainedShippingKobo = 150000;
+      const fetch = vi.fn();
+      vi.stubGlobal('fetch', fetch);
+      try {
+        expect(
+          (
+            await POST(
+              makeRequest({
+                ...validBody,
+                merchant_id: DIRECT_ID,
+                gateway: 'korapay',
+              })
+            )
+          ).status
+        ).toBe(409);
+        expect(fetch).not.toHaveBeenCalled();
+        expect(mockInitializeKorapay).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+      }
+    });
     it('returns success with checkout_url for korapay', async () => {
       enableKorapayForTest();
       mockInitializeKorapay.mockResolvedValue({
@@ -1184,6 +1315,15 @@ describe('POST /api/payments/initialize', () => {
       expect(json.success).toBe(true);
       expect(json.gateway).toBe('korapay');
       expect(json.checkout_url).toBe('https://korapay.com/checkout/abc');
+      expect(mockInitializeKorapay).toHaveBeenCalledWith(
+        expect.objectContaining({
+          merchant_bears_cost: true,
+          metadata: expect.objectContaining({
+            'merchant-id': MERCHANT_ID,
+            'order-id': ORDER_ID,
+          }),
+        })
+      );
     });
 
     it('falls back to checkout_url when korapay omits authorization_url', async () => {

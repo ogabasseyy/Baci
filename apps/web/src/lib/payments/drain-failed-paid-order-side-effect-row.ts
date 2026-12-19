@@ -122,6 +122,8 @@ export async function drainFailedPaidOrderSideEffectRow({
       orderId,
       supabase,
       txn: {
+        merchant_id: txn.merchant_id,
+        amount: txn.amount,
         created_at: txn.created_at,
         gateway_reference: txn.gateway_reference,
         gateway_response: txn.gateway_response,

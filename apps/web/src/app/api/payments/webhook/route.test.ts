@@ -385,7 +385,10 @@ function createMockRequest(
 // Helper to setup service client for successful transaction processing
 function setupSuccessfulTransactionMocks(
   transactionData: Record<string, unknown> = {},
-  options: { updatedTransaction?: Record<string, unknown> | null } = {}
+  options: {
+    updatedTransaction?: Record<string, unknown> | null;
+    paidOrder?: boolean;
+  } = {}
 ) {
   const defaultTransaction = {
     id: 'txn-123',
@@ -442,6 +445,28 @@ function setupSuccessfulTransactionMocks(
       } as any;
     }
 
+    if (table === 'orders' && options.paidOrder) {
+      return {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+        single: vi.fn().mockResolvedValue({
+          data: {
+            id: defaultTransaction.order_id,
+            merchant_id: defaultTransaction.merchant_id,
+            order_number: 'ORD-TEST-DEFAULT',
+            total: 1000,
+            subtotal: 1000,
+            shipping_fee: 0,
+            currency: 'NGN',
+            payment_status: 'paid',
+            order_items: [],
+            shipping_address: {},
+          },
+          error: null,
+        }),
+      } as never;
+    }
     // Default chain for other tables
     return {
       select: vi.fn().mockReturnThis(),
@@ -989,6 +1014,143 @@ describe('POST /api/payments/webhook', () => {
       }
     });
 
+    it('binds a direct Kora signature to the signed reference and stored order merchant', async () => {
+      vi.stubEnv('OGABASSEY_KORAPAY_SECRET_KEY', 'dedicated');
+      const data = {
+        reference: 'BAC-OGK-ABCDEFGHIJKL-0bafe22156d2698c',
+        status: 'success',
+        amount: 1000,
+        currency: 'NGN',
+      };
+      const body = { event: 'charge.success', data };
+      const fetch = vi.fn();
+      vi.stubGlobal('fetch', fetch);
+      try {
+        setupSuccessfulTransactionMocks({
+          gateway: 'korapay',
+          gateway_reference: data.reference,
+          order_id: 'order-1',
+          transaction_type: 'payment',
+        });
+        const headers = {
+          'x-korapay-signature': createKorapaySignature(data, 'dedicated'),
+        };
+        expect(
+          (
+            await POST(
+              createMockRequest({ ...body, reference: 'REF123' }, headers)
+            )
+          ).status
+        ).toBe(401);
+        expect(
+          (
+            await POST(
+              createMockRequest(body, {
+                'x-korapay-signature': createKorapaySignature(
+                  data,
+                  'test-korapay-secret'
+                ),
+              })
+            )
+          ).status
+        ).toBe(401);
+        expect((await POST(createMockRequest(body, headers))).status).toBe(400);
+        expect(fetch).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllGlobals();
+        vi.unstubAllEnvs();
+      }
+    });
+    it('confirms a signed direct Kora order with provider data before finalization', async () => {
+      const reference = 'BAC-OGK-ABCDEFGHIJKL-0bafe22156d2698c';
+      const data = {
+        reference,
+        status: 'success',
+        amount: 1000,
+        currency: 'NGN',
+        fee: 15,
+      };
+      vi.stubEnv('OGABASSEY_KORAPAY_SECRET_KEY', 'dedicated');
+      const fetch = vi.fn().mockResolvedValue(
+        Response.json({
+          status: true,
+          data: {
+            ...data,
+            amount: '1000.00',
+            amount_paid: '1000.00',
+            fee: '15.00',
+          },
+        })
+      );
+      vi.stubGlobal('fetch', fetch);
+      try {
+        setupSuccessfulTransactionMocks(
+          {
+            gateway: 'korapay',
+            gateway_reference: reference,
+            merchant_id: '6b5cb8a4-5575-456c-b936-8cdfae30db74',
+            order_id: 'order-1',
+            transaction_type: 'payment',
+            platform_fee: 0,
+          },
+          { paidOrder: true }
+        );
+        const res = await POST(
+          createMockRequest(
+            { event: 'charge.success', data },
+            { 'x-korapay-signature': createKorapaySignature(data, 'dedicated') }
+          )
+        );
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(res.status).toBe(200);
+        expect(mockRunPaidOrderSideEffects).toHaveBeenCalledWith(
+          expect.objectContaining({
+            settlementGateway: 'korapay',
+            externalGatewayReference: reference,
+            gatewayResponse: expect.objectContaining({ fee: 15, amount: 1000 }),
+          })
+        );
+      } finally {
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+      }
+    });
+    it('asks for redelivery if direct Kora verification is unavailable', async () => {
+      const reference = 'BAC-OGK-ABCDEFGHIJKL-0bafe22156d2698c';
+      const data = {
+        reference,
+        status: 'success',
+        amount: 1000,
+        currency: 'NGN',
+        fee: 15,
+      };
+      vi.stubEnv('OGABASSEY_KORAPAY_SECRET_KEY', 'dedicated');
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue(new Response(null, { status: 503 }))
+      );
+      try {
+        setupSuccessfulTransactionMocks({
+          gateway: 'korapay',
+          gateway_reference: reference,
+          merchant_id: '6b5cb8a4-5575-456c-b936-8cdfae30db74',
+          order_id: 'order-1',
+          transaction_type: 'payment',
+          platform_fee: 0,
+        });
+        const res = await POST(
+          createMockRequest(
+            { event: 'charge.success', data },
+            { 'x-korapay-signature': createKorapaySignature(data, 'dedicated') }
+          )
+        );
+        expect(res.status).toBe(503);
+        expect(mockRunPaidOrderSideEffects).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+      }
+    });
     it('accepts valid Korapay signature', async () => {
       const body = {
         reference: 'REF123',
@@ -1012,9 +1174,7 @@ describe('POST /api/payments/webhook', () => {
           amount: 1000,
           reference: 'REF123',
           currency: 'NGN',
-          paid_at: '2026-01-01T00:00:00Z',
-          created_at: '2026-01-01T00:00:00Z',
-          customer: { name: 'Test', email: 'test@example.com' },
+          fee: 15,
         },
       });
 
@@ -1053,9 +1213,7 @@ describe('POST /api/payments/webhook', () => {
           amount: 1000,
           reference: 'REF123',
           currency: 'NGN',
-          paid_at: '2026-01-01T00:00:00Z',
-          created_at: '2026-01-01T00:00:00Z',
-          customer: { name: 'Test', email: 'test@example.com' },
+          fee: 15,
         },
       });
 
@@ -1204,9 +1362,7 @@ describe('POST /api/payments/webhook', () => {
           amount: 1000,
           reference: 'REF123',
           currency: 'NGN',
-          paid_at: '2026-01-01T00:00:00Z',
-          created_at: '2026-01-01T00:00:00Z',
-          customer: { name: 'Test', email: 'test@example.com' },
+          fee: 15,
         },
       });
 
@@ -1245,9 +1401,7 @@ describe('POST /api/payments/webhook', () => {
           amount: 19499,
           reference: 'DOM-REGRESSION1',
           currency: 'NGN',
-          paid_at: '2026-01-01T00:00:00Z',
-          created_at: '2026-01-01T00:00:00Z',
-          customer: { name: 'Test', email: 'test@example.com' },
+          fee: 15,
         },
       });
 
@@ -1301,9 +1455,7 @@ describe('POST /api/payments/webhook', () => {
           amount: 19499,
           reference: 'DOM-REGRESSION2',
           currency: 'NGN',
-          paid_at: '2026-01-01T00:00:00Z',
-          created_at: '2026-01-01T00:00:00Z',
-          customer: { name: 'Test', email: 'test@example.com' },
+          fee: 15,
         },
       });
 
@@ -1436,9 +1588,7 @@ describe('POST /api/payments/webhook', () => {
           amount: 19499,
           reference: 'DOM-REGRESSION3',
           currency: 'NGN',
-          paid_at: '2026-01-01T00:00:00Z',
-          created_at: '2026-01-01T00:00:00Z',
-          customer: { name: 'Test', email: 'test@example.com' },
+          fee: 15,
         },
       });
 
@@ -1566,9 +1716,7 @@ describe('POST /api/payments/webhook', () => {
           amount: 19499,
           reference: 'DOM-REGRESSION4',
           currency: 'NGN',
-          paid_at: '2026-01-01T00:00:00Z',
-          created_at: '2026-01-01T00:00:00Z',
-          customer: { name: 'Test', email: 'test@example.com' },
+          fee: 15,
         },
       });
 
@@ -1703,9 +1851,7 @@ describe('POST /api/payments/webhook', () => {
           amount: 19499,
           reference: 'DOM-REGRESSION5',
           currency: 'NGN',
-          paid_at: '2026-01-01T00:00:00Z',
-          created_at: '2026-01-01T00:00:00Z',
-          customer: { name: 'Test', email: 'test@example.com' },
+          fee: 15,
         },
       });
 
@@ -1835,9 +1981,7 @@ describe('POST /api/payments/webhook', () => {
           amount: 19499,
           reference: 'DOM-REGRESSION6',
           currency: 'NGN',
-          paid_at: '2026-01-01T00:00:00Z',
-          created_at: '2026-01-01T00:00:00Z',
-          customer: { name: 'Test', email: 'test@example.com' },
+          fee: 15,
         },
       });
 
@@ -1975,9 +2119,7 @@ describe('POST /api/payments/webhook', () => {
           amount: 19499,
           reference: 'DOM-REGRESSION9',
           currency: 'NGN',
-          paid_at: '2026-01-01T00:00:00Z',
-          created_at: '2026-01-01T00:00:00Z',
-          customer: { name: 'Test', email: 'test@example.com' },
+          fee: 15,
         },
       });
 
@@ -2132,9 +2274,7 @@ describe('POST /api/payments/webhook', () => {
           amount: 19499,
           reference: 'DOM-REGRESSION7',
           currency: 'NGN',
-          paid_at: '2026-01-01T00:00:00Z',
-          created_at: '2026-01-01T00:00:00Z',
-          customer: { name: 'Test', email: 'test@example.com' },
+          fee: 15,
         },
       });
 
@@ -2272,9 +2412,7 @@ describe('POST /api/payments/webhook', () => {
           amount: 19499,
           reference: 'DOM-REGRESSION9',
           currency: 'NGN',
-          paid_at: '2026-01-01T00:00:00Z',
-          created_at: '2026-01-01T00:00:00Z',
-          customer: { name: 'Test', email: 'test@example.com' },
+          fee: 15,
         },
       });
 
@@ -2432,9 +2570,7 @@ describe('POST /api/payments/webhook', () => {
           amount: 19499,
           reference: 'DOM-REGRESSION10',
           currency: 'NGN',
-          paid_at: '2026-01-01T00:00:00Z',
-          created_at: '2026-01-01T00:00:00Z',
-          customer: { name: 'Test', email: 'test@example.com' },
+          fee: 15,
         },
       });
 
@@ -2559,9 +2695,7 @@ describe('POST /api/payments/webhook', () => {
           amount: 19499,
           reference: 'DOM-REGRESSION8',
           currency: 'NGN',
-          paid_at: '2026-01-01T00:00:00Z',
-          created_at: '2026-01-01T00:00:00Z',
-          customer: { name: 'Test', email: 'test@example.com' },
+          fee: 15,
         },
       });
 
@@ -2919,9 +3053,7 @@ describe('POST /api/payments/webhook', () => {
           amount: 1000,
           reference: 'REF123',
           currency: 'NGN',
-          paid_at: '2026-01-01T00:00:00Z',
-          created_at: '2026-01-01T00:00:00Z',
-          customer: { name: 'Test', email: 'test@example.com' },
+          fee: 15,
         },
       });
 
@@ -2956,9 +3088,7 @@ describe('POST /api/payments/webhook', () => {
           amount: 1000,
           reference: 'REF123',
           currency: 'NGN',
-          paid_at: '2026-01-01T00:00:00Z',
-          created_at: '2026-01-01T00:00:00Z',
-          customer: { name: 'Test', email: 'test@example.com' },
+          fee: 15,
         },
       });
 
@@ -3519,9 +3649,7 @@ describe('POST /api/payments/webhook', () => {
           amount: 2000,
           reference: 'REF123',
           currency: 'NGN',
-          paid_at: '2026-01-01T00:00:00Z',
-          created_at: '2026-01-01T00:00:00Z',
-          customer: { name: 'Test', email: 'test@example.com' },
+          fee: 15,
         },
       });
 
@@ -5080,6 +5208,48 @@ describe('POST /api/payments/webhook', () => {
       );
     });
 
+    it.each([
+      1000, 999.99,
+    ])('checks the exact Kora wallet principal before webhook credit, received %s', async (amount) => {
+      const reference = 'WAL-KC-ABCDEFGHIJKL';
+      const body = {
+        event: 'charge.success',
+        data: { reference, status: 'success' },
+      };
+      const request = createMockRequest(body, {
+        'x-korapay-signature': createKorapaySignature(
+          body.data,
+          'test-korapay-secret'
+        ),
+      });
+      const { verifyPayment } = await import('@/lib/korapay');
+      vi.mocked(verifyPayment).mockResolvedValue({
+        success: true,
+        data: {
+          status: 'success',
+          amount,
+          fee: 15,
+          amount_paid: amount + 15,
+          currency: 'NGN',
+          reference,
+        },
+      });
+      setupSuccessfulTransactionMocks({
+        amount: '1000',
+        gateway_reference: reference,
+        metadata: {
+          customer_id: 'customer-1',
+          transaction_type: 'wallet_topup',
+        },
+      });
+      const response = await POST(request);
+      expect(response.status).toBe(amount === 1000 ? 200 : 400);
+      if (amount === 1000)
+        expect(mockCreditWalletTopUp).toHaveBeenCalledWith(
+          expect.objectContaining({ amount: 1000, reference })
+        );
+      else expect(mockCreditWalletTopUp).not.toHaveBeenCalled();
+    });
     it('bugfix: credits a card wallet top-up whose customer paid the Paystack fee on top', async () => {
       const body = {
         event: 'charge.success',
@@ -5358,11 +5528,9 @@ describe('POST /api/payments/webhook', () => {
       vi.mocked(verifyPayment).mockResolvedValue({
         success: true,
         data: {
+          fee: 15,
           amount: 20_000,
-          created_at: '2026-05-21T09:59:00Z',
           currency: 'NGN',
-          customer: { email: 'savings@example.com', name: 'Savings Customer' },
-          paid_at: '2026-05-21T10:00:00Z',
           reference: 'KORA-SVG-1',
           status: 'success',
         },
@@ -5415,13 +5583,11 @@ describe('POST /api/payments/webhook', () => {
       vi.mocked(verifyPayment).mockResolvedValue({
         success: true,
         data: {
+          fee: 15,
           status: 'success',
           amount: 11000,
           reference: 'CHAT-REF123',
           currency: 'NGN',
-          paid_at: '2026-03-23T10:00:00Z',
-          created_at: '2026-03-23T10:00:00Z',
-          customer: { name: 'Jane Doe', email: 'jane@example.com' },
         },
       });
 
@@ -5577,13 +5743,11 @@ describe('POST /api/payments/webhook', () => {
       vi.mocked(verifyPayment).mockResolvedValue({
         success: true,
         data: {
+          fee: 15,
           status: 'success',
           amount: 11000,
           reference: 'CHAT-REF123',
           currency: 'NGN',
-          paid_at: '2026-03-23T10:00:00Z',
-          created_at: '2026-03-23T10:00:00Z',
-          customer: { name: 'Jane Doe', email: 'jane@example.com' },
         },
       });
 
@@ -5671,13 +5835,11 @@ describe('POST /api/payments/webhook', () => {
       vi.mocked(verifyPayment).mockResolvedValue({
         success: true,
         data: {
+          fee: 15,
           status: 'success',
           amount: 11000,
           reference: 'CHAT-REF123',
           currency: 'NGN',
-          paid_at: '2026-03-23T10:00:00Z',
-          created_at: '2026-03-23T10:00:00Z',
-          customer: { name: 'Jane Doe', email: 'jane@example.com' },
         },
       });
 
@@ -5767,13 +5929,11 @@ describe('POST /api/payments/webhook', () => {
       vi.mocked(verifyPayment).mockResolvedValue({
         success: true,
         data: {
+          fee: 15,
           status: 'success',
           amount: 11000,
           reference: 'CHAT-REF123',
           currency: 'NGN',
-          paid_at: '2026-03-23T10:00:00Z',
-          created_at: '2026-03-23T10:00:00Z',
-          customer: { name: 'Jane Doe', email: 'jane@example.com' },
         },
       });
 
@@ -5865,9 +6025,7 @@ describe('POST /api/payments/webhook', () => {
           amount: 1000,
           reference: 'REF123',
           currency: 'NGN',
-          paid_at: '2026-01-01T00:00:00Z',
-          created_at: '2026-01-01T00:00:00Z',
-          customer: { name: 'Test', email: 'test@example.com' },
+          fee: 15,
         },
       });
 
@@ -6049,9 +6207,7 @@ describe('POST /api/payments/webhook', () => {
           amount: 1000,
           reference: 'REF-INV-MISSING',
           currency: 'NGN',
-          paid_at: '2026-01-01T00:00:00Z',
-          created_at: '2026-01-01T00:00:00Z',
-          customer: { name: 'Test', email: 'test@example.com' },
+          fee: 15,
         },
       });
 
@@ -6241,9 +6397,7 @@ describe('POST /api/payments/webhook', () => {
           amount: 1000,
           reference: 'REF-CANCELLED-1',
           currency: 'NGN',
-          paid_at: '2026-01-01T00:00:00Z',
-          created_at: '2026-01-01T00:00:00Z',
-          customer: { name: 'Test', email: 'test@example.com' },
+          fee: 15,
         },
       });
 
@@ -6355,11 +6509,9 @@ describe('POST /api/payments/webhook', () => {
       vi.mocked(verifyPayment).mockResolvedValue({
         success: true,
         data: {
+          fee: 15,
           amount: 1000,
-          created_at: '2026-01-01T00:00:00Z',
           currency: 'NGN',
-          customer: { email: 'test@example.com', name: 'Test' },
-          paid_at: '2026-01-01T00:00:00Z',
           reference: 'REF-SIDE-EFFECT-1',
           status: 'success',
         },
@@ -6519,9 +6671,7 @@ describe('POST /api/payments/webhook', () => {
           amount: 1000,
           reference: 'REF-FB-1',
           currency: 'NGN',
-          paid_at: '2026-01-01T00:00:00Z',
-          created_at: '2026-01-01T00:00:00Z',
-          customer: { name: 'Test', email: 'test@example.com' },
+          fee: 15,
         },
       });
 
@@ -6651,9 +6801,7 @@ describe('POST /api/payments/webhook', () => {
           amount: 1000,
           reference: 'REF-FB-ECON-ERR',
           currency: 'NGN',
-          paid_at: '2026-01-01T00:00:00Z',
-          created_at: '2026-01-01T00:00:00Z',
-          customer: { name: 'Test', email: 'test@example.com' },
+          fee: 15,
         },
       });
 
@@ -6767,9 +6915,7 @@ describe('POST /api/payments/webhook', () => {
           amount: 1000,
           reference: 'REF-FB-GIGL',
           currency: 'NGN',
-          paid_at: '2026-01-01T00:00:00Z',
-          created_at: '2026-01-01T00:00:00Z',
-          customer: { name: 'Test', email: 'test@example.com' },
+          fee: 15,
         },
       });
 
@@ -7743,9 +7889,7 @@ describe('GET /api/payments/webhook', () => {
           amount: 1000,
           reference: 'REF123',
           currency: 'NGN',
-          paid_at: '2026-01-01T00:00:00Z',
-          created_at: '2026-01-01T00:00:00Z',
-          customer: { name: 'Test', email: 'test@example.com' },
+          fee: 15,
         },
       });
 

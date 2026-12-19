@@ -1,3 +1,4 @@
+import { canonicalizeCommerceVariantAxis } from '@baci/shared/lib/commerce-variant-axis';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { getEligibleAdvertisedVariants } from '@/lib/advertised-phone-price-projection';
@@ -27,7 +28,9 @@ type Props = {
 export default function Page(props: Props) {
   return (
     <Suspense
-      fallback={<div className="min-h-[82vh] bg-[#fff7eb]" aria-busy="true" />}
+      fallback={
+        <div className="min-h-[82vh] bg-store-background" aria-busy="true" />
+      }
     >
       <Catalog {...props} />
     </Suspense>
@@ -67,6 +70,8 @@ async function Catalog({ params, searchParams }: Props) {
     for (const result of await Promise.all(reads))
       Object.assign(variants, result);
     for (const p of batch) {
+      // Never advertise a parent price when condition allocation is authoritative.
+      if (p.has_condition_offers === true) continue;
       if (typeof p.slug !== 'string' || !p.name) continue;
       const raw = variants[p.id] ?? [];
       const { parent, eligible } = getEligibleAdvertisedVariants(
@@ -88,11 +93,14 @@ async function Catalog({ params, searchParams }: Props) {
         const o = resolvePublicProductOption(parent, { variant: v });
         const price = Number(o.price);
         if (!(price > 0) || !Number.isFinite(price) || !o.purchasable) continue;
-        const attr = v?.attributes ?? {};
-        const storage = parseGB(
-          attr.storage ?? attr.Storage ?? spec.storage_gb
+        const axes = new Map(
+          Object.entries(v?.attributes ?? {}).map(
+            ([axis, value]) =>
+              [canonicalizeCommerceVariantAxis(axis), value] as const
+          )
         );
-        const ram = parseGB(attr.ram ?? attr.RAM ?? spec.ram_gb);
+        const storage = parseGB(axes.get('storage') ?? spec.storage_gb);
+        const ram = parseGB(axes.get('ram') ?? spec.ram_gb);
         const condition = String(o.condition ?? p.condition ?? 'unknown');
         const key = [storage, ram, price, condition].join('/');
         if (seen.has(key)) continue;
@@ -133,10 +141,13 @@ async function Catalog({ params, searchParams }: Props) {
       }
     }
   }
-  const initialPair = resolvePair(phones, (await searchParams).compare);
+  const { compare } = await searchParams;
+  const initialPair = resolvePair(phones, compare);
+  const startPicking = compare !== undefined && initialPair.length === 0;
   return (
     <Finder
-      key={initialPair.map((p) => p.id).join(',')}
+      key={startPicking ? 'pick' : initialPair.map((p) => p.id).join(',')}
+      startPicking={startPicking}
       phones={phones}
       initialPair={initialPair}
     />

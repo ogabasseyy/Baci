@@ -20,7 +20,10 @@ import {
   getStorefrontOpenGraphImages,
   getStorefrontTwitterImages,
 } from '@/lib/storefront-social-images';
-import { isValidMerchantIdentifier } from '@/lib/validation';
+import {
+  isDomainIdentifier,
+  isValidMerchantIdentifier,
+} from '@/lib/validation';
 import CategoryPageRoute, {
   generateMetadata as generateCategoryMetadata,
 } from '../[category]/page';
@@ -162,6 +165,17 @@ export async function CompareIndexRuntime(props: CompareIndexPageProps) {
   return (
     <div className="compare-route pb-20">
       <div className="compare-wrap">
+        {merchant?.slug === 'ogabassey' && (
+          <Link
+            className="mb-5 inline-flex min-h-12 items-center rounded-full bg-store-primary px-5 font-semibold text-store-primary-text"
+            href={asRoute(
+              `${isDomainIdentifier(slug) ? '' : '/ogabassey'}/phone-finder?compare=pick`
+            )}
+            prefetch={false}
+          >
+            Choose two phones
+          </Link>
+        )}
         <ComparePageContent omitIntro {...props} />
       </div>
     </div>

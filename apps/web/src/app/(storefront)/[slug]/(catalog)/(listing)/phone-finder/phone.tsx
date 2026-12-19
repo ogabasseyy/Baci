@@ -1,5 +1,6 @@
 import { Smartphone } from 'lucide-react';
 import Image from 'next/image';
+import { ogabasseyFallbackImageLoader } from '@/lib/ogabassey-image-fallback-loader';
 import type { Phone } from './match';
 export const cash = (n: number) => `₦${n.toLocaleString('en-NG')}`;
 export const conditionName = (c: string) =>
@@ -23,7 +24,13 @@ export function Photo({
 }) {
   return phone.image ? (
     <Image
-      unoptimized
+      loader={ogabasseyFallbackImageLoader}
+      sizes={
+        eager
+          ? '(max-width: 660px) 110px, 220px'
+          : '(max-width: 660px) 96px, 200px'
+      }
+      fetchPriority={eager ? 'high' : 'auto'}
       src={phone.image}
       alt={phone.name}
       loading={eager ? 'eager' : 'lazy'}

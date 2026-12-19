@@ -19,6 +19,7 @@ import { MERCHANT_PICKUP_QUOTE_ID } from './merchant-pickup-location';
 
 export function CheckoutAddressStepView({
   accountPassword,
+  analyticsEnabled = true,
   colors,
   contactSummary,
   control,
@@ -134,6 +135,7 @@ export function CheckoutAddressStepView({
         <>
           {deliveryMethod !== 'pickup_station' && (
             <CheckoutDeliveryCard
+              analyticsEnabled={analyticsEnabled}
               colors={colors}
               control={control}
               currentDeliverySummary={currentDeliverySummary}
@@ -205,6 +207,7 @@ export function CheckoutAddressStepView({
                 />
               ) : shouldShowShippingQuotes ? (
                 <ShippingQuotesCard
+                  analyticsEnabled={analyticsEnabled}
                   embedded
                   colors={colors}
                   estimateOverride={

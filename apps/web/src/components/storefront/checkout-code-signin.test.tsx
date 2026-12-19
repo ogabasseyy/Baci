@@ -9,6 +9,10 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CheckoutCodeSignin } from './checkout-code-signin';
 
+const capture = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/posthog/capture-client-event', () => ({
+  captureClientEvent: capture,
+}));
 const auth = vi.hoisted(() => ({
   sendOtp: vi.fn(),
   verifyOtp: vi.fn(),
@@ -48,6 +52,7 @@ it('sends and verifies an email code before continuing checkout', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Send sign-in code' }));
   await screen.findByRole('textbox', { name: 'Verification code' });
   expect(auth.sendOtp).toHaveBeenCalledWith('buyer@example.test');
+  expect(capture).not.toHaveBeenCalled();
   expect(done).not.toHaveBeenCalled();
   await screen.findByText(/Estimated time remaining/);
   fireEvent.change(screen.getByRole('textbox', { name: 'Verification code' }), {
@@ -215,4 +220,28 @@ it('shows a retry message if the resend request throws', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'We could not send a new code'
   );
+});
+
+it('tracks checkout code failures only when checkout opts in and omits user input', async () => {
+  const onProgress = vi.fn();
+  auth.sendOtp.mockResolvedValueOnce({
+    success: false,
+    error: 'private failure',
+  });
+  render(
+    <CheckoutCodeSignin
+      merchantSlug="shop"
+      onSuccess={vi.fn()}
+      onProgress={onProgress}
+    />
+  );
+  fireEvent.change(screen.getByRole('textbox', { name: 'Email address' }), {
+    target: { value: 'buyer@example.test' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Send sign-in code' }));
+  await screen.findByText('private failure');
+  expect(onProgress.mock.calls).toEqual([
+    ['code_requested'],
+    ['sign_in_failed', { reason: 'send' }],
+  ]);
 });

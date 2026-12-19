@@ -2,6 +2,10 @@ vi.mock('@/contexts/customer-auth-context', () => ({ useOptionalCustomerAuth: ()
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const capture = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/posthog/capture-client-event', () => ({
+  captureClientEvent: capture,
+}));
 const mockPush = vi.fn();
 vi.mock('next/navigation', () => ({
   useRouter: vi.fn(() => ({ push: mockPush })),
@@ -39,6 +43,23 @@ describe('CheckoutIdentityModal', () => {
     onClose: vi.fn(),
     checkoutUrl: '/checkout',
   };
+
+  it('separates dismissal from guest navigation across renders', () => {
+    const { rerender } = render(<CheckoutIdentityModal {...defaultProps} />);
+    rerender(<CheckoutIdentityModal {...defaultProps} />);
+    fireEvent.click(screen.getByLabelText('Close'));
+    rerender(<CheckoutIdentityModal {...defaultProps} isOpen={false} />);
+    rerender(<CheckoutIdentityModal {...defaultProps} />);
+    fireEvent.click(screen.getByRole('button', { name: /continue as guest/i }));
+    expect(
+      capture.mock.calls.map(([name, props]) => [name, props.checkout_step])
+    ).toEqual([
+      ['checkout_progress', 'identity_opened'],
+      ['checkout_progress', 'identity_dismissed'],
+      ['checkout_progress', 'identity_opened'],
+      ['checkout_progress', 'guest_selected'],
+    ]);
+  });
 
   it('renders modal with checkout header when open', () => {
     render(<CheckoutIdentityModal {...defaultProps} />);

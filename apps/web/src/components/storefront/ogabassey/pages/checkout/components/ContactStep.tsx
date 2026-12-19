@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { trackCheckoutProgress } from '@/lib/posthog/checkout-progress';
 import {
   type CheckoutAccountValues,
   CONTACT_FIELD_IDS,
@@ -45,6 +46,7 @@ export function ContactStep({
       Object.keys(CONTACT_FIELD_IDS) as (keyof typeof CONTACT_FIELD_IDS)[]
     ).find((key) => errors[key]);
     if (firstError) {
+      trackCheckoutProgress('contact_invalid');
       document.getElementById(CONTACT_FIELD_IDS[firstError])?.focus();
       return;
     }

@@ -1,5 +1,6 @@
 'use client';
 
+import { trackCheckoutProgress } from '@/lib/posthog/checkout-progress';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthSafe } from '@/contexts/auth-context';
@@ -49,6 +50,7 @@ export function useCartCheckout(
   };
 
   const handleCheckout = async () => {
+    trackCheckoutProgress('checkout_pressed');
     const currentAttempt = ++attempt.current;
     setIsCheckoutLoading(true);
     setCheckoutError(null);

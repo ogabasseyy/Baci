@@ -5,8 +5,9 @@ import {
   CHECKOUT_FUNNEL_EVENTS,
 } from '@baci/shared/contracts';
 import { User } from 'lucide-react';
-import type { ComponentProps } from 'react';
+import { type ComponentProps, useEffect, useRef } from 'react';
 import { captureClientEvent } from '@/lib/posthog/capture-client-event';
+import { trackCheckoutProgress } from '@/lib/posthog/checkout-progress';
 import type { useCheckoutDeliverySession } from '../hooks/use-checkout-delivery-session';
 import type { useCheckoutPaymentSession } from '../hooks/use-checkout-payment-session';
 import type { useCheckoutStepState } from '../hooks/use-checkout-step-state';
@@ -116,6 +117,13 @@ export function CheckoutStepComposition({
   const { flow, contact, delivery, payment } = session;
   const { address, method, validation, options } = delivery.session;
   const paymentSession = payment.session;
+
+  const contactTracked = useRef(false);
+  useEffect(() => {
+    if (flow.currentStep !== 'delivery' || contactTracked.current) return;
+    contactTracked.current = true;
+    trackCheckoutProgress('contact_ready');
+  }, [flow.currentStep]);
 
   function handleDeliveryContinue() {
     captureClientEvent(

@@ -61,6 +61,7 @@ describe('captureServerCheckoutPaymentCompleted', () => {
         $insert_id: 'payment_completed:order-123',
         app_surface: 'web',
         capture_source: 'server',
+        verified_payment_status: 'paid',
         channel: 'web',
         checkout_flow: 'storefront',
         currency: 'NGN',
@@ -132,6 +133,7 @@ describe('captureServerCheckoutPaymentCompleted', () => {
       expect.objectContaining({
         payment_intent: 'installments',
         payment_method: 'credit_direct',
+        verified_payment_status: 'bnpl_approved',
         payment_status: 'paid',
       }),
       'ph-checkout-anon-1',

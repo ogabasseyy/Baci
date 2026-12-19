@@ -16,6 +16,7 @@ describe('checkout funnel analytics contract', () => {
     expect(getCheckoutPaymentIntent('card')).toBe('pay_now');
     expect(getCheckoutPaymentIntent('paystack')).toBe('pay_now');
     expect(getCheckoutPaymentIntent('uba_redvault')).toBe('pay_now');
+    expect(getCheckoutPaymentIntent('oxygen')).toBe('installments');
     expect(getCheckoutPaymentIntent('credpal')).toBe('installments');
     expect(getCheckoutPaymentIntent(' credit_direct ')).toBe('installments');
     expect(getCheckoutPaymentIntent('unknown_method')).toBeUndefined();

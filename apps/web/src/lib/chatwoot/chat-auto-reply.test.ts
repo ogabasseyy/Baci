@@ -1,81 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-const mocks = vi.hoisted(() => ({
-  generate: vi.fn(),
-  history: vi.fn(),
-  latest: vi.fn(),
-  post: vi.fn(),
-  status: vi.fn(),
-  labels: vi.fn(),
-  snapshot: vi.fn(),
-}));
-vi.mock('./chat-handover-alert', () => ({
-  alertMerchantOfHandover: vi.fn().mockResolvedValue('notified'),
-}));
-vi.mock('@/ai/chat-auto-reply', () => ({
-  generateChatAutoReply: mocks.generate,
-}));
-vi.mock('./chat-auto-reply-history', () => ({
-  loadChatAutoReplyHistory: mocks.history,
-  isLatestChatMessage: mocks.latest,
-}));
-vi.mock('./chat-auto-reply-client', () => ({
-  postAssistantMessage: mocks.post,
-  setConversationStatus: mocks.status,
-  setConversationLabels: mocks.labels,
-  getConversationSnapshot: mocks.snapshot,
-}));
-
-import { recordMerchantTakeover, runChatAutoReply } from './chat-auto-reply';
-
-const binding = {
-  merchantId: '11111111-1111-4111-8111-111111111111',
-  accountId: 2,
-  inboxId: 20,
-  apiAccessToken: 'synthetic-agent-token-aaaa',
-  botApiAccessToken: 'synthetic-bot-token-bbbb',
-  apiOrigin: 'https://chat.example.test',
-};
-
-function event(overrides: Record<string, unknown> = {}) {
-  return {
-    event: 'message_created' as const,
-    id: 100,
-    message_type: 'incoming',
-    private: false,
-    content: 'Do you have the Demo Phone X?',
-    account: { id: 2 },
-    inbox: { id: 20 },
-    conversation: { id: 7, status: 'pending', labels: ['vip'] },
-    sender: { name: 'Ada', type: 'contact' },
-    ...overrides,
-  };
-}
-
-const draft = (over: Record<string, unknown> = {}) => ({
-  ok: true as const,
-  reply: {
-    reply: 'Yes, it is in stock.',
-    confidence: 0.9,
-    needsHuman: false,
-    ...over,
-  },
-});
-
-function requestHandoff() {
-  mocks.generate.mockResolvedValueOnce(draft({ needsHuman: true, reply: '' }));
-}
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  mocks.history.mockResolvedValue([]);
-  mocks.latest.mockResolvedValue(true);
-  mocks.post.mockResolvedValue(true);
-  mocks.status.mockResolvedValue(true);
-  mocks.labels.mockResolvedValue(true);
-  mocks.generate.mockResolvedValue(draft());
-  mocks.snapshot.mockResolvedValue({ status: 'pending', labels: ['vip'] });
-});
+import { describe, expect, it } from 'vitest';
+import {
+  binding,
+  draft,
+  event,
+  mocks,
+  requestHandoff,
+  runChatAutoReply,
+} from './chat-auto-reply.test-support';
 
 describe('runChatAutoReply', () => {
   it('replies and records the conversation as handled by the assistant', async () => {
@@ -247,87 +178,4 @@ describe('runChatAutoReply', () => {
     expect(await runChatAutoReply(binding, event())).toBe('failed');
     expect(mocks.labels).not.toHaveBeenCalled();
   });
-});
-
-describe('recordMerchantTakeover', () => {
-  const staff = (status: string) =>
-    event({
-      message_type: 'outgoing',
-      sender: { name: 'Staff', type: 'user' },
-      conversation: { id: 7, status, labels: ['handled-by-ai', 'vip'] },
-    });
-
-  it('moves a pending conversation to the queue and switches the label', async () => {
-    expect(await recordMerchantTakeover(binding, staff('pending'))).toBe(
-      'replied'
-    );
-    expect(mocks.status).toHaveBeenCalledWith(binding, {
-      conversationId: 7,
-      status: 'open',
-    });
-    expect(mocks.labels).toHaveBeenCalledWith(binding, {
-      conversationId: 7,
-      labels: ['vip', 'handled-by-merchant'],
-    });
-  });
-
-  it('reports failure when the queue move fails, so the assistant is not left running', async () => {
-    mocks.status.mockResolvedValue(false);
-    expect(await recordMerchantTakeover(binding, staff('pending'))).toBe(
-      'failed'
-    );
-    expect(mocks.labels).toHaveBeenCalledOnce();
-  });
-
-  it('only relabels a conversation that is already open', async () => {
-    mocks.snapshot.mockResolvedValueOnce({ status: 'open', labels: [] });
-    await recordMerchantTakeover(binding, staff('open'));
-    expect(mocks.status).not.toHaveBeenCalled();
-    expect(mocks.labels).toHaveBeenCalledOnce();
-  });
-
-  it('ignores the assistant bot and private notes', async () => {
-    const bot = event({
-      message_type: 'outgoing',
-      sender: { type: 'agent_bot' },
-    });
-    expect(await recordMerchantTakeover(binding, bot)).toBe('skipped');
-    expect(mocks.labels).not.toHaveBeenCalled();
-  });
-});
-it('retains the server checkpoint on the existing staff handover acknowledgement', async () => {
-  const shoppingState = {
-    version: 1,
-    targets: [],
-    budget: { amount: 300000, currency: 'NGN', exclusive: false },
-    checkpoint: 'ek1.00000000-0000-4000-8000-000000000001',
-  };
-  mocks.generate.mockResolvedValueOnce({
-    ...draft({ needsHuman: true, reply: '' }),
-    shoppingState,
-  });
-  expect(await runChatAutoReply(binding, event())).toBe('handed_over');
-  expect(mocks.post.mock.calls[0][1].contentAttributes).toEqual({
-    ekaette_shopping_state: shoppingState,
-  });
-});
-it('does not interpret a reply when the prior checkout context cannot be read', async () => {
-  mocks.history.mockResolvedValueOnce(null);
-  expect(await runChatAutoReply(binding, event())).toBe('handed_over');
-  expect(mocks.generate).not.toHaveBeenCalled();
-});
-it.each([
-  'history',
-  'generation',
-] as const)('skips superseded messages after a failed %s read', async (phase) => {
-  mocks[phase === 'history' ? 'history' : 'generate'].mockRejectedValueOnce(
-    new Error('unavailable')
-  );
-  mocks.latest.mockResolvedValueOnce(false);
-  expect(await runChatAutoReply(binding, event())).toBe('skipped');
-  expect(mocks.latest).toHaveBeenCalledOnce();
-  expect(mocks.status).not.toHaveBeenCalled();
-  expect(mocks.post).not.toHaveBeenCalled();
-  expect(mocks.labels).not.toHaveBeenCalled();
-  if (phase === 'history') expect(mocks.generate).not.toHaveBeenCalled();
 });

@@ -1,5 +1,4 @@
 import { type HumanChat, storefrontConversation } from '@baci/shared/storefront';
-import { directChatEnabled } from '@/components/storefront/direct-chat-enabled';
 import { readSantaMerchantSlug } from '@/components/storefront/santa-chat/read-santa-merchant-slug';
 import { readShoppingStateHeader } from '@/lib/ekaette-shopping/read-shopping-state-header';
 import { MAX_CHAT_MESSAGES } from '@/schemas/agentic-chat-request';
@@ -91,9 +90,7 @@ export async function requestOgabasseyChatReply(
         ? {
             Accept: storefrontAgentUiContract.mediaType,
             'x-baci-chat-order-actions': '1',
-            ...(directChatEnabled(expectedSlug)
-              ? { [storefrontAgentUiContract.productSelectionHeader]: '1' }
-              : {}),
+            [storefrontAgentUiContract.productSelectionHeader]: '1',
           }
         : {}),
       'Content-Type': 'application/json',

@@ -4,6 +4,7 @@ import {
   type Advice,
   privateWorkerAbstained,
   privateWorkerUnavailable,
+  privateWorkerUnconfigured,
 } from '@/lib/ekaette-shopping/private-interpretation';
 import type { turnBoundary } from '@/lib/ekaette-shopping/public-shopping-scope';
 import type { turnReceipt } from '@/lib/ekaette-shopping/shopping-checkpoint';
@@ -46,12 +47,23 @@ export async function finishChatTurn({
   recover,
 }: ChatTurn) {
   const privateOnly = boundary === 'private';
-  const offline = privateWorkerUnavailable(tenant.merchantId);
+  const unconfigured = privateWorkerUnconfigured(tenant.merchantId);
   const abstained = privateWorkerAbstained(tenant.merchantId);
   const lookupSubject =
     latest?.role === 'user' && boundary === 'conversation'
       ? merchantLookupSubject(latest.content, tenant.currencyCode)
       : undefined;
+  // An optional interpreter may be absent on a storefront. A complete
+  // lookup can still use the merchant's local catalogue. A configured
+  // service failing mid-turn retains the outage and handover policy.
+  const catalogueOnly =
+    unconfigured &&
+    boundary === 'conversation' &&
+    latest?.role === 'user' &&
+    (!!lookupSubject || isCatalogueSelection(latest.content));
+  const offline =
+    privateWorkerUnavailable(tenant.merchantId) ||
+    (unconfigured && !catalogueOnly);
   // Legacy contact-page guidance is a fallback for an abstention.
   // It must not overwrite the classified objective of a mixed question.
   const businessQuestion =
@@ -133,7 +145,8 @@ export async function finishChatTurn({
   }
   // Only admitted shopping turns can open a spending question. Support
   // and outages take precedence over every piece of catalogue evidence.
-  const localLookup = !privateOnly && usesMerchantLookup(brief);
+  const localLookup =
+    catalogueOnly || (!privateOnly && usesMerchantLookup(brief));
   if (brief.requiresBudgetClarification && !(localLookup && brief.offerLimit)) {
     const prompt = budgetClarification(tenant.currencyCode);
     const objective =
@@ -181,7 +194,7 @@ export async function finishChatTurn({
   // goal can still be answered using just its approved fields.
   if (privateOnly && brief.action === 'recommend' && brief.category)
     return recover(brief);
-  if (latest?.role === 'user' && usesMerchantLookup(brief)) {
+  if (latest?.role === 'user' && (catalogueOnly || usesMerchantLookup(brief))) {
     return lookup.resolve(
       req,
       privateOnly ? '' : latest.content,

@@ -68,6 +68,9 @@ function createProduct(
 
   const product = parsed.data;
   const candidate = {
+    ...(product.variant_id
+      ? { selection: { variant_id: product.variant_id } }
+      : {}),
     ...(product.condition !== undefined
       ? { condition: product.condition }
       : {}),

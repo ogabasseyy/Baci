@@ -65,6 +65,16 @@ describe('requestOgabasseyChatReply', () => {
     }
   });
 
+  it('preserves option identity for stores outside the direct chat pilot', async () => {
+    vi.mocked(global.fetch).mockResolvedValueOnce(new Response('Available', {
+      headers: { 'x-baci-santa-merchant-slug': 'shoe-store' },
+    }));
+    await requestOgabasseyChatReply(false, [], 'Show me shoes', 'shoe-store');
+    expect(vi.mocked(global.fetch).mock.calls[0]?.[1]?.headers).toMatchObject({
+      [storefrontAgentUiContract.productSelectionHeader]: '1',
+    });
+  });
+
   it('opts the standard widget into the agent UI response contract', async () => {
     window.localStorage.setItem(
       'ogabassey_chat_session_id',

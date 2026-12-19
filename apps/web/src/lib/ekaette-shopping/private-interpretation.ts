@@ -35,7 +35,7 @@ export async function interpretPrivately(
   )
     return;
   if (!key) {
-    interpretations.getStore()?.failed.add(merchantId);
+    interpretations.getStore()?.unconfigured.add(merchantId);
     return;
   }
   try {
@@ -88,17 +88,26 @@ export async function interpretPrivately(
 const interpretations = new AsyncLocalStorage<{
   byMerchant: Map<string, Promise<Advice | undefined>>;
   failed: Set<string>;
+  unconfigured: Set<string>;
   abstained: Set<string>;
 }>();
 export function privateWorkerAbstained(merchantId: string) {
   return interpretations.getStore()?.abstained.has(merchantId) ?? false;
+}
+export function privateWorkerUnconfigured(merchantId: string) {
+  return interpretations.getStore()?.unconfigured.has(merchantId) ?? false;
 }
 export function privateWorkerUnavailable(merchantId: string) {
   return interpretations.getStore()?.failed.has(merchantId) ?? false;
 }
 export function withPrivateInterpretation<T>(handle: () => T): T {
   return interpretations.run(
-    { byMerchant: new Map(), failed: new Set(), abstained: new Set() },
+    {
+      byMerchant: new Map(),
+      failed: new Set(),
+      unconfigured: new Set(),
+      abstained: new Set(),
+    },
     handle
   );
 }

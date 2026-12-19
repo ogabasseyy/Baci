@@ -228,3 +228,47 @@ it('resets the next request after a verified service boundary', async () => {
     { role: 'user', content: 'Show me laptops' },
   ]);
 });
+
+it('carries the exact quoted option into follow-ups and support history', () => {
+  const variantId = 'eeeeeeee-4444-4444-8444-444444444444';
+  const history: ChatMessage[] = [
+    {
+      id: 'answer',
+      role: 'model',
+      text: 'Here is size 42.',
+      timestamp: new Date(),
+      events: [
+        {
+          type: 'present_products',
+          intent: 'discover',
+          title: 'Shoes',
+          products: [
+            {
+              id: 'shoe',
+              name: 'Canvas shoe',
+              slug: 'canvas-shoe',
+              price: 47000,
+              brand: null,
+              category: 'Shoes',
+              description: null,
+              imageUrl: null,
+              hasVariants: true,
+              manageStock: true,
+              stock: 2,
+              selection: { variant_id: variantId },
+            },
+          ],
+        },
+      ],
+    },
+  ];
+  for (const messages of [
+    chatRequestHistory(history, 'Is it in stock?').requestBody.messages,
+    supportHistory(history, 'Is it in stock?'),
+  ]) {
+    expect(messages[0]?.content).toContain(
+      JSON.stringify({ variantId }).slice(1, -1)
+    );
+    expect(messages[0]?.content).not.toContain('47000');
+  }
+});

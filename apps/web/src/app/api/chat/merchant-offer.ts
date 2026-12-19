@@ -1,5 +1,6 @@
 import { normalizeCanonicalProductCondition } from '@baci/shared/lib';
 import { resolveCatalogVariantAvailability } from '@baci/shared/lib/product-inventory';
+import { z } from 'zod';
 import { hasVariantInventory } from '@/ai/chat-catalog-inventory';
 import type { ChatProductResult } from '@/ai/chat-product-result';
 import { isProductStockManaged } from '@/lib/chatwoot/product-card-is-stock-managed';
@@ -24,6 +25,36 @@ type Constraints = Parameters<typeof eligibleListing>[0] & {
   matchesAttributes?: (attributes: Record<string, string>) => boolean;
   wifiOnly?: boolean;
 };
+
+type Choice = ReturnType<typeof catalogVariantChoices>[number];
+
+function revisesSelection(
+  quoted: Choice,
+  next: Choice,
+  matches: (attrs: Record<string, string>, condition?: string | null) => boolean
+) {
+  if (matches(quoted.attributes, quoted.condition)) return false;
+  if (
+    quoted.condition !== next.condition &&
+    matches(next.attributes, quoted.condition)
+  )
+    return false;
+  const keys = new Set([
+    ...Object.keys(quoted.attributes),
+    ...Object.keys(next.attributes),
+  ]);
+  for (const key of keys) {
+    const previous = quoted.attributes[key];
+    if (previous === next.attributes[key]) continue;
+    if (
+      previous === undefined ||
+      next.attributes[key] === undefined ||
+      matches({ ...next.attributes, [key]: previous }, next.condition)
+    )
+      return false;
+  }
+  return true;
+}
 
 // Never combine a parent's stock or price with a different option.
 // Keep selection required on the card even when only one offer qualifies.
@@ -65,9 +96,46 @@ export function merchantOffer(
   }
   const { selection, ...rest } = constraints;
   const eligible = eligibleListing(rest);
+  const choices = catalogVariantChoices(product, variants);
+  const quoted = constraints.variantId
+    ? choices.find((v) => v.id === constraints.variantId)
+    : undefined;
+  if (constraints.variantId && !quoted) return;
+  const matches = (
+    attrs: Record<string, string>,
+    condition?: string | null
+  ) => {
+    if (constraints.matchesAttributes && !constraints.matchesAttributes(attrs))
+      return false;
+    if (
+      selection?.colors.length &&
+      !selection.colors.some((c) =>
+        matchesPhoneFinish(
+          getNormalizedVariantAttribute(attrs, ['color', 'colour']) ?? '',
+          c
+        )
+      )
+    )
+      return false;
+    if (selection?.storage.length) {
+      const storage = parsePhoneOptions(
+        getNormalizedVariantAttribute(attrs, ['storage', 'capacity']) ?? ''
+      ).storage;
+      if (storage.length !== 1 || !selection.storage.includes(storage[0]))
+        return false;
+    }
+    if (
+      selection?.conditions.length &&
+      !selection.conditions.includes(
+        normalizeCanonicalProductCondition(condition ?? product.condition)
+      )
+    )
+      return false;
+    return true;
+  };
+
   let best: ChatProductResult | undefined;
-  for (const variant of catalogVariantChoices(product, variants)) {
-    if (constraints.variantId && variant.id !== constraints.variantId) continue;
+  for (const variant of choices) {
     if (!connectivity(variant.attributes)) continue;
     const option = resolvePublicProductOption(product, { variant });
     if (
@@ -83,36 +151,16 @@ export function merchantOffer(
     );
     if (manageStock && option.stockQuantity < minimum) continue;
     const attrs = variant.attributes;
-    if (constraints.matchesAttributes && !constraints.matchesAttributes(attrs))
-      continue;
-    if (
-      selection?.colors.length &&
-      !selection.colors.some((c) =>
-        matchesPhoneFinish(
-          getNormalizedVariantAttribute(attrs, ['color', 'colour']) ?? '',
-          c
-        )
-      )
-    )
-      continue;
-    if (selection?.storage.length) {
-      const storage = parsePhoneOptions(
-        getNormalizedVariantAttribute(attrs, ['storage', 'capacity']) ?? ''
-      ).storage;
-      if (storage.length !== 1 || !selection.storage.includes(storage[0]))
-        continue;
+    if (!matches(attrs, variant.condition)) continue;
+    if (quoted && quoted.id !== variant.id) {
+      // Substitution is safe only if each changed dimension is required
+      // by this turn. Reverting any one of them to the quoted value must
+      // break a requested constraint. Price or stock never imply an edit.
+      if (!revisesSelection(quoted, variant, matches)) continue;
     }
-    if (
-      selection?.conditions.length &&
-      !selection.conditions.includes(
-        normalizeCanonicalProductCondition(
-          variant.condition ?? product.condition
-        )
-      )
-    )
-      continue;
     const candidate = {
       ...product,
+      variant_id: z.guid().safeParse(variant.id).data,
       has_variants: true,
       wifi_only: offerWifiOnly(product, attrs),
       price: option.price,

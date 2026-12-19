@@ -25,6 +25,8 @@ interface ChatProductRow extends ProductSelectionRequiredInput {
 }
 
 export interface ChatProductResult extends ProductSelectionRequiredInput {
+  /** Verified SKU underlying the quoted price, rechecked on every turn. */
+  variant_id?: string;
   wifi_only?: boolean;
   condition?: string | null;
   minimum_order_quantity?: number | null;

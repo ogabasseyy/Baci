@@ -596,6 +596,70 @@ describe('POST /api/chat', () => {
           expect.soft(text, content).toContain('Sky Linen Dress');
           expect.soft(text, content).not.toContain('Ocean Black Linen Dress');
         }
+        for (const [size, expected] of [
+          ['42', true],
+          ['43', false],
+        ] as const) {
+          const id = 'eeeeeeee-3333-4333-8333-333333333334';
+          vi.mocked(fetch).mockResolvedValueOnce(
+            Response.json({ action: 'stock', priority: null, subject: null })
+          );
+          vi.mocked(handleSearchProducts).mockResolvedValueOnce({
+            total: 1,
+            products: [
+              {
+                id,
+                name: 'New Balance 550',
+                manage_stock: true,
+                has_variants: true,
+                price: 30000,
+                slug: 'new-balance-550',
+                image_url: null,
+                brand: 'New Balance',
+                category: 'Shoes',
+                description: null,
+                stock: 4,
+                status: 'active',
+              },
+            ],
+          });
+          catalogRpc.mockResolvedValueOnce({
+            data: [
+              {
+                id: 'small',
+                product_id: id,
+                attributes: { Size: '41' },
+                stock_quantity: 5,
+                price_override: 33000,
+              },
+              {
+                id: 'correct',
+                product_id: id,
+                attributes: { Size: '42' },
+                stock_quantity: 1,
+                price_override: 47000,
+              },
+            ],
+            error: null,
+          });
+          const response = await POST(
+            makeRequest({
+              messages: [
+                {
+                  role: 'user',
+                  content: `Is the New Balance 550 available in size ${size}?`,
+                },
+              ],
+            })
+          );
+          const reply = await response.text();
+          expect.soft(reply).not.toMatch(/33,?000/);
+          if (expected) expect.soft(reply).toMatch(/47,?000/);
+          else
+            expect
+              .soft(reply)
+              .not.toMatch(/in-stock option|47,?000|New Balance 550/);
+        }
         for (const title of [
           'New Balance 550',
           'New Balance 550 Sneakers',

@@ -1,4 +1,7 @@
-import { requiresProductSelection } from '@baci/shared/lib';
+import {
+  normalizeCanonicalProductCondition,
+  requiresProductSelection,
+} from '@baci/shared/lib';
 import type { ChatProductResult } from '@/ai/chat-product-result';
 import { hasAccessorySignal } from './fast-catalog-language';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
@@ -42,7 +45,10 @@ export function eligibleListing(options: {
       (!selected.storage.length ||
         selected.storage.some((gb) => facts.storage.includes(gb))) &&
       (!selected.conditions.length ||
-        (!!item.condition && selected.conditions.includes(item.condition)))
+        (!!item.condition &&
+          selected.conditions.includes(
+            normalizeCanonicalProductCondition(item.condition)
+          )))
     );
   };
 }

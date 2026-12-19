@@ -1,5 +1,7 @@
+import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import { catalogSearchTerms } from './fast-catalog-intent';
 import { catalogMatchesModel } from './fast-catalog-model';
+import { isPhoneOptionOnlyText } from './is-phone-option-only-text';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { omitPhoneOptions } from './omit-phone-options';
 
@@ -44,4 +46,20 @@ export function merchantConstraint(query: string) {
     const actual = matchOgabasseyPhoneModels(item.name);
     return models.every((model) => actual.some((m) => m.model === model));
   };
+}
+
+// Unconsumed requirements stay within the merchant catalogue. The adapter
+// can prove a complete attribute pair on a single variant. It cannot turn
+// an unfamiliar requirement into an unrestricted availability search.
+export function remainingAttribute(remainder: string, currency: string) {
+  const local = analyzeFastCatalogBudget(remainder, currency).searchText;
+  const residual = catalogSearchTerms(omitPhoneOptions(local), true);
+  if (!residual || isPhoneOptionOnlyText(residual)) return;
+  const canonical = (value: string) =>
+    value.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu, ' ');
+  const required = canonical(residual);
+  return (attributes: Record<string, string>) =>
+    Object.entries(attributes).some(
+      ([axis, value]) => canonical(`${axis} ${value}`) === required
+    );
 }

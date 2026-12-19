@@ -1,3 +1,4 @@
+import { normalizeCanonicalProductCondition } from '@baci/shared/lib';
 import { hasVariantInventory } from '@/ai/chat-catalog-inventory';
 import type { ChatProductResult } from '@/ai/chat-product-result';
 import { isProductStockManaged } from '@/lib/chatwoot/product-card-is-stock-managed';
@@ -18,6 +19,7 @@ import { readChatCatalogVariants } from './read-chat-catalog-variants';
 
 type Constraints = Parameters<typeof eligibleListing>[0] & {
   checkStock?: boolean;
+  matchesAttributes?: (attributes: Record<string, string>) => boolean;
   wifiOnly?: boolean;
 };
 
@@ -39,7 +41,7 @@ export function merchantOffer(
     !phone ||
     matchesCatalogConnectivity(product, !!constraints.wifiOnly, attrs);
   if (!hasVariantInventory(product)) {
-    if (!connectivity()) return;
+    if (!connectivity() || constraints.matchesAttributes) return;
     if (
       !Number.isFinite(product.price) ||
       product.price <= 0 ||
@@ -69,6 +71,8 @@ export function merchantOffer(
     const { manageStock } = resolveVariantInventory(product, variant);
     if (manageStock && option.stockQuantity < minimum) continue;
     const attrs = variant.attributes;
+    if (constraints.matchesAttributes && !constraints.matchesAttributes(attrs))
+      continue;
     if (
       selection?.colors.length &&
       !selection.colors.some((c) =>
@@ -89,7 +93,9 @@ export function merchantOffer(
     if (
       selection?.conditions.length &&
       !selection.conditions.includes(
-        variant.condition ?? product.condition ?? ''
+        normalizeCanonicalProductCondition(
+          variant.condition ?? product.condition
+        )
       )
     )
       continue;

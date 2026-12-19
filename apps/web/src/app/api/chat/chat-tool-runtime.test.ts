@@ -516,3 +516,74 @@ it('applies a search price floor before choosing between variants', async () => 
   );
   expect(result.products).toMatchObject([{ id: 'item', price: 30000 }]);
 });
+it('intersects trusted model search with both tool price bounds', async () => {
+  const tools = createAiSdkAgenticChatTools('local', {
+    models: ['iphone 13'],
+    limit: { amount: 300000, exclusive: true },
+  });
+  const row = {
+    id: 'phone',
+    name: 'iPhone 13',
+    status: 'active',
+    has_variants: true,
+    price: 100000,
+    stock: 0,
+    manage_stock: true,
+  };
+  const data = [100000, 250000, 300000].map((price) => ({
+    id: String(price),
+    product_id: 'phone',
+    stock_quantity: 2,
+    price_override: price,
+  }));
+  for (const [minPrice, maxPrice, expected] of [
+    [200000, 265000, 250000],
+    [260000, 500000, undefined],
+    [120000, 180000, undefined],
+  ] as const) {
+    mocks.handleSearchProducts.mockResolvedValueOnce({
+      products: [row],
+      total: 1,
+    });
+    mocks.rpc.mockResolvedValueOnce({ data, error: null });
+    const result = JSON.parse(
+      await tools.searchProducts.execute({
+        query: 'Candidate 1',
+        minPrice,
+        maxPrice,
+      })
+    );
+    expect
+      .soft(mocks.handleSearchProducts)
+      .toHaveBeenLastCalledWith(
+        { query: 'iphone 13', minPrice, maxPrice: Math.min(maxPrice, 300000) },
+        undefined,
+        undefined,
+        'ranked-option-price'
+      );
+    expect.soft(result.products[0]?.price).toBe(expected);
+  }
+});
+it.each([
+  ['UK Used', 'used'],
+  ['refurbished', 'open_box'],
+])('matches canonical condition for %s', async (condition, expected) => {
+  const { eligibleListing } = await import('./eligible-listing');
+  const row = {
+    name: 'Phone',
+    id: 'phone',
+    status: 'active',
+    price: 1000,
+    condition,
+    stock: 1,
+    brand: null,
+    category: null,
+    description: null,
+    image_url: null,
+  };
+  expect(
+    eligibleListing({
+      selection: { conditions: [expected], storage: [], colors: [] },
+    })(row)
+  ).toBe(true);
+});

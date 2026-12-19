@@ -17,7 +17,11 @@ import { renderCatalogResponse } from './fast-catalog-response';
 import { fillMissingOptions } from './fill-ogabassey-phone-options';
 import { getPhoneLookupSubject } from './get-phone-lookup-subject';
 import { readChoiceReference } from './get-phone-option-attachment';
-import { merchantConstraint, withoutCatalogBrand } from './merchant-constraint';
+import {
+  merchantConstraint,
+  remainingAttribute,
+  withoutCatalogBrand,
+} from './merchant-constraint';
 import { resolveMerchantOffers } from './merchant-offer';
 import { minimumPurchaseCost } from './ogabassey-catalog-agent-budget';
 import { parsePhoneOptions } from './ogabassey-phone-options';
@@ -72,6 +76,9 @@ export async function recoverMerchantLookup(
   // Keep all attached modifiers, including subsequent sentences, and
   // let a later correction take precedence over an earlier constraint.
   const remainder = subject ? text.slice(subject.end) : text;
+  const matchesAttributes = subject
+    ? remainingAttribute(remainder, tenant.currencyCode)
+    : undefined;
   const modifiers = Array.from(
     new Intl.Segmenter('en', { granularity: 'sentence' }).segment(remainder)
   );
@@ -151,6 +158,7 @@ export async function recoverMerchantLookup(
           models: brief.models,
           limit: brief.budget,
           checkStock,
+          matchesAttributes,
           wifiOnly: brief.wifiOnly,
           selection:
             requirements &&

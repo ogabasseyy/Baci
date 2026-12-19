@@ -617,7 +617,7 @@ it('clears a confirmed bare limit after subsequent corrections', async () => {
     continuesDecision: true,
     clearBudget: true,
     budget: null,
-    missingDecisionInput: 'candidates',
+    missingDecisionInput: 'budget',
   });
   const result = await orchestrateShoppingTurn({
     ...options(),
@@ -638,6 +638,7 @@ it('clears a confirmed bare limit after subsequent corrections', async () => {
       user('Remove my spending limit'),
     ],
   });
+  expect(result?.state?.coaching?.missingDecisionInput).toBe('candidates');
   expect(result?.state?.budget).toBeNull();
   expect(result?.state?.coaching?.requirements?.colors).toEqual(['blue']);
 });

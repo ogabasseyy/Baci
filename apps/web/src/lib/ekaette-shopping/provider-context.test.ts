@@ -786,3 +786,118 @@ it.each([
 
   expect(options.validate(object, object, 'openai:test')).toBeNull();
 });
+it('keeps both legacy and saved spending limits on Baci', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'test');
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'test');
+  run.mockResolvedValueOnce({
+    object: { intent: 'compare', budget: null, priority: null, targets: [] },
+  });
+  await interpreted({
+    currency: 'NGN',
+    messages: [{ role: 'user', content: 'Compare iPhone 12 and iPhone 13' }],
+    prior: {
+      version: 1,
+      budget: { amount: 937215, currency: 'USD', exclusive: false },
+      targets: [
+        {
+          model: 'iphone 13',
+          conditions: [],
+          storage: [],
+          colors: [],
+          budget: { amount: 815423, currency: 'NGN', exclusive: true },
+        },
+      ],
+    },
+    timeoutMs: 4800,
+  });
+  const prompt = run.mock.lastCall?.[0].promptForProvider;
+  for (const name of ['google:model', 'qwen:model'])
+    expect(prompt(name)).not.toMatch(/937215|815423|USD/);
+  expect(prompt('openai:model')).toContain('815423');
+});
+it('cannot invent a budget or candidate when a shopper just explains their needs', async () => {
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'test');
+  run.mockResolvedValueOnce({
+    providerName: 'google:test',
+    object: {
+      intent: 'clarify',
+      priority: 'battery',
+      missingDecisionInput: 'use',
+      targets: [
+        {
+          model: 'Generic Smartphone A',
+          anchor: 'named',
+          storage: [],
+          conditions: [],
+          colors: [],
+        },
+      ],
+      budget: { currency: 'NGN', amount: 1000000, exclusive: false },
+    },
+  });
+  const result = await interpreted({
+    currency: 'NGN',
+    messages: [
+      {
+        role: 'user',
+        content:
+          'I work in remote areas with no electricity. What would you choose?',
+      },
+    ],
+    timeoutMs: 4800,
+  });
+  expect(result).toMatchObject({
+    intent: 'clarify',
+    priority: 'battery',
+    missingDecisionInput: 'budget',
+    targets: [],
+    budget: null,
+  });
+});
+it('uses the saved recommendation when recovery answers a price question with a fresh recommendation', async () => {
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'test');
+  run.mockResolvedValueOnce({
+    providerName: 'google:test',
+    object: {
+      intent: 'recommend',
+      targets: [
+        {
+          model: 'iphone 12',
+          anchor: 'saved',
+          reference: 0,
+          colors: [],
+          storage: [],
+        },
+      ],
+      budget: null,
+      priority: 'price',
+    },
+  });
+  const result = await providers.run(() => {
+    providers.setAdvice({
+      action: 'price',
+      priority: null,
+      subject: 'recommendation',
+    });
+    return planShoppingTurn({
+      currency: 'NGN',
+      messages: [{ role: 'user', content: 'How much is your pick?' }],
+      prior: {
+        version: 1,
+        budget: null,
+        targets: ['iphone 12', 'iphone 13'].map((model) => ({
+          model,
+          colors: [],
+          storage: [],
+          conditions: [],
+        })),
+        suggestion: { index: 1, gb: 128 },
+      },
+      timeoutMs: 4800,
+    });
+  });
+  expect(result?.intent).toBe('lookup');
+  expect(result?.targets).toMatchObject([
+    { model: 'iphone 13', anchor: 'recommendation', reference: 1 },
+  ]);
+});

@@ -187,6 +187,10 @@ function collectEvidence(
       (!hasCatalogProductCue(token) || matchOgabasseyPhoneModels(token).length)
     )
       continue;
+    // Only a category inside a catalogue operand may own options.
+    // A category mentioned later in unrelated prose is not an anchor.
+    if (token !== '\u0000' && !optionTerms(rows.slice(0, index).join(' ')))
+      continue;
     const target =
       token === '\u0000' ? selections[selectionIndex++] : undefined;
     for (const direction of [1, -1]) {

@@ -251,3 +251,16 @@ it.each([
   expect(opts.promptForProvider('openai:test')).toContain(name);
   expect(opts.promptForProvider('google:test')).not.toContain(name);
 });
+it('reserves a ranking attempt for each provider after consecutive stalls', async () => {
+  mocks.providers.mockReturnValue([
+    { name: 'openai:test' },
+    { name: 'qwen:test' },
+    { name: 'google:test' },
+  ]);
+  mocks.generate.mockResolvedValueOnce({ object: { preferred: 1 } });
+  await rankPhoneSpecs(evidence, new AbortController().signal, 3300);
+  const attempt = mocks.generate.mock.lastCall?.[0];
+  expect(attempt.perProviderTimeoutMs).toBeGreaterThan(0);
+  expect(attempt.perProviderTimeoutMs * 3).toBeLessThan(3300);
+  expect(attempt.shareRemainingTimeWithLastProvider).toBe(true);
+});

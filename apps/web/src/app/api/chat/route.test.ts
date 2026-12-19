@@ -322,6 +322,18 @@ describe('POST /api/chat', () => {
     );
   });
   it.each([
+    'Hello',
+    'I am still deciding',
+  ])('keeps an unclassified opening local without transferring it: %s', async (content) => {
+    chatProvider = 'gemini';
+    const response = await POST(
+      makeRequest({ messages: [{ role: 'user', content }] })
+    );
+    expect(response.headers.has('x-baci-chat-fallback')).toBe(false);
+    expect(await response.text()).not.toMatch(/charge|balance|payment/i);
+    expect(generateText).not.toHaveBeenCalled();
+  });
+  it.each([
     'My card was charged twice',
     'My card was charged twice for an iPhone 13',
     'What is my wallet balance?',

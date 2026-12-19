@@ -14,6 +14,7 @@ import { proposedActionSchema as shoppingPlanSchema } from '@/schemas/ekaette-pr
 import { seasonalActionSchema as seasonalShoppingPlanSchema } from '@/schemas/ekaette-seasonal-action';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { asShoppingOperation } from './as-shopping-operation';
+import { bindRecoveryDecision } from './bind-recovery-decision';
 
 import { readShoppingAmounts } from './read-shopping-amounts';
 import { santaLetterBrief } from './santa-letter-brief';
@@ -72,7 +73,7 @@ const recoverySchema = z.strictObject({
 const restrictedProvider = (name?: string) =>
   !!(name?.startsWith('google:') || name?.startsWith('qwen:'));
 const recoverySystem =
-  `You advise a shopper from a validated catalogue brief. Give one practical reason to choose based on their goal. Return only JSON. Use previous for references and continuity. A question about price or availability is lookup. Use named anchors for new models and saved references for existing choices. Preserve explicit constraints per target, omit all unrequested edits and never invent spending limits or inventory. Use empty arrays for unspecified colors and storage. For recommendations give modelPreference and practicalAdvice about a concrete trade-off without prices, numbers or product names. Clarify unresolved options. For inspection advice include checks. Follow this JSON schema. ` +
+  `You advise a shopper from a validated catalogue brief. Give one practical reason to choose based on their goal. Return only JSON. Use previous for references and continuity. Only name models present in question.models or previous. Never supply placeholder models. When the shopper needs a recommendation and no models are given, use clarify with empty targets. Omit all monetary edits. Use null for budget. The store applies verified limits locally. A question about price or availability is lookup. Use named anchors for new models and saved references for existing choices. Preserve explicit constraints per target, omit all unrequested edits and never invent spending limits or inventory. Use empty arrays for unspecified colors and storage. For recommendations give modelPreference and practicalAdvice about a concrete trade-off without prices, numbers or product names. Clarify unresolved options. For inspection advice include checks. Follow this JSON schema. ` +
   JSON.stringify(recoverySchema.toJSONSchema({ io: 'input' }));
 const shoppingSystem =
   SYSTEM + JSON.stringify(shoppingPlanSchema.toJSONSchema({ io: 'input' }));
@@ -196,7 +197,28 @@ export async function planShoppingTurn(input: {
         : {}),
       currency: input.currency,
       previous:
-        restricted && previous ? { ...previous, journey: undefined } : previous,
+        restricted && previous
+          ? {
+              version: previous.version,
+              coaching: previous.coaching,
+              priority: previous.priority,
+              targets: previous.targets.map(
+                ({ model, storage, colors, conditions }) => ({
+                  model,
+                  storage,
+                  colors,
+                  conditions,
+                })
+              ),
+              displayed: previous.displayed,
+              suggestion: previous.suggestion,
+              focusedIndex: previous.focusedIndex,
+              lowerStartingPriceIndex: previous.lowerStartingPriceIndex,
+              // Baci applies saved limits locally. A provider needs only to
+              // know whether to ask for a limit, never the legacy amount.
+              hasBudget: previous.budget?.currency === input.currency,
+            }
+          : previous,
       // Recovery receives the current screened question and structured
       // choices only. Never reconstruct prior shopper text for disclosure.
       turns: restricted ? [] : turns.slice(0, -1),
@@ -303,12 +325,18 @@ export async function planShoppingTurn(input: {
       providerOptions: shoppingModelOptions(),
       maxOutputTokens: 500,
     }).then((result) => {
-      if (
-        restrictedProvider(result.providerName) &&
-        !recoverySchema.safeParse(result.object).success
-      )
+      if (!restrictedProvider(result.providerName)) return result;
+      const proposal = recoverySchema.safeParse(result.object);
+      if (!proposal.success)
         throw new Error('Invalid shopping recovery decision');
-      return result;
+      return {
+        ...result,
+        object: bindRecoveryDecision(
+          proposal.data,
+          brief,
+          previous ? input.prior : undefined
+        ),
+      };
     });
   };
 

@@ -50,6 +50,7 @@ it.each([
   const headers = {
     'x-baci-santa-merchant-slug': 'hotel',
     'x-baci-chat-fallback': flag,
+    'x-baci-shopping-state': 'ek1.00000000-0000-4000-8000-000000000001',
   };
   const send = vi
     .fn()
@@ -69,6 +70,10 @@ it.each([
     [{ role: 'user', content: 'Two rooms please' }]
   );
   expect(await response.text()).toContain('team');
+  expect(response.headers.get('x-baci-shopping-state')).toBe(
+    headers['x-baci-shopping-state']
+  );
+  expect(JSON.stringify(send.mock.calls)).not.toContain('ek1.');
   expect(send.mock.calls[0][0]).toEqual(send.mock.calls[1][0]);
 });
 it('does not claim success if the inbox is unreachable', async () => {

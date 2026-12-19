@@ -101,6 +101,18 @@ export function verifiedBudget(
   currency: string,
   pending = false
 ) {
+  // A single decimal in response to a verified question inherits the
+  // store currency. Never infer that unit from a substring of a message.
+  if (
+    pending &&
+    /^[A-Z]{3}$/u.test(currency) &&
+    /^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/u.test(text.trim())
+  ) {
+    const amount = Number(text.trim().replaceAll(',', ''));
+    return amount > 0 && amount <= 1e9
+      ? { amount, currency, exclusive: false }
+      : undefined;
+  }
   if (!pending && isStandaloneNairaBudget(text)) return;
   // Only the whole answer to a pending amount may be unitless.
   // A number inside free text must carry a currency or price magnitude.

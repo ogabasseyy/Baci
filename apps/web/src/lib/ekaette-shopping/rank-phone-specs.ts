@@ -109,6 +109,17 @@ export async function rankPhoneSpecs(
       providerOptions: shoppingModelOptions(),
       abortSignal: signal,
       overallTimeoutMs: timeoutMs,
+      // Stalled providers cannot spend the next provider's time. The last
+      // attempt can reclaim any time saved by fast failures.
+      ...(chain.length > 1
+        ? {
+            perProviderTimeoutMs: Math.max(
+              1,
+              Math.floor(timeoutMs / chain.length) - 50
+            ),
+            shareRemainingTimeWithLastProvider: true,
+          }
+        : {}),
       maxOutputTokens: context ? 200 : 50,
     });
     const preferred =

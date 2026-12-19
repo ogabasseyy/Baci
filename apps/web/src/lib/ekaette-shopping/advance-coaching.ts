@@ -65,7 +65,7 @@ export function advanceCoaching(
   const question: Question =
     !plan.clearBudget && plan.budget && !budget
       ? 'budget'
-      : missing === 'budget' && budget
+      : missing === 'budget' && (budget || plan.clearBudget)
         ? criteria.priority
           ? 'candidates'
           : 'priority'

@@ -279,17 +279,18 @@ async function respondToTurn(req: Request) {
         protectedExchange(sanitizedMessages) ||
         isBusinessFactRequest(latest.content))
     ) {
+      const transfer = protectedExchange(sanitizedMessages);
       const support = new Response(
         isBusinessFactRequest(latest.content)
           ? 'Please check the store’s contact page for current hours and locations. Store support can also confirm them.'
-          : !protectedExchange(sanitizedMessages)
-            ? 'I can help you choose a product. For a charge or balance, please sign in and check your account. Store support can help with anything I can’t confirm. Keep payment details out of chat.'
+          : !transfer
+            ? 'How can I help? Tell me what you’re looking for or ask for store support if you need a person.'
             : 'For an existing order, open Orders in your account. For a new purchase, review your cart at checkout. Store support can help with other questions. Please keep payment details out of chat.',
         {
           headers: {
             'Content-Type': 'text/plain; charset=utf-8',
             'Cache-Control': 'no-store',
-            'x-baci-chat-fallback': 'handoff',
+            ...(transfer ? { 'x-baci-chat-fallback': 'handoff' } : {}),
           },
         }
       );

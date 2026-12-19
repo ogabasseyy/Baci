@@ -74,3 +74,19 @@ it('requires a pending budget slot for a standalone currency answer', async () =
   expect(verifiedBudget('₦400k', 'NGN')).toBeUndefined();
   expect(verifiedBudget('₦400k', 'NGN', true)?.amount).toBe(400000);
 });
+it.each([
+  'USD',
+  'GHS',
+  'EUR',
+])('uses the pending store currency %s for standalone numbers only', async (currency) => {
+  const { verifiedBudget } = await import('./read-shopping-amounts');
+  expect(verifiedBudget('500', currency, true)).toEqual({
+    amount: 500,
+    currency,
+    exclusive: false,
+  });
+  expect(verifiedBudget('1,250.50', currency, true)?.amount).toBe(1250.5);
+  for (const content of ['₦500', '500GB', 'my id 500', '0', '12,3', '1e4'])
+    expect(verifiedBudget(content, currency, true)).toBeUndefined();
+  expect(verifiedBudget('500', currency)).toBeUndefined();
+});

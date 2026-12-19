@@ -303,3 +303,16 @@ it('does not turn named accounts into catalogue comparisons on an unrelated reco
   });
   expect(brief.models).toEqual([]);
 });
+it('keeps options from unrelated clauses out of the brief even when they include a category', () => {
+  const advice = {
+    action: 'recommend',
+    priority: 'camera',
+    subject: null,
+  } as const;
+  const brief = shoppingBrief(
+    'Which phone should I buy? My recovery phrase is green phone blue silver gold.',
+    'NGN',
+    advice
+  );
+  expect(brief.options.colors).toEqual([]);
+});

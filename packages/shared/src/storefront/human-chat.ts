@@ -229,7 +229,21 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
         )
           return response;
         try {
-          return await start(history);
+          const acknowledgement = await start(history);
+          // Only pass through a same-store, opaque checkpoint to the caller.
+          // It never enters the staff transcript or support request.
+          const checkpoint =
+            response?.ok && response.headers.get(tenantHeader) === slug
+              ? response.headers.get('x-baci-shopping-state')
+              : null;
+          if (
+            checkpoint &&
+            /^ek1\.[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u.test(
+              checkpoint
+            )
+          )
+            acknowledgement.headers.set('x-baci-shopping-state', checkpoint);
+          return acknowledgement;
         } catch (error) {
           if (response?.ok) return response;
           throw error;

@@ -46,3 +46,9 @@ footer[data-ogabassey-stamp] {
 footer.ogabassey-footer[data-ogabassey-stamp] {
   contain-intrinsic-block-size: auto calc(var(--directory-height) - 128px);
 }
+
+/* Keep streamed footer links below the fold while the merchant bridge resolves. */
+.storefront-pending-shell:has(footer[data-ogabassey-stamp])
+> .storefront-route-body {
+  min-height: 100svh;
+}

@@ -110,6 +110,31 @@ test('never save nonpublic, incorrect, expired or failed HTML', async (t) => {
   }
 });
 
+test('marked Next crawler HTML with no-cache stays separate and private downstream', async (t) => {
+  const { state, get } = fixture(t);
+  const control = 'private, no-cache, no-store, max-age=0, must-revalidate';
+  state.blockingControl = control;
+  for (const bad of ['unmarked', 'cookie', 'vary', 'aged']) {
+    state.bad = bad;
+    assert.equal((await get(url, bot)).source, null, bad);
+  }
+  state.bad = '';
+  state.blockingControl = `${control}, no-transform`;
+  assert.equal((await get(url, bot)).source, null);
+  state.blockingControl = control;
+  const first = await get(url, bot);
+  assert.equal(first.source, 'MISS');
+  const hit = await get(url, bot);
+  assert.equal(hit.source, 'HIT');
+  assert.equal(hit.html, first.html);
+  for (const response of [first, hit]) {
+    assert.match(response.headers.get('cache-control'), /private, no-store/);
+    assert.equal(response.headers.has('x-baci-comparison-document'), false);
+  }
+  assert.equal((await get()).source, 'MISS');
+  assert.equal(state.pages, 7);
+});
+
 test('an unmarked private crawler response stays private', async (t) => {
   const { state, get } = fixture(t);
   state.bad = 'unmarked';

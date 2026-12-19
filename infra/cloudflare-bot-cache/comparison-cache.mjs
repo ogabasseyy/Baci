@@ -24,7 +24,9 @@ function lifetime(headers, mode) {
   if (mode === 'blocking') {
     return headers.get('x-baci-comparison-document') === 'blocking-v1' &&
       cdn === 'private, no-store' &&
-      control === 'private, no-store, max-age=0, must-revalidate'
+      // Next can add no-cache to the proxy's exact blocking response.
+      (control === 'private, no-store, max-age=0, must-revalidate' ||
+        control === 'private, no-cache, no-store, max-age=0, must-revalidate')
       ? pageAge
       : 0;
   }

@@ -4,6 +4,7 @@ import {
   withPrivateInterpretation,
 } from '@/lib/ekaette-shopping/private-interpretation';
 import { canInterpret } from '@/lib/ekaette-shopping/public-shopping-scope';
+import { researchChatAutoReply } from './research-chat-auto-reply';
 import 'server-only';
 
 import { stripSantaActions } from '@baci/shared/lib';
@@ -23,10 +24,7 @@ import {
 } from '@/ai/chat-santa-wish-outcome';
 import { createChatAutoReplyBudget } from '@/ai/create-chat-auto-reply-budget';
 import { createEkaetteChatwootTools } from '@/ai/ekaette-chatwoot-tools';
-import {
-  findNamedEkaetteProduct,
-  researchEkaetteProductSpecs,
-} from '@/ai/ekaette-product-research';
+import { findNamedEkaetteProduct } from '@/ai/ekaette-product-research';
 import { generateObjectWithChain } from '@/ai/generate-object-with-chain';
 import {
   AI_RATE_LIMITS,
@@ -261,38 +259,15 @@ async function respondToTurn(input: {
       });
       if (wish) return santaWishOutcome(object, wish, tenant.merchantSlug);
     }
-    const researchTopic = object.researchTopic;
-    if (
-      shoppingEnabled &&
-      namedProduct &&
-      object.intent === 'details' &&
-      !object.needsHuman &&
-      researchTopic &&
-      collector.specHighlights.length === 0
-    ) {
-      const spec = await budget
-        .request((abortSignal) =>
-          researchEkaetteProductSpecs({
-            model: modelId,
-            topic: researchTopic,
-            product: namedProduct,
-            abortSignal,
-          })
-        )
-        .catch(() => null);
-      if (spec) {
-        return {
-          ok: true,
-          reply: {
-            reply: `${spec.summary}\nSource: ${spec.source}`,
-            confidence: 0.9,
-            needsHuman: false,
-            intent: 'details',
-          },
-          specHighlights: [spec],
-        };
-      }
-    }
+    const researched = await researchChatAutoReply({
+      budget,
+      modelId,
+      namedProduct,
+      object,
+      shoppingEnabled,
+      hasSpecs: collector.specHighlights.length > 0,
+    });
+    if (researched) return researched;
     const outcome = await buildShoppingAutoReplyOutcome({
       object,
       search,

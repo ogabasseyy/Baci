@@ -4,6 +4,7 @@ import {
   type ProductSelectionRequiredInput,
 } from '@baci/shared/lib';
 import { isWifiOnlyConnectivity } from '@/app/api/chat/fast-catalog-wifi';
+import { isProductStockManaged } from '@/lib/chatwoot/product-card-is-stock-managed';
 
 interface ChatProductRow extends ProductSelectionRequiredInput {
   product_key_specs?: unknown;
@@ -74,6 +75,7 @@ export function createChatProductResult(
     typeof specs === 'object' &&
     isWifiOnlyConnectivity(specs as Record<string, unknown>);
   const quantity = getEffectiveProductStock(product);
+  const unmanaged = !isProductStockManaged(product);
   const result: ChatProductResult = {
     ...(wifiOnly ? { wifi_only: true } : {}),
     ...(product.condition !== undefined
@@ -99,18 +101,16 @@ export function createChatProductResult(
       : {}),
     id: product.id,
     image_url: getFirstImageUrl(product.images),
-    ...(product.manage_stock !== undefined
-      ? { manage_stock: product.manage_stock !== false }
-      : {}),
+    ...(product.manage_stock !== undefined ? { manage_stock: !unmanaged } : {}),
     name: product.name,
     price: product.price,
     ...(product.slug !== undefined ? { slug: product.slug } : {}),
     status: product.status,
     // Unbounded stock has no public unit count. Never serialize a cart cap.
-    stock: product.manage_stock === false ? null : quantity,
+    stock: unmanaged ? null : quantity,
   };
   if (
-    product.manage_stock === false &&
+    unmanaged &&
     (product.has_variants || product.variant_model === 'sku_matrix')
   )
     parentQuantities.set(result, quantity);

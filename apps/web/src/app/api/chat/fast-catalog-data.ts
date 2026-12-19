@@ -4,6 +4,7 @@ import {
 } from '@/ai/chat-catalog-inventory';
 import { CHAT_PRODUCT_PROJECTION } from '@/ai/chat-product-projection';
 import type { ChatProductResult } from '@/ai/chat-product-result';
+import { isProductStockManaged } from '@/lib/chatwoot/product-card-is-stock-managed';
 import { searchStorefrontProducts } from '@/lib/storefront-search';
 import { createPublicClient } from '@/lib/supabase/public';
 import { fastCatalogProductRowSchema } from '@/schemas/fast-catalog';
@@ -151,7 +152,7 @@ export async function loadFastCatalogProducts(
       ? [
           {
             ...parsed.data,
-            manage_stock: parsed.data.manage_stock ?? true,
+            manage_stock: isProductStockManaged(parsed.data),
             has_variants: parsed.data.has_variants ?? false,
             has_condition_offers: parsed.data.has_condition_offers ?? false,
             variant_model: parsed.data.variant_model ?? 'legacy',

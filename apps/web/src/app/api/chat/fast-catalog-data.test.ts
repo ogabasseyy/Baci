@@ -80,7 +80,7 @@ describe('loadFastCatalogProducts', () => {
     expect(mocks.query.eq).toHaveBeenCalledWith('status', 'active');
   });
 
-  it('handles nullable legacy flags using managed-stock semantics', async () => {
+  it('keeps nullable legacy stock tracking unmanaged', async () => {
     mocks.query.limit.mockResolvedValue({
       data: [
         {
@@ -95,7 +95,7 @@ describe('loadFastCatalogProducts', () => {
     });
     const products = await loadFastCatalogProducts('merchant-1', intent);
     expect(products).toHaveLength(1);
-    expect(products[0].manage_stock).toBe(true);
+    expect(products[0].manage_stock).toBe(false);
     mocks.query.limit.mockResolvedValue({
       data: [
         {
@@ -110,7 +110,9 @@ describe('loadFastCatalogProducts', () => {
       ],
       error: null,
     });
-    expect(await loadFastCatalogProducts('merchant-1', intent)).toEqual([]);
+    expect(await loadFastCatalogProducts('merchant-1', intent)).toMatchObject([
+      { manage_stock: false },
+    ]);
   });
 
   it('uses a simple phone parent SIM specification for WiFi-only matching', async () => {

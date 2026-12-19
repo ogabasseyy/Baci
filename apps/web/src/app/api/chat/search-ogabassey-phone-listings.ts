@@ -1,4 +1,5 @@
 import type { ChatProductResult } from '@/ai/chat-product-result';
+import { catalogSearchCeiling } from './catalog-budget-limit';
 import { getPhoneListingSearchTerms } from './get-phone-listing-search-terms';
 import { isMatchingPhoneListing } from './is-matching-phone-listing';
 import type { parsePhoneOptions } from './ogabassey-phone-options';
@@ -12,10 +13,7 @@ export async function searchOgabasseyPhoneListings(
   search: (query: string, maxPrice?: number) => Promise<ChatProductResult[]>,
   budget?: { amount: number; exclusive: boolean }
 ) {
-  // The RPC ceiling is inclusive. Lower a strict ceiling by machine precision.
-  const maxPrice = budget
-    ? budget.amount * (budget.exclusive ? 1 - Number.EPSILON : 1)
-    : undefined;
+  const maxPrice = budget ? catalogSearchCeiling(budget) : undefined;
   const family = model.startsWith('iphone se ')
     ? 'iphone se'
     : model.replace(/^galaxy (?=(?:note |z (?:fold|flip) ))/, '');

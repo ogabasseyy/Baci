@@ -306,7 +306,7 @@ it('enforces a local ceiling before the model and cards see any catalog tool out
   expect(mocks.handleSearchProducts).toHaveBeenCalledWith(
     {
       query: 'phone',
-      maxPrice: 300000,
+      maxPrice: 300000 * (1 - Number.EPSILON),
     },
     undefined,
     undefined,
@@ -573,14 +573,16 @@ it('intersects trusted model search with both tool price bounds', async () => {
         maxPrice,
       })
     );
-    expect
-      .soft(mocks.handleSearchProducts)
-      .toHaveBeenLastCalledWith(
-        { query: 'iphone 13', minPrice, maxPrice: Math.min(maxPrice, 300000) },
-        undefined,
-        undefined,
-        'ranked-option-price'
-      );
+    expect.soft(mocks.handleSearchProducts).toHaveBeenLastCalledWith(
+      {
+        query: 'iphone 13',
+        minPrice,
+        maxPrice: Math.min(maxPrice, 300000 * (1 - Number.EPSILON)),
+      },
+      undefined,
+      undefined,
+      'ranked-option-price'
+    );
     expect.soft(result.products[0]?.price).toBe(expected);
   }
 });
@@ -703,4 +705,22 @@ it('binds recovery results and visible cards to the resolved category across all
   ).toEqual([laptop]);
   expect(onToolResult).toHaveBeenCalledTimes(3);
   expect(JSON.stringify(onToolResult.mock.calls)).not.toMatch(/Sleeve|Pixel/);
+});
+
+it('excludes the strict ceiling before limiting the ranked catalogue to ten', async () => {
+  const tools = createAiSdkAgenticChatTools('local', {
+    limit: { amount: 300000, exclusive: true },
+  });
+  const ranked = Array.from({ length: 11 }, (_, index) => ({
+    id: String(index),
+    status: 'active',
+    stock: 2,
+    price: index === 10 ? 299999.99 : 300000,
+  }));
+  mocks.handleSearchProducts.mockImplementationOnce(({ maxPrice }) => {
+    const products = ranked.filter((p) => p.price <= maxPrice).slice(0, 10);
+    return { products, total: products.length };
+  });
+  const result = await tools.searchProducts.execute({ query: 'phone' });
+  expect(JSON.parse(result).products).toEqual([ranked[10]]);
 });

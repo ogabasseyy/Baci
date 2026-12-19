@@ -593,7 +593,10 @@ describe('POST /api/chat', () => {
       );
       const { handleSearchProducts } = await import('@/ai/chat-tool-handlers');
       expect(handleSearchProducts).toHaveBeenCalledWith(
-        { query: name, ...(suffix ? { maxPrice: 50000 } : {}) },
+        {
+          query: name,
+          ...(suffix ? { maxPrice: 50000 * (1 - Number.EPSILON) } : {}),
+        },
         expect.objectContaining({ merchantId: mockTenant.merchantId }),
         expect.any(AbortSignal),
         'ranked-option-price'
@@ -1603,7 +1606,7 @@ describe('POST /api/chat', () => {
       if (maxPrice)
         expect(
           vi.mocked(handleSearchProducts).mock.calls[0]?.[0]
-        ).toMatchObject({ maxPrice });
+        ).toMatchObject({ maxPrice: maxPrice * (1 - Number.EPSILON) });
       expect(reply.includes('Sky Linen Dress')).toBe(expected);
       expect(generateText).not.toHaveBeenCalled();
       expect(response.headers.get('x-baci-chat-fallback')).toBeNull();
@@ -1774,10 +1777,34 @@ describe('POST /api/chat', () => {
     }
   });
   it.each([
-    ['iPhone 13', 'iPhone 13', '₦400,000', 400000, 'under USD 500'],
-    ['iPhone 13', 'iPhone 13', '1 million', 1000000, 'under USD 500'],
-    ['linen dress', 'linen dress', '₦400,000', 400000, 'under USD 500'],
-    ['linen dress', 'linen dress', '500 thousand', 500000, 'under USD 500'],
+    [
+      'iPhone 13',
+      'iPhone 13',
+      '₦400,000',
+      400000 * (1 - Number.EPSILON),
+      'under USD 500',
+    ],
+    [
+      'iPhone 13',
+      'iPhone 13',
+      '1 million',
+      1000000 * (1 - Number.EPSILON),
+      'under USD 500',
+    ],
+    [
+      'linen dress',
+      'linen dress',
+      '₦400,000',
+      400000 * (1 - Number.EPSILON),
+      'under USD 500',
+    ],
+    [
+      'linen dress',
+      'linen dress',
+      '500 thousand',
+      500000 * (1 - Number.EPSILON),
+      'under USD 500',
+    ],
     [
       'cotton shirts',
       'cotton shirts',
@@ -3449,7 +3476,10 @@ describe('local merchandise identity and inventory', () => {
       );
       const answer = await response.text();
       expect(handleSearchProducts).toHaveBeenCalledWith(
-        { query: 'linen dress', ...(maxPrice ? { maxPrice } : {}) },
+        {
+          query: 'linen dress',
+          ...(maxPrice ? { maxPrice: maxPrice * (1 - Number.EPSILON) } : {}),
+        },
         expect.objectContaining({ merchantId: mockTenant.merchantId }),
         expect.any(AbortSignal),
         'ranked-option-price'

@@ -234,7 +234,7 @@ describe('ogabassey-catalog-agent-budget', () => {
     ).toEqual({
       query: 'MacBook',
       minPrice: 2_500_000,
-      maxPrice: 2_000_000,
+      maxPrice: 2_000_000 * (1 - Number.EPSILON),
     });
 
     expect(

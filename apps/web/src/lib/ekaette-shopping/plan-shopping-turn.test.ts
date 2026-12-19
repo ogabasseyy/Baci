@@ -340,3 +340,24 @@ it('converts a recommendation without named candidates into coaching, never a sp
     missingDecisionInput: 'budget',
   });
 });
+
+it.each([
+  'coming',
+  'wishes',
+] as const)('retains the seasonal contract during %s when the primary fails', async (santaPhase) => {
+  mock.generate.mockReset().mockRejectedValue(new Error('Primary unavailable'));
+  mock.providers.mockReturnValue([
+    { name: 'openai:test' },
+    { name: 'qwen:test' },
+    { name: 'google:test' },
+  ]);
+  await planShoppingTurn({
+    messages: [{ role: 'user', content: 'I wish for a blue iPhone 13 128GB' }],
+    currency: 'NGN',
+    santaPhase,
+    timeoutMs: 4500,
+  });
+  const request = mock.generate.mock.calls[0][0];
+  expect(request.chain).toEqual([{ name: 'openai:test' }]);
+  expect(request.system).toContain('santaLetter');
+});

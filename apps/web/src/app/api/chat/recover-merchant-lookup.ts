@@ -7,6 +7,7 @@ import {
 } from '@/ai/chat-tool-handlers';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import type { shoppingBrief } from '@/lib/ekaette-shopping/shopping-evidence';
+import { catalogSearchCeiling } from './catalog-budget-limit';
 import { createChatPresentationEventCollector } from './create-chat-presentation-event-collector';
 import { merchantSearchTerms } from './fast-catalog-intent';
 import { renderCatalogResponse } from './fast-catalog-response';
@@ -129,7 +130,10 @@ export async function recoverMerchantLookup(
   const search = async (operand: string) =>
     (
       await handleSearchProducts(
-        { query: operand, ...(limit ? { maxPrice: limit.amount } : {}) },
+        {
+          query: operand,
+          ...(limit ? { maxPrice: catalogSearchCeiling(limit) } : {}),
+        },
         tenant,
         signal,
         'ranked-option-price'

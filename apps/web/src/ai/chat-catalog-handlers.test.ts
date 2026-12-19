@@ -377,7 +377,7 @@ it('keeps a higher parent price eligible for separate option verification', asyn
 it.each([
   false,
   true,
-])('treats a null tracking setting as managed for variant parent %s', async (has_variants) => {
+])('treats a null tracking setting as unmanaged for variant parent %s', async (has_variants) => {
   const row = {
     id: 'item',
     name: 'Dress',
@@ -398,5 +398,5 @@ it.each([
     { query: '' },
     { merchantId: OGABASSEY_MERCHANT_ID }
   );
-  expect(products[0]).toMatchObject({ manage_stock: true, stock: 0 });
+  expect(products[0]).toMatchObject({ manage_stock: false, stock: null });
 });

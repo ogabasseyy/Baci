@@ -109,7 +109,10 @@ describe('Santa product lookup', () => {
     expect(response.status).toBe(503);
     expect(mocks.createPublicClient).not.toHaveBeenCalled();
   });
-  it('uses the public catalog client and confirms the resolved merchant in its response', async () => {
+  it.each([
+    false,
+    null,
+  ])('confirms the resolved merchant and unmanaged inventory for %s', async (manage_stock) => {
     mocks.getCachedSantaProductList.mockResolvedValueOnce([
       { name: 'Phone', price: 100_000, max_discount_percentage: 2 },
     ]);
@@ -119,7 +122,7 @@ describe('Santa product lookup', () => {
       has_variants: false,
       id: 'product-1',
       images: [],
-      manage_stock: false,
+      manage_stock,
       merchant_id: 'merchant-1',
       name: 'Phone',
       price: 100_000,
@@ -147,6 +150,7 @@ describe('Santa product lookup', () => {
     expect(payload).toMatchObject({
       product: {
         id: 'product-1',
+        manage_stock: false,
         merchant_id: 'merchant-1',
         max_discount_percentage: 2,
       },

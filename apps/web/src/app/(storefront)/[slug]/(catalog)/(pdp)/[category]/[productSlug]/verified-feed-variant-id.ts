@@ -1,3 +1,4 @@
+import { normalizeCanonicalProductCondition } from '@baci/shared/lib/product-condition';
 import { STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM } from '@/config/storefront-metadata-cache-bots';
 import {
   canonicalFeedAttributes,
@@ -39,8 +40,10 @@ export function verifiedFeedVariantId(
   if (
     !variant?.id ||
     params.variantId !== variant.id ||
-    !variant.condition ||
-    params.condition !== variant.condition
+    typeof params.condition !== 'string' ||
+    !/^(new|used|refurbished|open_box)$/.test(params.condition) ||
+    normalizeCanonicalProductCondition(params.condition) !==
+      normalizeCanonicalProductCondition(variant.condition)
   )
     return undefined;
   const attributes = canonicalFeedAttributes(

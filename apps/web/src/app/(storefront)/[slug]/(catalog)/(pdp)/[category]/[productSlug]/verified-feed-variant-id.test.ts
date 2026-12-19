@@ -55,6 +55,20 @@ describe('verifiedFeedVariantId', () => {
     ).toBeUndefined();
   });
 
+  it.each([
+    ['refurbished', true],
+    ['open_box', true],
+    ['new', false],
+    ['used', false],
+    ['unknown', false],
+    ['Open Box', false],
+  ] as const)('checks feed condition %s against a normalized open box SKU', (condition, valid) => {
+    const sku = { ...variant, condition: 'open_box' as const };
+    expect(verifiedFeedVariantId({ ...feed, condition }, sku)).toBe(
+      valid ? variant.id : undefined
+    );
+  });
+
   it('rejects a missing or unconditioned SKU', () => {
     expect(verifiedFeedVariantId(feed, undefined)).toBeUndefined();
     expect(
@@ -66,6 +80,7 @@ describe('verifiedFeedVariantId', () => {
     { variantId: 'other' },
     { variantId: [variant.id] },
     { condition: 'new' },
+    { condition: ['used', 'used'] },
     { color: ['Rose Gold', 'Rose Gold'] },
     { color: ' ' },
     { offer_id: 'offer' },

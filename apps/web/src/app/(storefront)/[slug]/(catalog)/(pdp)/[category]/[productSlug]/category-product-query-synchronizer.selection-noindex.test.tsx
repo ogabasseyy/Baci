@@ -118,6 +118,37 @@ describe('CategoryProductQuerySynchronizer selection noindex coverage', () => {
     ).toBe(eligible ? 'var-512' : undefined);
   });
 
+  it('approves a refurbished feed link after the storefront normalizes the SKU to open_box', async () => {
+    render(
+      await CategoryProductQuerySynchronizer({
+        basePreloadImage: sampleProduct.image,
+        canonicalSelection,
+        commerceProduct: {
+          ...sampleProduct,
+          variants: sampleProduct.variants?.map((sku) =>
+            sku.id === 'var-512' ? { ...sku, condition: 'open_box' } : sku
+          ),
+        },
+        searchParams: Promise.resolve({
+          __baci_metadata_cache_bucket: 'metadata-blocking',
+          variantId: 'var-512',
+          condition: 'refurbished',
+          color: 'Hazel',
+          storage: '512GB',
+        }),
+        slug: 'ogabassey.com',
+      })
+    );
+    expect(document.querySelector('[data-baci-variant]')).toHaveAttribute(
+      'data-baci-variant',
+      'var-512'
+    );
+    expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute(
+      'content',
+      'noindex, follow'
+    );
+  });
+
   it('emits noindex, follow for condition-only and condition+attribute selection params on static OgaBassey tenants', async () => {
     const conditionOnlyElement = await CategoryProductQuerySynchronizer({
       basePreloadImage: sampleProduct.image,

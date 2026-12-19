@@ -146,3 +146,52 @@ it.each([
     exclusive,
   });
 });
+
+it.each([
+  ['1 million', 1000000],
+  ['1.2 million', 1200000],
+  ['500 thousand', 500000],
+  ['500 k', 500000],
+  ['500 THOUSAND.', 500000],
+  ['1,250 thousand', 1250000],
+] as const)('uses one complete monetary operand in a pending slot for %s', async (text, amount) => {
+  const { spendingAnswer, verifiedBudget } = await import(
+    './read-shopping-amounts'
+  );
+  expect(verifiedBudget(text, 'NGN')).toBeUndefined();
+  expect(spendingAnswer(text, 'NGN')).toEqual({
+    amount,
+    currency: 'NGN',
+    exclusive: false,
+  });
+});
+it.each([
+  '1 million dollars',
+  '500 thousand for rent',
+  '1 million 128GB',
+  '1,000 thousand 3',
+  '4K video',
+  '500 thousand USD',
+  '1 millionth',
+  'I transferred 500 thousand',
+  '2.5.0',
+  '1.2345',
+  '1 million or 3 million',
+])('requires the pending amount to consume the entire answer in %s', async (text) => {
+  const { spendingAnswer } = await import('./read-shopping-amounts');
+  expect(spendingAnswer(text, 'NGN')).toBeUndefined();
+});
+it.each([
+  ['iPhone 15 under ₦500 000 128GB', 'NGN', 500000],
+  ['iPhone 15 under 500 000 128 GB', 'NGN', 500000],
+  ['iPhone 15 under NGN 1\u202f250\u202f000 512 GB', 'NGN', 1250000],
+  ['iPhone 15 under USD 1 250 256GB', 'USD', 1250],
+  ['laptop under GHS 4 500 16 GB', 'GHS', 4500],
+] as const)('binds only the monetary part of %s', async (text, currency, amount) => {
+  const { verifiedBudget } = await import('./read-shopping-amounts');
+  expect(verifiedBudget(text, currency)).toEqual({
+    amount,
+    currency,
+    exclusive: true,
+  });
+});

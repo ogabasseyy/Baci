@@ -1127,9 +1127,11 @@ describe('POST /api/chat', () => {
     }
   });
   it.each([
-    ['iPhone 13', 'iPhone 13'],
-    ['linen dress', 'linen dress'],
-  ])('resumes the attested %s lookup after the shopper corrects the currency', async (name, query) => {
+    ['iPhone 13', 'iPhone 13', '₦400,000', 400000],
+    ['iPhone 13', 'iPhone 13', '1 million', 1000000],
+    ['linen dress', 'linen dress', '₦400,000', 400000],
+    ['linen dress', 'linen dress', '500 thousand', 500000],
+  ] as const)('resumes the attested %s lookup after the shopper corrects the currency', async (name, query, reply, maxPrice) => {
     chatProvider = 'gemini';
     const original = {
       role: 'user',
@@ -1147,7 +1149,7 @@ describe('POST /api/chat', () => {
         messages: [
           { ...original, content },
           { role: 'assistant', content: prompt },
-          { role: 'user', content: '₦400,000' },
+          { role: 'user', content: reply },
         ],
       });
       request.headers.set('x-baci-shopping-state', String(token));
@@ -1158,7 +1160,7 @@ describe('POST /api/chat', () => {
     const answer = await correct(original.content);
     expect(answer.headers.get('x-baci-chat-catalog')).toBe('checked');
     expect(handleSearchProducts).toHaveBeenCalledWith(
-      { query, maxPrice: 400000 },
+      { query, maxPrice },
       expect.objectContaining({ merchantId: mockTenant?.merchantId }),
       expect.any(AbortSignal),
       'ranked-option-price'

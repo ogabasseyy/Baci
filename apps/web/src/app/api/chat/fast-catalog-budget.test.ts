@@ -305,6 +305,9 @@ it.each([
 });
 it.each([
   '₦500 12',
+  '₦500 000 12',
+  '₦500 000 1234',
+  '₦500 000 1234 nonsense',
   'USD 500 2000',
   '₦500 128 GB',
 ])('never accepts a partial or ambiguous limit in %s', (amount) => {
@@ -318,6 +321,9 @@ it.each([
 
 it.each([
   '₦500k 128GB',
+  '₦500 000 128GB',
+  'NGN 500 000 128 GB',
+  '500\u202f000 128GB',
   '₦500k 128 GB',
   '₦500,000 128GB',
   'NGN 500000 128GB',

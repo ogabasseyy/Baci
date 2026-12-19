@@ -1,13 +1,13 @@
 import {
   analyzeFastCatalogBudget,
   normalizeBudgetGroups,
+  numericFeature,
 } from '@/app/api/chat/fast-catalog-budget';
 import {
   getFastCatalogBudgetCues,
   isBudgetRemainder,
 } from '@/app/api/chat/get-fast-catalog-budget-cues';
 import { isStandaloneNairaBudget } from '@/app/api/chat/is-standalone-naira-budget';
-import { NUMERIC_FEATURE_TOKEN } from '@/app/api/chat/ogabassey-catalog-agent-grounding-tokens';
 import { readFastCatalogCurrencySuffix } from '@/app/api/chat/read-fast-catalog-currency-suffix';
 import { readFastCatalogCurrencyToken } from '@/app/api/chat/read-fast-catalog-currency-token';
 import { FAST_CATALOG_AMOUNT } from '@/config/fast-catalog-amount';
@@ -42,7 +42,7 @@ export function readShoppingAmounts(
       if (
         (prefix && prefix.code !== currency) ||
         suffix.tokens.some((t) => t.code !== currency || t.ambiguous) ||
-        NUMERIC_FEATURE_TOKEN.test(scalar + after)
+        numericFeature(scalar, after)
       )
         continue;
       const number = Number(scalar);
@@ -80,16 +80,12 @@ export function readShoppingAmounts(
       continue;
     const compact = match[0].replaceAll(/[,\s]/gu, '');
     const next = words[index + consumed]?.replace(/[,.!?]+$/u, '') ?? '';
-    if (
-      NUMERIC_FEATURE_TOKEN.test(compact) ||
-      NUMERIC_FEATURE_TOKEN.test(compact + next)
-    )
-      continue;
+    if (numericFeature(compact, next)) continue;
     const suffix = readFastCatalogCurrencySuffix(
       words.slice(index + consumed, index + consumed + 5).join(' ')
     );
     if (suffix.tokens.some((t) => t.code !== currency || t.ambiguous)) continue;
-    const amount = analyzeFastCatalogBudget(`budget ${match[0]}`, currency);
+    const amount = analyzeFastCatalogBudget(match[0], currency, 'operand');
     if (
       amount.price &&
       !amount.invalid &&
@@ -124,59 +120,46 @@ export function verifiedBudget(
       .filter((t) => /\d/u.test(t)).length > 1
   )
     return;
-  // A single decimal in response to a verified question inherits the
-  // store currency. Never infer that unit from a substring of a message.
-  if (
-    pending &&
-    /^[A-Z]{3}$/u.test(currency) &&
-    /^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/u.test(text.trim())
-  ) {
-    const amount = Number(text.trim().replaceAll(',', ''));
-    return amount > 0 && amount <= 1e9
-      ? { amount, currency, exclusive: false }
-      : undefined;
-  }
   if (!pending && isStandaloneNairaBudget(text)) return;
-  // Only the whole answer to a pending amount may be unitless.
-  // A number inside free text must carry a currency or price magnitude.
+  // A pending question supplies the missing budget cue, never a missing
+  // operand. Parse the entire response with the catalogue's money grammar
+  // instead of checking its individual words against a second grammar.
+  const explicit = analyzeFastCatalogBudget(text, currency);
   const standalone =
-    pending &&
-    text
-      .trim()
-      .split(/\s+/u)
-      .every(
-        (token) =>
-          token.toUpperCase() === currency ||
-          /^[₦]?\d[\d,.]*[km]?$/iu.test(token)
-      );
-  const limit = analyzeFastCatalogBudget(text, currency);
-  // A numeric operand inside the catalogue's explicit price span already
-  // has a unit. A free-standing number still requires a pending question.
-  const candidates = readShoppingAmounts(
-    text,
-    currency,
-    standalone || !!limit.price
-  );
+    pending && !explicit.hasBudget && !explicit.referencesPriorBudget;
+  const limit = standalone
+    ? analyzeFastCatalogBudget(text, currency, 'operand')
+    : explicit;
   if (
-    !limit.invalid &&
-    !limit.ambiguousCurrency &&
-    !limit.unsupportedCurrency &&
-    limit.price &&
-    candidates.has(limit.price.amount)
+    limit.invalid ||
+    limit.ambiguousCurrency ||
+    limit.unsupportedCurrency ||
+    !limit.price ||
+    limit.price.amount > 1e9 ||
+    (standalone &&
+      (limit.priceStart !== 0 ||
+        limit.searchText
+          .trim()
+          .replace(/[.!?]+$/u, '')
+          .trim()))
   )
-    return { ...limit.price, currency };
-  if (standalone && candidates.size === 1) {
-    const tokens = text.trim().split(/\s+/u);
+    return;
+  const candidates = readShoppingAmounts(text, currency, true);
+  if (standalone && /^[A-Z]{3}$/u.test(currency)) {
+    // Unmarked decimals inherit the currency of the verified question.
+    const scalar = FAST_CATALOG_AMOUNT.exec(text.trim());
     if (
-      tokens.length <= 2 &&
-      tokens.every(
-        (token) =>
-          token.toUpperCase() === currency ||
-          /^[₦]?\d[\d,.]*[km]?$/iu.test(token)
-      )
-    )
-      return { amount: Array.from(candidates)[0], currency, exclusive: false };
+      scalar &&
+      scalar[0] === text.trim() &&
+      !scalar[1] &&
+      !scalar[3] &&
+      !scalar[4]
+    ) {
+      if ((scalar[2].split('.')[1]?.length ?? 0) > 2) return;
+      return { ...limit.price, currency };
+    }
   }
+  if (candidates.has(limit.price.amount)) return { ...limit.price, currency };
   return undefined;
 }
 

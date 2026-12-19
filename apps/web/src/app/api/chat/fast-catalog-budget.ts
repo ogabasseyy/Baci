@@ -42,6 +42,15 @@ function isProductModelMax(text: string, index: number): boolean {
   );
 }
 
+// A unit can attach to the preceding value. Another number starts a
+// separate operand, so "000 128GB" is never a single specification.
+export function numericFeature(value: string, unit?: string) {
+  return (
+    NUMERIC_FEATURE_TOKEN.test(value) ||
+    (!!unit && !/^\d/u.test(unit) && NUMERIC_FEATURE_TOKEN.test(value + unit))
+  );
+}
+
 // Normalize only the numeric operand of an identified budget. Preserve
 // offsets for catalogue evidence and comparisons. Never join arbitrary
 // numbers in free text (model identifiers, quantities or account details).
@@ -57,18 +66,22 @@ export function normalizeBudgetGroups(
     const unit = currencyToken(text.slice(at), true);
     const from = at + (unit?.length ?? 0);
     const amount =
-      /^\s*(?:n(?=\d))?(\d{1,3}(?:\p{Zs}\d{3})+)(?![\p{L}\p{N}_]|\s+\d)/iu.exec(
+      /^\s*(?:n(?=\d))?(\d{1,3}(?:\p{Zs}\d{3})+)(?![\p{L}\p{N}_])/iu.exec(
         text.slice(from)
       );
     if (!amount) continue;
-    const end = from + amount[0].length;
-    const groups = amount[1];
-    const last = groups.slice(-3);
+    let end = from + amount[0].length;
+    let groups = amount[1];
     const next = text
       .slice(end)
       .trimStart()
       .split(/[\s,.?!]/u, 1)[0];
-    if (NUMERIC_FEATURE_TOKEN.test(last + next)) continue;
+    // Reserve the last three digits for a detached unit if present.
+    // The continuation check below still rejects an incomplete amount.
+    if (numericFeature(groups.slice(-3), next)) {
+      end -= 4;
+      groups = groups.slice(0, -4);
+    }
     normalized =
       normalized.slice(0, end - groups.length) +
       groups.replace(/\p{Zs}/gu, ',') +
@@ -85,13 +98,14 @@ function ambiguousContinuation(after: string, amount: RegExpExecArray) {
   const [first, unit] = after.trimStart().split(/[\s,?!]+/u, 2);
   if (NUMERIC_FEATURE_TOKEN.test(first)) return false;
   const complete = amount[3] || amount[4] || !/^\d{1,3}$/u.test(amount[2]);
-  return !(complete && unit && NUMERIC_FEATURE_TOKEN.test(first + unit));
+  return !(complete && numericFeature(first, unit));
 }
 
 /** Parse and remove only complete budget spans; unknown currencies fail closed. */
 export function analyzeFastCatalogBudget(
   text: string,
-  currencyCode?: string
+  currencyCode?: string,
+  source: 'query' | 'operand' = 'query'
 ): {
   price?: { amount: number; exclusive: boolean };
   priceStart?: number;
@@ -104,7 +118,22 @@ export function analyzeFastCatalogBudget(
   ambiguousCurrency: boolean;
   unsupportedCurrency: boolean;
 } {
-  const { cues, referenceSpans } = getFastCatalogBudgetCues(text);
+  // A verified pending question already supplies the role of this
+  // operand. Keep every unconsumed character visible to the caller.
+  const { cues, referenceSpans } =
+    source === 'operand'
+      ? {
+          cues: [
+            {
+              start: 0,
+              phrase: '',
+              exclusive: false,
+              amountSpan: (end: number) => ({ start: 0, end }),
+            },
+          ],
+          referenceSpans: [],
+        }
+      : getFastCatalogBudgetCues(text);
   const operands = normalizeBudgetGroups(text, cues);
   const spans: { start: number; end: number }[] = [...referenceSpans];
   let price: { amount: number; exclusive: boolean } | undefined;

@@ -12,7 +12,7 @@ import { merchantSearchTerms } from './fast-catalog-intent';
 import { renderCatalogResponse } from './fast-catalog-response';
 import { fillMissingOptions } from './fill-ogabassey-phone-options';
 import { getPhoneLookupSubject } from './get-phone-lookup-subject';
-import { readChoiceReference } from './get-phone-option-attachment';
+import { merchantChoiceOperand } from './get-phone-option-attachment';
 import {
   merchantConstraint,
   merchantRefinements,
@@ -30,7 +30,8 @@ export function lookupIdentity(
   previous?: string
 ) {
   const query = merchantSearchTerms(text, currency);
-  const reference = query ? readChoiceReference(query) : undefined;
+  const operand = merchantChoiceOperand(query);
+  const reference = operand?.reference;
   const cards =
     reference === 'single' && previous
       ? readOgabasseyChatCardContext(previous)
@@ -50,7 +51,13 @@ export function lookupIdentity(
     requested != null && !variantId
       ? undefined
       : z.guid().safeParse(selected?.id).data;
-  return { query, reference, productId, variantId };
+  return {
+    query,
+    reference,
+    productId,
+    variantId,
+    refinements: operand?.refinements,
+  };
 }
 
 // The merchant catalog owns merchandise outside the device planner.
@@ -83,17 +90,18 @@ export async function recoverMerchantLookup(
   // The lookup parser owns its whole request. Only unconsumed refinements
   // can impose additional requirements on the same catalogue offer.
   const remainder = subject ? text.slice(subject.requestEnd) : text;
-  const { options: suffix, matchesAttributes } = merchantRefinements(
-    remainder,
-    tenant.currencyCode,
-    !!subject
-  );
   const {
     query,
     reference,
     productId: displayed,
     variantId: selectedVariant,
+    refinements,
   } = lookupIdentity(text, tenant.currencyCode, previous);
+  const { options: suffix, matchesAttributes } = merchantRefinements(
+    [refinements, remainder].filter(Boolean).join(' '),
+    tenant.currencyCode,
+    !!subject || !!reference
+  );
   if (reference === 'group')
     return renderCatalogResponse(request, tenant, {
       events: [],

@@ -355,3 +355,38 @@ it.each([
     stock: null,
   });
 });
+
+it.each([
+  5, 0,
+])('keeps parent inventory of %d for tracked SKUs without publishing an unmanaged count', async (units) => {
+  const { createChatProductResult } = await import('@/ai/chat-product-result');
+  const { merchantOffer } = await import('./merchant-offer');
+  const parent = createChatProductResult({
+    ...phone,
+    images: [],
+    stock: units,
+    stock_quantity: units,
+    manage_stock: false,
+  });
+  const tracked = {
+    ...variants[1],
+    stock_quantity: null,
+    effective_policy: 'standard',
+  };
+  expect(parent.stock).toBeNull();
+  expect(JSON.parse(JSON.stringify(parent))).toEqual({
+    ...parent,
+    stock: null,
+  });
+  const eligible = selectFastCatalogProducts([parent], [tracked], {
+    isPhoneCategory: true,
+    wifiOnly: false,
+  });
+  expect(eligible).toHaveLength(units ? 1 : 0);
+  const offer = merchantOffer(parent, [tracked], {});
+  if (units) expect(offer).toMatchObject({ stock: units, manage_stock: true });
+  else expect(offer).toBeUndefined();
+  expect(
+    merchantOffer(parent, [{ ...tracked, stock_quantity: 0 }], {})
+  ).toBeUndefined();
+});

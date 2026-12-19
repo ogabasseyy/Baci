@@ -1,4 +1,7 @@
-import type { ChatProductResult } from '@/ai/chat-product-result';
+import {
+  type ChatProductResult,
+  variantParentQuantity,
+} from '@/ai/chat-product-result';
 import { WIFI_ONLY_PHONE_NAME } from '@/config/wifi-only-phone-name-pattern';
 import { resolvePublicProductOption } from '@/lib/resolve-public-product-option';
 import { normalizeStorefrontProductVariants } from '@/lib/storefront-product-variants';
@@ -32,7 +35,7 @@ export function catalogVariantChoices(
     {
       merchantId: '',
       productId: product.id,
-      parentStock: product.stock ?? 0,
+      parentStock: variantParentQuantity(product),
     }
   );
 }

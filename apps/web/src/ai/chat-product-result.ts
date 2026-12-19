@@ -52,6 +52,14 @@ function getFirstImageUrl(images: unknown): string | null {
   return null;
 }
 
+// A child SKU can track inventory independently of its parent. Keep the
+// parent's effective fallback with this in-process row only. Cards and
+// serialized model inputs must never publish an unmanaged quantity.
+const parentQuantities = new WeakMap<ChatProductResult, number>();
+export function variantParentQuantity(product: ChatProductResult) {
+  return parentQuantities.get(product) ?? product.stock ?? 0;
+}
+
 /** Maps the exact public fields a chat card may receive from catalog tools. */
 export function createChatProductResult(
   product: ChatProductRow
@@ -63,7 +71,8 @@ export function createChatProductResult(
     specs &&
     typeof specs === 'object' &&
     isWifiOnlyConnectivity(specs as Record<string, unknown>);
-  return {
+  const quantity = getEffectiveProductStock(product);
+  const result: ChatProductResult = {
     ...(wifiOnly ? { wifi_only: true } : {}),
     ...(product.condition !== undefined
       ? { condition: product.condition }
@@ -96,7 +105,12 @@ export function createChatProductResult(
     ...(product.slug !== undefined ? { slug: product.slug } : {}),
     status: product.status,
     // Unbounded stock has no public unit count. Never serialize a cart cap.
-    stock:
-      product.manage_stock === false ? null : getEffectiveProductStock(product),
+    stock: product.manage_stock === false ? null : quantity,
   };
+  if (
+    product.manage_stock === false &&
+    (product.has_variants || product.variant_model === 'sku_matrix')
+  )
+    parentQuantities.set(result, quantity);
+  return result;
 }

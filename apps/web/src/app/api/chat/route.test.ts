@@ -481,9 +481,8 @@ describe('POST /api/chat', () => {
           text: content,
         });
       }
-      expect(answer).toContain(
-        workflow ? 'Orders' : 'I want to speak to a human agent'
-      );
+      if (workflow) expect(answer).toContain('Orders');
+      expect(answer).toContain('I want to speak to a human agent');
       vi.mocked(fetch).mockResolvedValueOnce(
         Response.json({ action: 'handoff', subject: null, priority: null })
       );
@@ -959,6 +958,81 @@ describe('POST /api/chat', () => {
             );
           expect.soft(handleSearchProducts, question).not.toHaveBeenCalled();
         }
+        for (const [question, ok] of [
+          ['Do you have it in size 42?', true],
+          ['Do you have it in size 42 under USD 500?', true],
+          ['Do you have it in black size 42?', true],
+          ['Is the first one available in size 42?', true],
+          ['Do you have it in size 43?', false],
+          ['Do you have it in finish matte?', false],
+          ['Do you have it with Width Wide?', true],
+        ] as const) {
+          const card = {
+            role: 'assistant',
+            content: appendStorefrontChatCardContext('Your choice', [
+              [{ id, name: 'Walking shoes' }],
+            ]),
+          };
+          vi.mocked(fetch).mockResolvedValueOnce(
+            Response.json({ action: 'stock', priority: null, subject: null })
+          );
+          vi.mocked(handleGetProductDetails).mockReset().mockResolvedValueOnce({
+            id,
+            name: 'Walking shoes',
+            has_variants: true,
+            manage_stock: true,
+            price: 25000,
+            slug: 'shoes',
+            image_url: null,
+            brand: null,
+            category: 'Shoes',
+            description: null,
+            stock: 4,
+            status: 'active',
+          });
+          vi.mocked(handleSearchProducts).mockClear();
+          catalogRpc.mockReset().mockResolvedValueOnce({
+            data: [
+              {
+                id: 'small',
+                product_id: id,
+                stock_quantity: 3,
+                attributes: { Size: '41', Width: 'Regular', Colour: 'Blue' },
+                price_override: 33000,
+              },
+              {
+                id: 'right',
+                product_id: id,
+                stock_quantity: 2,
+                attributes: { Size: '42', Width: 'Wide', Colour: 'Black' },
+                price_override: 47000,
+              },
+            ],
+            error: null,
+          });
+          const original = { role: 'user', content: question };
+          let result = await POST(makeRequest({ messages: [card, original] }));
+          if (question.includes('USD')) {
+            const next = makeRequest({
+              messages: [
+                original,
+                { role: 'assistant', content: await result.text() },
+                { role: 'user', content: '500 thousand' },
+              ],
+            });
+            next.headers.set(
+              'x-baci-shopping-state',
+              String(result.headers.get('x-baci-shopping-state'))
+            );
+            result = await POST(next);
+          }
+          const reply = await result.text();
+          expect.soft(handleGetProductDetails, question).toHaveBeenCalledOnce();
+          expect.soft(handleSearchProducts, question).not.toHaveBeenCalled();
+          expect.soft(reply, question).not.toMatch(/33,?000/);
+          expect.soft(/47,?000/.test(reply), question).toBe(ok);
+        }
+        catalogRpc.mockReset();
         const selectedId = 'eeeeeeee-4444-4444-8444-444444444444';
         for (const correct of [false, true])
           for (const stock of [0, 1]) {

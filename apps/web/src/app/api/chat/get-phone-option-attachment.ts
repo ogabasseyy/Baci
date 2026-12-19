@@ -77,3 +77,22 @@ export function readChoiceReference(text: string) {
 export function isChoiceReference(text: string) {
   return !!readChoiceReference(text);
 }
+
+// A leading card reference owns the product identity. The merchant's
+// catalogue, rather than the device option grammar, owns its refinements.
+export function merchantChoiceOperand(query: string) {
+  const reference = readChoiceReference(query);
+  if (reference) return { reference, refinements: '' };
+  const refs = Array.from(query.matchAll(REFERENCE));
+  if (refs.length !== 1) return;
+  const [ref] = refs;
+  const head = query.slice(0, ref.index + ref[0].length);
+  const refinements = query.slice(head.length).trim();
+  const kind = readChoiceReference(head);
+  if (!kind || !refinements || !BETWEEN.test(query.slice(0, ref.index))) return;
+  // A qualifier must attach to the card. Do not split a proper product
+  // name that happens to begin with a position, such as First Aid Kit.
+  const [link] = refinements.split(/\s+/u, 1);
+  if (!BETWEEN.test(link)) return;
+  return { reference: kind, refinements };
+}

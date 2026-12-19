@@ -80,7 +80,7 @@ export async function finishChatTurn({
           ? 'Please check the store’s contact page for current hours and locations. Store support can also confirm them.'
           : boundary !== 'workflow'
             ? 'How can I help? Tell me what you’re looking for or ask for store support if you need a person.'
-            : 'For an existing order, open Orders in your account. For a new purchase, review your cart at checkout. Store support can help with other questions. Please keep payment details out of chat.';
+            : 'For an existing order, open Orders in your account. For a new purchase, review your cart at checkout. To talk to the store, say “I want to speak to a human agent”. Please keep payment details out of chat.';
     // A finished private notice ends its disclosure scope too. The
     // next free-form turn may request staff without replaying this one.
     const serviceComplete =

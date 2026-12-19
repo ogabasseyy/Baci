@@ -43,8 +43,14 @@ export function lookupIdentity(
       ? cards?.cards[position]
       : (cards?.focus ??
         (cards?.cards.length === 1 ? cards.cards[0] : undefined));
-  const productId = z.guid().safeParse(selected?.id).data;
-  return { query, reference, productId };
+  const requested =
+    selected && 'variantId' in selected ? selected.variantId : undefined;
+  const variantId = z.guid().safeParse(requested).data;
+  const productId =
+    requested != null && !variantId
+      ? undefined
+      : z.guid().safeParse(selected?.id).data;
+  return { query, reference, productId, variantId };
 }
 
 // The merchant catalog owns merchandise outside the device planner.
@@ -68,7 +74,7 @@ export async function recoverMerchantLookup(
   text: string,
   brief: ReturnType<typeof shoppingBrief>,
   previous?: string,
-  boundProductId?: string
+  bound?: { productId?: string; variantId?: string }
 ) {
   // Keep the entire product phrase local. Resolve modifiers on either
   // side of an availability predicate using the same connector as cards.
@@ -86,13 +92,15 @@ export async function recoverMerchantLookup(
     query,
     reference,
     productId: displayed,
+    variantId: selectedVariant,
   } = lookupIdentity(text, tenant.currencyCode, previous);
   if (reference === 'group')
     return renderCatalogResponse(request, tenant, {
       events: [],
       text: 'Which item should I check first? I can verify one listing at a time.',
     });
-  const productId = boundProductId ?? displayed;
+  const productId = bound?.productId ?? displayed;
+  const variantId = bound?.variantId ?? selectedVariant;
   if (
     !query ||
     (reference && !productId) ||
@@ -145,6 +153,7 @@ export async function recoverMerchantLookup(
           );
       return {
         models: brief.models,
+        variantId,
         limit,
         checkStock,
         matchesAttributes:

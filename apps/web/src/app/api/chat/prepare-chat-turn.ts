@@ -1,15 +1,19 @@
 import { tryOgabasseyPreferredResponse } from '@/app/api/chat/ogabassey-preferred-response';
 import type { AiChatProvider } from '@/env';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
+import { pendingContact } from '@/lib/ekaette-shopping/pending-contact';
 import {
+  interpretPrivately,
   privateAdvice,
   withAdvice,
 } from '@/lib/ekaette-shopping/private-interpretation';
 import { turnBoundary } from '@/lib/ekaette-shopping/public-shopping-scope';
 import { turnReceipt } from '@/lib/ekaette-shopping/shopping-checkpoint';
 import { shoppingBrief } from '@/lib/ekaette-shopping/shopping-evidence';
+import { shoppingTurnContext } from '@/lib/ekaette-shopping/shopping-turn-context';
 import { withChatTenantHeader } from './chat-tenant';
 import type { OgabasseyChatTurn } from './classify-ogabassey-chat-turn';
+import { classifyOgabasseyChatTurn } from './classify-ogabassey-chat-turn';
 import { createAdvisoryRecovery } from './create-advisory-recovery';
 import { negotiateChatAgentUiResponse } from './negotiate-chat-agent-ui-response';
 import { pendingMerchantLookup } from './pending-merchant-lookup';
@@ -48,19 +52,20 @@ export async function prepareChatTurn(
   const exchange = completed ? [current] : sanitizedMessages;
   const boundary = turnBoundary(exchange);
   const privateOnly = boundary === 'private';
-  const fastResponse = privateOnly
-    ? null
-    : await tryOgabasseyPreferredResponse(
-        req,
-        exchange,
-        tenant,
-        chatProvider,
-        remainingRouteMs
-      );
-  if (fastResponse)
-    return withChatTenantHeader(fastResponse, tenant.merchantSlug);
-  const advice = await privateAdvice(tenant.merchantId, exchange, req.signal);
-  if (advice?.action === 'handoff') {
+  const context = shoppingTurnContext(exchange);
+  // A free-form complaint can ask for a person even when it mentions
+  // payment. The worker can only assign ownership here. A form, active
+  // service exchange or solicited private reply stays on Baci.
+  const ownershipOnly =
+    boundary === 'workflow' &&
+    current?.role === 'user' &&
+    classifyOgabasseyChatTurn(current).currentCommerce &&
+    !context.isolated &&
+    !pendingContact(exchange);
+  const owner = ownershipOnly
+    ? await interpretPrivately(tenant.merchantId, current.content, req.signal)
+    : undefined;
+  const connectToStaff = async () => {
     const handoff = new Response(
       'I’ll connect you with store support. Please keep private details out of chat.',
       {
@@ -75,9 +80,30 @@ export async function prepareChatTurn(
       await negotiateChatAgentUiResponse(req, handoff),
       tenant.merchantSlug
     );
-  }
+  };
+  if (owner?.action === 'handoff') return connectToStaff();
+  const fastResponse = privateOnly
+    ? null
+    : await tryOgabasseyPreferredResponse(
+        req,
+        exchange,
+        tenant,
+        chatProvider,
+        remainingRouteMs
+      );
+  if (fastResponse)
+    return withChatTenantHeader(fastResponse, tenant.merchantSlug);
+  const advice =
+    boundary === 'workflow'
+      ? undefined
+      : await privateAdvice(tenant.merchantId, exchange, req.signal);
+  if (advice?.action === 'handoff') return connectToStaff();
+  // The route may resume a primary after a private exchange. Only
+  // the shopping window after the last disclosure may enter its prompt.
   // An outage must not switch a shopping request back to raw chat.
-  const providerMessages = privateOnly ? [] : withAdvice(exchange, advice);
+  const providerMessages = privateOnly
+    ? []
+    : withAdvice(context.messages, advice);
   // Construct this projection even on abstention and unknown categories.
   // A generic provider never inherits a primary provider's transcript.
   const latest = exchange.at(-1);

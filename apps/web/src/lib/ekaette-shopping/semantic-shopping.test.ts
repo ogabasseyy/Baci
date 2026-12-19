@@ -1519,9 +1519,77 @@ it('keeps a discovery limit when only displayed products survive the checkpoint'
       options: {},
       category,
     }).state;
+  const { bindRecoveryDecision } = await import('./bind-recovery-decision');
+  const { shoppingBrief } = await import('./shopping-evidence');
+  const brief = shoppingBrief(
+    'Show me gaming phones',
+    'NGN',
+    { action: 'stock', subject: null, priority: 'performance' },
+    origin
+  );
+  const bound = bindRecoveryDecision(current, brief, origin);
+  expect(bound.continuesDecision).toBe(true);
+  expect(
+    advance({ continuesDecision: bound.continuesDecision }).budget
+  ).toEqual(budget);
   expect(advance().budget).toEqual(budget);
   expect(advance().displayed).toEqual(origin.displayed);
   expect(advance({ continuesDecision: false }).budget).toBeNull();
   expect(advance({ clearBudget: true }).budget).toBeNull();
   expect(advance({}, 'laptops').budget).toBeNull();
+});
+
+it.each([
+  [
+    'Compare the blue iPhone 13 and the red iPhone 14',
+    [{ colors: ['blue'] }, { colors: ['red'] }],
+  ],
+  [
+    'Compare 128GB iPhone 13 and 256GB iPhone 14',
+    [{ storage: [128] }, { storage: [256] }],
+  ],
+  ['Compare iPhone 13 and iPhone 14 both under ₦500,000', [{}, {}]],
+  ['Compare iPhone 13 and iPhone 14 each under ₦500,000', [{}, {}]],
+] as const)('binds the complete comparison operands for %s', async (text, options) => {
+  const { shoppingBrief } = await import('./shopping-evidence');
+  const brief = shoppingBrief(text, 'NGN', {
+    action: 'compare',
+    priority: null,
+    subject: null,
+  });
+  expect(brief.models).toEqual(['iphone 13', 'iphone 14']);
+  expect(brief.selections).toMatchObject(options);
+  if (text.includes('under')) {
+    expect(brief.budget).toEqual({
+      amount: 500000,
+      currency: 'NGN',
+      exclusive: true,
+    });
+    expect(brief.requiresBudgetClarification).toBeFalsy();
+  }
+});
+it.each([
+  ['Which laptop should I buy for video editing?', 'laptops', 'performance'],
+  ['Recommend a phone for photography under ₦300,000', 'phones', 'camera'],
+  ['Can you recommend a phone for my mum?', 'phones', null],
+] as const)('uses the goal separately from the catalogued identity for %s', async (text, category, priority) => {
+  const { shoppingBrief, advisoryQuestion } = await import(
+    './shopping-evidence'
+  );
+  const { usesMerchantLookup } = await import(
+    '@/app/api/chat/recover-merchant-lookup'
+  );
+  const brief = shoppingBrief(text, 'NGN', {
+    action: 'recommend',
+    priority,
+    subject: null,
+    categoryGoal: true,
+  });
+  expect(brief.category).toBe(category);
+  expect(usesMerchantLookup(brief)).toBe(false);
+  expect(advisoryQuestion(brief)).toMatchObject({ category, priority });
+  expect(JSON.stringify(advisoryQuestion(brief))).not.toMatch(
+    /mum|photography|video editing/
+  );
+  if (text.includes('₦')) expect(brief.budget?.amount).toBe(300000);
 });

@@ -6,6 +6,17 @@ import { planShoppingTurn } from './plan-shopping-turn';
 import { preparePhoneSearch } from './prepare-phone-search';
 import { privateAdvice } from './private-interpretation';
 import { shoppingProvider } from './shopping-provider';
+export async function admitShoppingTurn(
+  tenant: AgenticChatTenant,
+  signal: AbortSignal,
+  deadlineMs: number
+) {
+  return (
+    !signal.aborted &&
+    deadlineMs - Date.now() > 5000 &&
+    (await admitPaidPhoneShopping(tenant.merchantId))
+  );
+}
 export async function requestShoppingDecision(input: {
   prefetchPublicModels?: boolean;
   santaPhase?: 'coming' | 'wishes';
@@ -18,10 +29,7 @@ export async function requestShoppingDecision(input: {
   signal: AbortSignal;
 }) {
   const { tenant, messages, prior, deadlineMs, signal } = input;
-  const admitted =
-    !signal.aborted &&
-    deadlineMs - Date.now() > 5000 &&
-    (await admitPaidPhoneShopping(tenant.merchantId));
+  const admitted = await admitShoppingTurn(tenant, signal, deadlineMs);
   const latest = messages.at(-1);
   const search =
     input.prefetchPublicModels &&

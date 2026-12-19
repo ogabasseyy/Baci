@@ -21,7 +21,12 @@ export async function catalogOnlyReply(
     })
   );
   if (!tenant) return unavailable;
-  const prepared = await prepareChatwootQuestion(input, false, undefined, 0);
+  const prepared = await prepareChatwootQuestion(
+    { ...input, currencyCode: tenant.currencyCode },
+    false,
+    undefined,
+    0
+  );
   if ('ok' in prepared) return unavailable;
   const answer = await tryChatwootPhoneShopping({
     tenant,
@@ -29,6 +34,7 @@ export async function catalogOnlyReply(
     question: prepared.shoppingQuestion,
     conversationId: input.conversationId,
     deadlineMs: budget.phoneDeadline,
+    channelAllowsInterpretation: !prepared.receiptOnly,
     viewOnly: true,
     checkoutEnabled: false,
   });

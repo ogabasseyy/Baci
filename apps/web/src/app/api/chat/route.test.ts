@@ -470,7 +470,16 @@ describe('POST /api/chat', () => {
             ],
           })
         );
-        expect(fetch).not.toHaveBeenCalled();
+        // Only the untyped opening can be classified. The active order
+        // prompt and reply must never cross the workflow boundary.
+        expect(fetch).toHaveBeenCalledOnce();
+        expect(
+          JSON.parse(String(vi.mocked(fetch).mock.calls[0]?.[1]?.body))
+        ).toEqual({
+          task: 'frame',
+          merchantId: mockTenant.merchantId,
+          text: content,
+        });
       }
       expect(answer).toContain(
         workflow ? 'Orders' : 'I want to speak to a human agent'
@@ -504,7 +513,7 @@ describe('POST /api/chat', () => {
         })
       );
       expect(declined.headers.get('x-baci-chat-fallback')).toBeNull();
-      expect(fetch).toHaveBeenCalledTimes(workflow ? 2 : 3);
+      expect(fetch).toHaveBeenCalledTimes(3);
       expect(
         JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.body))
       ).toEqual({
@@ -950,6 +959,81 @@ describe('POST /api/chat', () => {
             );
           expect.soft(handleSearchProducts, question).not.toHaveBeenCalled();
         }
+        const selectedId = 'eeeeeeee-4444-4444-8444-444444444444';
+        for (const correct of [false, true])
+          for (const stock of [0, 1]) {
+            const selected = { ...firstCard, variantId: selectedId };
+            const card = {
+              role: 'assistant',
+              content: appendStorefrontChatCardContext('Your selection', [
+                [selected],
+              ]),
+            };
+            vi.mocked(fetch).mockResolvedValueOnce(
+              Response.json({ action: 'stock', priority: null, subject: null })
+            );
+            vi.mocked(handleGetProductDetails)
+              .mockReset()
+              .mockResolvedValueOnce({
+                id,
+                name,
+                has_variants: true,
+                manage_stock: true,
+                price: 23000,
+                slug: 'laptop',
+                image_url: null,
+                brand: 'Apple',
+                category: 'Laptops',
+                description: null,
+                stock: 4,
+                status: 'active',
+              });
+            catalogRpc.mockResolvedValueOnce({
+              data: [
+                {
+                  id: 'eeeeeeee-5555-4555-8555-555555555555',
+                  product_id: id,
+                  attributes: { Colour: 'Gold' },
+                  stock_quantity: 3,
+                  price_override: 33000,
+                },
+                {
+                  id: selectedId,
+                  product_id: id,
+                  attributes: { Colour: 'Silver' },
+                  stock_quantity: stock,
+                  price_override: 47000,
+                },
+              ],
+              error: null,
+            });
+            const question = {
+              role: 'user',
+              content: correct
+                ? 'Is it available under USD 500?'
+                : 'Is it available?',
+            };
+            let answer = await POST(
+              makeRequest({ messages: [card, question] })
+            );
+            if (correct) {
+              const next = makeRequest({
+                messages: [
+                  question,
+                  { role: 'assistant', content: await answer.text() },
+                  { role: 'user', content: '500 thousand' },
+                ],
+              });
+              next.headers.set(
+                'x-baci-shopping-state',
+                String(answer.headers.get('x-baci-shopping-state'))
+              );
+              answer = await POST(next);
+            }
+            const reply = await answer.text();
+            expect.soft(reply).not.toMatch(/33,?000/);
+            expect.soft(/47,?000/.test(reply)).toBe(stock === 1);
+          }
       }
       if (name === 'MacBook Air M2') {
         vi.mocked(fetch).mockResolvedValueOnce(
@@ -1074,7 +1158,11 @@ describe('POST /api/chat', () => {
       vi.unstubAllEnvs();
     }
   });
-  it('routes a private human request directly to staff on a general merchant', async () => {
+  it.each([
+    'I want to speak to a human agent',
+    'I want to speak to a human agent about my refund.',
+    'Please connect me to a human agent, my payment failed.',
+  ])('routes an untyped human request straight to staff for %s', async (content) => {
     chatProvider = 'gemini';
     if (!mockTenant) throw new Error('Missing tenant fixture');
     mockTenant.merchantId = 'fceb64ff-2b81-4967-bdb3-f1211c466733';
@@ -1095,9 +1183,7 @@ describe('POST /api/chat', () => {
     try {
       const response = await POST(
         makeRequest({
-          messages: [
-            { role: 'user', content: 'I want to speak to a human agent' },
-          ],
+          messages: [{ role: 'user', content }],
         })
       );
       expect(response.headers.get('x-baci-chat-fallback')).toBe('handoff');
@@ -1260,6 +1346,32 @@ describe('POST /api/chat', () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+  it('ends private disclosure on every later primary conversation turn', async () => {
+    llmServerUrl = TEST_LLM_SERVER_URL;
+    llmServerBearer = TEST_LLM_SERVER_BEARER;
+    const result = await POST(
+      makeRequest({
+        messages: [
+          {
+            role: 'user',
+            content:
+              'Which phone for filming? My email is qa5031@example.invalid.',
+          },
+          {
+            role: 'assistant',
+            content: 'Let me check qa5031@example.invalid.',
+          },
+          { role: 'user', content: 'Hello' },
+        ],
+      })
+    );
+    expect(result.ok).toBe(true);
+    const sent = JSON.stringify(
+      vi.mocked(createLlmChatResponse).mock.calls[0]?.[0].messages
+    );
+    expect(sent).toContain('Hello');
+    expect(sent).not.toContain('qa5031');
   });
   it('preserves the actual workload on the authorized primary during an interpreter outage', async () => {
     vi.stubEnv('EKAETTE_PRIVATE_SIGNING_KEY', 'invalid');

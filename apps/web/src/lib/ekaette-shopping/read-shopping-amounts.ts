@@ -144,21 +144,28 @@ export function verifiedBudget(
           .trim()))
   )
     return;
-  const candidates = readShoppingAmounts(text, currency, true);
-  if (standalone && /^[A-Z]{3}$/u.test(currency)) {
-    // Unmarked decimals inherit the currency of the verified question.
-    const scalar = FAST_CATALOG_AMOUNT.exec(text.trim());
-    if (
-      scalar &&
-      scalar[0] === text.trim() &&
-      !scalar[1] &&
-      !scalar[3] &&
-      !scalar[4]
-    ) {
-      if ((scalar[2].split('.')[1]?.length ?? 0) > 2) return;
-      return { ...limit.price, currency };
+  // The catalogue parser already verified the unit, currency and bound.
+  // A pending slot supplies the denomination for a complete scalar or a
+  // complete ceiling, including a symbol rather than a written ISO code.
+  if (pending && /^[A-Z]{3}$/u.test(currency)) {
+    const { cues } = getFastCatalogBudgetCues(text);
+    const operand = standalone
+      ? text
+      : cues.length === 1 && isBudgetRemainder(limit.searchText)
+        ? text.slice(cues[0].start + cues[0].phrase.length)
+        : undefined;
+    if (operand !== undefined) {
+      const prefix = readFastCatalogCurrencyToken(operand, true);
+      const scalar = FAST_CATALOG_AMOUNT.exec(
+        operand.slice(prefix?.length ?? 0)
+      );
+      if (scalar && !scalar[3]) {
+        if ((scalar[2].split('.')[1]?.length ?? 0) > 2) return;
+        return { ...limit.price, currency };
+      }
     }
   }
+  const candidates = readShoppingAmounts(text, currency, true);
   if (candidates.has(limit.price.amount)) return { ...limit.price, currency };
   return undefined;
 }

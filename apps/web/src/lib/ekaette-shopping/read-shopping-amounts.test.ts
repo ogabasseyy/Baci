@@ -195,3 +195,33 @@ it.each([
     exclusive: true,
   });
 });
+
+it.each([
+  ['under 500', 'USD', 500, true],
+  ['under $500', 'USD', 500, true],
+  ['at most 5000', 'GHS', 5000, false],
+  ['under 500', 'NGN', 500, true],
+  ['budget 850', 'EUR', 850, false],
+] as const)('applies the local currency to the complete ceiling %s on %s', async (text, currency, amount, exclusive) => {
+  const { spendingAnswer } = await import('./read-shopping-amounts');
+  expect(spendingAnswer(text, currency)).toEqual({
+    currency,
+    amount,
+    exclusive,
+  });
+});
+it.each([
+  'under 500GB',
+  'under 500 minutes',
+  'rent under 500',
+  'under $500',
+  'under 500 USD',
+  'under 5G',
+  'under 4k video',
+  'at most 500 and rent',
+  'not under 500',
+  'under 1e4',
+])('rejects unsupported spending answers %s', async (text) => {
+  const { spendingAnswer } = await import('./read-shopping-amounts');
+  expect(spendingAnswer(text, 'NGN')).toBeUndefined();
+});

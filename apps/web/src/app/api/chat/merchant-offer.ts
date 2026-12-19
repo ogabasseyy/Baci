@@ -20,6 +20,7 @@ import { readChatCatalogVariants } from './read-chat-catalog-variants';
 
 type Constraints = Parameters<typeof eligibleListing>[0] & {
   checkStock?: boolean;
+  variantId?: string;
   matchesAttributes?: (attributes: Record<string, string>) => boolean;
   wifiOnly?: boolean;
 };
@@ -42,7 +43,12 @@ export function merchantOffer(
     !phone ||
     matchesCatalogConnectivity(product, !!constraints.wifiOnly, attrs);
   if (!hasVariantInventory(product)) {
-    if (!connectivity() || constraints.matchesAttributes) return;
+    if (
+      constraints.variantId ||
+      !connectivity() ||
+      constraints.matchesAttributes
+    )
+      return;
     if (
       !Number.isFinite(product.price) ||
       product.price <= 0 ||
@@ -61,6 +67,7 @@ export function merchantOffer(
   const eligible = eligibleListing(rest);
   let best: ChatProductResult | undefined;
   for (const variant of catalogVariantChoices(product, variants)) {
+    if (constraints.variantId && variant.id !== constraints.variantId) continue;
     if (!connectivity(variant.attributes)) continue;
     const option = resolvePublicProductOption(product, { variant });
     if (

@@ -36,6 +36,7 @@ export const shoppingStateSchema = z.strictObject({
       requirements: true,
       priority: true,
       researchFocus: true,
+      buyingGoal: true,
       missingDecisionInput: true,
     })
     .extend({

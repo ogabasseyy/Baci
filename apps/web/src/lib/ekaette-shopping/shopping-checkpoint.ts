@@ -102,6 +102,7 @@ export function turnReceipt(merchantId: string, purpose: 'service' | 'lookup') {
         .strictObject({
           completed: z.literal(receipt(notice)),
           productId: z.guid().optional(),
+          variantId: z.guid().optional(),
           objective: advice.optional(),
         })
         .safeParse(data).data;
@@ -110,7 +111,12 @@ export function turnReceipt(merchantId: string, purpose: 'service' | 'lookup') {
     }
   }
   return {
-    async issue(notice: string, productId?: string, objective?: Advice) {
+    async issue(
+      notice: string,
+      productId?: string,
+      objective?: Advice,
+      variantId?: string
+    ) {
       try {
         const redis = getRedis();
         if (!redis) return;
@@ -120,7 +126,9 @@ export function turnReceipt(merchantId: string, purpose: 'service' | 'lookup') {
             key(token),
             {
               completed: receipt(notice),
-              ...(productId ? { productId } : {}),
+              ...(productId
+                ? { productId, ...(variantId ? { variantId } : {}) }
+                : {}),
               ...(objective ? { objective } : {}),
             },
             { nx: true, ex: 1800 }

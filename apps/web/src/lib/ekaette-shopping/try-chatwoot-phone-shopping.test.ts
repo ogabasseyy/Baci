@@ -329,7 +329,11 @@ it('preserves the initiating prompt for the shared privacy check when filtering 
     channelExchange: [...history, current],
   });
 });
-it('keeps the revised checkpoint on a catalogue outage requiring staff', async () => {
+it.each([
+  { reply: { text: 'Offline', events: [], unavailable: true } },
+  { reply: { text: 'No stock check', events: [], catalogChecked: false } },
+  { reply: { text: 'Connecting', events: [] }, service: 'handoff' },
+])('keeps the revised checkpoint for staff on %j', async (outcome) => {
   const revised = {
     ...state,
     budget: { amount: 300000, currency: 'NGN', exclusive: false },
@@ -337,7 +341,7 @@ it('keeps the revised checkpoint on a catalogue outage requiring staff', async (
   mock.run.mockResolvedValueOnce({
     state: revised,
     checkpoint: 'ek1.00000000-0000-4000-8000-000000000001',
-    reply: { text: 'Offline', events: [], unavailable: true },
+    ...outcome,
   });
   await expect(
     tryChatwootPhoneShopping({

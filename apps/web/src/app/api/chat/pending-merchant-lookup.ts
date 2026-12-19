@@ -34,7 +34,7 @@ export function pendingMerchantLookup(
     text: string,
     brief: ReturnType<typeof shoppingBrief>,
     previous?: string,
-    productId?: string
+    bound?: { productId?: string; variantId?: string }
   ) {
     const remaining = remainingRouteMs();
     if (remaining > 0 && !request.signal.aborted) {
@@ -51,7 +51,7 @@ export function pendingMerchantLookup(
             text,
             brief,
             previous,
-            productId
+            bound
           ),
           remaining,
           'Catalogue deadline reached'
@@ -73,12 +73,19 @@ export function pendingMerchantLookup(
       prompt: string,
       previous?: string,
       objective?: Advice
-    ) =>
-      receipt.issue(
+    ) => {
+      const { productId, variantId } = lookupIdentity(
+        text,
+        tenant.currencyCode,
+        previous
+      );
+      return receipt.issue(
         identity(text, prompt),
-        lookupIdentity(text, tenant.currencyCode, previous).productId,
-        objective
-      ),
+        productId,
+        objective,
+        variantId
+      );
+    },
     async resume(request: Request, history: readonly OgabasseyChatTurn[]) {
       const token = request.headers.get('x-baci-shopping-state');
       const [original, prompt, answer] = history.slice(-3);
@@ -122,7 +129,7 @@ export function pendingMerchantLookup(
           requiresBudgetClarification: undefined,
         },
         undefined,
-        saved.productId
+        saved
       );
     },
   };

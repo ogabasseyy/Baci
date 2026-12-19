@@ -153,7 +153,13 @@ export function bindRecoveryDecision(
       : brief.priority === 'value'
         ? 'price'
         : (brief.priority ?? proposal.priority);
-  const continuesDecision = !!prior?.coaching && continuing;
+  const continuesDecision =
+    continuing &&
+    !!(
+      prior?.coaching ||
+      prior?.displayed?.some(Boolean) ||
+      prior?.targets.length
+    );
   const context = {
     ...(withdrawal === 'all' ? { clearBudget: true } : {}),
     priority,
@@ -168,6 +174,8 @@ export function bindRecoveryDecision(
   if (brief.requiresBudgetClarification)
     return {
       ...context,
+      buyingGoal:
+        brief.action === 'recommend' ? proposal.buyingGoal : undefined,
       intent: 'clarify',
       targets: [],
       budget: null,

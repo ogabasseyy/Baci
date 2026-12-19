@@ -68,7 +68,8 @@ export async function finishChatTurn({
         !isCatalogueSelection(latest.content) &&
         (abstained || !lookupSubject)))
   ) {
-    const unresolved = abstained && !businessQuestion;
+    const unresolved =
+      boundary !== 'workflow' && abstained && !businessQuestion;
     // Workflow ownership only restricts data access. Transferring the
     // conversation requires a shopper request (above) or a real outage.
     const message = offline

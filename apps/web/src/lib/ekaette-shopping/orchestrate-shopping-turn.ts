@@ -28,7 +28,10 @@ import { phoneInspectionAdvice } from './phone-inspection-advice';
 import { canInterpret } from './public-shopping-scope';
 import { spendingAnswer } from './read-shopping-amounts';
 import { recheckShoppingSelection } from './recheck-shopping-selection';
-import { requestShoppingDecision } from './request-shopping-decision';
+import {
+  admitShoppingTurn,
+  requestShoppingDecision,
+} from './request-shopping-decision';
 import { resolveFocusedPhone } from './resolve-focused-phone';
 import { santaLetterReply } from './santa-letter-reply';
 import { serviceGuidance } from './service-guidance';
@@ -130,6 +133,7 @@ export async function orchestrateShoppingTurn(input: {
               intent: priority,
               priority: saved.coaching.priority,
               researchFocus: saved.coaching.researchFocus,
+              buyingGoal: saved.coaching.buyingGoal,
               budget: amount,
               targets: saved.targets.map(({ model }, reference) => ({
                 model,
@@ -139,7 +143,7 @@ export async function orchestrateShoppingTurn(input: {
                 colors: [],
               })),
             },
-            false
+            await admitShoppingTurn(tenant, signal, deadlineMs)
           );
           if (signal.aborted) return null;
           const state = {
@@ -286,6 +290,28 @@ export async function orchestrateShoppingTurn(input: {
       ].includes(plan.intent)
     )
       return null;
+    // A failed configuration edit must be handled before creating a
+    // clarification receipt. Never suspend the stale saved selection.
+    if (
+      focused === null &&
+      plan.intent !== 'advice' &&
+      !independentChoice(saved, previous, plan) &&
+      (plan.intent === 'recheck' ||
+        (plan.intent === 'clarify' && plan.needsBudget) ||
+        plan.targets.some(
+          (target) =>
+            target.reference !== undefined ||
+            ('anchor' in target && target.anchor !== 'named')
+        ))
+    )
+      return {
+        reply: {
+          events: [],
+          text: 'I couldn’t verify the selected option. Please reopen Options to check the current choices.',
+        },
+        state: saved,
+        checkpoint: input.checkpoint,
+      };
     if (
       santaPhase !== 'off' &&
       plan.intent === 'offer' &&
@@ -529,25 +555,6 @@ export async function orchestrateShoppingTurn(input: {
     if (!state) return { reply };
     return { reply, state, checkpoint: await store.write(state) };
   }
-  if (
-    focused === null &&
-    plan.intent !== 'advice' &&
-    !independentChoice(saved, previous, plan) &&
-    (plan.intent === 'recheck' ||
-      plan.targets.some(
-        (target) =>
-          target.reference !== undefined ||
-          ('anchor' in target && target.anchor !== 'named')
-      ))
-  )
-    return {
-      reply: {
-        events: [],
-        text: 'I couldn’t verify the selected option. Please reopen Options to check the current choices.',
-      },
-      state: saved,
-      checkpoint: input.checkpoint,
-    };
   let result: ShoppingReply | null;
   if (plan.intent === 'advice') {
     if (!plan.checks?.length) return null;

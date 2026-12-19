@@ -5,6 +5,7 @@ import { getOgabasseyComparisonClause } from '@/app/api/chat/get-ogabassey-compa
 import { merchantLookupSubject } from '@/app/api/chat/get-phone-lookup-subject';
 import { isChoiceReference } from '@/app/api/chat/get-phone-option-attachment';
 import { COMPARISON_REQUEST } from '@/app/api/chat/get-referenced-phone-comparison-clauses';
+import { splitSharedPhoneComparisonOptions } from '@/app/api/chat/split-shared-phone-comparison-options';
 import { CLEAR_SHOPPING_BUDGET } from '@/config/clear-shopping-budget-pattern';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import {
@@ -26,6 +27,7 @@ export function shoppingBudgetEvidence({
   prior,
   proposal,
   action,
+  categoryGoal,
 }: {
   text: string;
   currency: string;
@@ -36,6 +38,7 @@ export function shoppingBudgetEvidence({
   prior: ShoppingState | undefined;
   proposal: ShoppingState['budget'] | undefined;
   action: Advice['action'] | undefined;
+  categoryGoal?: true;
 }) {
   const amount = verifiedBudget(
     text,
@@ -55,7 +58,16 @@ export function shoppingBudgetEvidence({
       : undefined;
   // The merchant's local search can own a price span even when the
   // device connector has no identifier for the requested item.
-  const namedMerchandise = needsMerchantSubject(category, text, currency);
+  // The private classifier can identify a category-level buying goal.
+  // It cannot erase a connector model or an accessory compatibility target.
+  const goal =
+    !!categoryGoal &&
+    action === 'recommend' &&
+    !spans.length &&
+    !!category &&
+    ['phones', 'laptops', 'tablets'].includes(category);
+  const namedMerchandise =
+    !goal && needsMerchantSubject(category, text, currency);
   const merchantSubject =
     prefix &&
     !spans.length &&
@@ -75,11 +87,25 @@ export function shoppingBudgetEvidence({
     ).length === 1
       ? amount
       : undefined;
+  // Shared modifiers belong to the pair only when the complete clause
+  // contains the same verified limit. Never widen a per-item price.
+  const pair =
+    spans.length === 2 ? splitSharedPhoneComparisonOptions(input) : undefined;
+  const shared =
+    pair?.shared &&
+    amount &&
+    isCatalogueSelection(pair.scoped, true) &&
+    verifiedBudget(pair.shared, currency)?.amount === amount.amount;
   const direct =
     prefix !== undefined &&
-    (prefix
-      ? isCatalogueSelection(prefix)
-      : pending || isCatalogueSelection(text));
+    (!!shared ||
+      (goal &&
+        Array.from(
+          new Intl.Segmenter('en', { granularity: 'sentence' }).segment(text)
+        ).length === 1) ||
+      (prefix
+        ? isCatalogueSelection(prefix)
+        : pending || isCatalogueSelection(text)));
   const standalone = pending && amount && spendingAnswer(text, currency);
   // Only a primary planner sees prose and can independently confirm a
   // complex limit. It cannot authorize disclosure on this recovery turn.

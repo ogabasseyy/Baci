@@ -65,20 +65,15 @@ function productSpans(text: string) {
       continue;
     const previous = result.at(-1)?.end ?? 0;
     const prefix = input.slice(previous, start);
-    const residual = catalogSearchTerms(prefix).toLowerCase();
-    const pair =
+    // In a two-operand comparison the operator is independent of
+    // each device's local modifiers. Account for the entire remainder.
+    const operand =
       detected.length === 2 &&
-      COMPARISON_REQUEST.exec(residual)?.[0] === residual &&
-      optionTerms(input.slice(detected[0].end, detected[1].start));
-    if (
-      !optionTerms(prefix) &&
-      !(
-        pair &&
-        previous === 0 &&
-        residual.split(/\s+/u).filter((term) => !optionTerm(term)).length === 1
-      )
-    )
-      continue;
+      previous === 0 &&
+      optionTerms(input.slice(detected[0].end, detected[1].start))
+        ? prefix.replace(COMPARISON_REQUEST, ' ')
+        : prefix;
+    if (!optionTerms(operand)) continue;
     result.push(match);
   }
   return { input, spans: result, overflow: detected.length > 2 };

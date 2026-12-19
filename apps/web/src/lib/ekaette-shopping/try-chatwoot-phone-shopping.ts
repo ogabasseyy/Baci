@@ -114,23 +114,29 @@ export async function tryChatwootPhoneShopping(input: {
     return fallback();
   }
   if (!turn) return signal.aborted ? fallback() : null;
-  if (turn.reply.unavailable) {
-    if (!turn.state || !turn.checkpoint)
+  // Transfer one coherent snapshot. A checkpoint belongs only to the
+  // state returned with it, never to an earlier configuration.
+  if (
+    turn.service === 'handoff' ||
+    turn.reply.unavailable ||
+    turn.reply.catalogChecked === false
+  ) {
+    const updated =
+      turn.state && turn.checkpoint
+        ? { ...turn.state, checkpoint: turn.checkpoint }
+        : undefined;
+    const failure = turn.reply.catalogChecked === false ? fallback() : null;
+    if (failure)
+      return { ...failure, shoppingState: updated ?? turn.state ?? prior };
+    if (!updated && turn.service !== 'handoff')
       return { ok: false, reason: 'unavailable' };
+    const retained = updated ?? (prior?.checkpoint ? prior : undefined);
     return {
       ok: true,
       reply: { reply: '', needsHuman: true, confidence: 1 },
-      shoppingState: { ...turn.state, checkpoint: turn.checkpoint },
+      ...(retained ? { shoppingState: retained } : {}),
     };
   }
-  if (turn.reply.catalogChecked === false) {
-    const failure = fallback();
-    return failure
-      ? { ...failure, shoppingState: turn.state ?? prior }
-      : { ok: false, reason: 'unavailable' };
-  }
-  if (turn.service === 'handoff')
-    return { ok: true, reply: { reply: '', needsHuman: true, confidence: 1 } };
   const navigation =
     input.checkoutEnabled &&
     (turn.service === 'checkout' || turn.service === 'orders');

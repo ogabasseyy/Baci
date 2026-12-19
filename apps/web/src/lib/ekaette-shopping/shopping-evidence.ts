@@ -79,6 +79,7 @@ function collectEvidence(
     prior,
     proposal,
     action,
+    categoryGoal: advice?.categoryGoal,
   });
   const saved = !!(prior?.targets.length || prior?.displayed?.length);
   const unresolved =

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 export const advice = z.strictObject({
+  categoryGoal: z.literal(true).optional(),
   action: z.enum([
     'handoff',
     'price',

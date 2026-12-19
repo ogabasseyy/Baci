@@ -99,6 +99,11 @@ export function advanceCoaching(
     budget,
     coaching: {
       ...criteria,
+      // Retain only the closed goal fields. Fresh ranking supplies prose
+      // after the new price limit and inventory have both been checked.
+      ...(plan.needsBudget && plan.buyingGoal
+        ? { buyingGoal: plan.buyingGoal }
+        : {}),
       objective:
         evidence.objective ??
         previous?.objective ??

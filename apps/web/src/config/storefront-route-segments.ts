@@ -17,6 +17,8 @@ const RESERVED_STOREFRONT_SEGMENTS = new Set([
   'privacy-policy',
   'product-category',
   'products',
+  // Referral redirects set a shopper-specific gift cookie.
+  'r',
   'repair',
   'repairs',
   'robots.txt',

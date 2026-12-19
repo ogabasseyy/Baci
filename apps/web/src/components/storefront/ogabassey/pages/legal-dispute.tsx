@@ -136,7 +136,14 @@ export const OgabasseyV2LegalDispute: React.FC<LegalProps> = ({ merchant }) => {
     title: 'Important Note on Returns',
   };
   const contact = { id: 'legal-contact', title: 'Legal Contact' };
-  const topics = [...(customContent ? [] : sections), returnsNote, contact];
+  const shareEarn = merchant?.slug === 'ogabassey'
+    ? { id: 'share-earn', title: 'Share & Earn gifts and commissions' }
+    : undefined;
+  const topics = [
+    ...(customContent ? [] : sections),
+    ...(shareEarn ? [shareEarn] : []),
+    returnsNote, contact,
+  ];
 
   return (
     <LegalPolicyDocument
@@ -166,12 +173,8 @@ export const OgabasseyV2LegalDispute: React.FC<LegalProps> = ({ merchant }) => {
           </LegalPolicySection>
         ))
       )}
-      {merchant?.slug === 'ogabassey' && (
-        <LegalPolicySection
-          id="share-earn"
-          title="Share & Earn gifts and commissions"
-          icon={FileText}
-        >
+      {shareEarn && (
+        <LegalPolicySection {...shareEarn} icon={FileText}>
           <p>
             Apply one personal code at checkout. Ogabassey selects one
             complimentary accessory per eligible order based on the device and

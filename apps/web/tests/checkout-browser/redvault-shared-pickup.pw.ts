@@ -52,6 +52,9 @@ for (const viewport of [
     }) => {
       if (!baseURL)
         throw new Error('Checkout fixture requires a local base URL');
+      // Avoid clicking a moving target during mobile WebKit's smooth scroll
+      // between checkout steps. Keep real clicks and all payment assertions.
+      await page.emulateMedia({ reducedMotion: 'reduce' });
       const calls = await seedRedvaultSharedPickup(page, baseURL);
       await page.goto('/checkout-shared?qa=redvault-shared-pickup');
       await page.getByRole('radio', { name: /Pay with UBA/i }).press('Space');

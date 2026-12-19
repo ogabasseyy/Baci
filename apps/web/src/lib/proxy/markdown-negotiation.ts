@@ -53,6 +53,7 @@ export const STOREFRONT_HTML_ONLY_ROOT_SEGMENTS: ReadonlySet<string> =
     'privacy-policy',
     'product',
     'quiz',
+    'r',
     'receipts',
     'register',
     'repair',

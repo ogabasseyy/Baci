@@ -1,4 +1,6 @@
 'use client';
+import { ArrowRight, Smartphone } from 'lucide-react';
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import React, { type ReactNode, useEffect, useState } from 'react';
 import { useCart } from '@/hooks/cart';
@@ -75,7 +77,8 @@ export const CategoryPage: React.FC<CategorySEOProps> = ({
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
-  const basePath = useMerchantSafe()?.basePath ?? '';
+  const merchantContext = useMerchantSafe();
+  const basePath = merchantContext?.basePath ?? '';
   const serverGraphicsFilter = useServerCategoryGraphicsFilter({
     availableGraphics: graphicsOptions,
     basePath,
@@ -228,6 +231,17 @@ export const CategoryPage: React.FC<CategorySEOProps> = ({
     <div
       className={`${styles.page} ${hasExternalHubSections ? '' : 'min-h-screen pb-20'} ${hideCommittedHero ? '' : 'pt-4'}`.trim()}
     >
+      {merchantContext?.merchant?.slug === 'ogabassey' && categorySlug === 'smartphones' && (
+        <Link
+          href={`${basePath}/phone-finder` as `/${string}`}
+          prefetch={false}
+          className="mx-4 mb-4 flex min-h-12 items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 hover:bg-red-100"
+        >
+          <Smartphone size={18} aria-hidden="true" />
+          Find and compare phones
+          <ArrowRight className="ml-auto" size={18} aria-hidden="true" />
+        </Link>
+      )}
       <CategoryPageToolbar
         hideCommittedHero={hideCommittedHero}
         featured={!hideCommittedHero && showFeaturedCarousel ? (

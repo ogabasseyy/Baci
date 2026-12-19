@@ -43,9 +43,10 @@ vi.mock('@/hooks/cart', () => ({
     totalItems: 0,
   })),
 }));
+const store = vi.hoisted(() => ({ slug: 'test' }));
 vi.mock('@/hooks/use-merchant-client', () => ({
   useMerchantSafe: vi.fn(() => ({
-    merchant: { id: 'm-1', slug: 'test', business_name: 'Test Store' },
+    merchant: { id: 'm-1', slug: store.slug, business_name: 'Test Store' },
     basePath: '/test-store',
   })),
 }));
@@ -101,7 +102,19 @@ import { useParams } from 'next/navigation';
 import { CategoryPage } from './category-page';
 
 describe('CategoryPage', () => {
+  it('hides the finder when only the URL matches Ogabassey', () => {
+    vi.mocked(useParams).mockReturnValue({ slug: 'ogabassey', category: 'smartphones' });
+    render(<CategoryPage products={[]} />);
+    expect(screen.queryByRole('link', {name: /find and compare phones/i})).toBeNull();
+  });
+  it('links smartphone shoppers to the finder and comparison', () => {
+    store.slug = 'ogabassey';
+    vi.mocked(useParams).mockReturnValue({ slug: 'ogabassey', category: 'smartphones' });
+    render(<CategoryPage products={[]} />);
+    expect(screen.getByRole('link', {name: /find and compare phones/i})).toHaveAttribute('href','/test-store/phone-finder');
+  });
   beforeEach(() => {
+    store.slug = 'test';
     window.scrollTo = vi.fn();
     window.history.replaceState({}, '', '/test-store/electronics');
     mockAddToCart.mockReset();

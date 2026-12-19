@@ -1,0 +1,44 @@
+.pf-start {
+  max-width: 800px;
+  margin: auto;
+}
+.pf-start h1 {
+  margin-top: 18px;
+}
+.pf-start .pf-duo {
+  margin: 26px 0 22px;
+}
+.pf-start .pf-slot {
+  flex-direction: column;
+  padding: 20px 8px;
+  min-height: 195px;
+  border: 1px dashed var(--finder-edge);
+  border-radius: 18px;
+  background: var(--finder-card);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.pf .pf-start .pf-slot > svg {
+  border-radius: 50%;
+  background: var(--gold);
+  color: var(--finder-toast);
+  padding: 9px;
+  width: 48px;
+  height: 48px;
+}
+.pf-start .pf-slot:hover {
+  border-color: var(--finder-brand);
+}
+.pf-start .pf-slot img {
+  width: 90px;
+  height: 104px;
+}
+.pf .pf-start .pf-go {
+  width: 100%;
+}
+.pf .pf-start .pf-go:disabled {
+  background: var(--line);
+  color: var(--ink);
+  opacity: 1;
+  box-shadow: none;
+}

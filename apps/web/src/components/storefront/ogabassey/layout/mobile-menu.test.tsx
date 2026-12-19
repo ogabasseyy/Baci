@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
     navigationCategories: [{ name: 'Smartphones', slug: 'smartphones' }],
   } as {
     basePath?: string;
-    merchant?: { business_name?: string };
+    merchant?: { business_name?: string; slug?: string };
     navigationCategories?: { name: string; slug: string }[];
   } | null,
   pathname: '/ogabassey/wallet',
@@ -51,9 +51,15 @@ describe('mobile-menu (layout)', () => {
     mocks.pathname = '/ogabassey/wallet';
     mocks.merchantContext = {
       basePath: '/ogabassey',
-      merchant: { business_name: 'Ogabassey' },
+      merchant: { business_name: 'Ogabassey', slug: 'ogabassey' },
       navigationCategories: [{ name: 'Smartphones', slug: 'smartphones' }],
     };
+  });
+
+  it('hides the finder for other merchants even on a matching path', () => {
+    mocks.merchantContext = { basePath: '/ogabassey', merchant: { slug: 'other' } };
+    render(<MobileMenu isOpen onClose={vi.fn()} />);
+    expect(screen.queryByRole('link', { name: /phone finder/i })).toBeNull();
   });
 
   it('dismisses the open menu when Escape is pressed', () => {
@@ -116,6 +122,7 @@ describe('mobile-menu (layout)', () => {
       'href',
       '/ogabassey/wishlist'
     );
+    expect(screen.getByRole('link', { name: /phone finder/i })).toHaveAttribute('href', '/ogabassey/phone-finder');
     expect(screen.getByRole('link', { name: 'IMEI Checker' })).toHaveAttribute(
       'href',
       '/ogabassey/imei-check'

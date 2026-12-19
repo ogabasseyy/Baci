@@ -1,0 +1,238 @@
+.pf {
+  --ink: var(--finder-ink);
+  --mint: var(--finder-mint);
+  --green: var(--finder-green);
+  --line: var(--finder-line);
+  --gold: var(--finder-gold);
+  background: var(--finder-cream);
+  color: var(--ink);
+  padding: clamp(28px, 4vw, 64px) max(5%, (100% - 1140px) / 2) 108px;
+  min-height: 82vh;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+.pf button,
+.pf input {
+  color: inherit;
+}
+.pf button,
+.pf a {
+  cursor: pointer;
+  min-height: 44px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.pf button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.pf :focus-visible {
+  outline: 3px solid var(--finder-focus);
+  outline-offset: 3px;
+}
+.pf h1,
+.pf h2,
+.pf h3,
+.pf strong {
+  letter-spacing: -0.045em;
+  font-weight: 850;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+.pf h1 {
+  font-size: clamp(32px, 3.75vw, 54px);
+  margin: 15px 0;
+}
+.pf h2 {
+  font-size: clamp(22px, 2.4vw, 32px);
+}
+.pf h3 {
+  font-size: 22px;
+}
+.pf p {
+  color: var(--finder-muted);
+  line-height: 1.5;
+  margin: 8px 0;
+}
+.pf small {
+  font-size: 14px;
+  font-weight: 600;
+}
+.pf-flow {
+  display: grid;
+  grid-template-columns: 36% 1fr;
+  gap: 6%;
+  align-items: stretch;
+}
+.pf aside {
+  position: relative;
+  padding: 48px 38px 125px;
+  background:
+    radial-gradient(circle at 90% 105%, var(--finder-cocoa), transparent 65%),
+    var(--finder-toast);
+  color: var(--finder-white);
+  outline: 2px dashed var(--finder-sand);
+  outline-offset: -17px;
+  border-radius: 20px;
+  overflow: hidden;
+}
+.pf aside:before,
+.pf aside:after {
+  content: "";
+  position: absolute;
+  inset: -9px 0 auto;
+  height: 18px;
+  background:
+    radial-gradient(circle, var(--finder-cream) 8px, transparent 9px) 0 0 / 26px
+    18px;
+}
+.pf aside:after {
+  top: auto;
+  bottom: -9px;
+}
+.pf aside h2 {
+  font-size: clamp(32px, 4vw, 56px);
+  margin: 25px 0;
+}
+.pf aside p {
+  color: var(--finder-white);
+  border-top: 1px dashed var(--finder-grey);
+  padding-top: 22px;
+  font-size: 21px;
+}
+.pf-tag {
+  display: inline-block;
+  white-space: nowrap;
+  padding: 6px 13px;
+  background: var(--gold);
+  border-radius: 30px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 850;
+  letter-spacing: 0.04em;
+}
+.pf-choice {
+  display: grid;
+  gap: 6px;
+  border-bottom: 1px dashed var(--finder-fine);
+  padding: 13px 0;
+}
+.pf-choice strong {
+  font-size: 26px;
+}
+.pf-stamp {
+  position: absolute;
+  bottom: 42px;
+  right: 40px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--ink);
+  padding: 12px 24px;
+  transform: rotate(-10deg);
+  background: var(--gold);
+  border: 3px solid;
+  border-radius: 14px;
+  box-shadow: 0 0 0 4px var(--finder-cream);
+  font-size: 30px;
+}
+.pf-form {
+  align-self: center;
+  padding: 20px 0;
+}
+.pf-steps,
+.pf-between,
+.pf-options,
+.pf-tags,
+.pf-tray,
+.pf-verdict {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pf-between,
+.pf-tray {
+  justify-content: space-between;
+}
+.pf-steps {
+  gap: 0;
+  margin-bottom: 24px;
+}
+.pf-steps span {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--finder-edge);
+  font-weight: 750;
+  position: relative;
+  margin-right: 34px;
+}
+.pf-steps span + span:before {
+  content: "";
+  height: 1px;
+  background: var(--finder-edge);
+  width: 34px;
+  position: absolute;
+  right: 100%;
+}
+.pf-steps .pf-reached {
+  background: var(--green);
+  color: var(--finder-white);
+  border-color: var(--green);
+}
+.pf .pf-edit,
+.pf-card a:not(.pf-go) {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font-size: 15px;
+}
+.pf .pf-go {
+  background: var(--finder-brand);
+  color: var(--finder-inverse);
+  border: 2px solid var(--ink);
+  border-radius: 44px;
+  padding: 12px 26px;
+  font-size: 17px;
+  box-shadow: 3px 4px var(--ink);
+  transition: transform 0.15s;
+}
+.pf .pf-go:hover {
+  transform: translateY(-2px);
+}
+.pf-money {
+  border: 2px solid;
+  border-radius: 18px;
+  display: flex;
+  padding: 14px 20px;
+  font-size: clamp(28px, 3.4vw, 46px);
+  font-weight: 800;
+  background: var(--finder-card);
+  margin: 30px 0 18px;
+  align-items: center;
+}
+.pf-money input {
+  background: transparent;
+  width: 100%;
+  outline: none;
+  font: inherit;
+  letter-spacing: -0.04em;
+}
+.pf-money:focus-within {
+  box-shadow: 0 0 0 3px var(--finder-ring);
+}
+.pf input[type="range"] {
+  width: 100%;
+  height: 28px;
+  accent-color: var(--finder-brand);
+  cursor: pointer;
+}
+.pf-tag,
+.pf-stamp {
+  color: var(--finder-toast);
+}

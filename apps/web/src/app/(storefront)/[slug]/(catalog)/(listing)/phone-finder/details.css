@@ -1,0 +1,131 @@
+.pf aside .pf-edit,
+.pf .pf-tray button {
+  color: var(--finder-white);
+}
+.pf-chosen,
+.pf .pf-chosen button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.pf .pf-chosen img {
+  width: 30px;
+  height: 38px;
+  background: var(--finder-white);
+  mix-blend-mode: normal;
+  border-radius: 6px;
+}
+.pf .pf-tray {
+  max-width: 960px;
+}
+
+:root:has(.pf) :is(.oga-snow, .oga-snow-stop, .oga-snow-layer) {
+  display: none;
+}
+@media (max-width: 960px) {
+  .pf-chosen span {
+    display: none;
+  }
+  .pf .pf-tray {
+    bottom: 76px;
+    flex-wrap: wrap;
+  }
+  .pf-chosen {
+    gap: 3px;
+  }
+  .pf .pf-chosen button {
+    gap: 1px;
+  }
+  .pf .pf-chosen img {
+    width: 22px;
+  }
+  .pf .pf-tray:has(.pf-chosen button:nth-child(2)) > button:not(.pf-go) {
+    display: none;
+  }
+  .pf .pf-tray:has(.pf-chosen) .pf-go svg {
+    display: none;
+  }
+}
+.pf {
+  font-family: Inter, Arial, sans-serif;
+  font-synthesis: weight;
+}
+.pf h1,
+.pf h2,
+.pf h3,
+.pf strong {
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+.pf-mobile-label {
+  display: none;
+}
+.pf .pf-card p {
+  line-height: 1.4;
+}
+.pf-tray .pf-go:disabled {
+  opacity: 1;
+  background: var(--finder-muted);
+  color: var(--finder-cream);
+}
+@media (max-width: 960px) {
+  .pf-mobile-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 15px;
+    min-height: 32px;
+  }
+  .pf .pf-mobile-label button {
+    text-decoration: underline;
+    font-size: 14px;
+  }
+  .pf .pf-tray {
+    bottom: 98px;
+  }
+  .pf .pf-duo .pf-card {
+    padding-bottom: 16px;
+  }
+  .pf .pf-duo .pf-card > div {
+    width: 100%;
+  }
+  .pf .pf-duo .pf-card .pf-go {
+    width: 97%;
+  }
+  :root:has(.pf)
+    .ogabassey-chat-anchor:not(
+      [data-chat-expanded],
+      :has(.ogabassey-chat-panel)
+    ):not(:focus-within) {
+    visibility: hidden;
+  }
+}
+.pf .pf-tray {
+  bottom: auto;
+  top: 134px;
+  z-index: 9;
+  max-width: none;
+  margin: 16px 0;
+  box-shadow: 0 0 0 7px var(--finder-cream);
+}
+.pf .pf-cards .pf-card {
+  scroll-margin-top: 228px;
+}
+.pf .pf-verdict p {
+  font-weight: 500;
+}
+.pf .pf-card strong {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 660px) {
+  .pf .pf-tray {
+    top: 124px;
+  }
+  .pf .pf-card .pf-between {
+    scroll-margin-top: 224px;
+  }
+  .pf .pf-duo {
+    margin-bottom: 22px;
+  }
+}

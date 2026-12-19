@@ -79,8 +79,11 @@ export const MobileMenu: React.FC<MobileMenuProps> = ({
     return `${basePath}${path}`;
   };
 
+  const shopItems = MOBILE_MENU_SHOP_ITEMS.filter(
+    (item) => item.path !== '/phone-finder' || merchantContext?.merchant?.slug === 'ogabassey'
+  );
   const allItems = [
-    ...MOBILE_MENU_SHOP_ITEMS,
+    ...shopItems,
     ...MOBILE_MENU_ACCOUNT_ITEMS,
     ...MOBILE_MENU_SUPPORT_ITEMS,
   ];
@@ -174,7 +177,7 @@ export const MobileMenu: React.FC<MobileMenuProps> = ({
           aria-label="Mobile storefront navigation"
           className={styles.navigation}
         >
-          {renderSection('Shop & Services', MOBILE_MENU_SHOP_ITEMS)}
+          {renderSection('Shop & Services', shopItems)}
 
           {normalizedCategories.length > 0 && (
             <div className={styles.categorySection}>

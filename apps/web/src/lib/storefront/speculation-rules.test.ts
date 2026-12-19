@@ -138,3 +138,11 @@ describe('buildStorefrontSpeculationRules', () => {
     expect(patterns.length).toBeGreaterThan(0);
   });
 });
+
+it.each(['', '/ogabassey'])('excludes finder prefetch under %s', (basePath) => {
+  const rules = buildStorefrontSpeculationRules(basePath);
+  const patterns = hrefMatchesStrings(rules.prefetch[0].where);
+  expect(
+    patterns.find((pattern) => pattern.includes('cart|checkout'))
+  ).toContain('phone-finder');
+});

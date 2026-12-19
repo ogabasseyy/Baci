@@ -147,6 +147,17 @@ describe('compare index page runtime', () => {
     mockNotFound.mockClear();
   });
 
+  it('opens an empty phone picker from the Ogabassey comparison hub', async () => {
+    render(
+      await CompareIndexRuntime({
+        params: Promise.resolve({ slug: 'ogabassey' }),
+      })
+    );
+    expect(
+      screen.getByRole('link', { name: 'Choose two phones' })
+    ).toHaveAttribute('href', '/ogabassey/phone-finder?compare=pick');
+  });
+
   it('prerenders both OgaBassey host identifiers so the hub intro can land in the static shell', () => {
     expect(generateStaticParams()).toEqual([
       { slug: 'ogabassey.com' },

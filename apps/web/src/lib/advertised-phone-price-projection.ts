@@ -52,7 +52,7 @@ export interface AdvertisedPhoneConstraints {
   maxPrice?: number;
 }
 
-function getEligibleAdvertisedVariants(
+export function getEligibleAdvertisedVariants(
   product: AdvertisedPhoneProduct,
   rawVariants: PublicAdvertisedVariant[],
   merchantId?: string

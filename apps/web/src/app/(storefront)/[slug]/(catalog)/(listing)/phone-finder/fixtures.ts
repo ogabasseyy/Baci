@@ -1,0 +1,27 @@
+export const phone = {
+  id: 'a',
+  model: 'hot',
+  name: 'HOT',
+  price: 257500,
+  storage: 128,
+  ram: 4,
+  condition: 'new',
+  image: '',
+  href: '/hot',
+  battery: 5000,
+  refresh: 90,
+  camera: 50,
+  network: '4G',
+  chip: '',
+  screen: '',
+  charging: 0,
+};
+export const pro = {
+  ...phone,
+  id: 'b',
+  name: 'Pro',
+  model: 'pro',
+  price: 300000,
+  ram: 8,
+  href: '/pro',
+};

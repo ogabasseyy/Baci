@@ -1,0 +1,44 @@
+/* Scoped brand palette for the Ogabassey comparison and finder controls. */
+.pf {
+  --finder-ink: light-dark(#1f1210, #fffbf3);
+  --finder-mint: #ecfdf5;
+  --finder-green: #045736;
+  --finder-line: light-dark(#dacfc3, #715850);
+  --finder-gold: #f7c948;
+  --finder-cream: light-dark(#fff7eb, #140d0b);
+  --finder-focus: light-dark(#255e9e, #f7c948);
+  --finder-muted: color-mix(
+    in srgb,
+    var(--finder-ink) 80%,
+    var(--finder-cream)
+  );
+  --finder-positive: color-mix(
+    in srgb,
+    var(--finder-green) 48%,
+    var(--finder-ink)
+  );
+  --finder-cocoa: #4a281c;
+  --finder-toast: #221410;
+  --finder-sand: #e2c997;
+  --finder-grey: #d6d3d1;
+  --finder-fine: #ac9a87;
+  --finder-edge: #b29f87;
+  --finder-inverse: #ffffff;
+  --finder-brand: #d62027;
+  --finder-white: #fff;
+  --finder-ring: #ffc5c1;
+  --finder-card: light-dark(#fffbf3, #221410);
+  --finder-soft: #c9bcae;
+  --finder-blue: #e0f2fe;
+  --finder-rose: #fff1f2;
+  --finder-yellow: #fef9c3;
+  --finder-violet: #eef2ff;
+  --finder-lilac: #f5edff;
+  --finder-shade: #21141080;
+  --finder-action: color-mix(
+    in srgb,
+    var(--finder-brand) 45%,
+    var(--finder-ink)
+  );
+  --finder-table: light-dark(#f7e9da, #432b24);
+}

@@ -81,6 +81,7 @@ const RESERVED_STOREFRONT_SEGMENTS = [
   // Non-product utility / dynamic surfaces.
   'search',
   'compare',
+  'phone-finder',
   'products',
   'product',
   'blog',

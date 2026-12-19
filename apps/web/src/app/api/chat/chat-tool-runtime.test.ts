@@ -445,7 +445,10 @@ it('uses one validated offer for recovery search, details, recommendations and p
     product_id: 'unaffordable',
     price_override: 310000,
   };
-  mocks.rpc.mockResolvedValue({ count: 2, data: [offer, other], error: null });
+  mocks.rpc
+    .mockResolvedValueOnce({ count: 2, data: [offer, other], error: null })
+    .mockResolvedValueOnce({ count: 1, data: [offer], error: null })
+    .mockResolvedValueOnce({ count: 2, data: [other, offer], error: null });
   mocks.handleSearchProducts.mockResolvedValueOnce({
     products: [row, bad],
     total: 2,

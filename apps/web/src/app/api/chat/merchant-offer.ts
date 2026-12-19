@@ -139,6 +139,7 @@ export function merchantOffer(
     attrs: Record<string, string>,
     condition?: string | null
   ) => {
+    if (!connectivity(attrs, quoted)) return false;
     if (constraints.matchesAttributes && !constraints.matchesAttributes(attrs))
       return false;
     if (
@@ -170,7 +171,6 @@ export function merchantOffer(
 
   let best: ChatProductResult | undefined;
   for (const variant of choices) {
-    if (!connectivity(variant.attributes, quoted)) continue;
     const option = resolvePublicProductOption(product, { variant });
     if (
       !option.purchasable ||

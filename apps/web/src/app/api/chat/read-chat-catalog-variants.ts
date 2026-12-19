@@ -3,25 +3,47 @@ import { fastCatalogVariantRowSchema } from '@/schemas/fast-catalog';
 import type { FastCatalogVariant } from './fast-catalog-eligibility';
 
 // IDs must come from the active rows of the authenticated storefront.
-// An unavailable inventory source cannot establish a negative result.
+// Never publish a price or stock verdict from a partial option set.
 export async function readChatCatalogVariants(
   supabase: Pick<SupabaseClient, 'rpc'>,
-  variantIds: string[]
+  productIds: string[]
 ): Promise<FastCatalogVariant[]> {
-  if (!variantIds.length) return [];
-  const { count, data, error } = await supabase.rpc(
-    'get_storefront_product_variants',
-    { p_product_ids: variantIds },
-    { count: 'exact' }
-  );
-  if (error || !Array.isArray(data))
-    throw new Error('Catalog options unavailable');
-  // PostgREST can return a successful, capped subset. Compare with the
-  // total from the same read, never infer completeness from a page size.
-  if (count !== data.length) throw new Error('Catalog options incomplete');
-  // Availability is an assertion about a complete inventory snapshot.
-  // Dropping even one malformed SKU can change that assertion.
-  const variants = fastCatalogVariantRowSchema.array().safeParse(data);
-  if (!variants.success) throw new Error('Catalog options invalid');
-  return variants.data;
+  if (!productIds.length) return [];
+  const requested = new Set(productIds);
+  const inventory = new Map<string, FastCatalogVariant>();
+  // The RPC orders by product_id, created_at, id. Continue in that
+  // order at the actual server cap, under the caller's existing deadline.
+  const read = () =>
+    supabase.rpc(
+      'get_storefront_product_variants',
+      { p_product_ids: productIds },
+      { count: 'exact' }
+    );
+  let page = await read();
+  const total = page.count;
+  for (;;) {
+    if (page.error || !Array.isArray(page.data))
+      throw new Error('Catalog options unavailable');
+    if (
+      total === null ||
+      !Number.isSafeInteger(total) ||
+      page.count !== total ||
+      (page.data.length === 0 && total !== 0) ||
+      inventory.size + page.data.length > total
+    )
+      throw new Error('Catalog options incomplete');
+    const rows = fastCatalogVariantRowSchema.array().safeParse(page.data);
+    if (!rows.success) throw new Error('Catalog options invalid');
+    for (const row of rows.data) {
+      if (!requested.has(row.product_id) || inventory.has(row.id))
+        throw new Error('Catalog options inconsistent');
+      inventory.set(row.id, row);
+    }
+    if (inventory.size === total) return [...inventory.values()];
+    const offset = inventory.size;
+    page = await read().range(
+      offset,
+      Math.min(total, offset + rows.data.length) - 1
+    );
+  }
 }

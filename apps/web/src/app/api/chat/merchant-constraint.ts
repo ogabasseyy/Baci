@@ -1,6 +1,7 @@
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import { catalogSearchTerms } from './fast-catalog-intent';
 import {
+  catalogConnectivity,
   hasAccessorySignal,
   hasCatalogProductCue,
   resolveCatalogCategory,
@@ -94,7 +95,8 @@ export function merchantConstraint(query: string) {
   // words. The remaining constraints must be satisfied by the same offer.
   // Discovery may drop words to retrieve candidates. A product identifier
   // can contain those same words, so verification owns the full operand.
-  const subject = query;
+  // Connectivity is verified against the same SKU as every other option.
+  const subject = catalogConnectivity(query).operand.trim();
 
   return (
     item: {
@@ -117,7 +119,7 @@ export function merchantConstraint(query: string) {
     const suffix = reduced.lastIndexOf(' ');
     const identity =
       suffix > 0 &&
-      canonical(reduced) !== canonical(subject) &&
+      canonical(reduced) !== canonical(query) &&
       !availabilityRemainder(reduced.slice(suffix))
         ? reduced.slice(0, suffix)
         : reduced;

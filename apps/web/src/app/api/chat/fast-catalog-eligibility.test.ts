@@ -413,10 +413,36 @@ it('retains a displayed SKU connectivity until the shopper changes it', async ()
       wifiOnly: shoppingBrief(text, 'NGN').wifiOnly,
     });
   expect(read('Is it available?', 'wifi')?.price).toBe(100000);
+  expect(read('Is it available in Wi-Fi only?', 'cellular')?.price).toBe(
+    100000
+  );
+  expect(read('Is it available? Not Wi-Fi only.', 'wifi')?.price).toBe(200000);
   expect(read('Is it available?', 'cellular')?.price).toBe(200000);
   expect(read('Is it available?')?.price).toBe(200000);
   expect(read('Is it available? Not Wi-Fi only.', 'wifi')?.price).not.toBe(
     100000
   );
   expect(read('Is it available? Wi-Fi only.')?.price).toBe(100000);
+});
+
+it('applies the requested connectivity to verified options instead of the title', async () => {
+  const { merchantConstraint } = await import('./merchant-constraint');
+  const { merchantOffer } = await import('./merchant-offer');
+  const { shoppingBrief } = await import(
+    '@/lib/ekaette-shopping/shopping-evidence'
+  );
+  const tablet = { ...phone, name: 'iPad', category: 'Tablets' };
+  for (const [query, price] of [
+    ['iPad Wi-Fi only', 100000],
+    ['iPad not Wi-Fi only', 200000],
+  ] as const) {
+    const { wifiOnly } = shoppingBrief(query, 'NGN');
+    const identify = merchantConstraint(query);
+    expect(
+      merchantOffer(tablet, variants, {
+        wifiOnly,
+        matchesAttributes: (attrs) => identify(tablet, attrs),
+      })?.price
+    ).toBe(price);
+  }
 });

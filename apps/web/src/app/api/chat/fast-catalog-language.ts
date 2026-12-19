@@ -226,9 +226,11 @@ export function catalogConnectivity(text: string) {
   const directive =
     /(?:\b(?:not|no|without|avoid|exclude|except|never|don['’]?t)\s+(?:an?\s+)?)?\bwi[\s-]*fi[\s-]*only\b/gi;
   const last = [...text.matchAll(directive)].at(-1)?.[0] ?? '';
+  const operand = text.replace(directive, ' ');
   return {
     wifiOnly: last ? !optionNegation.test(last) : undefined,
-    otherNegation: optionNegation.test(text.replace(directive, ' ')),
+    operand,
+    otherNegation: optionNegation.test(operand),
   };
 }
 

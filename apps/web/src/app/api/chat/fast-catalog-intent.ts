@@ -60,14 +60,12 @@ export function catalogSearchTerms(
   return catalogLanguage
     .normalizeCatalogSearchNouns(
       catalogLanguage.stripRelativePricePhrases(
-        catalogLanguage.normalizeUseCasePhrases(catalogText)
+        catalogLanguage.normalizeUseCasePhrases(
+          catalogLanguage.catalogConnectivity(catalogText).operand
+        )
       )
     )
     .replace(/\bi['’](?:m|d|ll|ve)\b/gi, ' ')
-    .replace(
-      /\b(?:(?:not|no|without|avoid|exclude|except|never|don'?t)\s+)?wi[\s-]*fi[\s-]*only\b/gi,
-      ' '
-    )
     .replace(/\ball\s+(?:brands?|models?)\b/gi, ' ')
     .replace(/\bbrands\b/gi, ' ')
     .replace(

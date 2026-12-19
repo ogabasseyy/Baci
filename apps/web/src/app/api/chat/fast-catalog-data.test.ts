@@ -143,7 +143,7 @@ describe('loadFastCatalogProducts', () => {
       data: [{ ...row, has_variants: true, variant_model: 'sku_matrix' }],
       error: null,
     });
-    mocks.rpc.mockResolvedValue({
+    mocks.rpc.mockResolvedValueOnce({
       count,
       data: [
         {
@@ -155,6 +155,10 @@ describe('loadFastCatalogProducts', () => {
       ],
       error: null,
     });
+    if (count)
+      mocks.rpc.mockReturnValueOnce({
+        range: vi.fn().mockResolvedValue({ count, data: [], error: null }),
+      });
     await expect(loadFastCatalogProducts('merchant-1', intent)).rejects.toThrow(
       'Catalog options incomplete'
     );
@@ -163,6 +167,49 @@ describe('loadFastCatalogProducts', () => {
       { p_product_ids: ['p1'] },
       { count: 'exact' }
     );
+  });
+
+  it.each([
+    'complete',
+    'duplicate',
+    'changed',
+    'malformed',
+  ] as const)('reads an entire capped SKU result before deciding availability (%s)', async (outcome) => {
+    mocks.query.limit.mockResolvedValue({
+      data: [
+        {
+          ...row,
+          has_variants: true,
+          variant_model: 'sku_matrix',
+          manage_stock: true,
+        },
+      ],
+      error: null,
+    });
+    const variant = {
+      id: 'first',
+      product_id: 'p1',
+      stock_quantity: 0,
+      price_override: 125000,
+    };
+    const range = vi.fn().mockResolvedValue({
+      count: outcome === 'changed' ? 3 : 2,
+      data: [
+        {
+          ...variant,
+          id: outcome === 'duplicate' ? 'first' : 'last',
+          stock_quantity: outcome === 'malformed' ? 'broken' : 2,
+        },
+      ],
+      error: null,
+    });
+    mocks.rpc
+      .mockResolvedValueOnce({ count: 2, data: [variant], error: null })
+      .mockReturnValueOnce({ range });
+    const request = loadFastCatalogProducts('merchant-1', intent);
+    if (outcome === 'complete') await expect(request).resolves.toHaveLength(1);
+    else await expect(request).rejects.toThrow();
+    expect(range).toHaveBeenCalledWith(1, 1);
   });
 
   it('rejects a partially readable inventory before reporting availability', async () => {

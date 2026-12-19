@@ -11,6 +11,7 @@ import {
 import { useDirectChatSupport } from '@/components/storefront/direct-chat-support';
 import { requestChatwootOpen } from '@/components/storefront/request-chatwoot-open';
 import { useCart } from '@/hooks/cart';
+import { isOgabasseyPurchasePath } from '../../is-ogabassey-purchase-path';
 import { useOgabasseyScrollVisibility } from '../../scroll-visibility-store';
 import { useSantaHolidayState } from '../../use-santa-holiday-state';
 import { ChatLauncherButton } from './chat-launcher-button';
@@ -78,6 +79,7 @@ export function DeferredChatWidget({
   // Seasonal launcher artwork only renders for explicit holiday campaigns so
   // standard/theme views keep late images off the unloaded LCP path.
   const isSanta = Boolean(campaignHref);
+  const hideHolidayChat = isSanta && isOgabasseyPurchasePath(pathname);
   const useFestiveChatwootLauncher =
     !hasSupportChat && chatwootOpenAvailable && Boolean(campaignHref);
   const showLauncher =
@@ -137,7 +139,7 @@ export function DeferredChatWidget({
   return (
     <>
       {ChatRuntime ? (
-        <div hidden={chatwootLauncherSuppressed}>
+        <div hidden={chatwootLauncherSuppressed || hideHolidayChat}>
           <ChatRuntime
             openOnMount
             holidayCampaignHref={holidayCampaignHref}
@@ -145,7 +147,13 @@ export function DeferredChatWidget({
           />
         </div>
       ) : null}
-      {showLauncher ? (
+      {/* Keep the SDK's closed bubble from replacing the hidden Santa button. */}
+      {hideHolidayChat && useFestiveChatwootLauncher && (
+        <StorefrontChatStyleLoader>
+          <span hidden data-holiday-chatwoot-launcher="" />
+        </StorefrontChatStyleLoader>
+      )}
+      {showLauncher && !hideHolidayChat ? (
         <StorefrontChatStyleLoader>
           <div
             className={anchorClasses}

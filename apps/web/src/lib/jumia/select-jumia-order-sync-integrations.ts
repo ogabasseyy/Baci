@@ -26,7 +26,8 @@ export function buildJumiaOrderSyncScope(
  * Disabled siblings must not claim the scope ahead of an enabled row.
  */
 export function selectJumiaOrderSyncIntegrations(
-  integrations: readonly MarketplaceIntegrationRow[]
+  integrations: readonly MarketplaceIntegrationRow[],
+  { requireExplicitOptIn = false } = {}
 ): MarketplaceIntegrationRow[] {
   const scoped = new Map<string, MarketplaceIntegrationRow[]>();
 
@@ -38,8 +39,14 @@ export function selectJumiaOrderSyncIntegrations(
   }
 
   return [...scoped.values()].flatMap((scopeIntegrations) => {
-    const candidates = scopeIntegrations.filter((integration) =>
-      readOrderSyncEnabled(integration.sync_config)
+    // Keep disabled siblings when deciding whether this is a shared cache.
+    const candidates = scopeIntegrations.filter(({ sync_config }) =>
+      requireExplicitOptIn
+        ? !!sync_config &&
+          typeof sync_config === 'object' &&
+          'orders' in sync_config &&
+          sync_config.orders === true
+        : readOrderSyncEnabled(sync_config)
     );
     if (candidates.length === 0) return [];
 

@@ -1,5 +1,6 @@
 import type { ProformaInvoiceDueDays } from '@baci/shared';
 import { getAdTrackingData } from '@/lib/ad-tracking-cookies';
+import { searchCheckoutRef } from '@/lib/analytics/search-checkout-ref';
 import type { CheckoutOrderItem } from '@/lib/checkout/build-order-items';
 import { getForwardableSelectedQuoteId } from './get-forwardable-selected-quote-id';
 import type { BankCardOfferSelection } from './preview-bank-card-offer';
@@ -105,7 +106,7 @@ export function buildCheckoutOrderRequest({
     shipping_status: 'pending' as const,
     shipping_address: delivery.address,
     source: 'online_store' as const,
-    ad_tracking: getAdTrackingData(),
+    ad_tracking: { ...getAdTrackingData(), ...searchCheckoutRef(merchantId) },
     delivery_method: delivery.method,
     ...(delivery.method === 'airport' && !delivery.quoteMatchesMethod
       ? { airport_type: delivery.airportType }

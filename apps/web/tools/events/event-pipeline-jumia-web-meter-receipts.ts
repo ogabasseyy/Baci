@@ -67,7 +67,7 @@ const pins = new Map<string, string>([
     digest,
   ]),
   [binder, '92eff5c7622cb1d8c85519630b27c6bba1b86f0ef2bcd4f55ff66fcf6c00c0a6'],
-  [connect, 'b00241e4ed9f8ad1e6554ed68d606f951d6ed35ea0fee4ab056b0f1bcf0219e8'],
+  [connect, 'dc8d02c9b9b8ec5c06da434a221228df14e8e680c1dc9744673c5e32af2a216a'],
   [post, '9123427709e792e64b2efbdcac0707587668f8a6a99094f776df262a1d78899f'],
   [
     selfAuthorization,

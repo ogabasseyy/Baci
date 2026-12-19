@@ -19,7 +19,8 @@ export function useInSheetGoalCancel(
   goal: WalletActiveSavingsGoal | null,
   refreshWallet?: () => unknown,
   /** Whether the savings sheet is showing; reopening keeps a held step. */
-  sheetVisible = true
+  sheetVisible = true,
+  onGoalCancelled?: (id: string) => void
 ) {
   const userId = useAuthStore((state) => state.user?.id);
   const merchantId = useAuthStore((state) => state.merchantId ?? undefined);
@@ -78,6 +79,8 @@ export function useInSheetGoalCancel(
   useEffect(() => {
     if (!outcomeKey || refreshed.current === outcomeKey) return;
     refreshed.current = outcomeKey;
+    if (kind === 'cancel' && active && flow.step === 'done')
+      onGoalCancelled?.(active.id);
     const refresh = refreshRef.current;
     if (refresh) {
       // A refetch that resolves with an error counts as failed; one retry,
@@ -95,7 +98,7 @@ export function useInSheetGoalCancel(
         );
       })();
     }
-  }, [outcomeKey]);
+  }, [outcomeKey, active, flow.step, kind, onGoalCancelled]);
   // Every final outcome, refreshed or not (a definite refusal included),
   // releases an action whose sheet was closed while it was in flight.
   const finished =

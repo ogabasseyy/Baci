@@ -51,6 +51,7 @@ import { beginPaystackDvaAttempt } from '@/lib/payments/begin-paystack-dva-attem
 import { checkPaystackDvaShippingEligibility } from '@/lib/payments/check-paystack-dva-shipping-eligibility';
 import { initializeRedvaultPaystackCheckout } from '@/lib/payments/initialize-redvault-paystack-checkout';
 import { initializeTransactionMetadata } from '@/lib/payments/initialize-transaction-metadata';
+import { ogabasseyKora } from '@/lib/payments/ogabassey-kora';
 import { persistPaystackDvaAssignment } from '@/lib/payments/persist-paystack-dva-assignment';
 import { redactPaymentLogValue } from '@/lib/payments/redact-payment-log-value';
 import { rejectOxygenGatewayInitialization } from '@/lib/payments/reject-oxygen-gateway-initialization';
@@ -991,11 +992,12 @@ async function initializeKorapay(
     redirect_url: redirectUrl,
     notification_url: notificationUrl,
     merchant_bears_cost: true,
+    // Kora accepts hyphens but not underscores in checkout metadata keys.
     metadata: {
-      merchant_id: merchantId,
-      order_id: data.order_id,
-      platform_fee: fees.platformFee,
-      merchant_amount: fees.merchantAmount,
+      'merchant-id': merchantId,
+      'order-id': data.order_id,
+      'platform-fee': fees.platformFee,
+      'merchant-amount': fees.merchantAmount,
     },
   });
 
@@ -1559,14 +1561,27 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const directKora =
+      gateway === 'korapay' && ogabasseyKora.selected(merchantId);
+    if (directKora) {
+      if (!ogabasseyKora.ready() || chargeCurrency !== 'NGN') {
+        return createErrorResponse(
+          'Please select another payment method.',
+          'GATEWAY_DISABLED',
+          409
+        );
+      }
+    }
+
     // Generate reference and URLs
     // Use customAlphabet with uppercase-safe alphabet for consistent uppercase references
     const nanoidUppercase = customAlphabet(
       'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
       12
     );
-    const reference =
-      gateway === 'juicyway'
+    const reference = directKora
+      ? ogabasseyKora.reference(paymentData.order_id, nanoidUppercase())
+      : gateway === 'juicyway'
         ? generateJuicywayReference('baci')
         : `BAC-${nanoidUppercase()}`;
     const redirectUrl = buildCheckoutSuccessRedirectUrl({
@@ -1612,6 +1627,32 @@ export async function POST(request: NextRequest) {
     }
 
     const claimClient = await createServerSupabaseClient();
+    if (directKora) {
+      // Use the same proof-bound remaining GIG delivery amount as Paystack.
+      // Direct Kora cannot split a customer-funded shipping charge to Baci.
+      const { data: retainedKobo, error } = await claimClient.rpc(
+        'get_order_paystack_split_retained_shipping_kobo',
+        {
+          p_email: paymentData.customer_email,
+          p_merchant_id: merchantId,
+          p_order_id: paymentData.order_id,
+        }
+      );
+      if (error || !Number.isSafeInteger(retainedKobo) || retainedKobo < 0) {
+        return createErrorResponse(
+          'Unable to confirm delivery fees.',
+          'SHIPPING_LOOKUP_FAILED',
+          503
+        );
+      }
+      if (retainedKobo > 0) {
+        return createErrorResponse(
+          'Please use Paystack for this delivery.',
+          'PAYMENT_METHOD_UNAVAILABLE_FOR_SHIPPING',
+          409
+        );
+      }
+    }
     let preparedPaystack:
       | Awaited<ReturnType<typeof preparePaystackPayment>>
       | undefined;
@@ -2018,14 +2059,29 @@ export async function POST(request: NextRequest) {
         }
 
         default:
-          paymentResult = await initializeKorapay(
-            paymentData,
-            merchant,
-            redirectUrl,
-            reference,
-            notificationUrl,
-            merchantId
-          );
+          paymentResult = directKora
+            ? await ogabasseyKora.initialize(
+                {
+                  merchantId,
+                  orderId: paymentData.order_id,
+                  amount: paymentData.amount,
+                },
+                reference,
+                {
+                  email: paymentData.customer_email,
+                  name: paymentData.customer_name,
+                },
+                notificationUrl,
+                redirectUrl
+              )
+            : await initializeKorapay(
+                paymentData,
+                merchant,
+                redirectUrl,
+                reference,
+                notificationUrl,
+                merchantId
+              );
           break;
       }
     } catch (gatewayError) {

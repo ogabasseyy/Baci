@@ -38,7 +38,7 @@ test('staged batch routes neither grant dispatch nor mount the old proof issuer'
   const guide = source('docs/runbooks/jumia-publishing-retirement.md');
   assert.match(
     guide,
-    /older independently signed proof-writer can stamp qualifying R2 rows/
+    /Proof issuance, claim acquisition, claim scope and credential checks, and create authority recheck the protected R7 binding/
   );
   assert.match(guide, /Before any worker activation or role\/schedule change/);
 });

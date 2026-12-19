@@ -296,3 +296,18 @@ it.each([
     })
   ).resolves.toBeNull();
 });
+
+it('hands a planner failure with retained choices to staff', async () => {
+  mock.run.mockResolvedValueOnce({
+    state,
+    reply: { text: 'Offline', events: [], unavailable: true },
+  });
+  await expect(
+    tryChatwootPhoneShopping({
+      tenant,
+      history: [],
+      question: 'Is it available?',
+      deadlineMs: Date.now() + 15000,
+    })
+  ).resolves.toEqual({ ok: false, reason: 'unavailable' });
+});

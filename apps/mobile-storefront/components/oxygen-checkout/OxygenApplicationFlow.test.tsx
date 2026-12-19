@@ -156,6 +156,7 @@ describe('canonical server phone prerequisite', () => {
       phoneSentAt: new Date().toISOString(),
     };
     const view = render(<OxygenApplicationFlow {...props} />);
+    expect(screen.getByText(/tap Done at the top-left/i)).toBeTruthy();
     await act(async () => {});
     expect(screen.getByLabelText('Six-digit verification code')).toBeTruthy();
     expect(client.draft.read).not.toHaveBeenCalled();

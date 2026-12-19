@@ -4,18 +4,29 @@ import { test } from 'node:test';
 import { builderInteractionPending } from '../../src/schemas/builder-interaction-pending.ts';
 import { createInteractionHandler } from './interactions.ts';
 
-function fixture(pending: unknown) {
+function fixture(pending: unknown, clientId?: string) {
   let begins = 0;
   let status = 0;
   let location = '';
   const stored: unknown[] = [];
   const deps = {
+    ...(clientId
+      ? {
+          pilot: { actorUserId: 'pilot', merchantId: 'store' },
+          verifyApprovedOnboarding: async () => true,
+          createOnboardingStart: () =>
+            new URL('https://accounts.example.test/onboard'),
+        }
+      : {}),
     provider: {
       interactionDetails: async () => ({
         uid: 'new-flow',
         params: {
           resource: 'https://usebaci.com/builder/mcp',
-          scope: 'storefront.read',
+          client_id: clientId,
+          scope: clientId
+            ? 'storefront.read storefront.write'
+            : 'storefront.read',
         },
       }),
     },
@@ -109,6 +120,19 @@ test('parses saved interactions across consent, cancellation and existing broker
     assert.equal(
       builderInteractionPending.safeParse({ ...cancelled, ...invalid }).success,
       false
+    );
+  }
+});
+
+test('Antigravity only starts the existing pilot login while other clients keep onboarding', async () => {
+  for (const client of ['antigravity', 'chatgpt', 'muse']) {
+    const f = fixture(undefined, `baci-${client}-builder-v1`);
+    await f.run('GET');
+    assert.equal(
+      f.state().location,
+      client === 'antigravity'
+        ? 'https://accounts.example.test/authorize'
+        : 'https://accounts.example.test/onboard'
     );
   }
 });

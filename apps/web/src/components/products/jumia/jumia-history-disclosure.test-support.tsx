@@ -67,7 +67,7 @@ export function syntheticFetch(
   const history = vi.fn(respond);
   const fetcher = vi.fn<typeof fetch>((input, init) => {
     const url = new URL(String(input), 'https://synthetic.example');
-    if (String(input) === connectPath && (init?.method ?? 'GET') === 'GET') {
+    if (url.pathname === connectPath && (init?.method ?? 'GET') === 'GET') {
       return Promise.resolve(connect());
     }
     if (

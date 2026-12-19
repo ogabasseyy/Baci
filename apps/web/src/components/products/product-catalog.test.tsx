@@ -210,7 +210,9 @@ describe('ProductCatalog', () => {
       jumiaLoading: false,
       setJumiaIntegrationId: mocks.setJumiaIntegrationId,
     });
-    render(<ProductCatalog statusFilter="all" stockFilter="all" />);
+    const { rerender } = render(
+      <ProductCatalog statusFilter="all" stockFilter="all" />
+    );
     await userEvent.click(
       screen.getByRole('button', { name: 'Prepare Jumia batch' })
     );
@@ -218,6 +220,11 @@ describe('ProductCatalog', () => {
     expect(
       screen.queryByRole('region', { name: 'Jumia mapping draft' })
     ).toBeNull();
+    for (const id of ['merchant-2', 'merchant-1']) {
+      mocks.useMerchant.mockReturnValue({ merchant: { country: 'NG', id } });
+      rerender(<ProductCatalog statusFilter="all" stockFilter="all" />);
+      expect(screen.queryByText(/shared OAuth/)).toBeNull();
+    }
   });
 
   it('queues a follow-up autosave when edits land while a save is in flight', async () => {

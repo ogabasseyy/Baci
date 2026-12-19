@@ -34,6 +34,12 @@ export async function GET(request: NextRequest) {
     .select('id, ticket_id, push_token')
     .eq('status', 'pending')
     .lt('created_at', new Date(Date.now() - 15 * 60 * 1000).toISOString())
+    // Expo drops receipts after 24h. Never let expired or missing IDs
+    // monopolize the batch before newly eligible tickets get a first check.
+    .gte('created_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
+    .order('checked_at', { ascending: true, nullsFirst: true })
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
     .limit(1000);
 
   if (fetchError) {
@@ -68,16 +74,24 @@ export async function GET(request: NextRequest) {
     error_message: string | null;
   }> = [];
   const tokensToDeactivate = new Map<string, string[]>();
+  const missing: string[] = [];
   let chunkFailures = 0;
+  let writeFailures = 0;
 
   for (const chunk of chunks) {
     try {
       const receipts = await expo.getPushNotificationReceiptsAsync(chunk);
 
-      for (const [receiptId, receipt] of Object.entries(receipts)) {
+      for (const receiptId of chunk) {
         const ticket = ticketMap.get(receiptId);
         if (!ticket) continue;
-
+        const receipt = Object.hasOwn(receipts, receiptId)
+          ? receipts[receiptId]
+          : undefined;
+        if (receipt?.status !== 'ok' && receipt?.status !== 'error') {
+          missing.push(ticket.id);
+          continue;
+        }
         if (receipt.status === 'ok') {
           deliveredIds.push(ticket.id);
         } else {
@@ -113,16 +127,29 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  // Rotate unknown outcomes behind unchecked tickets.
+  for (let offset = 0; offset < missing.length; offset += 50) {
+    const { error } = await supabase
+      .from('push_notification_tickets')
+      .update({ checked_at: new Date().toISOString() })
+      .in('id', missing.slice(offset, offset + 50));
+    if (error) {
+      writeFailures++;
+      logger.error({ message: 'Failed to rotate missing receipts' });
+    }
+  }
+
   // Batch update delivered tickets
-  if (deliveredIds.length > 0) {
+  for (const batch of chunkArray(deliveredIds, SUPABASE_IN_FILTER_CHUNK_SIZE)) {
     const { error: deliveredError } = await supabase
       .from('push_notification_tickets')
       .update({
         status: 'delivered',
         checked_at: new Date().toISOString(),
       })
-      .in('id', deliveredIds);
+      .in('id', batch);
     if (deliveredError) {
+      writeFailures++;
       logger.error({
         message: 'Failed to batch-update delivered tickets',
         error: deliveredError,
@@ -142,6 +169,7 @@ export async function GET(request: NextRequest) {
       })
       .eq('id', ft.id);
     if (failedError) {
+      writeFailures++;
       logger.error({
         message: 'Failed to update ticket as failed',
         ticketId: ft.id,
@@ -167,6 +195,7 @@ export async function GET(request: NextRequest) {
         })
         .in('token', tokenChunk);
       if (deactivateError) {
+        writeFailures++;
         logger.error({
           message: 'Failed to deactivate tokens',
           reason,
@@ -188,11 +217,12 @@ export async function GET(request: NextRequest) {
     checked: pendingTickets.length,
     delivered: deliveredIds.length,
     failed: failedTickets.length,
-    chunkFailures: chunkFailures,
+    chunkFailures,
+    writeFailures,
     cleaned: !cleanupError,
   };
 
-  // Return 207 (Multi-Status) when some chunks failed but others succeeded
-  const status = chunkFailures > 0 ? 207 : 200;
+  // Return 207 (Multi-Status) for partial receipt or persistence failures
+  const status = chunkFailures > 0 || writeFailures > 0 ? 207 : 200;
   return NextResponse.json(responseBody, { status });
 }

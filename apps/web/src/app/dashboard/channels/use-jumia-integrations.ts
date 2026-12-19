@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { fetchWithCsrf } from '@/lib/api-client';
 import {
   type JumiaDiscoveredShop,
@@ -22,12 +22,14 @@ export interface JumiaIntegration {
 
 export type { JumiaDiscoveredShop };
 
-async function fetchJumiaIntegrations(): Promise<{
+async function fetchJumiaIntegrations(merchantId: string): Promise<{
   integrations: JumiaIntegration[];
   error: string | null;
 }> {
   try {
-    const response = await fetch('/api/marketplace/jumia/connect');
+    const response = await fetch(
+      `/api/marketplace/jumia/connect?merchantId=${encodeURIComponent(merchantId)}`
+    );
     if (!response.ok) {
       return {
         integrations: [],
@@ -44,30 +46,45 @@ async function fetchJumiaIntegrations(): Promise<{
   }
 }
 
-export function useJumiaIntegrations() {
+export function useJumiaIntegrations(merchantId: string | undefined) {
   const [integrations, setIntegrations] = useState<JumiaIntegration[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(merchantId));
   const [error, setError] = useState<string | null>(null);
+  const [previousMerchant, setPreviousMerchant] = useState(merchantId);
+  const activeScope = useRef<{ merchantId: string } | null>(null);
+
+  if (previousMerchant !== merchantId) {
+    setPreviousMerchant(merchantId);
+    setIntegrations([]);
+    setError(null);
+    setLoading(Boolean(merchantId));
+  }
 
   useEffect(() => {
-    let cancelled = false;
-
-    fetchJumiaIntegrations().then((result) => {
-      if (cancelled) return;
+    if (!merchantId) return;
+    const scope = { merchantId };
+    activeScope.current = scope;
+    fetchJumiaIntegrations(merchantId).then((result) => {
+      if (activeScope.current !== scope) return;
       setIntegrations(result.integrations);
       setError(result.error);
       setLoading(false);
     });
 
     return () => {
-      cancelled = true;
+      activeScope.current = null;
     };
-  }, []);
+  }, [merchantId]);
 
   const refetch = async (): Promise<JumiaIntegration[]> => {
+    if (!merchantId || activeScope.current?.merchantId !== merchantId)
+      return [];
+    const scope = { merchantId };
+    activeScope.current = scope;
     setLoading(true);
     setError(null);
-    const result = await fetchJumiaIntegrations();
+    const result = await fetchJumiaIntegrations(merchantId);
+    if (activeScope.current !== scope) return [];
     setIntegrations(result.integrations);
     setError(result.error);
     setLoading(false);

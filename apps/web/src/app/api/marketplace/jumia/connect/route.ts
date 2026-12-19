@@ -23,7 +23,10 @@ import {
   getMerchantFeatureAccess,
   merchantFeatureUpgradeResponse,
 } from '@/lib/merchant-feature-gates';
-import { deleteJumiaConnectionQuerySchema } from '@/schemas/marketplace';
+import {
+  deleteJumiaConnectionQuerySchema,
+  jumiaMerchantIdQuerySchema,
+} from '@/schemas/marketplace';
 import { getJumiaConnections } from './get-jumia-connections';
 import { handleJumiaMobileTicket } from './mobile-ticket';
 import { jumiaOAuthInitiationDiagnostic } from './oauth-diagnostic';
@@ -75,12 +78,28 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Get merchant for this user
+    // Existing bearer clients omit the selector. A supplied listing scope
+    // must resolve through the signed-in user's ownership or active staff role.
+    const ids =
+      connectionType === 'oauth' ? [] : searchParams.getAll('merchantId');
+    const scope = jumiaMerchantIdQuerySchema.safeParse({ merchantId: ids[0] });
+    if (ids.length > 1 || !scope.success) {
+      return NextResponse.json(
+        { error: 'Invalid merchant ID' },
+        { status: 400 }
+      );
+    }
+    const requestedMerchantId = scope.data.merchantId?.toLowerCase();
     const merchantContext = await getMerchantForApiRequest(
       auth.supabase,
-      auth.user.id
+      auth.user.id,
+      { requestedMerchantId }
     );
-    if (!merchantContext) {
+    if (
+      !merchantContext ||
+      (requestedMerchantId &&
+        merchantContext.merchantId !== requestedMerchantId)
+    ) {
       return NextResponse.json(
         { error: 'Merchant not found' },
         { status: 404 }

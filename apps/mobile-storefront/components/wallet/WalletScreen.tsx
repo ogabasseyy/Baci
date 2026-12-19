@@ -140,7 +140,7 @@ export function WalletScreen({
     setShowSavingsProgressModal,
     walletReturnTo,
   });
-  const { display, missingRequestedGoal, selectedGoal } =
+  const { display, missingRequestedGoal, selectedGoal, onGoalCancelled } =
     useWalletSavingsGoalDisplay({
       wallet: data?.wallet,
       merchantId: activeMerchantId,
@@ -241,12 +241,14 @@ export function WalletScreen({
           fundingAccount,
           isAddingSavingsContribution,
           ...walletContentSavingsProps,
+          onGoalCancelled,
           isCreatingFundingAccount: createFundingAccountMutation.isPending,
           isFundPending,
           isRedeemPending: redeemMutation.isPending,
           isRefetching,
           loyaltyPoints: data.wallet.loyalty_points,
           needsPhone,
+          primarySetupRequired: data.wallet.primary_pending === true,
           primaryReady: display?.primaryReady ?? false,
           ...walletPurchaseProps(display),
           onAddSavingsContribution: handleAddSavingsContribution,

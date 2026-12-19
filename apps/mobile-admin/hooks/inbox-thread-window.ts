@@ -106,6 +106,12 @@ export function mergeRefreshedFirstPage(
 
   const mergedFirst: CachedInboxThreadPage = {
     ...freshWithWindow,
+    ...(fresh.conversation.id >= 4_000_000_000_000 &&
+    !fresh.ownershipToken &&
+    prevFirst.ownershipToken &&
+    prevFirst.conversation.id === fresh.conversation.id
+      ? { ownershipToken: prevFirst.ownershipToken }
+      : {}),
     messages: mergeMessagesById(prevFirst.messages, fresh.messages),
     hasOlder: prevFirst.hasOlder,
     nextBefore: prevFirst.nextBefore,

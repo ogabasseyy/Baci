@@ -2,17 +2,13 @@ import { storefrontAgentUiContract } from '@baci/shared/contracts/storefront-age
 import { stripSantaActions } from '@baci/shared/lib';
 import { parseSantaWishWindowNotice } from '@baci/shared/lib/santa-holiday';
 import { SANTA_WISH_OFFER_MEDIA_TYPE } from '@baci/shared/lib/santa-wish-offer';
-import {
-  appendStorefrontChatCardContext,
-  formatEkaetteReplyText,
-  isStorefrontShoppingAcknowledgement,
-  retainStorefrontShoppingRationale,
-  storefrontChatCardContext,
-} from '@baci/shared/storefront';
+import type { HumanChat } from '@baci/shared/storefront';
+import { formatEkaetteReplyText } from '@baci/shared/storefront';
 import { fetch as expoFetch } from 'expo/fetch';
 import type { Dispatch, SetStateAction } from 'react';
 import { CONFIG } from '@/lib/config';
 import { createLogger } from '@/lib/logger';
+import { chatRequestHistory, supportHistory } from './chat-request-history';
 import {
   API_BASE_URL,
   CHAT_REQUEST_TIMEOUT_MS,
@@ -41,6 +37,7 @@ function boundedShoppingState(state: string | null) {
 }
 
 type RequestChatReplyArgs = {
+  support?: HumanChat;
   allowSantaLetter?: boolean;
   createMessageId: (prefix: 'ai' | 'error') => string;
   history: ChatMessage[];
@@ -53,6 +50,7 @@ type RequestChatReplyArgs = {
 };
 
 export async function requestChatReply({
+  support,
   allowSantaLetter,
   createMessageId,
   history,
@@ -64,6 +62,7 @@ export async function requestChatReply({
   setMessages,
 }: RequestChatReplyArgs): Promise<void> {
   try {
+    const forStaff = support?.active();
     const expectedMerchantSlug = CONFIG.MERCHANT_SLUG.trim();
     const letterEnabled =
       allowSantaLetter && !santaMode && expectedMerchantSlug === 'ogabassey';
@@ -78,72 +77,39 @@ export async function requestChatReply({
     );
 
     try {
-      const { maxMessageLength } = storefrontChatCardContext;
-      const requestBody = {
-        messages: [
-          ...history
-            .filter(
-              (m) => m.text && m.id !== 'welcome' && !m.id.startsWith('error-')
-            )
-            .slice(-49)
-            .map((m) => ({
-              role: m.role === 'model' ? 'assistant' : 'user',
-              content:
-                m.role === 'model'
-                  ? appendStorefrontChatCardContext(
-                      m.shoppingState || m.events?.length
-                        ? retainStorefrontShoppingRationale(m.text) ||
-                            'Catalog options were shown.'
-                        : m.text,
-                      [
-                        getChatDisplayProducts(m.events ?? []).map(
-                          ({ id, name }) => ({ id, name })
-                        ),
-                      ].filter((group) => group.length)
-                    )
-                  : m.text.slice(0, maxMessageLength),
-            })),
-          { role: 'user', content: messageText.slice(0, maxMessageLength) },
-        ],
-      };
-
-      const previous = history.findLast((message, index) => {
-        if (message.role !== 'model') return false;
-        // A catalog outage can still acknowledge an updated selection.
-        if (message.shoppingState) return true;
-        if (message.id.startsWith('error-')) return false;
-        const preceding = history[index - 1];
-        return Boolean(
-          message.events?.length ||
-            preceding?.role !== 'user' ||
-            !isStorefrontShoppingAcknowledgement(preceding.text)
-        );
-      })?.shoppingState;
+      const { requestBody, previous } = chatRequestHistory(
+        history,
+        messageText
+      );
       const sendRequest = async () => {
-        const response = await expoFetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: santaMode
-              ? SANTA_WISH_OFFER_MEDIA_TYPE
-              : `${storefrontAgentUiContract.mediaType}, text/plain`,
-            'Cache-Control': 'no-cache',
-            ...(letterEnabled
-              ? { [storefrontAgentUiContract.santaLetterHeader]: '1' }
-              : {}),
-            ...(previous ? { [SHOPPING_STATE_HEADER]: previous } : {}),
-            ...(santaMode
-              ? {}
-              : {
-                  [storefrontAgentUiContract.viewOnlyCartHeader]: '1',
-                  [storefrontAgentUiContract.productSelectionHeader]: '1',
-                }),
-            [STOREFRONT_MERCHANT_SLUG_HEADER]: expectedMerchantSlug,
-          },
-          signal: controller.signal,
-          body: JSON.stringify(requestBody),
-        });
+        const ai = () =>
+          expoFetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: santaMode
+                ? SANTA_WISH_OFFER_MEDIA_TYPE
+                : `${storefrontAgentUiContract.mediaType}, text/plain`,
+              'Cache-Control': 'no-cache',
+              ...(letterEnabled
+                ? { [storefrontAgentUiContract.santaLetterHeader]: '1' }
+                : {}),
+              ...(previous ? { [SHOPPING_STATE_HEADER]: previous } : {}),
+              ...(santaMode
+                ? {}
+                : {
+                    [storefrontAgentUiContract.viewOnlyCartHeader]: '1',
+                    [storefrontAgentUiContract.productSelectionHeader]: '1',
+                  }),
+              [STOREFRONT_MERCHANT_SLUG_HEADER]: expectedMerchantSlug,
+            },
+            signal: controller.signal,
+            body: JSON.stringify(requestBody),
+          });
 
+        const response = support
+          ? await support.request(ai, supportHistory(history, messageText))
+          : await ai();
         if (!response.ok) {
           if (santaMode && response.status === 409) {
             const body: unknown = await response.json().catch(() => null);
@@ -250,6 +216,7 @@ export async function requestChatReply({
           : aiResponseText;
 
       const aiMessage: ChatMessage = {
+        ...(forStaff || support?.active() ? { supportOnly: true } : {}),
         id: createMessageId(chatReply.catalogUnavailable ? 'error' : 'ai'),
         role: 'model',
         text: santaMode ? displayText : formatEkaetteReplyText(displayText),

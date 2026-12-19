@@ -64,7 +64,12 @@ export function ConversationActions({
       await onUpdate(update);
       return true;
     } catch {
-      Alert.alert('Could not save', 'Check your connection and try again.');
+      Alert.alert(
+        'Could not save',
+        conversation.id >= 4_000_000_000_000
+          ? 'Refresh and read the latest messages before trying again.'
+          : 'Check your connection and try again.'
+      );
       return false;
     }
   };
@@ -155,41 +160,47 @@ export function ConversationActions({
         showsHorizontalScrollIndicator={false}
         style={[styles.bar, { borderBottomColor: colors.border }]}
       >
-        {buttons.map((button) => (
-          <Pressable
-            accessibilityLabel={button.label}
-            accessibilityRole="button"
-            disabled={busy}
-            key={button.key}
-            onPress={() => {
-              button.onPress();
-            }}
-            style={[
-              styles.button,
-              {
-                backgroundColor: button.active
-                  ? colors.primaryLight
-                  : colors.card,
-                borderColor: button.active ? colors.primary : colors.border,
-                opacity: busy ? 0.6 : 1,
-              },
-            ]}
-          >
-            <Ionicons
-              color={button.active ? colors.primary : colors.textSecondary}
-              name={button.icon}
-              size={16}
-            />
-            <Text
+        {buttons
+          .filter(
+            (button) =>
+              conversation.id < 4_000_000_000_000 ||
+              (!resolved && button.key === 'done')
+          )
+          .map((button) => (
+            <Pressable
+              accessibilityLabel={button.label}
+              accessibilityRole="button"
+              disabled={busy}
+              key={button.key}
+              onPress={() => {
+                button.onPress();
+              }}
               style={[
-                styles.label,
-                { color: button.active ? colors.primary : colors.text },
+                styles.button,
+                {
+                  backgroundColor: button.active
+                    ? colors.primaryLight
+                    : colors.card,
+                  borderColor: button.active ? colors.primary : colors.border,
+                  opacity: busy ? 0.6 : 1,
+                },
               ]}
             >
-              {button.label}
-            </Text>
-          </Pressable>
-        ))}
+              <Ionicons
+                color={button.active ? colors.primary : colors.textSecondary}
+                name={button.icon}
+                size={16}
+              />
+              <Text
+                style={[
+                  styles.label,
+                  { color: button.active ? colors.primary : colors.text },
+                ]}
+              >
+                {button.label}
+              </Text>
+            </Pressable>
+          ))}
       </ScrollView>
       <ChoiceSheetModal
         colors={colors}

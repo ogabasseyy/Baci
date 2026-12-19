@@ -20,6 +20,9 @@ it('selects a leap-day birth date through year and month choices, committing onl
   render(<OxygenBirthDateField value="1990-06-15" onChange={onChange} />);
   expect(screen.getByText('15 June 1990')).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Choose date of birth' }));
+  expect(screen.getByRole('button', { name: 'Choose birth year' })).toHaveStyle(
+    { minHeight: 44 }
+  );
   fireEvent.press(screen.getByRole('button', { name: 'Choose birth year' }));
   fireEvent.press(screen.getByRole('button', { name: '1992' }));
   fireEvent.press(screen.getByRole('button', { name: 'February' }));

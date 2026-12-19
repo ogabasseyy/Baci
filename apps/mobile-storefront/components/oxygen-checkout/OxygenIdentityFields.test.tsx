@@ -21,3 +21,12 @@ it('shows checkout contact details once and lets the customer edit them', () => 
     'customer@example.invalid'
   );
 });
+it('keeps the legal name hint inside Text with no raw whitespace siblings', () => {
+  render(<OxygenIdentityFields fields={{}} onChange={jest.fn()} />);
+  expect(screen.getByText(/exact legal name/)).toBeTruthy();
+  expect(
+    (screen.toJSON() as { children: unknown[] }).children.filter(
+      (child) => typeof child === 'string'
+    )
+  ).toEqual([]);
+});

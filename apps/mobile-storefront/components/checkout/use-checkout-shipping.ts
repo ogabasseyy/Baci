@@ -18,12 +18,10 @@ import { loadShippingStates } from './checkout-shipping-loaders';
 import { getCheckoutLocationPickerVisibility } from './get-checkout-location-picker-visibility';
 import type { DeliveryMethod, ShippingQuote } from './types';
 import { useApplyDeliveryFallback } from './use-apply-delivery-fallback';
-import type {
-  SavedDoorAddress,
-  UseCheckoutShippingParams,
-} from './use-checkout-shipping.types';
+import type * as Shipping from './use-checkout-shipping.types';
 import { useCheckoutShippingCitiesEffect } from './use-checkout-shipping-cities-effect';
 export function useCheckoutShipping({
+  analyticsEnabled = true,
   apiBaseUrl,
   customer,
   items,
@@ -35,7 +33,7 @@ export function useCheckoutShipping({
   watchedLastName,
   watchedPhone,
   watchedState,
-}: UseCheckoutShippingParams) {
+}: Shipping.UseCheckoutShippingParams) {
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>('door');
   const [shippingStates, setShippingStates] = useState<string[]>([]);
   const [shippingCities, setShippingCities] = useState<string[]>([]);
@@ -55,8 +53,8 @@ export function useCheckoutShipping({
   const [citySearchFocused, setCitySearchFocused] = useState(false);
   const [committedAddress, setCommittedAddress] = useState('');
   const [deliveryCoordinates, setDeliveryCoordinates] =
-    useState<SavedDoorAddress['coordinates']>(null);
-  const savedDoorAddressRef = useRef<SavedDoorAddress | null>(null);
+    useState<Shipping.SavedDoorAddress['coordinates']>(null);
+  const savedDoorAddressRef = useRef<Shipping.SavedDoorAddress | null>(null);
   const googleSuggestedCityRef = useRef<string | null>(null);
   const shippingQuoteAbortRef = useRef<AbortController | null>(null);
   const currentShippingQuoteContextKey = buildShippingQuoteContextKey(
@@ -109,6 +107,7 @@ export function useCheckoutShipping({
     const controller = new AbortController();
     shippingQuoteAbortRef.current = controller;
     void fetchShippingQuotes({
+      analyticsEnabled,
       apiUrl: apiBaseUrl,
       state: watchedState,
       city: watchedCity,

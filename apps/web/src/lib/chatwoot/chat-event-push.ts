@@ -13,6 +13,7 @@ import {
 import { reminderCustomerName } from './chat-follow-up-reminder-name';
 
 export type ChatEventPushInput = {
+  directMessageId?: number;
   merchantId: string;
   eventKey: string;
   conversationId: number;
@@ -144,7 +145,9 @@ export async function sendChatEventPush(
       input.merchantId,
       content.title,
       content.body,
-      content.data,
+      input.directMessageId
+        ? { ...content.data, direct_message_id: input.directMessageId }
+        : content.data,
       // Still the general channel: Expo does not show a push for an Android
       // channel the installed app has not created yet, so moving chat pushes to
       // a louder channel has to wait until the apps that create it are out.

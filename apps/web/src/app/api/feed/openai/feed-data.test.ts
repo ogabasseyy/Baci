@@ -60,6 +60,11 @@ describe('getCachedOpenAIFeedData', () => {
     );
     expect(mockProductSelect).toHaveBeenCalledWith(
       expect.stringContaining(
+        'product_key_specs(chipset, ram_gb, screen_size_inches, main_camera_mp)'
+      )
+    );
+    expect(mockProductSelect).toHaveBeenCalledWith(
+      expect.stringContaining(
         'variants:product_variants!product_variants_product_id_fkey(id, attributes, condition,'
       )
     );

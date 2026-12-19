@@ -9,6 +9,7 @@ import { SantaLetterComposer } from './SantaLetterComposer';
 import { useChat } from './use-chat';
 
 export function ChatConversation({
+  owner = 'guest',
   festive,
   hidden,
   visible,
@@ -17,6 +18,7 @@ export function ChatConversation({
   onWriteLetter,
   onClose,
 }: {
+  owner?: string;
   festive?: boolean;
   hidden: boolean;
   visible: boolean;
@@ -36,7 +38,7 @@ export function ChatConversation({
         ? 'open'
         : 'draft'
       : undefined;
-  const shopping = useChat(false, !santaMode, phase);
+  const shopping = useChat(false, !santaMode, phase, owner);
   const santa = useChat(true, santaMode, undefined);
   const chat = santaMode ? santa : shopping;
   const letter = santaMode ? campaign : undefined;
@@ -88,6 +90,17 @@ export function ChatConversation({
       visible={visible}
       santaMode={santaMode}
       letterMode={!!letter}
+      supportRecovery={
+        chat.supportOffline ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={chat.leaveSupport}
+            style={{ minHeight: 44 }}
+          >
+            <Text>Support is reconnecting. Leave support and return to AI</Text>
+          </Pressable>
+        ) : undefined
+      }
       composerAccessory={
         letter ? (
           <Pressable

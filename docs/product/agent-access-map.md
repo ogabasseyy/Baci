@@ -1,6 +1,24 @@
 # Baci capabilities and agent access
 
-Reviewed 17 December 2026 against source revision
+Reviewed 19 December 2026 against source revision
+`6eda424dce28faccb9158b5199d4e23c7fcc3be4`. Reviewed structured Business Hub specs.
+
+Previously reviewed 19 December 2026 against source revision
+`f6055af16b669063be51959b375ebe4788b2ade3`. Owner-scoped private draft reads expose
+declared SDK capabilities and packages. Guarded edits can explicitly add
+supported capabilities for the requested feature. Existing merchant and
+grant checks still apply. Synthetic preview changes require hosted retesting.
+
+Previously reviewed 18 December 2026 against source revision
+`79a85786e73194515e67bec21a2b879c096cdd97`. Rechecked Jumia shop selection
+in Channels and Products, saved submission recovery, and the 2 MiB batch
+confirmation limit. No new agent access or production activation.
+
+Previously reviewed 18 December 2026 against source revision
+`4f56ccf8f30cb75b9eb0174b4ae0c9476451e4aa`. The Antigravity plugin uses the private builder tools.
+Only the configured synthetic owner can connect. Native generation and listing remain unverified.
+
+Previously reviewed 17 December 2026 against source revision
 `79702694d0a788916cdb7d58d050b638aabd4ac9`. Muse pilot access tokens last
 one hour. The broker keeps Muse sign-in separate from the previous owner's
 browser session. Live portal validation remains pending.

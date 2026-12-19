@@ -260,3 +260,46 @@ describe('verifyGuestPaymentReference', () => {
     );
   });
 });
+it('passes the proof-bound order for Kora verification', async () => {
+  const snapshot = {
+    ...baseSnapshot(),
+    gateway: 'korapay',
+    transactionStatus: 'pending',
+    gatewayReference: 'BAC-OGK-ABCDEFGHIJKL-0bafe22156d2698c',
+  };
+  mockedVerifyGatewayPayment.mockResolvedValueOnce({
+    success: false,
+    error: 'unconfirmed',
+  });
+  await verifyGuestPaymentReference(snapshot);
+  expect(mockedVerifyGatewayPayment).toHaveBeenCalledWith(
+    'korapay',
+    snapshot.gatewayReference,
+    {
+      merchantId: snapshot.merchantId,
+      orderId: snapshot.orderId,
+      amount: snapshot.amount,
+    }
+  );
+});
+it('requires an exact shared Kora amount for a guest order', async () => {
+  const snapshot = {
+    ...baseSnapshot(),
+    gateway: 'korapay',
+    amount: 1000,
+    transactionStatus: 'pending',
+    orderPaymentStatus: 'pending',
+  };
+  mockedVerifyGatewayPayment.mockResolvedValueOnce({
+    success: true,
+    status: 'success',
+    gatewayResponse: { amount: 999.99, currency: 'NGN', fee: 15 },
+  });
+  verifyGatewayModuleMocks.getVerifiedAmount.mockReturnValueOnce({
+    amount: 999.99,
+    currency: 'NGN',
+  });
+  expect(
+    await (await verifyGuestPaymentReference(snapshot)).json()
+  ).toMatchObject({ code: 'amount_mismatch' });
+});

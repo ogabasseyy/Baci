@@ -22,6 +22,7 @@ export {
 } from './delivery-method-eligibility';
 export { getEkaetteManufacturerDomain } from './ekaette-manufacturer-domains';
 export { formatEkaetteReplyText } from './format-ekaette-reply-text';
+export { type HumanChat, humanChat, storefrontSupport } from './human-chat';
 export { isEkaetteManufacturerHost } from './is-ekaette-manufacturer-host';
 export { isStorefrontShoppingAcknowledgement } from './is-storefront-shopping-acknowledgement';
 export {

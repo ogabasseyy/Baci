@@ -3,6 +3,7 @@
 import { usePathname } from 'next/navigation';
 import { PopupSystem } from './components/PopupSystem';
 import { SnowEffect } from './components/SnowEffect';
+import { isOgabasseyPurchasePath } from './is-ogabassey-purchase-path';
 import { shouldHideOgabasseyNavigation } from './storefront-layout-utils';
 
 interface StorefrontDeferredOverlayChromeProps {
@@ -13,12 +14,16 @@ interface StorefrontDeferredOverlayChromeProps {
 export function StorefrontDeferredOverlayChrome({
   initialEngaged = false,
 }: StorefrontDeferredOverlayChromeProps) {
-  const hidePromotions = shouldHideOgabasseyNavigation(usePathname());
+  const pathname = usePathname();
+  if (shouldHideOgabasseyNavigation(pathname) || isOgabasseyPurchasePath(pathname)) {
+    return null;
+  }
+
   return (
     <>
-      {!hidePromotions && <PopupSystem initialEngaged={initialEngaged} />}
+      <PopupSystem initialEngaged={initialEngaged} />
       {/* December-only (Santa theme); renders nothing otherwise. */}
-      {!hidePromotions && <SnowEffect />}
+      <SnowEffect />
     </>
   );
 }

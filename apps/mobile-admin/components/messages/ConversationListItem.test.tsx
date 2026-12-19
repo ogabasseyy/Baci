@@ -43,6 +43,18 @@ function renderItem(conversation: InboxConversation, snippet?: string | null) {
 }
 
 describe('needsReply', () => {
+  it('keeps a newer unanswered message visible after a late reply', () => {
+    renderItem(
+      chat({
+        lastMessage: message('store'),
+        needsReply: true,
+        waitingSince: '2026-11-21T10:00:00Z',
+      })
+    );
+    expect(
+      screen.getByRole('button', { name: /needs reply/ })
+    ).toBeInTheDocument();
+  });
   it.each([
     ['open', true],
     ['pending', true],

@@ -267,12 +267,16 @@ describe('buildSettlementExecutor Paystack collection routing', () => {
       ...baseArgs,
       settlementGateway: 'korapay',
       supabase,
-    })(contextWith({ status: 'success' }));
+    })(contextWith({ status: 'success', fee: 125.75 }));
 
     expect(rpc).toHaveBeenCalledWith(
       'record_merchant_settlement',
       expect.objectContaining({
-        p_metadata: { korapay_reference: 'PSK_REF', verified_gateway_fee: 250 },
+        p_gateway_fee: 125.75,
+        p_metadata: {
+          korapay_reference: 'PSK_REF',
+          verified_gateway_fee: 125.75,
+        },
       })
     );
   });

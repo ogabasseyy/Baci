@@ -113,3 +113,26 @@ describe('useResumeGoalSetup with PiggyVest off', () => {
     });
   });
 });
+
+it('does not submit a previously loaded device answer after the goal becomes inactive', async () => {
+  await rememberPlanInterestAnswer('inactive-goal', true);
+  resetPlanInterestAnswers();
+  const submit = jest.fn(async () => undefined);
+  const view = renderHook(
+    ({ active, attempted }: { active: boolean; attempted: boolean }) =>
+      useResumeGoalSetup({
+        active,
+        goalId: 'inactive-goal',
+        phase: 'not_started',
+        attempted,
+        failed: false,
+        setChoice: jest.fn(),
+        submit,
+      }),
+    { initialProps: { active: true, attempted: true } }
+  );
+  await act(async () => {});
+  view.rerender({ active: false, attempted: false });
+  expect(submit).not.toHaveBeenCalled();
+  expect(view.result.current.resuming).toBe(false);
+});

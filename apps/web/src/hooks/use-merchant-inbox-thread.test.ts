@@ -257,3 +257,44 @@ describe('useMerchantInboxThread', () => {
     }
   });
 });
+
+it('waits for the customer receipt on an earlier page', async () => {
+  const id = 4000000000001;
+  const row = { ...conversation(id), status: 'open' as const, unreadCount: 1 };
+  const args = {
+    selectedId: id,
+    realtimeConnected: false,
+    conversationsRef: { current: [row] },
+    setConversations: vi.fn(),
+    reloadThreadRef: { current: null },
+  };
+  const resultPage = {
+    ok: true,
+    conversation: row,
+    messages: [message(10)],
+    hasOlder: true,
+    nextBefore: 10,
+  };
+  api.fetchMerchantInboxThread
+    .mockReset()
+    .mockResolvedValueOnce(resultPage)
+    .mockResolvedValueOnce({
+      ...resultPage,
+      messages: [message(9)],
+      ownershipToken: 'direct:4000000000001:9',
+    })
+    .mockResolvedValue(resultPage);
+  realtimeApi.markMerchantInboxRead.mockResolvedValue(true);
+  const { result } = renderHook(() => useMerchantInboxThread(args));
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(realtimeApi.markMerchantInboxRead).not.toHaveBeenCalled();
+  await act(async () => {
+    await result.current.loadEarlierMessages();
+  });
+  expect(realtimeApi.markMerchantInboxRead).toHaveBeenCalledWith(
+    id,
+    'direct:4000000000001:9'
+  );
+});

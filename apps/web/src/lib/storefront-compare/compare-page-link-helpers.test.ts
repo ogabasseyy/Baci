@@ -157,8 +157,38 @@ describe('compare page link helpers', () => {
         leftProductSlug: 'iphone-17-pro-max',
         rightProductSlug: 'samsung-galaxy-z-trifold',
         currentComparisonSlug: 'iphone-17-pro-max-vs-samsung-galaxy-z-trifold',
+        maintainedRoutes: [
+          'google-pixel-8-vs-iphone-17-pro-max',
+          'google-pixel-8-vs-samsung-galaxy-z-trifold',
+        ],
       }).map((link) => link.comparisonSlug)
     ).toContain('google-pixel-8-vs-iphone-17-pro-max');
+  });
+
+  it('ranks only maintained neighbours of each anchor, even outside the first three', () => {
+    const input = {
+      storeUrl: 'https://ogabassey.com',
+      categorySlug: 'smartphones',
+      categoryName: 'Smartphones',
+      products: [
+        ...products,
+        ...Array.from({ length: 8 }, (_, i) => ({
+          ...products[2],
+          slug: `aaa-${i}`,
+          name: `AAA ${i}`,
+        })),
+      ],
+      leftProductSlug: 'iphone-17-pro-max',
+      rightProductSlug: 'samsung-galaxy-z-trifold',
+      currentComparisonSlug: 'iphone-17-pro-max-vs-samsung-galaxy-z-trifold',
+      maintainedRoutes: ['google-pixel-8-vs-iphone-17-pro-max'],
+    };
+    expect(
+      buildRelatedCompareLinks(input).map((link) => link.comparisonSlug)
+    ).toEqual(input.maintainedRoutes);
+    expect(
+      buildRelatedCompareLinks({ ...input, maintainedRoutes: [] })
+    ).toEqual([]);
   });
 
   it('dedupes compare links by href while keeping the first copy', () => {
@@ -170,6 +200,10 @@ describe('compare page link helpers', () => {
       leftProductSlug: 'iphone-17-pro-max',
       rightProductSlug: 'samsung-galaxy-z-trifold',
       currentComparisonSlug: 'iphone-17-pro-max-vs-samsung-galaxy-z-trifold',
+      maintainedRoutes: [
+        'google-pixel-8-vs-iphone-17-pro-max',
+        'google-pixel-8-vs-samsung-galaxy-z-trifold',
+      ],
     });
     const duplicate = { ...links[0], label: 'Duplicate label' };
 

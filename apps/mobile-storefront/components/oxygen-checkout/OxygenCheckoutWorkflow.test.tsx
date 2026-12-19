@@ -139,6 +139,13 @@ describe('OxygenCheckoutWorkflow telemetry lifecycle', () => {
     appStateListener?.('background');
     unmount();
 
+    expect(trackEvent).toHaveBeenCalledWith(
+      'payment_started',
+      expect.objectContaining({
+        payment_method: 'oxygen',
+        payment_intent: 'installments',
+      })
+    );
     expect(trackEvent).toHaveBeenCalledWith('oxygen_application_opened', {
       order_id: 'order-1',
       provider: 'oxygen',

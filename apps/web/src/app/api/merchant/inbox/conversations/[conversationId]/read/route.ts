@@ -1,4 +1,6 @@
 import type { NextRequest } from 'next/server';
+import { directAdmin, unavailable } from '@/lib/chatwoot/direct-admin';
+import { isDirectThread } from '@/lib/chatwoot/direct-inbox';
 import { readOptionalMerchantInboxJsonBody } from '@/lib/chatwoot/merchant-inbox-body';
 import { markMerchantInboxConversationRead } from '@/lib/chatwoot/merchant-inbox-extra-client';
 import { scheduleMerchantInboxRealtimeNotify } from '@/lib/chatwoot/merchant-inbox-realtime';
@@ -21,7 +23,7 @@ export async function POST(
   const csrf = await checkCsrfProtection(request);
   if (!csrf.valid) return merchantInboxError(403, 'Forbidden', 'forbidden');
 
-  const resolved = await resolveMerchantInboxRequest(request, 'edit');
+  const resolved = await resolveMerchantInboxRequest(request, 'edit', true);
   if (!resolved.ok) return resolved.response;
 
   const { conversationId: rawConversationId } = await context.params;
@@ -39,6 +41,11 @@ export async function POST(
   if (!parsed.success) {
     return merchantInboxError(400, 'Invalid request', 'invalid_request');
   }
+  if (isDirectThread(conversationId.data))
+    return directAdmin(resolved.merchantId, conversationId.data, 'read', {
+      readReceipt: parsed.data?.ownershipToken,
+    });
+  if (!resolved.binding) return unavailable();
   const ownershipToken = parsed.data?.ownershipToken;
 
   const result = await markMerchantInboxConversationRead(resolved.binding, {

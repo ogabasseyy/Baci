@@ -47,6 +47,10 @@ import { confirmPaystackWalletDvaTopUp } from '@/lib/payments/confirm-paystack-w
 import { finalizeOrderGatewayPayment } from '@/lib/payments/finalize-order-gateway-payment';
 import { isMerchantInvoicePartialBalanceReview } from '@/lib/payments/is-merchant-invoice-partial-balance-review';
 import { normalizeCurrencyCode } from '@/lib/payments/normalize-currency-code';
+import {
+  type DirectKoraOrder,
+  ogabasseyKora,
+} from '@/lib/payments/ogabassey-kora';
 import { routePaystackAmendmentRefund } from '@/lib/payments/paystack-amendment-refund';
 import {
   certifyUnboundPaystackCustomerFee,
@@ -85,6 +89,7 @@ import {
   referenceSchema,
 } from '@/schemas/payments';
 import { paystackRefundEventSchema } from '@/schemas/paystack-refund-event';
+import { loadDirectKoraBinding } from './direct-kora-binding';
 import { handleBankCardOfferDispute } from './handle-bank-card-offer-dispute';
 import { handleBankCardOfferWebhook } from './handle-bank-card-offer-webhook';
 import {
@@ -586,7 +591,9 @@ export async function POST(request: NextRequest) {
       paystackSharedKey = matched.checkout && matched.legacy;
     } else {
       const signature = request.headers.get('x-korapay-signature');
-      isValidSignature = verifyKorapayWebhookSignature(signature, rawBody);
+      isValidSignature =
+        ogabasseyKora.webhook(signature, rawBody) ??
+        verifyKorapayWebhookSignature(signature, rawBody);
     }
 
     if (!isValidSignature) {
@@ -795,6 +802,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid reference' }, { status: 400 });
     }
     const safeReference = referenceResult.data;
+    const directKora = ogabasseyKora.reserved(safeReference);
+    if (
+      directKora &&
+      (gateway !== 'korapay' ||
+        body.data?.reference !== safeReference ||
+        body.event !== 'charge.success' ||
+        body.data.status !== 'success')
+    ) {
+      return NextResponse.json(
+        { error: 'Invalid direct payment event' },
+        { status: 401 }
+      );
+    }
     reference = safeReference;
 
     // Webhook handlers have no user cookies — use service client to bypass RLS
@@ -812,6 +832,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Verify payment with the appropriate gateway
+    let directTransaction: AgenticPaystackDvaTransaction | null = null;
     let paymentStatus: string;
     let gatewayResponse: Record<string, unknown>;
 
@@ -843,9 +864,28 @@ export async function POST(request: NextRequest) {
       paymentStatus = result.data.status;
       gatewayResponse = result.data as unknown as Record<string, unknown>;
     } else {
-      const result = await verifyKorapayPayment(safeReference);
+      let binding: DirectKoraOrder | undefined;
+      if (directKora) {
+        const lookup = await loadDirectKoraBinding(supabase, safeReference);
+        if (!lookup.ok)
+          return NextResponse.json(
+            { error: lookup.error },
+            { status: lookup.status }
+          );
+        binding = lookup.binding;
+        directTransaction = lookup.transaction;
+      }
+      const result = directKora
+        ? await ogabasseyKora.verify(safeReference, binding)
+        : await verifyKorapayPayment(safeReference);
       if (!result.success) {
-        return NextResponse.json({ error: result.error }, { status: 400 });
+        return NextResponse.json(
+          { error: result.error },
+          {
+            status:
+              directKora && result.code === 'KORA_UNAVAILABLE' ? 503 : 400,
+          }
+        );
       }
       paymentStatus = result.data.status;
       gatewayResponse = result.data as unknown as Record<string, unknown>;
@@ -1380,8 +1420,10 @@ export async function POST(request: NextRequest) {
     // ============================================
 
     let transaction: AgenticPaystackDvaTransaction | null =
-      resolvedAgenticTransaction;
-    let rawTransactionType: string | null = null;
+      directTransaction ?? resolvedAgenticTransaction;
+    let rawTransactionType: string | null = directTransaction
+      ? 'payment'
+      : null;
     let transactionError: unknown = null;
 
     if (!transaction) {
@@ -1481,7 +1523,11 @@ export async function POST(request: NextRequest) {
             verifiedAmount.amount)
           : verifiedAmount.amount;
 
-      if (Math.abs(receivedAmount - transactionAmount) > 0.01) {
+      if (
+        gateway === 'korapay'
+          ? receivedAmount !== transactionAmount
+          : Math.abs(receivedAmount - transactionAmount) > 0.01
+      ) {
         logger.error({
           message: 'Payment amount mismatch',
           reference,
@@ -3226,7 +3272,7 @@ export async function GET(request: NextRequest) {
     // This prevents IDOR attacks - user can only access their own transactions
     const { data: transaction } = await supabase
       .from('transactions')
-      .select('id, merchant_id')
+      .select('id, merchant_id, order_id, amount, gateway')
       .eq('gateway_reference', safeReference)
       .eq('merchant_id', merchant.id) // Authorization enforced in query
       .single();
@@ -3243,7 +3289,18 @@ export async function GET(request: NextRequest) {
     const paymentData =
       gateway === 'paystack'
         ? await verifyPaystackPayment(safeReference)
-        : await verifyKorapayPayment(safeReference);
+        : ogabasseyKora.reserved(safeReference)
+          ? await ogabasseyKora.verify(
+              safeReference,
+              transaction.gateway === 'korapay' && transaction.order_id
+                ? {
+                    merchantId: transaction.merchant_id,
+                    orderId: transaction.order_id,
+                    amount: Number(transaction.amount),
+                  }
+                : undefined
+            )
+          : await verifyKorapayPayment(safeReference);
 
     return NextResponse.json({
       success: true,

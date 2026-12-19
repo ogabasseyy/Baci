@@ -30,10 +30,12 @@ export async function fetchInboxConversations(
 /** Done, follow-up, priority and tags. Safe to repeat: it sets state. */
 export async function updateInboxConversation(
   conversationId: number,
-  update: InboxUpdate
+  update: InboxUpdate,
+  receipt?: string
 ): Promise<InboxConversation> {
   const data = await apiClient<unknown>(`${BASE}/${conversationId}`, {
     method: 'PATCH',
+    ...(receipt ? { headers: { 'x-inbox-ownership-token': receipt } } : {}),
     body: JSON.stringify(update),
   });
   return inboxUpdateResponseSchema.parse(data).conversation;

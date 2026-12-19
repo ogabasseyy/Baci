@@ -206,3 +206,37 @@ describe('reconcileWedgedGatewayOrders', () => {
     );
   });
 });
+it('reverifies direct Kora orders with the original merchant binding', async () => {
+  const ref = 'BAC-OGK-ABCDEFGHIJKL-0bafe22156d2698c';
+  const candidate = {
+    ...wedgedCandidate,
+    merchant_id: '6b5cb8a4-5575-456c-b936-8cdfae30db74',
+    gateway: 'korapay',
+    gateway_reference: ref,
+  };
+  const fetch = vi.fn().mockResolvedValue(
+    Response.json({
+      status: true,
+      data: {
+        reference: ref,
+        amount: 58290.6,
+        fee: 100,
+        status: 'success',
+        currency: 'NGN',
+      },
+    })
+  );
+  vi.stubEnv('OGABASSEY_KORAPAY_SECRET_KEY', 'dedicated');
+  vi.stubGlobal('fetch', fetch);
+  try {
+    await reconcileWedgedGatewayOrders({
+      scheduleAfter,
+      supabase: buildSupabase({ data: [candidate] }),
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(mocks.verifyKorapayPayment).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});

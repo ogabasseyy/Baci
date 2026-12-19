@@ -19,14 +19,13 @@ import type {
 } from './candidate-performance-measurement-types';
 import {
   assertCandidatePerformanceQualification,
-  EXPERIENCE_PERFORMANCE_QUALIFICATION_POLICY,
+  EXPERIENCE_PERFORMANCE_QUALIFICATION_POLICY as qualification,
 } from './candidate-performance-qualification';
+import { createSampleFailureCheck } from './candidate-sample-failure';
 import { experienceBootstrapFingerprint } from './experience-bootstrap-fingerprint';
 import { digestBytes } from './manifest-digest';
 import { validatePerformanceBootstrap } from './performance-bootstrap';
 import { createPrivatePrerenderDocument } from './private-prerender-document';
-
-const qualification = EXPERIENCE_PERFORMANCE_QUALIFICATION_POLICY;
 
 export type {
   Candidate,
@@ -82,6 +81,7 @@ export async function measureCandidatePerformance(
   const jobIds: string[] = [];
   let browser = 'Chromium unavailable';
   let contaminated = false;
+  let decisiveFailure = false;
   const isHostContaminated = input.hostContaminated ?? hostIsContaminated;
   const bindings = {
     buildDigest: input.candidate.digest,
@@ -182,7 +182,10 @@ export async function measureCandidatePerformance(
         );
       }
 
+      // Only skip lab samples. Route budgets still apply.
+      if (decisiveFailure) continue;
       for (const width of qualification.widths) {
+        const fails = createSampleFailureCheck();
         for (
           let sampleIndex = 0;
           sampleIndex < qualification.coldSamplesPerCell;
@@ -234,9 +237,10 @@ export async function measureCandidatePerformance(
             imagesDecoded: parsed.imagesDecoded,
             consoleErrors: parsed.consoleErrors,
           });
-          if (contaminated) break;
+          if (input.stopOnFailure) decisiveFailure = fails(parsed);
+          if (contaminated || decisiveFailure) break;
         }
-        if (contaminated) break;
+        if (contaminated || decisiveFailure) break;
       }
       if (contaminated) break;
     }

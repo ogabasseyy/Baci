@@ -15,8 +15,12 @@ BEGIN
   SELECT * INTO replay FROM public.create_jumia_product_export_batch_intent(f.request);
   ASSERT replay.batch_id=f.historical_batch AND replay.status='preflight' AND replay.total_items=1 AND replay.replayed,
     'same authenticated legacy key replays the original acceptance';
-  accepted_request:=f.request||jsonb_build_object('idempotencyKey','intent-e2e-after-enrollment');
-  SELECT * INTO accepted FROM public.create_jumia_product_export_batch_intent(accepted_request);
+  accepted_request:=jsonb_build_object('merchantId',f.merchant_id,'integrationId',f.integration_id,
+    'selectionId',f.selection_id,'sourceCategoryId',f.category_id,'jumiaCategoryCode','1900');
+  accepted_request:=accepted_request||jsonb_build_object('idempotencyKey','intent-e2e-after-enrollment',
+    'digest',public.handoff_jumia_export_batch_v1(accepted_request)->>'digest');
+  SELECT * INTO accepted FROM jsonb_to_record(public.handoff_jumia_export_batch_v1(accepted_request))
+    AS result(batch_id uuid,status text,total_items int,replayed boolean);
   b:=accepted.batch_id;
   ASSERT b IS NOT NULL AND b<>f.historical_batch AND accepted.status='preflight' AND accepted.total_items=1 AND NOT accepted.replayed,
     'new authenticated acceptance preserves the original response ABI';
@@ -37,6 +41,13 @@ BEGIN
   ASSERT NOT EXISTS (SELECT FROM jumia_pf.destination WHERE batch_id=b),'acceptance has not stamped a destination';
   ASSERT NOT EXISTS (SELECT FROM public.jumia_product_export_batch_feeds WHERE batch_id IN (b,f.historical_batch));
 
+  ASSERT jumia_pf.handoff_matches(b),'persisted target matches original verified review';
+  ASSERT NOT jumia_pf.handoff_matches(f.historical_batch),'legacy creation cannot claim a verified review';
+  BEGIN
+    DELETE FROM private.jumia_verified_batch_handoffs_v1 WHERE batch_id=b;
+    ASSERT jumia_pf.proof_scope(b,'production') IS NULL,'even an anchored batch requires a verified review';
+    RAISE SQLSTATE 'P5001';
+  EXCEPTION WHEN SQLSTATE 'P5001' THEN NULL; END;
   expected_scope:=jsonb_build_object('batchId',b,'epochId',f.epoch_id,'merchantId',f.merchant_id,
     'integrationId',f.integration_id,'authorizationId',f.grant_id,'environment','production',
     'origin','https://vendor-api.jumia.com','shopId','intent-e2e-shop','businessClientCode','intent-e2e-client',
@@ -103,9 +114,10 @@ BEGIN
       END IF;
       PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',f.user_id)::text,true);
       SET LOCAL ROLE authenticated;
-      SELECT * INTO replay FROM public.create_jumia_product_export_batch_intent(accepted_request);
+      SELECT * INTO replay FROM jsonb_to_record(public.handoff_jumia_export_batch_v1(accepted_request))
+    AS result(batch_id uuid,status text,total_items int,replayed boolean);
       ASSERT replay.batch_id=b AND replay.status='preflight' AND replay.total_items=1 AND replay.replayed,
-        mode||' exact R2 replay only returns the original acceptance';
+        mode||' verified replay only returns the original acceptance';
       RESET ROLE;
       SET LOCAL SESSION AUTHORIZATION authenticator;
       SET LOCAL ROLE jumia_preflight_proof_writer;
@@ -127,6 +139,20 @@ BEGIN
     EXCEPTION WHEN SQLSTATE 'P5001' THEN NULL; END;
   END LOOP;
 
+  FOREACH mode IN ARRAY ARRAY['missing','retarget','digest'] LOOP
+    BEGIN
+      IF mode='missing' THEN
+        DELETE FROM private.jumia_verified_batch_handoffs_v1 WHERE batch_id=b;
+      ELSIF mode='retarget' THEN
+        UPDATE private.jumia_verified_batch_handoffs_v1 SET shop_id='another-store' WHERE batch_id=b;
+      ELSE
+        UPDATE private.jumia_verified_batch_handoffs_v1 SET confirmation=confirmation||'{"digest":"wrong"}' WHERE batch_id=b;
+      END IF;
+      ASSERT NOT jumia_pf.lock_scope(b,'production',true),mode||' invalidates even a stamped destination';
+      ASSERT NOT EXISTS (SELECT FROM jumia_pf.reservation WHERE batch_id=b),mode||' cannot reserve';
+      RAISE SQLSTATE 'P5001';
+    EXCEPTION WHEN SQLSTATE 'P5001' THEN NULL; END;
+  END LOOP;
   metadata:=jsonb_build_object('epochId',f.epoch_id,'grantRevision','9007199254740993','tokenExpiresAt',f.grant_expiry);
   SET LOCAL SESSION AUTHORIZATION authenticator;
   SET LOCAL ROLE jumia_preflight_worker;

@@ -4,6 +4,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { CheckoutAddressStepView } from './CheckoutAddressStepView';
 import type { ShippingQuote } from './types';
 
+const mockDeliveryCard = jest.fn();
 const mockDeliveryMethodCard = jest.fn();
 const mockShippingQuotesCard = jest.fn();
 
@@ -16,7 +17,8 @@ jest.mock('@/components/checkout/CheckoutContactCard', () => ({
 }));
 
 jest.mock('@/components/checkout/CheckoutDeliveryCard', () => ({
-  CheckoutDeliveryCard: () => {
+  CheckoutDeliveryCard: (props: unknown) => {
+    mockDeliveryCard(props);
     const { Text } =
       jest.requireActual<typeof import('react-native')>('react-native');
     return <Text>delivery card</Text>;
@@ -163,6 +165,15 @@ describe('CheckoutAddressStepView station pickup quotes', () => {
   beforeEach(() => {
     mockDeliveryMethodCard.mockClear();
     mockShippingQuotesCard.mockClear();
+  });
+
+  it('passes the simulation opt-out to both address and fee tracking', () => {
+    render(
+      <CheckoutAddressStepView {...createProps({ analyticsEnabled: false })} />
+    );
+    const disabled = expect.objectContaining({ analyticsEnabled: false });
+    expect(mockDeliveryCard).toHaveBeenLastCalledWith(disabled);
+    expect(mockShippingQuotesCard).toHaveBeenLastCalledWith(disabled);
   });
 
   it('passes selected door quote details through the door delivery option', () => {

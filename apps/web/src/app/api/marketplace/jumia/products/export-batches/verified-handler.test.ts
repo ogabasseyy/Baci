@@ -73,6 +73,23 @@ describe('verified Jumia batch handoff', () => {
     );
   });
 
+  it.each([
+    references,
+    input,
+  ])('distinguishes oversized intents from stale reviews for %o', async (body) => {
+    rpc.mockResolvedValue({
+      error: {
+        code: '22023',
+        message: 'Jumia export intent exceeds bounded request limits',
+      },
+    });
+    const response = await POST(request(body));
+    expect(response.status).toBe(413);
+    expect(await response.json()).toMatchObject({
+      code: 'JUMIA_BATCH_TOO_LARGE',
+    });
+  });
+
   it('does not call SQL with browser-controlled source values', async () => {
     expect(
       (await POST(request({ ...input, items: [{ sellerSku: 'forged' }] })))

@@ -262,7 +262,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (Math.abs(verifiedAmount - Number(transaction.amount)) > 0.01) {
+    if (
+      transaction.gateway === 'korapay'
+        ? verifiedAmount !== Number(transaction.amount)
+        : Math.abs(verifiedAmount - Number(transaction.amount)) > 0.01
+    ) {
       return NextResponse.json(
         { error: 'Payment amount mismatch' },
         { status: 400 }

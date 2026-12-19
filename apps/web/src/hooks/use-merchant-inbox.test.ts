@@ -204,3 +204,165 @@ describe('useMerchantInbox list and thread polling', () => {
     expect(api.fetchMerchantInboxConversations).toHaveBeenCalledTimes(1);
   });
 });
+it('retries a partial older page and updates its closed direct thread from the server', async () => {
+  const id = 4000000000009;
+  const direct = conversation(id);
+  api.fetchMerchantInboxConversations
+    .mockResolvedValueOnce({
+      ok: true,
+      conversations: [conversation(7)],
+      hasMore: true,
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      conversations: [direct],
+      partial: 'chatwoot',
+      hasMore: false,
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      conversations: [direct, conversation(8)],
+      hasMore: false,
+    });
+  const { result } = renderHook(() => useMerchantInbox());
+  await waitFor(() => expect(result.current.listState).toBe('ready'));
+  await act(async () => result.current.loadMore());
+  expect(result.current.hasMoreConversations).toBe(true);
+  await act(async () => result.current.loadMore());
+  expect(api.fetchMerchantInboxConversations).toHaveBeenLastCalledWith(2);
+  expect(result.current.conversations).toHaveLength(3);
+  api.fetchMerchantInboxThread.mockResolvedValue({
+    ok: true,
+    conversation: { ...direct, status: 'resolved' },
+    messages: [],
+  });
+  act(() => result.current.selectConversation(id));
+  await waitFor(() =>
+    expect(result.current.selectedConversation?.status).toBe('resolved')
+  );
+});
+
+it('advances the healthy source while remembering missing pages', async () => {
+  const page = (id: number, hasMore: boolean, partial?: string) => ({
+    ok: true,
+    conversations: [conversation(id)],
+    hasMore,
+    partial,
+  });
+  api.fetchMerchantInboxConversations
+    .mockResolvedValueOnce(page(11, true, 'chatwoot'))
+    .mockResolvedValueOnce(page(12, true, 'chatwoot'))
+    .mockResolvedValueOnce(page(13, false, 'chatwoot'))
+    .mockResolvedValueOnce(page(14, false));
+  const { result } = renderHook(() => useMerchantInbox());
+  await waitFor(() => expect(result.current.listState).toBe('ready'));
+  await act(async () => result.current.loadMore());
+  await act(async () => result.current.loadMore());
+  expect(api.fetchMerchantInboxConversations).toHaveBeenLastCalledWith(3);
+  await act(async () => result.current.loadMore());
+  expect(api.fetchMerchantInboxConversations).toHaveBeenLastCalledWith(2);
+  expect(result.current.partial).toBe(true);
+});
+it('keeps a resolved selected direct chat when a new row displaces it', async () => {
+  const id = 4000000000009;
+  api.fetchMerchantInboxConversations.mockResolvedValueOnce({
+    ok: true,
+    conversations: [conversation(id)],
+    hasMore: true,
+  });
+  const { result } = renderHook(() => useMerchantInbox());
+  await waitFor(() => expect(result.current.listState).toBe('ready'));
+  act(() => result.current.selectConversation(id));
+  await act(async () => result.current.markDone(id));
+  expect(result.current.selectedConversation?.status).toBe('resolved');
+});
+
+it('refreshes older loaded handovers when another admin ends support', async () => {
+  vi.useFakeTimers();
+  const older = conversation(4000000000099);
+  const first = { ok: true, conversations: [conversation(7)], hasMore: true };
+  const second = { ok: true, conversations: [older], hasMore: false };
+  api.fetchMerchantInboxConversations
+    .mockResolvedValueOnce(first)
+    .mockResolvedValueOnce(second)
+    .mockResolvedValueOnce(first)
+    .mockResolvedValueOnce({
+      ...second,
+      conversations: [{ ...older, status: 'resolved' }],
+    });
+  const { result } = renderHook(() => useMerchantInbox());
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  await act(async () => result.current.loadMore());
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(INBOX_LIST_POLL_MS);
+  });
+  expect(
+    result.current.conversations.find((row) => row.id === older.id)?.status
+  ).toBe('resolved');
+});
+
+it('drops displaced rows outside the refreshed window', async () => {
+  vi.useFakeTimers();
+  const page = (id: number) => ({
+    ok: true,
+    conversations: [conversation(4000000000000 + id)],
+    hasMore: true,
+  });
+  api.fetchMerchantInboxConversations
+    .mockResolvedValueOnce(page(2))
+    .mockResolvedValueOnce(page(1))
+    .mockResolvedValueOnce(page(3))
+    .mockResolvedValueOnce(page(2));
+  const { result } = renderHook(() => useMerchantInbox());
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  await act(async () => result.current.loadMore());
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(INBOX_LIST_POLL_MS);
+  });
+  expect(result.current.conversations.map((row) => row.id).sort()).toEqual([
+    4000000000002, 4000000000003,
+  ]);
+});
+
+it('keeps the warning when only the older page refresh succeeds', async () => {
+  vi.useFakeTimers();
+  const first = { ok: true, conversations: [conversation(7)], hasMore: true };
+  const second = { ok: true, conversations: [conversation(8)], hasMore: false };
+  api.fetchMerchantInboxConversations
+    .mockResolvedValueOnce(first)
+    .mockResolvedValueOnce(second)
+    .mockResolvedValueOnce({ ok: false, code: 'temporarily_unavailable' })
+    .mockResolvedValueOnce(second);
+  const { result } = renderHook(() => useMerchantInbox());
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  await act(async () => result.current.loadMore());
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(INBOX_LIST_POLL_MS);
+  });
+  expect(result.current.partial).toBe(true);
+});
+
+it('refreshes the last reply on resolved rows', async () => {
+  vi.useFakeTimers();
+  const row = { ...conversation(4000000000099), status: 'resolved' };
+  api.fetchMerchantInboxConversations
+    .mockReset()
+    .mockResolvedValueOnce({ ok: true, conversations: [row], hasMore: false })
+    .mockResolvedValue({
+      ok: true,
+      conversations: [{ ...row, lastMessage: message(777) }],
+      hasMore: false,
+    });
+  const { result } = renderHook(() => useMerchantInbox());
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(INBOX_LIST_POLL_MS);
+  });
+  expect(result.current.conversations[0].lastMessage?.id).toBe(777);
+});

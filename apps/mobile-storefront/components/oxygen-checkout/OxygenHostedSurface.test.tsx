@@ -136,6 +136,7 @@ it('checks selfie status on return without restarting the fallback polling budge
   const external = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
   try {
     render(<OxygenHostedSurface {...props} />);
+    expect(screen.getByText(/tap Done at the top-left/i)).toBeTruthy();
     const start = () =>
       fireEvent.press(screen.getByRole('button', { name: 'Start selfie' }));
     const onState = jest.mocked(AppState.addEventListener).mock.lastCall?.[1];

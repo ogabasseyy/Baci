@@ -6,6 +6,11 @@ import type { SavedAddress } from '@/lib/checkout-saved-address';
 import type { ShippingAddressInput } from '@/lib/validation';
 import { CheckoutDeliveryCard } from './CheckoutDeliveryCard';
 
+const mockTrackProgress = jest.fn();
+jest.mock('@/services/checkout-progress', () => ({
+  trackCheckoutProgress: (...args: unknown[]) => mockTrackProgress(...args),
+}));
+
 jest.mock('@/components/ui/AddressAutocomplete', () => ({
   AddressAutocomplete: (props: {
     onChangeText: (value: string) => void;
@@ -54,6 +59,7 @@ const homeAddress: SavedAddress = {
 };
 
 function CheckoutDeliveryCardHarness({
+  analyticsEnabled = true,
   currentDeliverySummary = '',
   errors = {},
   hasSavedAddresses = false,
@@ -76,6 +82,7 @@ function CheckoutDeliveryCardHarness({
   selectedSavedAddress = null,
   selectedSavedAddressId = null,
 }: {
+  analyticsEnabled?: boolean;
   currentDeliverySummary?: string;
   errors?: FieldErrors<ShippingAddressInput>;
   hasSavedAddresses?: boolean;
@@ -104,6 +111,7 @@ function CheckoutDeliveryCardHarness({
 
   return (
     <CheckoutDeliveryCard
+      analyticsEnabled={analyticsEnabled}
       colors={mockColors}
       control={form.control}
       currentDeliverySummary={currentDeliverySummary}
@@ -135,6 +143,29 @@ function CheckoutDeliveryCardHarness({
 }
 
 describe('CheckoutDeliveryCard', () => {
+  it.each([
+    false,
+    true,
+  ])('keeps address editing functional with analyticsEnabled=%s', (analyticsEnabled) => {
+    mockTrackProgress.mockClear();
+    const onAddressTextChanged = jest.fn();
+    render(
+      <CheckoutDeliveryCardHarness
+        analyticsEnabled={analyticsEnabled}
+        onAddressTextChanged={onAddressTextChanged}
+      />
+    );
+    fireEvent.changeText(
+      screen.getByPlaceholderText('Start typing your address…'),
+      'Marina'
+    );
+    expect(onAddressTextChanged).toHaveBeenCalledWith(
+      'Marina',
+      expect.any(Function)
+    );
+    expect(mockTrackProgress).toHaveBeenCalledTimes(analyticsEnabled ? 1 : 0);
+  });
+
   it('renders the expanded new-address form and city/state picker actions', () => {
     const onAddressTextChanged = jest.fn(
       (text: string, updateAddress: (value: string) => void) =>

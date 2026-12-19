@@ -1,5 +1,6 @@
 import { DEFAULT_MEDIA_CDN_ORIGIN } from '@/config/cdn';
 
+export const OGABASSEY_SLUG = 'ogabassey';
 export const OGABASSEY_BRAND_NAME = 'Ogabassey';
 export const OGABASSEY_DOMAIN = 'ogabassey.com';
 export const OGABASSEY_URL = `https://${OGABASSEY_DOMAIN}`;

@@ -1,0 +1,27 @@
+{
+  "mcpServers": {
+    "author": {
+      "serverUrl": "https://builder-mcp.usebaci.com/builder/mcp",
+      "headers": { "X-Baci-Builder-Client": "antigravity" },
+      "oauth": {
+        "scopes": ["storefront.read", "storefront.write"],
+        "clientId": "baci-antigravity-builder-v1"
+      },
+      "enabledTools": [
+        "list_storefronts",
+        "get_experience_capabilities",
+        "read_experience",
+        "edit_experience",
+        "begin_experience_upload",
+        "write_experience_chunk",
+        "finalize_experience_upload",
+        "build_experience",
+        "get_experience_operation",
+        "read_experience_performance",
+        "finalize_experience_build",
+        "preview_experience",
+        "read_experience_evidence"
+      ]
+    }
+  }
+}

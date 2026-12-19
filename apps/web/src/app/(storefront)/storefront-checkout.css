@@ -17,6 +17,8 @@
 @source not "../../**/*.test.ts";
 @source not "../../**/*.test.tsx";
 @source "../../components/storefront/cookie-consent.tsx";
+@source "../../components/storefront/cookie-consent-details.tsx";
+@source "../../components/storefront/deferred-cookie-consent.tsx";
 @source "../../components/themed/themed-button.tsx";
 @source "../../components/ui/button.tsx";
 @source "./[slug]/(commerce)/checkout";

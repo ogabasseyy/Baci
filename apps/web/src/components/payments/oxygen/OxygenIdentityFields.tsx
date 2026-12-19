@@ -1,3 +1,4 @@
+import { oxygenLegalNameHint } from '@baci/shared/oxygen';
 import type { OxygenCustomerPrefill } from '@/schemas/oxygen-customer-prefill';
 import type { OxygenFormDraft } from '@/schemas/oxygen-form-draft';
 import { OxygenBirthDateField } from './OxygenBirthDateField';
@@ -25,6 +26,7 @@ export function OxygenIdentityFields({
         defaults={defaults}
         fromConversation={conversational}
       />
+      <p className="mb-3 text-sm">{oxygenLegalNameHint}</p>
       <div
         className={conversational ? 'grid gap-4' : 'grid gap-4 sm:grid-cols-2'}
       >

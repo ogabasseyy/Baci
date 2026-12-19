@@ -23,6 +23,10 @@ BEGIN
     source_version,parent_sku,seller_sku,jumia_category_code,mapping_intent)
     VALUES(b,p_merchant,p_product,p_product,private.jumia_product_export_source_version_v1(p_merchant,p_product),
       'OBSERVATION-ISSUANCE','OBSERVATION-ISSUANCE','1900','{}');
+      -- Simulate the protected handoff for this direct SQL fixture only.
+      INSERT INTO private.jumia_verified_batch_handoffs_v1(batch_id,shop_id,confirmation)
+        SELECT x.id,x.jumia_shop_id,jumia_pf.expected_handoff(x.id)
+        FROM public.jumia_product_export_batches x WHERE x.id = b;
   RETURN b;
 END $$;
 

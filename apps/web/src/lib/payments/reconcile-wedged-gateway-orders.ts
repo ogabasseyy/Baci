@@ -188,7 +188,15 @@ export async function reconcileWedgedGatewayOrders({
               candidate.metadata,
               candidate.created_at
             )
-          : undefined,
+          : candidate.gateway === 'korapay'
+            ? {
+                koraOrder: {
+                  merchantId: candidate.merchant_id,
+                  orderId: candidate.order_id,
+                  amount: Number(candidate.amount),
+                },
+              }
+            : undefined,
         verifySignal
       );
 

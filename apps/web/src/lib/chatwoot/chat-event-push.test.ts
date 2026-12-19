@@ -50,6 +50,12 @@ beforeEach(() => {
 });
 
 describe('sendChatEventPush', () => {
+  it('includes the direct conversation watermark', async () => {
+    await sendChatEventPush({ ...input, directMessageId: 77 }, env);
+    expect(mocks.notify.mock.calls[0][4]).toMatchObject({
+      direct_message_id: 77,
+    });
+  });
   it('claims the event, then pushes to the store merchant app', async () => {
     await expect(sendChatEventPush(input, env)).resolves.toEqual({
       status: 'sent',

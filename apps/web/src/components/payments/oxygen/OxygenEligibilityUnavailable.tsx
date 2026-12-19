@@ -1,8 +1,11 @@
+import { oxygenDifferentBankMessage } from '@baci/shared/oxygen';
 import { checkoutStyles } from '@/components/storefront/shared/checkout-theme';
 
 export function OxygenEligibilityUnavailable({
+  differentBank,
   onChooseAnotherPaymentMethod,
 }: {
+  differentBank?: boolean;
   onChooseAnotherPaymentMethod?: () => void;
 } = {}) {
   return (
@@ -11,8 +14,9 @@ export function OxygenEligibilityUnavailable({
         No installment plan is available right now
       </h3>
       <p className="text-sm leading-relaxed text-gray-500">
-        Your application is saved. You can close this window and choose another
-        payment method at checkout.
+        {differentBank
+          ? oxygenDifferentBankMessage
+          : 'Your application is saved. You can close this window and choose another payment method at checkout.'}
       </p>
       {onChooseAnotherPaymentMethod && (
         <button

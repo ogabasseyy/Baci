@@ -38,6 +38,16 @@ jest.mock('@/components/useColorScheme', () => mockColorSchemeModule());
 jest.mock('@/components/checkout/checkout-identity', () =>
   mockCheckoutIdentityModule()
 );
+jest.mock(
+  '@/components/checkout/checkout-identity/useCheckoutIdentityOverlay',
+  () => ({
+    useCheckoutIdentityOverlay: () => ({
+      isOpen: false,
+      open: jest.fn(),
+      close: jest.fn(),
+    }),
+  })
+);
 jest.mock('@/components/ui/SafeImage', () => mockSafeImageModule());
 jest.mock('@/stores/cart-store', () => mockCartStoreModule());
 jest.mock('@/hooks/use-cart', () => ({

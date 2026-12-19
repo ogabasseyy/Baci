@@ -37,6 +37,7 @@ interface ChatModalProps {
   poweredByLabel?: string;
   letterMode?: boolean;
   composerDisabled?: boolean;
+  supportRecovery?: ReactNode;
   composerAccessory?: ReactNode;
   messages: ChatMessage[];
   input: string;
@@ -83,6 +84,7 @@ function ChatModalContent({
   poweredByLabel = CHAT_POWERED_BY_LABEL,
   letterMode = false,
   composerDisabled = false,
+  supportRecovery,
   composerAccessory,
   messages,
   input,
@@ -191,6 +193,7 @@ function ChatModalContent({
               ]}
               testID="chat-input-container"
             >
+              {supportRecovery}
               {letterMode ? (
                 composerAccessory
               ) : (

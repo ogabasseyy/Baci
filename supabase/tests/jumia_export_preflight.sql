@@ -53,6 +53,10 @@ BEGIN
   INSERT INTO public.jumia_product_export_batch_items(batch_id,merchant_id,source_product_id,product_id,
     source_version,parent_sku,seller_sku,jumia_category_code,mapping_intent)
     VALUES(other,m,prefix,prefix,private.jumia_product_export_source_version_v1(m,prefix),'AAA','AAA','1900','{}');
+    -- Simulate the protected handoff for this direct SQL fixture only.
+    INSERT INTO private.jumia_verified_batch_handoffs_v1(batch_id,shop_id,confirmation)
+      SELECT x.id,x.jumia_shop_id,jumia_pf.expected_handoff(x.id)
+      FROM public.jumia_product_export_batches x WHERE x.id IN (b,other);
   SET LOCAL app.audit_actor_user_id TO DEFAULT;
   SET LOCAL ROLE jumia_preflight_worker;
   ASSERT public.claim_jumia_export_preflight('production') IS NULL;

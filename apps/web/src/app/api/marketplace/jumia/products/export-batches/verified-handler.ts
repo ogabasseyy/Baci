@@ -71,6 +71,16 @@ export async function handoffJumiaBatch(request: NextRequest) {
             )
           : errorResponse('Forbidden', 403);
       }
+      if (
+        error.code === '22023' &&
+        error.message === 'Jumia export intent exceeds bounded request limits'
+      ) {
+        return refused(
+          'This Jumia batch is too large. Review a smaller selection.',
+          'JUMIA_BATCH_TOO_LARGE',
+          413
+        );
+      }
       if (error.code === '22023' || error.code === '55000') {
         return refused(
           'Jumia selection or destination is incomplete or changed',

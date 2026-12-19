@@ -15,10 +15,11 @@ function setClock(t) {
 function cursorFixture(
   t,
   listingMode,
-  { invalidPage = { isLastPage: false }, oauthStock } = {}
+  { edge = true, invalidPage = { isLastPage: false }, oauthStock } = {}
 ) {
   const seen = new Set();
   return createFixture(t, {
+    edge,
     oauthStock,
     listOrders(window, page) {
       const key = JSON.stringify(window);
@@ -179,7 +180,7 @@ for (const {
   test(`${name}: writes the completed window and uses it on a later poll`, async (t) => {
     setClock(t);
     let mode = 'two-pages';
-    const fixture = cursorFixture(t, () => mode);
+    const fixture = cursorFixture(t, () => mode, { edge: run === edgeOutcome });
 
     assert.deepEqual(await run(), { errors: [], synced: ids.length * 2 });
     fixture.assertNoCatalog();
@@ -210,15 +211,9 @@ for (const {
   test(`${name}: a refused second page holds the cursor and remains retryable`, async (t) => {
     setClock(t);
     let mode = 'refused-second';
-    const fixture = cursorFixture(t, () => mode);
+    const fixture = cursorFixture(t, () => mode, { edge: run === edgeOutcome });
 
-    assertHeld(
-      fixture,
-      await run(),
-      ids,
-      initialLower,
-      /403.*synthetic refusal/
-    );
+    assertHeld(fixture, await run(), ids, initialLower, /Jumia API error: 403/);
 
     mode = 'two-pages';
     await assertRecovery(t, fixture, run, ids, initialLower);
@@ -227,7 +222,7 @@ for (const {
 
 test('VPS holds both auth modes when a nonterminal order page omits its continuation token', async (t) => {
   setClock(t);
-  const fixture = cursorFixture(t, () => 'invalid-second');
+  const fixture = cursorFixture(t, () => 'invalid-second', { edge: false });
   assertHeld(
     fixture,
     await vpsOutcome(),

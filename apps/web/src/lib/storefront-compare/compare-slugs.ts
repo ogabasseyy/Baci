@@ -1,27 +1,10 @@
+import {
+  COMPARE_DELIMITER,
+  COMPARE_ESCAPE_PREFIX,
+} from '@/config/compare-slug';
 import { generateSlug } from '../seo-utils';
 import type { ParsedCompareSlug } from './compare-types';
-
-const COMPARE_DELIMITER = '-vs-';
-const COMPARE_ESCAPE_PREFIX = '~';
-
-function shouldEscapeCompareKey(key: string) {
-  return (
-    key.includes(COMPARE_DELIMITER) || key.startsWith(COMPARE_ESCAPE_PREFIX)
-  );
-}
-
-function encodeCompareKey(key: string) {
-  if (!shouldEscapeCompareKey(key)) {
-    return key;
-  }
-
-  const bytes = new TextEncoder().encode(key);
-  const encodedBytes = Array.from(bytes, (byte) =>
-    byte.toString(16).padStart(2, '0')
-  ).join('');
-
-  return `${COMPARE_ESCAPE_PREFIX}${encodedBytes}`;
-}
+import { encodeCompareKey } from './encode-compare-key';
 
 function decodeCompareKey(key: string) {
   if (!key.startsWith(COMPARE_ESCAPE_PREFIX)) {
@@ -44,7 +27,7 @@ function decodeCompareKey(key: string) {
 
   try {
     const decoded = new TextDecoder().decode(bytes);
-    return shouldEscapeCompareKey(decoded) ? decoded : null;
+    return encodeCompareKey(decoded) !== decoded ? decoded : null;
   } catch {
     return null;
   }

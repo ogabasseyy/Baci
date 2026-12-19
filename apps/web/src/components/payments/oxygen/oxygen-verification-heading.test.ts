@@ -63,7 +63,7 @@ it('does not claim NIN validation while attempt status is unavailable', () => {
   );
 });
 
-it('shows email guidance heading when bank statement linking is pending without a specific progress stage', () => {
+it('shows a neutral heading when bank statement linking is pending without a specific progress stage', () => {
   const pendingBank = {
     ...initial,
     checking: false,
@@ -72,10 +72,10 @@ it('shows email guidance heading when bank statement linking is pending without 
     bankStatementEmailPending: true,
   };
   expect(oxygenVerificationHeading(pendingBank)).toBe(
-    'Check your email from Oxygen'
+    'Bank confirmation is pending'
   );
   expect(oxygenVerificationHeading({ ...pendingBank, review: true })).toBe(
-    'Check your email from Oxygen'
+    'Bank confirmation is pending'
   );
   expect(oxygenVerificationHeading({ ...pendingBank, checking: true })).toBe(
     'Checking your payment options'

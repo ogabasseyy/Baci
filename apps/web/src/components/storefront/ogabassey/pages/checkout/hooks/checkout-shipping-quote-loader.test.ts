@@ -11,6 +11,11 @@ import {
   receiver,
 } from './checkout-shipping-quote-loader.test-helpers';
 
+const capture = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/posthog/capture-client-event', () => ({
+  captureClientEvent: capture,
+}));
+
 describe('loadCheckoutShippingQuotes', () => {
   it.each([
     { address: 'Ikeja, Lagos, Nigeria', expectedCalls: 0 },
@@ -305,6 +310,14 @@ describe('loadCheckoutShippingQuotes', () => {
     await vi.advanceTimersByTimeAsync(CHECKOUT_QUOTE_TIMEOUT_MS);
     await request;
 
+    expect(capture).toHaveBeenCalledWith(
+      'checkout_progress',
+      expect.objectContaining({
+        checkout_step: 'quote_failed',
+        reason: 'timeout',
+      }),
+      expect.anything()
+    );
     expect(warn).toHaveBeenCalledWith('Shipping quote request timed out');
     expect(state.setShippingQuotes).toHaveBeenCalledWith([]);
     expect(state.setIsLoadingQuotes).toHaveBeenLastCalledWith(false);

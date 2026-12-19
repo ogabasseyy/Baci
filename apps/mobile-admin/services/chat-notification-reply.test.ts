@@ -58,6 +58,22 @@ beforeEach(() => {
 });
 
 describe('registerChatReplyCategory', () => {
+  it('acknowledges only the direct message seen on the notification', async () => {
+    const { router, deps } = setup(mocks.send);
+    await handleChatReplyResponse(
+      router,
+      reply('Hi', {
+        type: 'customer_message',
+        merchant_id: STORE,
+        conversation_id: 4000000000001,
+        direct_message_id: 77,
+      }),
+      deps
+    );
+    expect(mocks.send).toHaveBeenCalledWith(4000000000001, 'Hi', STORE, {
+      ownershipToken: 'direct:4000000000001:77',
+    });
+  });
   it('adds a Reply action with a text box that opens the app', async () => {
     const setNotificationCategoryAsync = vi.fn().mockResolvedValue(undefined);
 

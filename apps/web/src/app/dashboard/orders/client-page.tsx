@@ -114,7 +114,10 @@ export default function OrdersClientPage({
       return;
     }
     const controller = new AbortController();
-    fetch('/api/marketplace/jumia/connect', { signal: controller.signal })
+    fetch(
+      `/api/marketplace/jumia/connect?merchantId=${encodeURIComponent(merchantId)}`,
+      { signal: controller.signal }
+    )
       .then((res) => {
         if (!res.ok) throw new Error('Failed to fetch Jumia integrations');
         return res.json();

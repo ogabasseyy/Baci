@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { OxygenClientError } from '@/services/oxygen/errors';
 import type { oxygenNativeSession } from '@/services/oxygen/native-session';
+import { trackCheckoutPaymentStarted } from '@/services/track-checkout-payment-started';
 import { OxygenFooterVisibility } from './OxygenActionFooter';
 import { OxygenActivatedOrderStep } from './OxygenActivatedOrderStep';
 import { OxygenApplicationLoading } from './OxygenApplicationLoading';
@@ -10,6 +11,7 @@ import { OxygenOrderPaymentSwitch } from './OxygenOrderPaymentSwitch';
 import { OxygenOtp } from './OxygenOtp';
 import { OxygenWorkflowBody } from './OxygenWorkflowBody';
 import { OxygenWorkflowError } from './OxygenWorkflowError';
+import { oxygenPrebookingStep } from './oxygen-checkout-presentation';
 import type { OxygenFields } from './oxygen-form-utils';
 import { OxygenAction } from './oxygen-presentation';
 import { oxygenShowsInlineRecovery } from './oxygen-screen-layout';
@@ -74,15 +76,49 @@ export function OxygenCheckoutWorkflow({
   const orderPaymentConfirmed = ['paid', 'bnpl_approved'].includes(
     context.orderPaymentStatus
   );
+  const startedOrder = useRef<string | null>(null);
+  useEffect(() => {
+    if (
+      !focused ||
+      !workflow.snapshot ||
+      activated ||
+      orderPaymentConfirmed ||
+      startedOrder.current === orderId
+    )
+      return;
+    startedOrder.current = orderId;
+    void trackCheckoutPaymentStarted({
+      orderId,
+      paymentMethod: 'oxygen',
+      value: context.total,
+    }).catch(() => undefined);
+  }, [
+    focused,
+    workflow.snapshot,
+    activated,
+    orderPaymentConfirmed,
+    orderId,
+    context.total,
+  ]);
   const refresh = async () => {
     if (!focused || refreshing || workflow.busy) return;
     const previousError = workflow.error;
     setRefreshing(showRecovery ? 'recovery' : 'progress');
     try {
       if (
-        statementLinkSent &&
+        (statementLinkSent ||
+          workflow.error?.code === 'eligibility_timeout' ||
+          workflow.error?.code === 'transport' ||
+          (workflow.error?.code === 'http' &&
+            workflow.error.status === 409 &&
+            workflow.error.dispatchState === 'unknown')) &&
         capabilities &&
-        workflow.snapshot?.stage === 'eligibility_required' &&
+        workflow.snapshot &&
+        ((statementLinkSent &&
+          workflow.snapshot.stage === 'eligibility_required') ||
+          oxygenPrebookingStep(workflow.snapshot) === 'eligibility') &&
+        !workflow.snapshot.state.bookingReference &&
+        workflow.snapshot.state.eligible === undefined &&
         workflow.snapshot.executionEnabled &&
         !workflow.snapshot.pending &&
         workflow.execute
@@ -202,6 +238,7 @@ export function OxygenCheckoutWorkflow({
               }
             >
               <OxygenWorkflowBody
+                onChooseAnotherPaymentMethod={() => setSwitchingPayment(true)}
                 orderId={orderId}
                 onStageChange={handleStageChange}
                 focused={focused}

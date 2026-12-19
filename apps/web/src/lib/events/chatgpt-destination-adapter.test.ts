@@ -24,7 +24,8 @@ function transport(
   paymentStatus = 'paid',
   consent = true,
   configured = true,
-  hasKey = true
+  hasKey = true,
+  analyticsConsent = consent
 ) {
   return vi.fn<typeof globalThis.fetch>(async (input) => {
     const url = String(input);
@@ -48,7 +49,13 @@ function transport(
         payment_status: paymentStatus,
         total: '12500',
         currency: 'NGN',
-        ad_tracking: { chatgptConsent: consent, oppref: 'click' },
+        customer_phone: '08031234567',
+        shipping_address: { country: 'Nigeria' },
+        ad_tracking: {
+          chatgptConsent: consent,
+          analyticsConsent,
+          oppref: 'click',
+        },
         order_items: [],
       });
     throw new Error('Unexpected database request');
@@ -191,4 +198,98 @@ describe('ChatGPT durable paid-order wiring', () => {
     });
     expect(provider).not.toHaveBeenCalled();
   });
+});
+
+const submission: DomainEventV1 = {
+  ...event,
+  producer: 'database',
+  trust_level: 'database',
+  event_name: 'analytics.checkout_submitted.v1',
+  source: { schema: 'public', table: 'orders', operation: 'INSERT' },
+  external_event_id: 'checkout:order-1',
+  idempotency_key: 'chatgpt-checkout:order-1',
+};
+it.each([
+  'pending',
+  'paid',
+  'bnpl_pending',
+])('sends the distinct checkout submission without claiming revenue for %s', async (status) => {
+  expect(resolveEventRoute(submission)).toEqual({
+    kind: 'route',
+    destinations: ['chatgpt'],
+  });
+  const provider = vi.fn().mockResolvedValue(Response.json({}));
+  vi.stubGlobal('fetch', provider);
+  const result = await deliverDomainEvent({
+    supabase: createEventPipelineServiceRoleTestClient(transport(status)),
+    destination: 'chatgpt',
+    event: submission,
+  });
+  expect(result.terminalOutcome).toBe('delivered');
+  const payload = JSON.parse(provider.mock.calls[0][1].body).events[0];
+  expect(payload).toMatchObject({
+    type: 'custom',
+    custom_event_name: 'checkout_submitted',
+    id: 'checkout:order-1',
+    data: { type: 'custom' },
+    user: {
+      countries: ['NG'],
+      phone_numbers_sha256: [expect.stringMatching(/^[a-f0-9]{64}$/)],
+    },
+  });
+  expect(payload.data).not.toHaveProperty('amount');
+  expect(JSON.stringify(payload)).not.toContain('08031234567');
+});
+it('rejects untrusted submissions and skips withdrawn consent', async () => {
+  const provider = vi.fn();
+  vi.stubGlobal('fetch', provider);
+  const supabase = createEventPipelineServiceRoleTestClient(
+    transport('pending', false)
+  );
+  for (const invalid of [
+    { ...submission, source: {} },
+    {
+      ...submission,
+      producer: 'web' as const,
+      trust_level: 'authenticated_client' as const,
+    },
+    { ...submission, external_event_id: 'stable-order-1' },
+  ]) {
+    expect(
+      (
+        await deliverDomainEvent({
+          supabase,
+          destination: 'chatgpt',
+          event: invalid,
+        })
+      ).success
+    ).toBe(false);
+  }
+  expect(
+    (
+      await deliverDomainEvent({
+        supabase,
+        destination: 'chatgpt',
+        event: submission,
+      })
+    ).terminalOutcome
+  ).toBe('skipped');
+  expect(provider).not.toHaveBeenCalled();
+});
+
+it.each([
+  [false, true],
+  [true, false],
+])('requires both stored flags for a submission (%s, %s)', async (measurement, analytics) => {
+  const provider = vi.fn();
+  vi.stubGlobal('fetch', provider);
+  const result = await deliverDomainEvent({
+    supabase: createEventPipelineServiceRoleTestClient(
+      transport('pending', measurement, true, true, analytics)
+    ),
+    destination: 'chatgpt',
+    event: submission,
+  });
+  expect(result.providerResponseId).toBe('measurement_consent_denied');
+  expect(provider).not.toHaveBeenCalled();
 });

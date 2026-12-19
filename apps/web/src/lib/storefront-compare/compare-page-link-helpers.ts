@@ -3,6 +3,7 @@ import {
   type CompareLinkGraphEntry,
   type CompareLinkGraphProduct,
 } from '@/lib/storefront-link-modules/compare-link-graph';
+import { buildCanonicalProductCompareSlug } from './compare-slugs';
 import {
   COMPARE_CATEGORY_INVENTORY_PRODUCT_LIMIT,
   getCachedCompareCategoryInventory,
@@ -81,12 +82,25 @@ export function buildRelatedCompareLinks(input: {
   leftProductSlug: string;
   rightProductSlug: string;
   currentComparisonSlug: string;
+  maintainedRoutes: readonly string[];
 }) {
+  // Filter before ranking. The per-page 300-product window can otherwise
+  // nominate pairs outside the published graph and displace valid links.
+  const routes = new Set(input.maintainedRoutes);
+  const neighbours = (anchor: string) =>
+    input.products.filter((product) => {
+      const slug = product.slug?.trim();
+      return (
+        slug &&
+        (slug === anchor ||
+          routes.has(buildCanonicalProductCompareSlug(anchor, slug)))
+      );
+    });
   const leftLinks = buildCompareLinkGraph({
     storeUrl: input.storeUrl,
     categorySlug: input.categorySlug,
     categoryName: input.categoryName,
-    products: input.products,
+    products: neighbours(input.leftProductSlug),
     productsAreKnownActive: true,
     anchorProductSlug: input.leftProductSlug,
     currentComparisonSlug: input.currentComparisonSlug,
@@ -96,7 +110,7 @@ export function buildRelatedCompareLinks(input: {
     storeUrl: input.storeUrl,
     categorySlug: input.categorySlug,
     categoryName: input.categoryName,
-    products: input.products,
+    products: neighbours(input.rightProductSlug),
     productsAreKnownActive: true,
     anchorProductSlug: input.rightProductSlug,
     currentComparisonSlug: input.currentComparisonSlug,

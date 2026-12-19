@@ -8,7 +8,12 @@ const native = vi.hoisted(() => ({
   clearLastNotificationResponse: vi.fn(),
 }));
 
+vi.mock('expo-device', () => ({ isDevice: true }));
+vi.mock('@/config/runtime-platform', () => ({
+  isRuntimePlatform: (platform: string) => platform === 'android',
+}));
 vi.mock('expo-notifications', () => ({
+  setNotificationHandler: vi.fn(),
   getLastNotificationResponse: native.getLastNotificationResponse,
   clearLastNotificationResponse: native.clearLastNotificationResponse,
 }));

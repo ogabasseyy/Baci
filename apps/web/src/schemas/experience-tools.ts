@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { experienceManifestSchema } from './experience-manifest';
 import { experienceApplyInput } from './experience-publication';
 import { experienceSourceCandidateInput } from './experience-source-candidate';
+import { experienceSourcePatch } from './experience-source-patch';
 import {
   experienceDigest,
   experienceSourcePath,
@@ -32,6 +33,7 @@ export const experienceToolInputs = {
     z.strictObject({
       ...store,
       operation: z.literal('patch'),
+      addCapabilities: experienceSourcePatch.shape.addCapabilities,
       baseDigest: experienceDigest,
       expectedVersion: version,
       files: z

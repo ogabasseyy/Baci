@@ -54,12 +54,14 @@ export function createMockCommerce(
       readPublic: () => ok(cart),
       add: (input) => {
         const p = product(input.productId);
+        const variant = p?.variants.find((v) => v.id === input.variantId);
         if (
           !p ||
           p.currency !== cart.currency ||
           !validQuantity(input.quantity) ||
-          (p.variants.length &&
-            !p.variants.some((v) => v.id === input.variantId && v.available))
+          p.available === false ||
+          (p.requiresVariant && !input.variantId) ||
+          (input.variantId !== undefined && !variant?.available)
         )
           return fail();
         const line = cart.lines.find(
@@ -74,7 +76,7 @@ export function createMockCommerce(
             productId: p.id,
             variantId: input.variantId,
             quantity: input.quantity,
-            price: p.price,
+            price: variant?.price ?? p.price,
           });
         return update();
       },

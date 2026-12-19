@@ -45,6 +45,7 @@ import { getCountryByCode } from '@/lib/countries';
 import type { Product, ProductVariant } from '@/lib/products';
 import { generateSlug } from '@/lib/seo-utils';
 import { uploadImage } from '@/lib/storage';
+import { ShareGiftSettings } from './share-gift-settings';
 
 // Zod 4 + react-hook-form: use z.coerce for form inputs
 const addProductSchema = z.object({
@@ -1252,6 +1253,17 @@ export default function AddProductForm({
                   )
                 )}
               </div>
+              {merchant?.slug === 'ogabassey' &&
+                (initialData?.id ? (
+                  <ShareGiftSettings
+                    key={initialData.id}
+                    productId={initialData.id}
+                  />
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    Save the product first to configure Share &amp; Earn.
+                  </p>
+                ))}
             </TabsContent>
 
             {/* MEDIA TAB */}
@@ -1283,7 +1295,7 @@ export default function AddProductForm({
                 name="color"
                 render={() => (
                   <FormItem>
-                    <FormLabel>Colors & Images</FormLabel>
+                    <FormLabel>Colors &amp; Images</FormLabel>
                     <FormControl>
                       <div className="space-y-4">
                         <div className="flex gap-2">

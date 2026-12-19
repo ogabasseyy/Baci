@@ -135,7 +135,7 @@ export function BoundPurchaseReview({
                   review.quote.quote.otherPaymentKobo,
                 ],
                 [
-                  'Surplus (not withdrawal authority)',
+                  'Surplus (no refund approved)',
                   review.quote.quote.surplusKobo,
                 ],
               ] satisfies [string, number][]
@@ -156,8 +156,8 @@ export function BoundPurchaseReview({
             guarantee expiry.
           </p>
           <p>
-            Any other-payment amount remains unresolved. Surplus is not
-            withdrawal authority.
+            Any additional payment is still under review. A surplus does not
+            trigger a refund. For a paid order, select Request refund in Wallet.
           </p>
           <label>
             <input
@@ -249,7 +249,10 @@ export function BoundPurchaseReview({
                 )}
                 .
               </p>
-              <p>These balances authorize neither withdrawal nor retry.</p>
+              <p>
+                These balances do not confirm a refund or permission to retry
+                the payment.
+              </p>
             </>
           ) : (
             <p>

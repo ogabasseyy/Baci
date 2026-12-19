@@ -84,7 +84,7 @@ export interface TransferAcceptedResult {
 }
 
 const accountNameDataSchema = z.object({
-  account_name: z.string().min(1),
+  account_name: z.string().trim().min(1),
 });
 
 export type ResolveAccountNameResult = z.infer<typeof accountNameDataSchema>;
@@ -154,7 +154,13 @@ export function resolveAccountName(
   const parsed = nameEnquiryInputSchema.parse(input);
   return piggyvestRequest(
     config,
-    accountNameDataSchema,
+    // The documented response only requires a name. Staging also echoes
+    // the account number and a different bank identifier from the directory.
+    accountNameDataSchema
+      .extend({
+        account_number: z.literal(parsed.accountNumber).optional(),
+      })
+      .transform(({ account_name }) => ({ account_name })),
     '/api/v1/transfer/name-enquiry',
     {
       query: {

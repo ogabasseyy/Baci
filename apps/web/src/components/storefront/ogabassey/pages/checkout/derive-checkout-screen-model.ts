@@ -183,6 +183,11 @@ export function deriveCheckoutScreenModel({
     page: {
       onReturnToCart: actions.onReturnToCart,
       merchantName: merchant?.business_name,
+      shareEarn:
+        merchant?.slug === 'ogabassey' &&
+        !attempt.resumeOrderId &&
+        !attempt.resumedOrder &&
+        !display.checkoutCart.some((item) => item.quizVoucherToken),
       formatCurrency: identity.formatCurrencyAuto,
       checkoutGroupBanner: display.checkoutGroupBanner,
     },

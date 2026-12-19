@@ -226,3 +226,17 @@ describe('customerWalletTransactionLabel', () => {
     ).toBe('Wallet payment');
   });
 });
+
+it('separates the refund action from historical bank transfers', () => {
+  expect(customerWalletTransactionLabel({ description: 'Withdraw' })).toBe(
+    'Request refund'
+  );
+  expect(
+    customerWalletTransactionLabel({ description: 'Withdrawal pending' })
+  ).toBe('Bank transfer pending');
+  expect(
+    customerWalletTransactionLabel({
+      description: 'Wallet withdrawal reversed',
+    })
+  ).toBe('Wallet bank transfer reversed');
+});

@@ -91,6 +91,13 @@ export default defineConfig({
         ),
       },
       {
+        find: /^@baci\/shared\/lib\/share-gift-settings$/,
+        replacement: path.resolve(
+          __dirname,
+          '../../packages/shared/src/lib/share-gift-settings.ts'
+        ),
+      },
+      {
         find: '@baci/shared',
         replacement: path.resolve(
           __dirname,

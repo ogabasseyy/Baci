@@ -8,14 +8,17 @@ import {
   inboxWaitingCountKey,
 } from '@/lib/inbox-query-keys';
 import { isDefinitelyNotSent, sendInboxReply } from '@/lib/merchant-inbox-api';
-import { UnsentInboxReplyError } from '@/lib/unsent-inbox-reply-error';
 import {
   INBOX_REPLY_MAX_LENGTH,
   type InboxMessage,
   type InboxMessageDeliveryStatus,
   type InboxThreadPage,
 } from '@/schemas/merchant-inbox';
-import { type OptimisticInboxMessage, useInboxOutbox } from './useInboxOutbox';
+import {
+  type OptimisticInboxMessage,
+  UnsentInboxReplyError,
+  useInboxOutbox,
+} from './useInboxOutbox';
 
 export type InboxReplyStatus =
   | 'idle'

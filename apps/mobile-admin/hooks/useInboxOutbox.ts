@@ -76,3 +76,5 @@ export function useInboxOutbox(
     isCurrent: () => client.getQueryData(queryKey) === outbox,
   };
 }
+
+export class UnsentInboxReplyError extends Error {}

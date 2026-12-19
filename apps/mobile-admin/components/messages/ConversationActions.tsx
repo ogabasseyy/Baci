@@ -11,9 +11,9 @@ import {
   type ThemeColors,
   TYPOGRAPHY,
 } from '@/constants/theme';
+import { UnsentInboxReplyError } from '@/hooks/useInboxOutbox';
 import { followUpOptions, formatFollowUp } from '@/lib/merchant-inbox-format';
 import { isFollowUpDue } from '@/lib/merchant-inbox-sort';
-import { UnsentInboxReplyError } from '@/lib/unsent-inbox-reply-error';
 import type {
   InboxConversation,
   InboxPriority,

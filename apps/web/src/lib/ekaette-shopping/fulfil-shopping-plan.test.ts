@@ -79,3 +79,60 @@ it.each([
     search.mockRestore();
   }
 });
+
+it('scopes a fresh empty discovery to its category before a planner continuation', async () => {
+  const catalog = await import('@/app/api/chat/fast-catalog-flow');
+  const limit = { amount: 300000, exclusive: true, currency: 'NGN' };
+  const search = vi
+    .spyOn(catalog, 'tryFastCatalogChat')
+    .mockResolvedValueOnce({
+      text: 'No matches',
+      events: [],
+      searchBudget: limit,
+    })
+    .mockResolvedValueOnce({ text: 'Phones', events: [] });
+  const inputs = {
+    tenant,
+    store,
+    deadlineMs: Date.now() + 5000,
+    signal: new AbortController().signal,
+    admitted: true,
+    retainChoice: vi.fn(),
+    search: undefined,
+  };
+  const first = {
+    role: 'user' as const,
+    content: 'Show me laptops under ₦300,000',
+  };
+  const next = { role: 'user' as const, content: 'Show me phones' };
+  const plan = {
+    intent: 'discover' as const,
+    targets: [],
+    budget: null,
+    priority: null,
+  };
+  try {
+    const saved = await fulfilShoppingPlan({
+      ...inputs,
+      last: first,
+      messages: [first],
+      plan: { ...plan, budget: limit, continuesDecision: false },
+    });
+    expect(saved?.state?.coaching?.category).toBe('laptops');
+    expect(saved?.state?.budget).toEqual(limit);
+    const result = await fulfilShoppingPlan({
+      ...inputs,
+      last: next,
+      messages: [first, next],
+      prior: saved?.state,
+      plan: { ...plan, continuesDecision: true },
+    });
+    expect(search).toHaveBeenLastCalledWith(
+      expect.objectContaining({ continuingBudget: null })
+    );
+    expect(result?.state?.budget).toBeNull();
+    expect(result?.state?.coaching?.category).toBe('phones');
+  } finally {
+    search.mockRestore();
+  }
+});

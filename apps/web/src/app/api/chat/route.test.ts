@@ -491,7 +491,7 @@ describe('POST /api/chat', () => {
         });
       }
       if (workflow) expect(answer).toContain('Orders');
-      expect(answer).toContain('I want to speak to a human agent');
+      expect(answer).toContain('bring someone from the store');
       vi.mocked(fetch).mockResolvedValueOnce(
         Response.json({ action: 'handoff', subject: null, priority: null })
       );

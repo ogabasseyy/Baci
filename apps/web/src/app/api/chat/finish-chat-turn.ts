@@ -85,17 +85,20 @@ export async function finishChatTurn({
       boundary !== 'workflow' && abstained && !businessQuestion;
     // Workflow ownership only restricts data access. Transferring the
     // conversation requires a shopper request (above) or a real outage.
+    const supportRoute = unconfigured
+      ? 'Use Contact support or visit the store’s Contact page.'
+      : 'You can ask me to bring someone from the store into this chat.';
     const message = offline
       ? supportUnavailable
       : localOnly && boundary !== 'workflow'
-        ? 'What are you looking for? I can check a product’s price or stock. To speak with the team, use Contact support or visit the store’s Contact page.'
+        ? `What are you looking for? I can check a product’s price or stock. ${supportRoute}`
         : unresolved
-          ? 'What would you like help with? For store support, say “I want to speak to a human agent”.'
+          ? `What would you like help with? ${supportRoute}`
           : businessQuestion
             ? 'Please check the store’s contact page for current hours and locations. Store support can also confirm them.'
             : boundary !== 'workflow'
-              ? 'How can I help? Tell me what you’re looking for or ask for store support if you need a person.'
-              : 'For an existing order, open Orders in your account. For a new purchase, review your cart at checkout. To talk to the store, say “I want to speak to a human agent”. Please keep payment details out of chat.';
+              ? `How can I help? Tell me what you’re looking for. ${supportRoute}`
+              : `For an existing order, open Orders in your account. For a new purchase, review your cart at checkout. ${supportRoute} Please keep payment details out of chat.`;
     // A finished private notice ends its disclosure scope too. The
     // next free-form turn may request staff without replaying this one.
     const serviceComplete =

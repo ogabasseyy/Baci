@@ -109,16 +109,15 @@ export async function fulfilShoppingPlan(input: {
       )
     )
       return null;
+    const decision = {
+      ...updated,
+      coaching: updated.coaching && {
+        ...updated.coaching,
+        missingDecisionInput: undefined,
+      },
+    };
     if (!reply || reply.unavailable) {
-      // This turn owns the lookup, including a failed result. Returning
-      // null would retry through an unrelated path without the saved cap.
-      const state = {
-        ...updated,
-        coaching: updated.coaching && {
-          ...updated.coaching,
-          missingDecisionInput: undefined,
-        },
-      };
+      const state = decision;
       if (!reply) {
         return {
           state,
@@ -141,16 +140,13 @@ export async function fulfilShoppingPlan(input: {
     }
     // The connector only supplies the displayed products. Consume the
     // reduced requirements once, and never reconstruct them from prior.
+    // A standalone browse with no ceiling or usable cards has no decision
+    // to continue. Preserve any journey without inventing coaching history.
     const state = discoveryChoices(
       reply,
-      {
-        ...updated,
-        coaching: updated.coaching && {
-          ...updated.coaching,
-          missingDecisionInput: undefined,
-        },
-      },
-      plan.continuesDecision
+      plan.continuesDecision || decision.budget || reply.searchBudget
+        ? decision
+        : { budget: null, journey: decision.journey }
     );
     if (!state) return { reply };
     return { reply, state, checkpoint: await store.write(state) };

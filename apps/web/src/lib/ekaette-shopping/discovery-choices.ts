@@ -7,9 +7,9 @@ import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 // gaps for non-device cards so the displayed order cannot silently shift.
 export function discoveryChoices(
   reply: FastCatalogReply,
-  prior?: ShoppingState,
-  continuing = false,
-  clear: ('storage' | 'colors' | 'conditions')[] = []
+  // Only the reduced decision is accepted. The reducer owns prior state,
+  // category changes and cleared axes, even when no listing was returned.
+  decision?: Pick<ShoppingState, 'budget' | 'coaching' | 'journey'>
 ): ShoppingState | undefined {
   const displayed = reply.events
     .flatMap((event) => event.products)
@@ -20,36 +20,16 @@ export function discoveryChoices(
         : undefined;
       return target ? { model: target.model, productId: id } : null;
     });
-  const coaching =
-    continuing && prior?.coaching
-      ? withdrawRequirements(prior.coaching, clear)
-      : undefined;
+  const coaching = decision?.coaching;
   const cards = displayed.some(Boolean);
-  const budget =
-    reply.searchBudget ?? (continuing ? (prior?.budget ?? null) : null);
-  if (!cards && !budget && !prior?.journey && !coaching) return;
+  const budget = reply.searchBudget ?? decision?.budget ?? null;
+  if (!cards && !budget && !decision?.journey && !coaching) return;
   return {
     version: 1,
     budget,
     ...(coaching ? { coaching } : {}),
     targets: [],
     ...(cards ? { displayed } : {}),
-    ...(prior?.journey ? { journey: prior.journey } : {}),
+    ...(decision?.journey ? { journey: decision.journey } : {}),
   };
-}
-
-export function withdrawRequirements(
-  previous: NonNullable<ShoppingState['coaching']>,
-  clear: ('storage' | 'colors' | 'conditions')[] = []
-) {
-  const coaching = { ...previous };
-  if (clear.length) {
-    const requirements = { ...coaching.requirements };
-    for (const axis of clear) delete requirements[axis];
-    coaching.requirements = requirements;
-    coaching.pendingAxes = coaching.pendingAxes?.filter(
-      (axis) => !clear.includes(axis)
-    );
-  }
-  return coaching;
 }

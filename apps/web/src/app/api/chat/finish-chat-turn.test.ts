@@ -23,16 +23,17 @@ const tenant = {
 };
 
 it.each([
-  'Good afternoon',
-  'Please get me a person',
-])('uses explicit support controls without inferring a request from %s on an unconfigured store', async (content) => {
+  ['Good afternoon', 'conversation'],
+  ['Please get me a person', 'conversation'],
+  ['Where is my order?', 'workflow'],
+] as const)('uses explicit support controls without inferring a request from %s on an unconfigured store', async (content, boundary) => {
   const recover = vi.fn();
   const response = await finishChatTurn({
     req: new Request('https://shop.test/api/chat'),
     tenant,
     primaryFailed: false,
     catalogueAction: undefined,
-    boundary: 'conversation',
+    boundary,
     previous: undefined,
     latest: { role: 'user', content },
     advice: undefined,
@@ -42,6 +43,9 @@ it.each([
     recover,
   });
   expect(response.headers.has('x-baci-chat-fallback')).toBe(false);
-  expect(await response.text()).toContain('Contact support');
+  const answer = await response.text();
+  expect(answer).toContain('Contact support');
+  expect(answer).not.toContain('say “');
+  if (boundary === 'workflow') expect(answer).toContain('Orders');
   expect(recover).not.toHaveBeenCalled();
 });

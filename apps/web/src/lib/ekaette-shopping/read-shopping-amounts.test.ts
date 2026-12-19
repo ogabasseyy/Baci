@@ -238,3 +238,20 @@ it.each([
   expect(verifiedBudget(text, 'NGN', true)).toEqual(limit);
   expect(spendingAnswer(text, 'NGN')).toBeUndefined();
 });
+it.each([
+  ['iPhone 15 Pro Max under USD 500', true],
+  ['iPhone 15 Pro Max below USD 500', true],
+  ['iPhone 15 Pro Max up to USD 500', false],
+  ['iPhone 15 Pro Max', false],
+  ['iPhone 15 Pro Max under USD 500 and under USD 400', false],
+] as const)('keeps the actual pending comparison after a currency correction in %s', async (text, exclusive) => {
+  const { pendingBudgetExclusive, spendingAnswer } = await import(
+    './read-shopping-amounts'
+  );
+  const pending = pendingBudgetExclusive(text);
+  expect(pending).toBe(exclusive);
+  expect(spendingAnswer('800000', 'NGN', pending)).toMatchObject({
+    amount: 800000,
+    exclusive,
+  });
+});

@@ -1489,6 +1489,69 @@ describe('POST /api/chat', () => {
     }
   });
   it.each([
+    ['Is the iPhone 16 Wi-Fi only available?', true, 49000],
+    ['Is the iPhone 16 Wi-Fi only available?', false, undefined],
+    ['Is the iPhone 16 available?', true, 80000],
+  ] as const)('verifies connectivity in the catalogue before quoting %s (Wi-Fi SKU in stock %s)', async (content, inStock, price) => {
+    chatProvider = 'gemini';
+    if (!mockTenant) throw new Error('missing tenant');
+    mockTenant.merchantId = crypto.randomUUID();
+    vi.stubEnv('EKAETTE_PRIVATE_SIGNING_KEY', '');
+    const { handleSearchProducts } = await import('@/ai/chat-tool-handlers');
+    const item = {
+      id: crypto.randomUUID(),
+      name: 'iPhone 16',
+      slug: 'iphone-16',
+      description: null,
+      category: 'Phones',
+      brand: 'Apple',
+      status: 'active',
+      manage_stock: true,
+      has_variants: true,
+      image_url: null,
+      stock: 5,
+      price: 12000,
+    };
+    const variant = (
+      sim_type: string,
+      stock_quantity: number,
+      price_override: number
+    ) => ({
+      id: crypto.randomUUID(),
+      product_id: item.id,
+      attributes: { sim_type },
+      stock_quantity,
+      price_override,
+    });
+    try {
+      vi.mocked(handleSearchProducts)
+        .mockReset()
+        .mockResolvedValue({ total: 1, products: [item] });
+      catalogRpc.mockReset().mockResolvedValue({
+        count: 2,
+        data: [
+          variant('Wi-Fi Only', inStock ? 1 : 0, 49000),
+          variant('Physical SIM', 2, 80000),
+        ],
+        error: null,
+      });
+      const response = await POST(
+        makeRequest({ messages: [{ role: 'user', content }] })
+      );
+      const text = (await response.text()).replaceAll(',', '');
+      expect(catalogRpc).toHaveBeenCalled();
+      expect(text).not.toContain('12000');
+      if (price) expect(text).toContain(String(price));
+      else expect(text).not.toMatch(/49000|80000/);
+    } finally {
+      vi.mocked(handleSearchProducts)
+        .mockReset()
+        .mockResolvedValue({ products: [], total: 0 });
+      catalogRpc.mockReset();
+      vi.unstubAllEnvs();
+    }
+  });
+  it.each([
     ['How much is the linen dress please?', 2, 1, true, undefined],
     ['Do you have a linen dress, please?', 2, 1, true, undefined],
     ['linen dress price', 0, 1, true, undefined],

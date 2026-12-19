@@ -40,12 +40,7 @@ export async function requestShoppingDecision(input: {
     messages.length === 1
       ? preparePhoneSearch(tenant, signal, latest.content)
       : undefined;
-  if (
-    admitted &&
-    !signal.aborted &&
-    input.allowInterpretation !== false &&
-    !input.santaPhase
-  ) {
+  if (admitted && !signal.aborted && input.allowInterpretation !== false) {
     const advice = await privateAdvice(
       tenant.merchantId,
       input.admissionMessages ?? messages,
@@ -64,7 +59,9 @@ export async function requestShoppingDecision(input: {
         },
       };
     }
-    if (advice) shoppingProvider.setAdvice(advice);
+    // Seasonal capabilities only affect generation. An explicit transfer
+    // has the same ownership on every storefront, in every season.
+    if (advice && !input.santaPhase) shoppingProvider.setAdvice(advice);
   }
   const plan =
     admitted && !signal.aborted

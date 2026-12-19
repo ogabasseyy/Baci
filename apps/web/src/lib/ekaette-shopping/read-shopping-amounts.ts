@@ -1,5 +1,6 @@
 import {
   analyzeFastCatalogBudget,
+  modelNameBudgetCue,
   normalizeBudgetGroups,
   numericFeature,
 } from '@/app/api/chat/fast-catalog-budget';
@@ -177,7 +178,9 @@ export function verifiedBudget(
 // A currency mismatch invalidates the amount, not the comparison.
 // Keep a single bound only. A range or competing amounts need a new one.
 export function pendingBudgetExclusive(text: string) {
-  const { cues } = getFastCatalogBudgetCues(text);
+  const cues = getFastCatalogBudgetCues(text).cues.filter(
+    (cue) => !modelNameBudgetCue(text, cue)
+  );
   return cues.length === 1 && cues[0].exclusive && !hasNegatedBudget(text);
 }
 

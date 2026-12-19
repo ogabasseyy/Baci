@@ -92,17 +92,21 @@ function collectEvidence(
     categoryGoal: advice?.categoryGoal,
   });
   const saved = !!(prior?.targets.length || prior?.displayed?.length);
+  // Single-listing recovery verifies connectivity against each SKU.
+  // Other workflows must still reject constraints they cannot enforce.
+  const validationText =
+    lookup && spans.length <= 1 ? catalogConnectivity(text).operand : text;
   const unresolved =
     ((spans.length > 0 || unboundModel || saved) &&
       hasUnsupportedPhoneSelection(
-        text,
+        validationText,
         getOgabasseyPhoneSpecTopic(text) ?? undefined,
         action === 'compare' || action === 'stock' || action === 'price'
           ? true
           : undefined
       )) ||
     readPhoneStorageBounds(text).size > 0 ||
-    hasNegatedPhoneSelection(text);
+    hasNegatedPhoneSelection(validationText);
   // Reject an incomplete projection as a unit. Dropping just one
   // unsupported value turns an exact request into a broader search.
   const selections =

@@ -42,6 +42,15 @@ function isProductModelMax(text: string, index: number): boolean {
   );
 }
 
+// The same cue classification applies before and after a currency
+// clarification. A product edition cannot introduce a second ceiling.
+export function modelNameBudgetCue(
+  text: string,
+  cue: { phrase: string; start: number }
+) {
+  return /^max\b/i.test(cue.phrase) && isProductModelMax(text, cue.start);
+}
+
 // A unit can attach to the preceding value. Another number starts a
 // separate operand, so "000 128GB" is never a single specification.
 export function numericFeature(value: string, unit?: string) {
@@ -177,7 +186,7 @@ export function analyzeFastCatalogBudget(
         malformedMultiplier?.[0].length ||
         rawSuffixCurrency?.length ||
         0);
-    const modelMax = /^max\b/i.test(phrase) && isProductModelMax(text, start);
+    const modelMax = modelNameBudgetCue(text, { phrase, start });
     if (modelMax) {
       if (
         amount &&

@@ -29,9 +29,9 @@ export function useComparison(
       url.searchParams.set('compare', pair.map((p) => p.id).join(','));
     else if (step === 5) url.searchParams.set('compare', 'pick');
     else url.searchParams.delete('compare');
-    if (url.hash.includes(',')) url.hash = '';
+    if (resolvePair(phones, url.hash.slice(1)).length === 2) url.hash = '';
     if (url.href !== window.location.href)
       window.history.replaceState(window.history.state, '', url.href);
-  }, [step, pair]);
+  }, [step, pair, phones]);
   return { step, setStep, pair, setPair };
 }

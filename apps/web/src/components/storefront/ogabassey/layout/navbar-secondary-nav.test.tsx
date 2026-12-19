@@ -27,6 +27,7 @@ describe('NavbarSecondaryNav', () => {
 
     render(
       <NavbarSecondaryNav
+        showPhoneFinder
         basePath="/ogabassey"
         categories={[{ name: 'Phones', slug: 'smartphones' }]}
       />
@@ -107,6 +108,7 @@ describe('NavbarSecondaryNav', () => {
     const user = userEvent.setup();
 
     render(<NavbarSecondaryNav basePath="/ogabassey" categories={[]} />);
+    expect(screen.queryByRole('link', { name: /phone finder/i })).toBeNull();
 
     await user.click(screen.getByRole('button', { name: /shop by category/i }));
 

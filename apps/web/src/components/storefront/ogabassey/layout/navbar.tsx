@@ -163,7 +163,7 @@ export const OgabasseyNavbar: React.FC<NavbarProps> = ({
           </div>
         </div>
 
-        <NavbarSecondaryNav basePath={basePath} categories={categories} />
+        <NavbarSecondaryNav showPhoneFinder={merchantContext?.merchant?.slug === 'ogabassey'} basePath={basePath} categories={categories} />
       </header>
 
       {isMenuOpen ? (

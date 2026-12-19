@@ -36,9 +36,9 @@ export function StorefrontDeferredFooterChrome({
       {/* Placed above `<Footer />` so shoppers reaching the end of page content
           actually view the unit (lifting Active View % out of Smart Pricing
           discounts). Reserves the complete wrapper (~200px mobile / ~350px
-          desktop) so `content-visibility: auto` never shifts layout. */}
+          desktop) via min-height. An intrinsic content height would double-count the 32px padding and 1px border. */}
       {!hideFooterAd && (
-        <div className="flex min-h-[200px] justify-center border-store-border border-t bg-store-background py-4 content-auto md:min-h-[350px] [contain-intrinsic-size:1400px_200px] md:[contain-intrinsic-size:1400px_350px]">
+        <div className="flex min-h-[200px] justify-center border-store-border border-t bg-store-background py-4 content-auto md:min-h-[350px] [contain-intrinsic-size:1400px_0px]">
           <AdUnit placementKey="FOOTER_BANNER" />
         </div>
       )}

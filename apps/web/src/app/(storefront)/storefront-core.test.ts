@@ -121,3 +121,33 @@ describe('storefront-core OgaBassey navbar layering', () => {
     );
   });
 });
+
+it('shares the footer palette between globals and the slim storefront shell', () => {
+  const read = (path: string) =>
+    readFileSync(join(dirname(cssPath), path), 'utf8');
+  const tokens = 'storefront-theme-tokens.css';
+  expect(read('../globals.css')).toContain(
+    `@import './(storefront)/${tokens}'`
+  );
+  expect(read('storefront-foundation.css')).toContain(`@import "./${tokens}"`);
+  for (const file of [
+    'storefront-footer-targets.css',
+    'ogabassey/footer-stamp.css',
+  ]) {
+    expect(read(file)).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+  }
+  expect(read(tokens)).toContain('footer[data-ogabassey-stamp]');
+});
+
+it('reserves the pending route above a streamed Ogabassey footer', () => {
+  const css = readFileSync(
+    join(dirname(cssPath), 'storefront-footer-targets.css'),
+    'utf8'
+  );
+  expect(
+    cssRuleFor(
+      '.storefront-pending-shell:has(footer[data-ogabassey-stamp]) > .storefront-route-body',
+      css.replace(/\s+/g, ' ')
+    )
+  ).toContain('min-height: 100svh');
+});

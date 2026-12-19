@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-19T02:26:13Z",
-  "source_revision": "8d2e0f508e57035daee07afbe9567af5bbdd53ba",
-  "evidence_digest": "20c8ee51fa05d70157aed7354372a5eaa948a49e6ec78a7b16a3eef1f88d4ecd",
-  "claims_digest": "6ab7bad9077d9e8f640f16620d57927dec8cf42f5d21ff2f139a9af54ab3a045",
-  "review_scope": "Reviewed Business Hub storage descriptions for variants. Ogabassey NGN and US USD discovery gates remain unchanged. Preview links disable discovery. Other Nigerian merchants remain preview-only. Local Antigravity OAuth and private MCP tests, Muse authorization, token lifetimes, account switching and synthetic ChatGPT grant isolation are covered. Private builder uses a separate Muse PKCE client and signed onboarding. Hosted validation and listing approval remain unverified. Reviewed Jumia order sync, shop selection in Channels and Products, exact-shop Gaming staging (2 MiB confirmation limit), legacy catalog route retirement, saved submissions and recovery. Legacy Jumia status is observational. History refresh, protected reconciliation and manual price dispatch remain disabled. No new agent access, production activation or provider acceptance verified.",
+  "reviewed_at": "2026-12-19T02:47:49Z",
+  "source_revision": "d95f328ce581379160fea80747f06db26c3fbfab",
+  "evidence_digest": "991a951b79cede79ca4e7db7835a41fd59c971c7a5545d8ad0d4d1675adc5067",
+  "claims_digest": "fc6d9107821921f00d882efd179b4e48d5353cde7d8a413c789ffe771fdfdf47",
+  "review_scope": "Reviewed Business Hub storage descriptions built from structured variant fields. Ogabassey NGN and US USD discovery gates remain unchanged. Preview links disable discovery. Other Nigerian merchants remain preview-only. Local Antigravity OAuth and private MCP tests, Muse authorization, token lifetimes, account switching and synthetic ChatGPT grant isolation are covered. Private builder uses a separate Muse PKCE client and signed onboarding. Hosted validation and listing approval remain unverified. Reviewed Jumia order sync, shop selection in Channels and Products, exact-shop Gaming staging (2 MiB confirmation limit), legacy catalog route retirement, saved submissions and recovery. Legacy Jumia status is observational. History refresh, protected reconciliation and manual price dispatch remain disabled. No new agent access, production activation or provider acceptance verified.",
   "capabilities": [
     {
       "id": "payments",

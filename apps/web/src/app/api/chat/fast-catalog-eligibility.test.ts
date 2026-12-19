@@ -291,3 +291,25 @@ describe('merchant offer selection', () => {
     expect(pick('black', 256)).toBeUndefined();
   });
 });
+it('uses storefront connectivity policy for parent and variant offers', async () => {
+  const { merchantOffer } = await import('./merchant-offer');
+  expect(
+    merchantOffer(phone, variants, {
+      limit: { amount: 150000, exclusive: false },
+    })
+  ).toBeUndefined();
+  expect(merchantOffer(phone, variants, {})?.price).toBe(200000);
+  expect(merchantOffer(phone, variants, { wifiOnly: true })?.price).toBe(
+    100000
+  );
+  const parent = { ...phone, wifi_only: true };
+  const inherited = [{ ...variants[0], attributes: {} }];
+  expect(merchantOffer(parent, inherited, {})).toBeUndefined();
+  expect(merchantOffer(parent, inherited, { wifiOnly: true })?.price).toBe(
+    100000
+  );
+  expect(merchantOffer(parent, variants, {})?.price).toBe(200000);
+  expect(
+    merchantOffer({ ...parent, name: 'iPhone 16 Wi-Fi Only' }, variants, {})
+  ).toBeUndefined();
+});

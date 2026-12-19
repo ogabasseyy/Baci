@@ -3,8 +3,10 @@ import {
   getImagePayloadUrl,
   type ProductSelectionRequiredInput,
 } from '@baci/shared/lib';
+import { isWifiOnlyConnectivity } from '@/app/api/chat/fast-catalog-wifi';
 
 interface ChatProductRow extends ProductSelectionRequiredInput {
+  product_key_specs?: unknown;
   condition?: string | null;
   minimum_order_quantity?: number | null;
   brand: string | null;
@@ -23,6 +25,7 @@ interface ChatProductRow extends ProductSelectionRequiredInput {
 }
 
 export interface ChatProductResult extends ProductSelectionRequiredInput {
+  wifi_only?: boolean;
   condition?: string | null;
   minimum_order_quantity?: number | null;
   brand: string | null;
@@ -53,7 +56,15 @@ function getFirstImageUrl(images: unknown): string | null {
 export function createChatProductResult(
   product: ChatProductRow
 ): ChatProductResult {
+  const specs = Array.isArray(product.product_key_specs)
+    ? product.product_key_specs[0]
+    : product.product_key_specs;
+  const wifiOnly =
+    specs &&
+    typeof specs === 'object' &&
+    isWifiOnlyConnectivity(specs as Record<string, unknown>);
   return {
+    ...(wifiOnly ? { wifi_only: true } : {}),
     ...(product.condition !== undefined
       ? { condition: product.condition }
       : {}),

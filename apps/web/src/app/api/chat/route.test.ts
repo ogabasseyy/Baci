@@ -636,6 +636,53 @@ describe('POST /api/chat', () => {
           expect(text).toContain('MacBook Air M2');
           expect(text).not.toContain('MacBook Air M1');
         }
+        for (const [content, wrong, category, expected] of [
+          [
+            'Is the MacBook Air M2 available? I want it in black.',
+            'MacBook Air M2 Silver',
+            'Laptops',
+            'MacBook Air M2 Black',
+          ],
+          [
+            'How much is the Canon camera?',
+            'Canon Printer',
+            'Printers',
+            'Canon Camera',
+          ],
+          [
+            'Is a black laptop in stock?',
+            'Black Tablet',
+            'Tablets',
+            'Black Laptop',
+          ],
+        ] as const) {
+          vi.mocked(fetch).mockResolvedValueOnce(
+            Response.json({ action: 'stock', priority: null, subject: null })
+          );
+          vi.mocked(handleSearchProducts).mockResolvedValueOnce({
+            total: 2,
+            products: [wrong, expected].map((name, index) => ({
+              id: `eeeeeeee-3333-4333-8333-33333333333${index}`,
+              has_variants: false,
+              manage_stock: true,
+              slug: `matching-${index}`,
+              name,
+              price: 500000,
+              image_url: null,
+              brand: null,
+              category: index ? null : category,
+              stock: 4,
+              status: 'active',
+              description: null,
+            })),
+          });
+          const answer = await POST(
+            makeRequest({ messages: [{ role: 'user', content }] })
+          );
+          const text = await answer.text();
+          expect.soft(text, content).toContain(expected);
+          expect.soft(text, content).not.toContain(wrong);
+        }
       }
       if (name === 'MacBook Air M2') {
         const { appendStorefrontChatCardContext } = await import(

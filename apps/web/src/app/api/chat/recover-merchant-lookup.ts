@@ -77,9 +77,22 @@ export function usesMerchantLookup(brief: ReturnType<typeof shoppingBrief>) {
 
 function merchantConstraint(query: string) {
   const models = matchOgabasseyPhoneModels(query).map((m) => m.model);
-  const subject = catalogSearchTerms(query) || query;
-  return (item: { name: string; brand: string | null }) => {
-    if (!catalogMatchesModel(subject, item.name, item.brand)) return false;
+  const subject = catalogSearchTerms(query, true) || query;
+  return (item: {
+    name: string;
+    brand: string | null;
+    category: string | null;
+  }) => {
+    const category = item.category?.trim() ?? '';
+    const label = category.endsWith('s') ? category.slice(0, -1) : category;
+    if (
+      !catalogMatchesModel(
+        subject,
+        item.name,
+        [item.brand, category, label].filter(Boolean).join(' ')
+      )
+    )
+      return false;
     const actual = matchOgabasseyPhoneModels(item.name);
     return models.every((model) => actual.some((m) => m.model === model));
   };
@@ -98,19 +111,27 @@ export async function recoverMerchantLookup(
 ) {
   // Keep the entire product phrase local. Resolve modifiers on either
   // side of an availability predicate using the same connector as cards.
-  const requestText =
-    Array.from(
-      new Intl.Segmenter('en', { granularity: 'sentence' }).segment(text)
-    )[0]?.segment ?? '';
-  const subject = getPhoneLookupSubject(requestText);
-  const suffix = subject
-    ? parsePhoneOptions(`it ${requestText.slice(subject.end)}`, true)
-    : undefined;
+  const subject = getPhoneLookupSubject(text);
+  // Only the identifying noun phrase is consumed by a title match.
+  // Keep all attached modifiers, including subsequent sentences, and
+  // let a later correction take precedence over an earlier constraint.
+  const remainder = subject ? text.slice(subject.end) : text;
+  const modifiers = Array.from(
+    new Intl.Segmenter('en', { granularity: 'sentence' }).segment(remainder)
+  );
+  const suffix = modifiers.reduce(
+    (options, { segment }, index) =>
+      fillMissingOptions(
+        parsePhoneOptions(subject && !index ? `it ${segment}` : segment, true),
+        options
+      ),
+    parsePhoneOptions('', true)
+  );
   const selection =
-    subject && suffix && !brief.models.length
+    subject && !brief.models.length
       ? fillMissingOptions(
           brief.options,
-          fillMissingOptions(parsePhoneOptions(subject.value), suffix)
+          fillMissingOptions(suffix, parsePhoneOptions(subject.value))
         )
       : brief.options;
   const {
@@ -175,6 +196,7 @@ export async function recoverMerchantLookup(
           models: brief.models,
           limit: brief.budget,
           checkStock,
+          wifiOnly: brief.wifiOnly,
           selection:
             requirements &&
             [

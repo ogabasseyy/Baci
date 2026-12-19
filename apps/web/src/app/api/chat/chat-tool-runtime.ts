@@ -71,6 +71,7 @@ function didAiSdkToolCreateSideEffect(
 }
 
 export interface CreateAiSdkAgenticChatToolsOptions {
+  wifiOnly?: boolean;
   catalogTenant?: { merchantId: string };
   abortSignal?: AbortSignal;
   limit?: CatalogBudgetLimit;
@@ -189,7 +190,11 @@ export function createAiSdkAgenticChatTools(
   const models = options.models ?? [];
   const { catalogTenant, abortSignal } = options;
   const constrained =
-    !!catalogTenant || !!options.limit || !!selected || models.length > 0;
+    !!catalogTenant ||
+    !!options.wifiOnly ||
+    !!options.limit ||
+    !!selected ||
+    models.length > 0;
   const offers = (
     items: Parameters<typeof resolveMerchantOffers>[0],
     limit = options.limit,
@@ -197,7 +202,13 @@ export function createAiSdkAgenticChatTools(
   ) =>
     resolveMerchantOffers(
       items,
-      () => ({ limit, minPrice, models, selection: selected }),
+      () => ({
+        limit,
+        minPrice,
+        models,
+        selection: selected,
+        wifiOnly: options.wifiOnly,
+      }),
       abortSignal
     );
   const tools: AgenticChatToolMap = {

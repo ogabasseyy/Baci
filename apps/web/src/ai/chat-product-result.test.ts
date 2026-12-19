@@ -100,3 +100,20 @@ describe('createChatProductResult', () => {
     });
   });
 });
+it('projects parent connectivity without exposing the specs relation', () => {
+  const source = {
+    id: 'parent',
+    name: 'Phone',
+    price: 200000,
+    stock: 3,
+    brand: null,
+    category: 'Phones',
+    description: null,
+    images: [],
+    status: 'active',
+    product_key_specs: [{ sim_type: 'Wi-Fi Only' }],
+  };
+  const result = createChatProductResult(source);
+  expect(result).toMatchObject({ wifi_only: true });
+  expect(result).not.toHaveProperty('product_key_specs');
+});

@@ -20,6 +20,7 @@ import type {
   SearchProductsParams,
 } from './chat-tools';
 
+const TOOL_PROJECTION = `${CHAT_PRODUCT_PROJECTION},product_key_specs(sim_type)`;
 type ChatToolSupabaseClient = Pick<SupabaseClient, 'from' | 'rpc'>;
 
 async function resolveChatCatalogTenant(): Promise<AgenticChatTenant | null> {
@@ -115,7 +116,7 @@ export async function handleSearchProducts(
 
   let query = supabase
     .from('products')
-    .select(CHAT_PRODUCT_PROJECTION)
+    .select(TOOL_PROJECTION)
     .eq('merchant_id', merchantId)
     .eq('status', 'active')
     .order('price', { ascending: false })
@@ -177,7 +178,7 @@ export async function handleGetProductDetails(
   try {
     const { data, error } = await supabase
       .from('products')
-      .select(CHAT_PRODUCT_PROJECTION)
+      .select(TOOL_PROJECTION)
       .eq('id', params.productId)
       .eq('merchant_id', merchantId)
       .eq('status', 'active')
@@ -229,7 +230,7 @@ export async function handleGetRecommendations(
 
     let query = supabase
       .from('products')
-      .select(CHAT_PRODUCT_PROJECTION)
+      .select(TOOL_PROJECTION)
       .eq('merchant_id', merchantId)
       .eq('status', 'active')
       .neq('id', params.productId)

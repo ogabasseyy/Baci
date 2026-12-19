@@ -50,7 +50,10 @@ const FOLLOW_UP =
   /\b(?:under|below|budget|within|up\s+to|at\s+most|maximum|max|cheaper|cheapest|less|more|instead|wifi|wi-fi|used|new|gaming|camera|battery)\b/i;
 const { PHONE_SIGNAL, LAPTOP_SIGNAL, TABLET_SIGNAL, hasAccessorySignal } =
   catalogLanguage;
-export function catalogSearchTerms(text: string): string {
+export function catalogSearchTerms(
+  text: string,
+  keepProductTypes = false
+): string {
   const catalogText = catalogLanguage.stripCatalogAvailabilityPhrases(
     analyzeFastCatalogBudget(text).searchText
   );
@@ -68,8 +71,9 @@ export function catalogSearchTerms(text: string): string {
     .replace(/\ball\s+(?:brands?|models?)\b/gi, ' ')
     .replace(/\bbrands\b/gi, ' ')
     .replace(
-      /\b(?:show|me|find|please|recommend|recommendation|suggest|looking|for|buy|order|shop|sell|carry|best|good|great|cheap|affordable|gaming|camera|with|under|actually|instead|about|smartphones?|phones?|laptops?|notebooks?|tablets?|a|an|the|my|what|which|is|am|are|available|can|i|need|want|get|got|do|does|you|have|of|and|how|much|price|cost|any|in|store|to|it|that|this)\b/gi,
-      ' '
+      /\b(?:show|me|find|please|recommend|recommendation|suggest|looking|for|buy|order|shop|sell|carry|best|good|great|cheap|affordable|(gaming|camera|smartphones?|phones?|laptops?|notebooks?|tablets?)|with|under|actually|instead|about|a|an|the|my|what|which|is|am|are|available|can|i|need|want|get|got|do|does|you|have|of|and|how|much|price|cost|any|in|store|to|it|that|this)\b/gi,
+      (_, productType?: string) =>
+        keepProductTypes && productType ? productType : ' '
     )
     .replace(/\bbattery\b(?!\s+(?:charger|case)\b)/gi, ' ')
     .replace(/[?!.,;:]+/g, ' ')
@@ -82,7 +86,10 @@ export function catalogSearchTerms(text: string): string {
 export function merchantSearchTerms(text: string, currency: string) {
   return (
     merchantLookupSubject(text, currency) ??
-    catalogSearchTerms(analyzeFastCatalogBudget(text, currency).searchText)
+    catalogSearchTerms(
+      analyzeFastCatalogBudget(text, currency).searchText,
+      true
+    )
   );
 }
 export function interpretFastCatalogIntent(

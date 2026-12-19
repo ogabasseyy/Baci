@@ -37,6 +37,23 @@ export function catalogVariantChoices(
   );
 }
 
+// A variant's explicit connectivity takes precedence over an inherited
+// parent specification. An explicitly named Wi-Fi-only phone is never
+// an ordinary cellular offer.
+export function matchesCatalogConnectivity(
+  product: ChatProductResult,
+  wifiOnly: boolean,
+  attributes?: Record<string, unknown>,
+  parentWifiOnly = false
+) {
+  const named = WIFI_ONLY_PHONE_NAME.test(product.name);
+  if (named && !wifiOnly) return false;
+  const actual = hasConnectivityValue(attributes)
+    ? isWifiOnlyConnectivity(attributes)
+    : named || product.wifi_only === true || parentWifiOnly;
+  return actual === wifiOnly;
+}
+
 export function selectFastCatalogProducts(
   products: ChatProductResult[],
   variants: FastCatalogVariant[],
@@ -60,16 +77,18 @@ export function selectFastCatalogProducts(
       options.phoneProductIds?.has(product.id) === true;
     if (product.status !== 'active' || product.has_condition_offers)
       return false;
-    const explicitlyNamedWifiOnly = WIFI_ONLY_PHONE_NAME.test(product.name);
-    const namedWifiOnly =
-      explicitlyNamedWifiOnly ||
-      options.parentWifiOnlyIds?.has(product.id) === true;
-    if (isPhoneCategory && explicitlyNamedWifiOnly && !options.wifiOnly)
-      return false;
+    const matchesConnectivity = (attributes?: Record<string, unknown>) =>
+      !isPhoneCategory ||
+      matchesCatalogConnectivity(
+        product,
+        options.wifiOnly,
+        attributes,
+        options.parentWifiOnlyIds?.has(product.id)
+      );
     const hasVariantOptions =
       product.has_variants === true || product.variant_model === 'sku_matrix';
     if (!hasVariantOptions) {
-      if (isPhoneCategory && namedWifiOnly !== options.wifiOnly) return false;
+      if (!matchesConnectivity()) return false;
       return (
         (!product.manage_stock || (product.stock ?? 0) > 0) &&
         Number.isFinite(product.price) &&
@@ -80,10 +99,7 @@ export function selectFastCatalogProducts(
 
     const choices = catalogVariantChoices(product, variants);
     return choices.some((variant) => {
-      const wifiOnlyOption =
-        isWifiOnlyConnectivity(variant.attributes) ||
-        (namedWifiOnly && !hasConnectivityValue(variant.attributes));
-      if (isPhoneCategory && wifiOnlyOption !== options.wifiOnly) return false;
+      if (!matchesConnectivity(variant.attributes)) return false;
       const option = resolvePublicProductOption(product, { variant });
       return (
         option.purchasable &&

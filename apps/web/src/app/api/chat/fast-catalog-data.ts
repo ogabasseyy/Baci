@@ -17,7 +17,6 @@ import {
   catalogSearchQueries,
   catalogSymbolModelLookup,
 } from './fast-catalog-model';
-import { isWifiOnlyConnectivity } from './fast-catalog-wifi';
 import { readChatCatalogVariants } from './read-chat-catalog-variants';
 
 type SearchIntent = Extract<FastCatalogIntent, { kind: 'search' }>;
@@ -191,24 +190,9 @@ export async function loadFastCatalogProducts(
       .filter((row) => intent.phoneCategoryIds?.includes(row.category_id ?? ''))
       .map((row) => row.id)
   );
-  const parentWifiOnlyIds = new Set(
-    rows
-      .filter((row) => {
-        const specs = Array.isArray(row.product_key_specs)
-          ? row.product_key_specs[0]
-          : row.product_key_specs;
-        return (
-          !!specs &&
-          typeof specs === 'object' &&
-          isWifiOnlyConnectivity(specs as Record<string, unknown>)
-        );
-      })
-      .map((row) => row.id)
-  );
   return selectFastCatalogProducts(products, variants, {
     ...intent,
     phoneProductIds,
-    parentWifiOnlyIds,
   }).slice(0, 6);
 }
 

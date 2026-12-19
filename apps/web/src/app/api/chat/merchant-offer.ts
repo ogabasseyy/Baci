@@ -9,13 +9,16 @@ import { eligibleListing } from './eligible-listing';
 import {
   catalogVariantChoices,
   type FastCatalogVariant,
+  matchesCatalogConnectivity,
 } from './fast-catalog-eligibility';
+import { hasAccessorySignal, PHONE_SIGNAL } from './fast-catalog-language';
 import { matchesPhoneFinish } from './matches-phone-finish';
 import { parsePhoneOptions } from './ogabassey-phone-options';
 import { readChatCatalogVariants } from './read-chat-catalog-variants';
 
 type Constraints = Parameters<typeof eligibleListing>[0] & {
   checkStock?: boolean;
+  wifiOnly?: boolean;
 };
 
 // Never combine a parent's stock or price with a different option.
@@ -27,7 +30,17 @@ export function merchantOffer(
 ): ChatProductResult | undefined {
   if (product.status !== 'active' || product.has_condition_offers) return;
   const minimum = Math.max(1, product.minimum_order_quantity ?? 1);
+  const phone =
+    constraints.wifiOnly ||
+    constraints.models?.length ||
+    product.wifi_only ||
+    PHONE_SIGNAL.test(product.category ?? '') ||
+    (!hasAccessorySignal(product.name) && PHONE_SIGNAL.test(product.name));
+  const connectivity = (attrs?: Record<string, unknown>) =>
+    !phone ||
+    matchesCatalogConnectivity(product, !!constraints.wifiOnly, attrs);
   if (!hasVariantInventory(product)) {
+    if (!connectivity()) return;
     if (
       !Number.isFinite(product.price) ||
       product.price <= 0 ||
@@ -46,6 +59,7 @@ export function merchantOffer(
   const eligible = eligibleListing(rest);
   let best: ChatProductResult | undefined;
   for (const variant of catalogVariantChoices(product, variants)) {
+    if (!connectivity(variant.attributes)) continue;
     const option = resolvePublicProductOption(product, { variant });
     if (
       !option.purchasable ||

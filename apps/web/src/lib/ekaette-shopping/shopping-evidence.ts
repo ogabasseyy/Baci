@@ -7,6 +7,7 @@ import {
   hasAccessorySignal,
   hasCatalogProductCue,
   resolveCatalogCategory,
+  resolveWifiOnly,
 } from '@/app/api/chat/fast-catalog-language';
 import { getOgabasseyComparisonBudgets } from '@/app/api/chat/get-ogabassey-comparison-budgets';
 import { getOgabasseyComparisonClause } from '@/app/api/chat/get-ogabassey-comparison-clause';
@@ -157,7 +158,9 @@ function needsMerchantSubject(
   if (category === 'phones') return false;
   // Category-only questions can use the planner. Retain the local product
   // identity when the connector leaves a brand, model, or SKU in the operand.
-  const terms = merchantSearchTerms(text, currency);
+  const terms = catalogSearchTerms(
+    analyzeFastCatalogBudget(text, currency).searchText
+  );
   return (
     hasCatalogProductCue(terms) ||
     /\p{N}/u.test(terms) ||
@@ -487,6 +490,7 @@ export function shoppingBrief(
     namedMerchandise,
   } = collectEvidence(text, currency, prior, undefined, advice);
   return {
+    wifiOnly: resolveWifiOnly(text).wifiOnly,
     category,
     namedMerchandise,
     action:

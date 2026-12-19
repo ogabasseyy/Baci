@@ -161,11 +161,7 @@ function needsMerchantSubject(
   const terms = catalogSearchTerms(
     analyzeFastCatalogBudget(text, currency).searchText
   );
-  return (
-    hasCatalogProductCue(terms) ||
-    /\p{N}/u.test(terms) ||
-    !!merchantLookupSubject(text, currency)
-  );
+  return !!terms || !!merchantLookupSubject(text, currency);
 }
 
 function collectEvidence(

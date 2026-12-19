@@ -552,6 +552,7 @@ describe('POST /api/chat', () => {
       if (name === 'linen dress' && !suffix) {
         for (const [action, content] of [
           ['stock', 'Is the black linen dress available?'],
+          ['stock', 'Is the linen dress sold out in black?'],
           ['recommend', 'Recommend a black linen dress'],
           ['price', 'How much is the black linen dress?'],
         ]) {
@@ -2255,6 +2256,13 @@ describe('local merchandise identity and inventory', () => {
       'Apple MacBook Air M2',
     ],
     ['Recommend an iPad Air under USD 60', true, 'iPad Air', 'Apple iPad Air'],
+    ['Recommend a Dell laptop', false, 'Dell laptop', 'Dell Laptop'],
+    [
+      'Recommend a Dell laptop under USD 500',
+      true,
+      'Dell laptop',
+      'Dell Laptop',
+    ],
   ] as const)('keeps the merchant product identity for %s', async (content, correct, query, expected) => {
     chatProvider = 'gemini';
     rateLimitAllowed = true;
@@ -2291,6 +2299,7 @@ describe('local merchandise identity and inventory', () => {
           'Apple iPhone 13',
           'Apple MacBook Air M1',
           'Apple iPad Pro',
+          'Lenovo Laptop',
           expected,
         ].map((name, i) => ({
           ...row,
@@ -2325,7 +2334,7 @@ describe('local merchandise identity and inventory', () => {
       );
       expect(result).toContain(expected);
       expect(result).not.toMatch(
-        /13 Pro Case|12 Case|Apple iPhone 13|MacBook Air M1|iPad Pro|buy a single unit/
+        /13 Pro Case|12 Case|Apple iPhone 13|MacBook Air M1|iPad Pro|Lenovo Laptop|buy a single unit/
       );
     } finally {
       vi.unstubAllEnvs();
@@ -2358,6 +2367,8 @@ describe('local merchandise identity and inventory', () => {
       true,
       80000,
     ],
+    ['stock', 'Is the linen dress sold out?', true, 4, true],
+    ['stock', 'Is the linen dress sold out?', true, 0, false],
     ['stock', 'Is the linen dress available?', true, 0, false],
     ['stock', 'Is the linen dress available?', false, 0, true],
     ['stock', 'Is the linen dress available?', true, 1, false],

@@ -71,7 +71,7 @@ export function catalogSearchTerms(
     .replace(/\ball\s+(?:brands?|models?)\b/gi, ' ')
     .replace(/\bbrands\b/gi, ' ')
     .replace(
-      /\b(?:show|me|find|please|recommend|recommendation|suggest|looking|for|buy|order|shop|sell|carry|best|good|great|cheap|affordable|(gaming|camera|smartphones?|phones?|laptops?|notebooks?|tablets?)|with|under|actually|instead|about|a|an|the|my|what|which|is|am|are|available|can|i|need|want|get|got|do|does|you|have|of|and|how|much|price|cost|any|in|store|to|it|that|this)\b/gi,
+      /\b(?:show|me|find|please|recommend|recommendation|suggest|looking|for|buy|order|shop|sell|carry|best|good|great|cheap|affordable|(gaming|camera|smartphones?|phones?|laptops?|notebooks?|tablets?)|with|under|actually|instead|about|a|an|the|my|what|which|is|am|are|available|can|should|i|need|want|get|got|do|does|you|have|of|and|how|much|price|cost|any|in|store|to|it|that|this)\b/gi,
       (_, productType?: string) =>
         keepProductTypes && productType ? productType : ' '
     )

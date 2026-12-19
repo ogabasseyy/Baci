@@ -72,10 +72,9 @@ export async function recoverMerchantLookup(
   // Keep the entire product phrase local. Resolve modifiers on either
   // side of an availability predicate using the same connector as cards.
   const subject = getPhoneLookupSubject(text);
-  // Only the identifying noun phrase is consumed by a title match.
-  // Keep all attached modifiers, including subsequent sentences, and
-  // let a later correction take precedence over an earlier constraint.
-  const remainder = subject ? text.slice(subject.end) : text;
+  // The lookup parser owns its whole request. Only unconsumed refinements
+  // can impose additional requirements on the same catalogue offer.
+  const remainder = subject ? text.slice(subject.requestEnd) : text;
   const matchesAttributes = subject
     ? remainingAttribute(remainder, tenant.currencyCode)
     : undefined;

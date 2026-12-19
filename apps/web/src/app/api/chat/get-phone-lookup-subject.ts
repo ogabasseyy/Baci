@@ -14,7 +14,10 @@ function readSubject(match: RegExpExecArray | null, group = 1) {
   const indices = match?.indices?.[group];
   if (!indices) return null;
   const [start, end] = indices;
-  return { value: match?.[group] ?? '', start, end };
+  // Keep the operand offsets for option attachment and the full span for
+  // consumers that need to inspect only the unconsumed refinements.
+  const requestEnd = match?.indices?.[0]?.[1] ?? end;
+  return { value: match?.[group] ?? '', start, end, requestEnd };
 }
 
 export function getPhoneLookupSubject(text: string) {

@@ -132,3 +132,17 @@ it.each([
     exclusive: true,
   });
 });
+
+it.each([
+  ['under ₦500 000', 'NGN', 500000, true],
+  ['within NGN 1\u202f200\u202f000', 'NGN', 1200000, false],
+  ['under 1 250 GHS', 'GHS', 1250, true],
+  ['within USD 1 250', 'USD', 1250, false],
+] as const)('keeps an explicit bound when resuming with %s', async (value, currency, amount, exclusive) => {
+  const { spendingAnswer } = await import('./read-shopping-amounts');
+  expect(spendingAnswer(value, currency)).toEqual({
+    amount,
+    currency,
+    exclusive,
+  });
+});

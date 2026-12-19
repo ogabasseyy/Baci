@@ -155,7 +155,7 @@ function needsMerchantSubject(
 ) {
   if (!category || category === 'accessories' || category === 'earbuds')
     return true;
-  if (category === 'phones') return false;
+  if (optionTerms(text)) return false;
   // Category-only questions can use the planner. Retain the local product
   // identity when the connector leaves a brand, model, or SKU in the operand.
   const terms = catalogSearchTerms(
@@ -216,7 +216,6 @@ function collectEvidence(
   const merchantSubject =
     prefix &&
     !spans.length &&
-    category !== 'phones' &&
     (action === 'price' ||
       action === 'stock' ||
       (action === 'recommend' && namedMerchandise))
@@ -224,15 +223,19 @@ function collectEvidence(
         ? merchantSearchTerms(prefix, currency)
         : merchantLookupSubject(prefix, currency)
       : null;
-  const merchantLimit =
+  // Unverified merchandise cannot establish a conversation budget.
+  // Only the local lookup may use this bound for the very same operand.
+  const offerLimit =
     merchantSubject &&
     Array.from(
       new Intl.Segmenter('en', { granularity: 'sentence' }).segment(text)
-    ).length === 1;
+    ).length === 1
+      ? amount
+      : undefined;
   const direct =
     prefix !== undefined &&
     (prefix
-      ? merchantLimit || isCatalogueSelection(prefix)
+      ? isCatalogueSelection(prefix)
       : pending || isCatalogueSelection(text));
   const standalone = pending && amount && spendingAnswer(text, currency);
   // Only a primary planner sees prose and can independently confirm a
@@ -375,6 +378,7 @@ function collectEvidence(
     options === null || referenced === null || selections?.includes(null);
   return {
     budget,
+    offerLimit,
     targetBudgets,
     mixed,
     withdrawal,
@@ -473,6 +477,7 @@ export function shoppingBrief(
 ) {
   const {
     budget,
+    offerLimit,
     targetBudgets,
     mixed,
     withdrawal,
@@ -513,6 +518,7 @@ export function shoppingBrief(
       colors: options.colors,
       conditions: options.conditions,
     },
+    offerLimit,
     requiresBudgetClarification: requiresBudgetClarification || undefined,
     requiresShortlist: requiresShortlist || undefined,
     requiresOptionClarification: unresolved || undefined,

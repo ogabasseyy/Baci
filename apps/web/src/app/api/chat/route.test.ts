@@ -597,9 +597,13 @@ describe('POST /api/chat', () => {
           expect.soft(text, content).toContain('Sky Linen Dress');
           expect.soft(text, content).not.toContain('Ocean Black Linen Dress');
         }
-        for (const [size, expected] of [
-          ['42', true],
-          ['43', false],
+        for (const [question, expected] of [
+          ['Is the New Balance 550 available in size 42?', true],
+          ['Is the New Balance 550 available in size 43?', false],
+          ['Do you have New Balance 550 in size 42?', true],
+          ['Do you have New Balance 550 in size 43?', false],
+          ['Is New Balance 550 size 42 in stock?', true],
+          ['Is New Balance 550 size 43 in stock?', false],
         ] as const) {
           const id = 'eeeeeeee-3333-4333-8333-333333333334';
           vi.mocked(fetch).mockResolvedValueOnce(
@@ -648,7 +652,7 @@ describe('POST /api/chat', () => {
               messages: [
                 {
                   role: 'user',
-                  content: `Is the New Balance 550 available in size ${size}?`,
+                  content: question,
                 },
               ],
             })
@@ -2257,6 +2261,13 @@ describe('local merchandise identity and inventory', () => {
     ],
     ['Recommend an iPad Air under USD 60', true, 'iPad Air', 'Apple iPad Air'],
     ['Recommend a Dell laptop', false, 'Dell laptop', 'Dell Laptop'],
+    ['Recommend a Samsung phone', false, 'Samsung phone', 'Samsung Galaxy S23'],
+    [
+      'Recommend a Samsung phone under USD 500',
+      true,
+      'Samsung phone',
+      'Samsung Galaxy S23',
+    ],
     [
       'Recommend a Dell laptop under USD 500',
       true,
@@ -2300,13 +2311,19 @@ describe('local merchandise identity and inventory', () => {
           'Apple MacBook Air M1',
           'Apple iPad Pro',
           'Lenovo Laptop',
+          'Samsung Galaxy Tab S8',
           expected,
         ].map((name, i) => ({
           ...row,
           name,
           price: 20000 + i * 1000,
           id: `eeeeeeee-3333-4333-8333-33333333333${i}`,
-          category: 'Accessories',
+          category:
+            name === 'Samsung Galaxy S23' || name === 'Apple iPhone 13'
+              ? 'Smartphones'
+              : name === 'Samsung Galaxy Tab S8'
+                ? 'Tablets'
+                : 'Accessories',
         })),
       });
     try {
@@ -2334,7 +2351,7 @@ describe('local merchandise identity and inventory', () => {
       );
       expect(result).toContain(expected);
       expect(result).not.toMatch(
-        /13 Pro Case|12 Case|Apple iPhone 13|MacBook Air M1|iPad Pro|Lenovo Laptop|buy a single unit/
+        /13 Pro Case|12 Case|Apple iPhone 13|MacBook Air M1|iPad Pro|Lenovo Laptop|Galaxy Tab|buy a single unit/
       );
     } finally {
       vi.unstubAllEnvs();

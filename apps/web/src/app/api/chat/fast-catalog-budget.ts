@@ -47,7 +47,9 @@ function isProductModelMax(text: string, index: number): boolean {
 // numbers in free text (model identifiers, quantities or account details).
 export function normalizeBudgetGroups(
   text: string,
-  cues = getFastCatalogBudgetCues(text).cues
+  cues: readonly { start: number; phrase: string }[] = getFastCatalogBudgetCues(
+    text
+  ).cues
 ) {
   let normalized = text;
   for (const { start, phrase } of cues) {

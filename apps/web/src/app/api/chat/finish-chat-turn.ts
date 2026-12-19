@@ -135,7 +135,8 @@ export async function finishChatTurn({
   }
   // Only admitted shopping turns can open a spending question. Support
   // and outages take precedence over every piece of catalogue evidence.
-  if (brief.requiresBudgetClarification) {
+  const localLookup = !privateOnly && usesMerchantLookup(brief);
+  if (brief.requiresBudgetClarification && !(localLookup && brief.offerLimit)) {
     const prompt = budgetClarification(tenant.currencyCode);
     const objective =
       advice &&
@@ -178,6 +179,10 @@ export async function finishChatTurn({
       tenant.merchantSlug
     );
   }
+  // Private prose cannot be used as a catalogue query. A typed advisory
+  // goal can still be answered using just its approved fields.
+  if (privateOnly && brief.action === 'recommend' && brief.category)
+    return recover(brief);
   if (latest?.role === 'user' && usesMerchantLookup(brief)) {
     return recoverMerchantLookup(
       req,

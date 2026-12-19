@@ -104,29 +104,26 @@ export function readShoppingAmounts(
 // A currency marker proves the unit but not the purpose of a number.
 // Bind a proposed limit to the same validated search used by the catalog.
 export function verifiedBudget(
-  text: string,
+  input: string,
   currency: string,
   pending = false
 ) {
-  // Validate a grouped standalone answer as a single amount before any
-  // token extraction. A Set of numeric values loses duplicates and zeroes.
-  if (pending) {
-    const tokens = text.trim().split(/\s+/u);
-    if (tokens.filter((t) => /\d/u.test(t)).length > 1) {
-      const grouped =
-        /^(?:(₦|[A-Z]{3})\s*)?(\d{1,3}(?:\s\d{3})+)(?:\s*([A-Z]{3}))?$/iu.exec(
-          text.trim()
-        );
-      if (!grouped || (grouped[1] && grouped[3])) return;
-      const unit = grouped[1] ?? grouped[3];
-      if (unit && (unit === '₦' ? 'NGN' : unit.toUpperCase()) !== currency)
-        return;
-      const amount = Number(grouped[2].replace(/\s/gu, ''));
-      return amount > 0 && amount <= 1e9
-        ? { amount, currency, exclusive: false }
-        : undefined;
-    }
-  }
+  // A verified slot can own an unlabelled operand at the start. All
+  // other operands use the same price spans as a first-turn search.
+  const text = pending
+    ? normalizeBudgetGroups(input, [
+        { start: 0, phrase: '' },
+        ...getFastCatalogBudgetCues(input).cues,
+      ])
+    : input;
+  if (
+    pending &&
+    text
+      .trim()
+      .split(/\s+/u)
+      .filter((t) => /\d/u.test(t)).length > 1
+  )
+    return;
   // A single decimal in response to a verified question inherits the
   // store currency. Never infer that unit from a substring of a message.
   if (

@@ -1,5 +1,6 @@
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import { catalogSearchTerms } from './fast-catalog-intent';
+import { resolveCatalogCategory } from './fast-catalog-language';
 import { catalogMatchesModel } from './fast-catalog-model';
 import { isPhoneOptionOnlyText } from './is-phone-option-only-text';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
@@ -23,23 +24,59 @@ export function withoutCatalogBrand(query: string, brand: string | null) {
   return query;
 }
 
+const canonical = (value: string) =>
+  value.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu, ' ');
+
+// A merchant defines the axes, units and values on each SKU. Consume
+// only complete axis/value pairs attested by this particular offer.
+// The remaining operand must still identify its parent product.
+function withoutVerifiedAttributes(
+  input: string,
+  attributes: Record<string, string>
+) {
+  let operand = ` ${canonical(input)} `;
+  for (const [axis, value] of Object.entries(attributes)) {
+    if (!axis.trim() || !value.trim()) continue;
+    const key = ` ${canonical(axis)} `;
+    const pair = `${key}${canonical(value)} `;
+    if (operand.includes(key) && !operand.includes(pair)) return null;
+    operand = operand.replace(pair, ' ');
+  }
+  return operand.trim();
+}
+
 export function merchantConstraint(query: string) {
   const models = matchOgabasseyPhoneModels(query).map((m) => m.model);
   // A colour or capacity may belong to a child SKU, not its parent.
   // Keep a literal name as an alternative for brands containing option
   // words. The remaining constraints must be satisfied by the same offer.
   const subject = catalogSearchTerms(query, true) || query;
-  const identity = omitPhoneOptions(subject).trim();
-  return (item: {
-    name: string;
-    brand: string | null;
-    category: string | null;
-  }) => {
+
+  return (
+    item: {
+      name: string;
+      brand: string | null;
+      category: string | null;
+    },
+    attributes?: Record<string, string>
+  ) => {
+    const operand = attributes
+      ? withoutVerifiedAttributes(subject, attributes)
+      : subject;
+    if (!operand) return false;
+    const identity = omitPhoneOptions(operand).trim();
     const category = item.category?.trim() ?? '';
     const label = category.endsWith('s') ? category.slice(0, -1) : category;
-    const metadata = [item.brand, category, label].filter(Boolean).join(' ');
+    const family = resolveCatalogCategory(category, [
+      { slug: 'phones' },
+      { slug: 'tablets' },
+      { slug: 'laptops' },
+    ])?.slug;
+    const metadata = [item.brand, category, label, family, family?.slice(0, -1)]
+      .filter(Boolean)
+      .join(' ');
     if (
-      !catalogMatchesModel(subject, item.name, metadata) &&
+      !catalogMatchesModel(operand, item.name, metadata) &&
       (!identity || !catalogMatchesModel(identity, item.name, metadata))
     )
       return false;
@@ -55,11 +92,6 @@ export function remainingAttribute(remainder: string, currency: string) {
   const local = analyzeFastCatalogBudget(remainder, currency).searchText;
   const residual = catalogSearchTerms(omitPhoneOptions(local), true);
   if (!residual || isPhoneOptionOnlyText(residual)) return;
-  const canonical = (value: string) =>
-    value.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu, ' ');
-  const required = canonical(residual);
   return (attributes: Record<string, string>) =>
-    Object.entries(attributes).some(
-      ([axis, value]) => canonical(`${axis} ${value}`) === required
-    );
+    withoutVerifiedAttributes(residual, attributes) === '';
 }

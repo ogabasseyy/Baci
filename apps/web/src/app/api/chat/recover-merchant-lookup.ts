@@ -72,6 +72,7 @@ export async function recoverMerchantLookup(
   // Keep the entire product phrase local. Resolve modifiers on either
   // side of an availability predicate using the same connector as cards.
   const subject = getPhoneLookupSubject(text);
+  const limit = brief.budget ?? brief.offerLimit;
   // The lookup parser owns its whole request. Only unconsumed refinements
   // can impose additional requirements on the same catalogue offer.
   const remainder = subject ? text.slice(subject.requestEnd) : text;
@@ -126,7 +127,7 @@ export async function recoverMerchantLookup(
           await handleSearchProducts(
             {
               query,
-              ...(brief.budget ? { maxPrice: brief.budget.amount } : {}),
+              ...(limit ? { maxPrice: limit.amount } : {}),
             },
             tenant,
             request.signal,
@@ -136,9 +137,12 @@ export async function recoverMerchantLookup(
     const recommending = brief.action === 'recommend';
     const checkStock = brief.action === 'stock' || recommending;
     // Ranked results are candidates, never proof of the requested identity.
+    const identifies = merchantConstraint(query);
     const matched = reference
       ? candidates
-      : candidates.filter(merchantConstraint(query));
+      : candidates.filter(
+          (item) => hasVariantInventory(item) || identifies(item)
+        );
     const available = await resolveMerchantOffers(
       matched,
       (item) => {
@@ -155,9 +159,14 @@ export async function recoverMerchantLookup(
             );
         return {
           models: brief.models,
-          limit: brief.budget,
+          limit,
           checkStock,
-          matchesAttributes,
+          matchesAttributes:
+            !reference && hasVariantInventory(item)
+              ? (attrs) =>
+                  identifies(item, attrs) &&
+                  (matchesAttributes?.(attrs) ?? true)
+              : matchesAttributes,
           wifiOnly: brief.wifiOnly,
           selection:
             requirements &&
@@ -211,9 +220,9 @@ export async function recoverMerchantLookup(
       events,
       catalogChecked: true,
       text:
-        !events.length && checkStock && matched.length && !brief.budget
+        !events.length && checkStock && matched.length && !limit
           ? 'I couldn’t verify a matching item with enough available stock. Would you like to check an alternative?'
-          : !events.length && brief.budget
+          : !events.length && limit
             ? 'I couldn’t verify a matching item within your spending limit, including the minimum order. Would you like to try an alternative?'
             : summary
               ? summary

@@ -8,7 +8,7 @@ import type { shoppingBrief } from './shopping-evidence';
 
 // A currency question suspends an already resolved lookup. The next reply
 // supplies money only. Never ask a model to reconstruct the selection.
-export function suspendShoppingLookup(
+export function suspendCatalogueAction(
   state: ShoppingState,
   brief: ReturnType<typeof shoppingBrief>,
   prior: ShoppingState | undefined,
@@ -18,7 +18,7 @@ export function suspendShoppingLookup(
   if (
     !state.coaching ||
     brief.requiresOptionClarification ||
-    !['price', 'lookup', 'stock'].includes(brief.action)
+    !['price', 'lookup', 'stock', 'compare', 'recommend'].includes(brief.action)
   )
     return;
   // A new merchant product must never be treated as a pronoun for an old
@@ -37,11 +37,25 @@ export function suspendShoppingLookup(
   )
     return;
   const targets = recoveryCandidates(brief, scope);
-  if (targets.length !== 1) return;
-  const priority = brief.action === 'stock' ? 'stock' : 'price';
+  const task =
+    brief.action === 'compare' || brief.action === 'recommend'
+      ? brief.action
+      : 'lookup';
+  if (
+    !targets.length ||
+    (task === 'compare' && targets.length !== 2) ||
+    (task === 'lookup' && targets.length !== 1)
+  )
+    return;
+  const priority =
+    task !== 'lookup'
+      ? state.coaching.priority
+      : brief.action === 'stock'
+        ? 'stock'
+        : 'price';
   const result = resolveCatalogueAction(
     {
-      intent: 'lookup',
+      intent: task,
       targets,
       priority,
       budget: null,
@@ -55,9 +69,34 @@ export function suspendShoppingLookup(
   if (!result) return;
   const { action: resolved, prior: bound } = result;
   const selection = resolved.query[0];
-  if (!selection || selection.unverifiedRequirements) return;
+  if (!selection || resolved.query.some((item) => item.unverifiedRequirements))
+    return;
+  if (task !== 'lookup') {
+    // Freeze the resolved operands in their requested order. This can be
+    // a mixed reference or two configurations of the same product.
+    const { pins, priorIndices } = selectionPins(
+      resolved.plan,
+      bound,
+      resolved.query,
+      true
+    );
+    const ids = priorIndices.map((slot, i) =>
+      slot === undefined
+        ? undefined
+        : (pins[i]?.productId ?? bound?.productIds?.[slot])
+    );
+    state.targets = resolved.query;
+    state.selectedSkus = pins;
+    state.productIds = ids.every((id) => id !== undefined) ? ids : undefined;
+    state.coaching.pendingLookup = task;
+    delete state.displayed;
+    delete state.suggestion;
+    delete state.focusedIndex;
+    delete state.lowerStartingPriceIndex;
+    return;
+  }
   const index = resolved.plan.targets[0].reference;
-  state.coaching.pendingLookup = priority;
+  state.coaching.pendingLookup = brief.action === 'stock' ? 'stock' : 'price';
   if (index !== undefined && bound?.targets[index]) {
     // Split a shared limit before changing one side of a comparison.
     state.targets = bound.targets.map((item, i) =>

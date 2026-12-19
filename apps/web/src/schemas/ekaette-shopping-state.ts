@@ -40,7 +40,9 @@ export const shoppingStateSchema = z.strictObject({
     })
     .extend({
       pendingProductId: z.guid().optional(),
-      pendingLookup: z.enum(['price', 'stock']).optional(),
+      pendingLookup: z
+        .enum(['price', 'stock', 'recommend', 'compare'])
+        .optional(),
       objective: z.enum(['recommend', 'compare', 'discover']).optional(),
       category: z
         .enum(['phones', 'laptops', 'tablets', 'accessories', 'earbuds'])

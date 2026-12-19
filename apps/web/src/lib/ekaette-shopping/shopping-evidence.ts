@@ -1,6 +1,7 @@
 import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
 import { catalogSearchTerms } from '@/app/api/chat/fast-catalog-intent';
 import {
+  hasAccessorySignal,
   hasCatalogProductCue,
   resolveCatalogCategory,
 } from '@/app/api/chat/fast-catalog-language';
@@ -168,7 +169,11 @@ function collectEvidence(
   // being offered. The catalogue connector owns category resolution.
   const category =
     resolveCatalogCategory(text, categories)?.slug ??
-    (detected.length ? 'phones' : undefined);
+    (hasAccessorySignal(text)
+      ? 'accessories'
+      : detected.length
+        ? 'phones'
+        : undefined);
   const spans = category === 'phones' ? detected : [];
   // The money field is owned by the same validated shopping request.
   // Never copy a bare or free-standing amount from another sentence.

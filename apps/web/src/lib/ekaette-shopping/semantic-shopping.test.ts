@@ -1401,3 +1401,94 @@ it('changes only the unconfirmed currency slot while collecting recommendation r
     },
   });
 });
+it('resumes a separate price question without inheriting an older shortlist', async () => {
+  const { bindRecoveryDecision } = await import('./bind-recovery-decision');
+  const { shoppingBrief } = await import('./shopping-evidence');
+  const { shoppingProvider } = await import('./shopping-provider');
+  const saved = {
+    ...prior,
+    targets: [],
+    budget: { amount: 300000, currency: 'NGN', exclusive: false },
+    coaching: {
+      missingDecisionInput: 'candidates' as const,
+      priority: 'battery' as const,
+      requirements: { storage: [256], conditions: ['used' as const] },
+    },
+  };
+  const text =
+    'How much is the iPhone 15 under USD 500? This is a separate purchase.';
+  const hint = { action: 'price' as const, priority: null, subject: null };
+  const brief = shoppingBrief(text, 'NGN', hint, saved);
+  mock.plan.mockResolvedValueOnce(
+    bindRecoveryDecision(
+      {
+        intent: 'lookup',
+        priority: 'price',
+        budget: null,
+        targets: [],
+        continuesDecision: false,
+      },
+      brief,
+      saved
+    )
+  );
+  const first = await shoppingProvider.run(() => {
+    shoppingProvider.setAdvice(hint);
+    return orchestrateShoppingTurn({
+      ...options(),
+      messages: [user(text)],
+      prior: saved,
+    });
+  });
+  expect(first?.state?.coaching?.pendingLookup).toBe('price');
+  expect(first?.state?.targets[0]).toMatchObject({
+    model: 'iphone 15',
+    storage: [],
+    conditions: [],
+  });
+  expect(first?.state?.coaching?.requirements).toBeUndefined();
+});
+it.each([
+  'compare',
+  'recommend',
+] as const)('resumes both operands of a %s request after correcting the currency', async (action) => {
+  const { bindRecoveryDecision } = await import('./bind-recovery-decision');
+  const { shoppingBrief } = await import('./shopping-evidence');
+  const { shoppingProvider } = await import('./shopping-provider');
+  const text = 'Compare iPhone 12 128GB and iPhone 15 256GB under USD 500.';
+  const hint = { action, priority: 'camera' as const, subject: null };
+  const brief = shoppingBrief(text, 'NGN', hint);
+  mock.plan.mockResolvedValueOnce(
+    bindRecoveryDecision(
+      { intent: action, priority: 'camera', budget: null, targets: [] },
+      brief
+    )
+  );
+  const first = await shoppingProvider.run(() => {
+    shoppingProvider.setAdvice(hint);
+    return orchestrateShoppingTurn({ ...options(), messages: [user(text)] });
+  });
+  expect(first?.state?.targets).toMatchObject([
+    { model: 'iphone 12', storage: [128] },
+    { model: 'iphone 15', storage: [256] },
+  ]);
+  if (!first?.checkpoint) throw Error('No receipt');
+  const onDecision = vi.fn();
+  const next = await orchestrateShoppingTurn({
+    ...options(),
+    onDecision,
+    checkpoint: first.checkpoint,
+    messages: [
+      { role: 'assistant', content: first.reply.text },
+      user('500000'),
+    ],
+  });
+  expect(onDecision).toHaveBeenCalledWith(action);
+  expect(mock.plan).toHaveBeenCalledTimes(1);
+  expect(mock.snapshot).toHaveBeenCalled();
+  expect(next?.state?.budget?.amount).toBe(500000);
+  expect(next?.state?.targets).toMatchObject([
+    { model: 'iphone 12', storage: [128] },
+    { model: 'iphone 15', storage: [256] },
+  ]);
+});

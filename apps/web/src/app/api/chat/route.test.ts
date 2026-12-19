@@ -506,6 +506,9 @@ describe('POST /api/chat', () => {
     ['MacBook Air M2', ''],
     ['Nothing Phone 2', ''],
     ['Nothing Phone 3', ''],
+    ['iPhone 13 headphones', ''],
+    ['iPhone 13 earphones', ''],
+    ['iPhone 13 speakers', ''],
     ['iPad Pro', ''],
     ['linen dress', ' under ₦50,000'],
   ])('looks up %s%s locally using the resolved tenant', async (name, suffix) => {

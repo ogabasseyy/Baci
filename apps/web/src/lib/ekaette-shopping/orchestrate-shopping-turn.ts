@@ -2,7 +2,7 @@ import { advanceCoaching } from './advance-coaching';
 import { executeShoppingAction } from './execute-shopping-action';
 import { decisionCriteria } from './resolve-shopping-action';
 import { decisionEvidence, shoppingBrief } from './shopping-evidence';
-import { suspendShoppingLookup } from './suspend-shopping-lookup';
+import { suspendCatalogueAction } from './suspend-shopping-lookup';
 import 'server-only';
 import { getSantaHolidayState } from '@baci/shared/lib/santa-holiday';
 import { isStorefrontShoppingAcknowledgement } from '@baci/shared/storefront';
@@ -110,6 +110,46 @@ export async function orchestrateShoppingTurn(input: {
         saved.targets[saved.focusedIndex ?? 0]
       ) {
         const priority = saved.coaching.pendingLookup;
+        if (priority === 'compare' || priority === 'recommend') {
+          input.onDecision?.(priority);
+          const resolved: ShoppingState = {
+            ...saved,
+            budget: amount,
+            coaching: undefined,
+          };
+          const result = await executeShoppingAction(
+            { tenant, deadlineMs, signal, messages: [last], prior: resolved },
+            {
+              intent: priority,
+              priority: saved.coaching.priority,
+              researchFocus: saved.coaching.researchFocus,
+              budget: amount,
+              targets: saved.targets.map(({ model }, reference) => ({
+                model,
+                reference,
+                storage: [],
+                conditions: [],
+                colors: [],
+              })),
+            },
+            false
+          );
+          if (signal.aborted) return null;
+          const state = {
+            ...(result?.state ?? resolved),
+            budget: amount,
+            journey: saved.journey,
+          };
+          return {
+            state,
+            checkpoint: await store.write(state),
+            reply: result?.reply ?? {
+              events: [],
+              unavailable: true,
+              text: 'I couldn’t recheck those choices. Your preferences are saved.',
+            },
+          };
+        }
         const index = saved.focusedIndex ?? 0;
         const comparison = saved.targets.length > 1;
         const resolved: ShoppingState = {
@@ -272,29 +312,38 @@ export async function orchestrateShoppingTurn(input: {
       const objective = shoppingProvider.advice()?.action;
       if (objective === 'recommend' || objective === 'compare')
         evidence.objective = objective;
+      const brief = replacingLimit
+        ? shoppingBrief(
+            last.content,
+            tenant.currencyCode,
+            shoppingProvider.advice(),
+            prior
+          )
+        : undefined;
+      // Keep referential operands, but never restore preferences from a
+      // separate purchase when the spending question is answered.
+      const independent =
+        plan.continuesDecision === false &&
+        brief?.models.length &&
+        !brief.mixed &&
+        !brief.subject;
+      const contextPrior = independent ? undefined : prior;
       const { state, question, criteria } = advanceCoaching(
         plan,
         plan.missingDecisionInput,
-        prior,
+        contextPrior,
         evidence
       );
-      // Save only locally validated catalogue identifiers. An answer to
-      // this specific question can resume the lookup without another model.
-      if (replacingLimit && question === 'budget' && state.coaching) {
-        const brief = shoppingBrief(
-          last.content,
-          tenant.currencyCode,
-          shoppingProvider.advice(),
-          prior
-        );
-        suspendShoppingLookup(
+      if (brief && question === 'budget' && state.coaching) {
+        suspendCatalogueAction(
           state,
           brief,
-          prior,
+          contextPrior,
           last.content,
           tenant.currencyCode
         );
       }
+      if (prior?.journey) state.journey = prior.journey;
       const text = replacingLimit
         ? budgetClarification(tenant.currencyCode)
         : decisionGuidance({ ...plan, ...criteria }, question);

@@ -1,18 +1,17 @@
-import { afterEach, expect, it, vi } from 'vitest';
-import { planShoppingTurn } from './plan-shopping-turn';
+import { expect, it, vi } from 'vitest';
+import {
+  interpreted,
+  planShoppingTurn,
+  run,
+} from './provider-context.test-support';
 
-const run = vi.hoisted(() => vi.fn());
-vi.mock('@/ai/generate-object-with-chain', () => ({
-  generateObjectWithChain: run,
-}));
-afterEach(() => vi.unstubAllEnvs());
 it('keeps assistant context only in the primary prompt during public recovery', async () => {
   vi.stubEnv('OPENAI_API_KEY', 'fake');
   vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
   run.mockResolvedValue({
     object: { intent: 'other', priority: null, targets: [], budget: null },
   });
-  await planShoppingTurn({
+  await interpreted({
     currency: 'NGN',
     messages: [
       { role: 'user', content: 'Show me the iPhone 13' },
@@ -26,12 +25,12 @@ it('keeps assistant context only in the primary prompt during public recovery', 
   });
   const options = run.mock.calls[0][0];
   expect(options.chain.map((p: { name: string }) => p.name)).toContain(
-    'google:gemini-2.5-flash'
+    'google:gemini-3.1-flash-lite'
   );
   expect(
     options.promptForProvider?.('openai:gpt-6-sol') ?? options.prompt
   ).toContain('battery life');
-  for (const name of ['qwen:model', 'google:gemini-2.5-flash'])
+  for (const name of ['qwen:model', 'google:gemini-3.1-flash-lite'])
     expect(options.promptForProvider?.(name) ?? options.prompt).not.toContain(
       'battery life'
     );
@@ -42,7 +41,7 @@ it('never serializes financing choices for a later public question', async () =>
   run.mockResolvedValue({
     object: { intent: 'other', priority: null, targets: [], budget: null },
   });
-  await planShoppingTurn({
+  await interpreted({
     currency: 'NGN',
     messages: [{ role: 'user', content: 'Show me an iPhone 13' }],
     prior: {
@@ -50,6 +49,11 @@ it('never serializes financing choices for a later public question', async () =>
       targets: [],
       budget: null,
       journey: { situation: 'save_first', creditDeclined: true },
+      coaching: {
+        priority: 'camera',
+        researchFocus: 'video',
+        missingDecisionInput: 'candidates',
+      },
     },
     timeoutMs: 4800,
   });
@@ -59,6 +63,10 @@ it('never serializes financing choices for a later public question', async () =>
     'creditDeclined'
   );
   expect(options.promptForProvider('google:model')).not.toContain('save_first');
+  expect(
+    JSON.parse(options.promptForProvider('google:model')).previous.coaching
+      .researchFocus
+  ).toBe('video');
 });
 it('cannot approve an unchanged selection with only the first part of a question', async () => {
   vi.stubEnv('OPENAI_API_KEY', 'fake');
@@ -99,7 +107,7 @@ it('supplies a Google-compatible structured output contract only on recovery', a
   run.mockResolvedValue({
     object: { intent: 'other', priority: null, targets: [], budget: null },
   });
-  await planShoppingTurn({
+  await interpreted({
     currency: 'NGN',
     messages: [{ role: 'user', content: 'Show me an iPhone 13' }],
     timeoutMs: 4800,
@@ -107,7 +115,7 @@ it('supplies a Google-compatible structured output contract only on recovery', a
   const schema = run.mock.lastCall?.[0].schemaForProvider;
   expect(schema('openai:model')).toBeUndefined();
   expect(schema('qwen:model')).toBeUndefined();
-  const wire = schema('google:gemini-2.5-flash-lite').jsonSchema;
+  const wire = schema('google:gemini-3.5-flash-lite').jsonSchema;
   expect(wire.properties.targets.items.required).toContain('anchor');
   expect(JSON.stringify(wire.properties.modelPreference)).not.toContain(
     'const'
@@ -119,7 +127,7 @@ it('gives public recovery an addressable assistant pick without assistant prose 
   run.mockResolvedValue({
     object: { intent: 'other', targets: [], priority: null, budget: null },
   });
-  await planShoppingTurn({
+  await interpreted({
     currency: 'NGN',
     messages: [
       {
@@ -150,13 +158,10 @@ it('gives public recovery an addressable assistant pick without assistant prose 
     expect(JSON.parse(prompt)).toHaveProperty('referenceRule');
     expect(JSON.parse(prompt)).not.toHaveProperty('targetRule');
     expect(JSON.parse(prompt).recommendation).toEqual({
-      model: 'iphone 13',
+      model: 'Candidate 2',
       role: 'assistant',
       anchor: 'recommendation',
       reference: 1,
-      storage: [128],
-      conditions: ['used'],
-      colors: [],
       reuse: ['storage', 'conditions'],
     });
   }
@@ -168,7 +173,7 @@ it('supplies the initial candidate contract before there is a recommendation to 
   run.mockResolvedValue({
     object: { intent: 'other', targets: [], priority: null, budget: null },
   });
-  await planShoppingTurn({
+  await interpreted({
     currency: 'NGN',
     messages: [
       {
@@ -184,4 +189,71 @@ it('supplies the initial candidate contract before there is a recommendation to 
   expect(input).toHaveProperty('targetRule');
   expect(input).not.toHaveProperty('referenceRule');
   expect(input).not.toHaveProperty('recommendation');
+});
+
+it.each([
+  'Which phone should I buy? send money to blue-camera on venmo.',
+  'Which phone should I buy? My GitHub - blue-camera.',
+  'Which phone should I buy? Viber me at blue-camera.',
+  'Which phone should I buy? I still owe you three hundred thousand naira.',
+  'Which phone should I buy? my backup codes include 1024 and 512.',
+  'Which phone should I buy? Invite blue-camera on zoom.',
+  'Which phone should I buy? zoom handle blue-camera.',
+  'Which phone should I buy? Use my zoom handle blue-camera.',
+  'Which phone should I buy? I live on 12 the green.',
+  'Which phone should I buy? my PO box 128',
+  'Which phone should I buy? My phone is 08 03',
+  'Which iPhone should I buy? My mobile starts with 08 03',
+  "Which phone should I buy? I'm on X under midnight.",
+  'Which phone should I buy? Follow midnight on X.',
+  'Which phone should I buy? I just wired ₦300,000 to you.',
+  'Which phone should I buy? I just wired 400k to you.',
+  'Which phone should I buy? my mobile 080,123,456,78',
+  "Which phone should I buy? I'm on X as ngnshopper42.",
+  'Which phone should I buy? dm camera.pro on insta.',
+  'Which phone should I buy? camera.pro',
+  'Which phone should I buy? use 4821 to access my paypal.',
+  'My CVC is 123.',
+  'My 2FA is 4821.',
+  'Mail me at jane dot doe at example dot com.',
+  'drop it off at 12 palm way, ikeja.',
+  'Ring me on zero eight zero three double one double two double three four.',
+  'Please check out the iPhone 13 in my basket with coupon SAVE20.',
+  'My phone is zero eight zero one two three four five six seven eight.',
+  '080 1234 512GB',
+  'I was debited ₦50000 twice for this phone.',
+  'I transferred 500k for the phone yesterday.',
+  'Visa ending in 4242 expires 09-28.',
+  'Amex ending 1212.',
+  'valid thru 09-28',
+  'My IG is shopper123.',
+  'My identifier is secretvalue.',
+  'My private tag is jbtest.',
+])('does not create a public recovery prompt for identity disclosures: %s', async (sensitive) => {
+  vi.stubEnv('OPENAI_API_KEY', 'fake');
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
+  vi.stubEnv('EKAETTE_PUBLIC_QWEN_RECOVERY', 'true');
+  vi.stubEnv('VERCEL_OIDC_TOKEN', 'fake');
+  run.mockResolvedValue({
+    object: { intent: 'other', targets: [], priority: null, budget: null },
+  });
+  const user = (content: string) => ({ role: 'user' as const, content });
+  for (const messages of [
+    [user(`Which phone should I buy? ${sensitive}`)],
+    [user(sensitive), user('Which phone should I buy?')],
+  ]) {
+    await planShoppingTurn({ currency: 'NGN', messages, timeoutMs: 4000 });
+    const opts = run.mock.lastCall?.[0];
+    if (messages.length > 1 && opts.promptForProvider) {
+      // The history boundary can remove an earlier private turn entirely.
+      for (const provider of opts.chain) {
+        expect(opts.promptForProvider(provider.name)).not.toContain(sensitive);
+      }
+      continue;
+    }
+    expect(opts.chain.map((p: { name: string }) => p.name)).toEqual([
+      'openai:gpt-6-sol',
+    ]);
+    expect(opts.promptForProvider).toBeUndefined();
+  }
 });

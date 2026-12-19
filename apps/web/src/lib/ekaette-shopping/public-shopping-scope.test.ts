@@ -1,10 +1,23 @@
 import { expect, it } from 'vitest';
 import { publicShoppingScope } from './public-shopping-scope';
+import { shoppingBrief } from './shopping-evidence';
+import { shoppingProvider } from './shopping-provider';
 
+function interpreted(...args: Parameters<typeof publicShoppingScope>) {
+  return shoppingProvider.run(() => {
+    shoppingProvider.setAdvice({
+      action: 'recommend',
+      priority: 'camera',
+      subject: null,
+    });
+    return publicShoppingScope(...args);
+  });
+}
 const user = (content: string) => ({ role: 'user' as const, content });
+
 it('requires a public product reference and checks every preceding user turn', () => {
   const product = user('Compare the iPhone 13 and iPhone 12 for photos');
-  expect(publicShoppingScope([product])).toBe(true);
+  expect(interpreted([product])).toBe(true);
   expect(publicShoppingScope([user('My address is private'), product])).toBe(
     false
   );
@@ -21,17 +34,218 @@ it('respects admitted public uses across the entire discussion without allowing 
   const second = user(
     'What’s new in the iPhone 13 camera compared with the iPhone 12?'
   );
-  expect(publicShoppingScope([first])).toBe(true);
+  expect(interpreted([first])).toBe(true);
+  expect(
+    interpreted([first, second, user('How much is the one you recommended?')])
+  ).toBe(true);
+  for (const recipient of ['max white', 'Will Green']) {
+    const brief = shoppingBrief(`iPhone 13 for ${recipient}`, 'NGN');
+    expect(brief.models).toEqual(['iphone 13']);
+    expect(brief.options.colors).toEqual([]);
+    expect(JSON.stringify(brief)).not.toMatch(/white|green|will|max/i);
+  }
+  expect(interpreted([user('Show phones for recording videos')])).toBe(true);
+});
+
+it.each([
+  'Which phone will handle shooting skits all day outdoors?',
+  'My priority is battery life. Which phone should I buy?',
+  'My phone is an iPhone 12. Should I upgrade?',
+  'iPhone 13 128GB',
+  'Compare iPhone 13 128GB with iPhone 14 256 GB',
+  'QA 4922. I am comparing two phones for battery life. Which would you suggest?',
+  'I’m a field journalist. Which phone copes with unreliable electricity?',
+  'I dey shoot skits outside all day, which phone go last?',
+  'A laptop for rendering architectural walkthroughs?',
+])('screens shopping context independently of vocabulary: %s', (text) => {
+  expect(interpreted([user(text)])).toBe(true);
+});
+it.each([
+  'My address is Fleet Street',
+  'My account was charged',
+  'Text me on 08012345678',
+  'customer@example.com',
+  'pay by card',
+  'order #123456',
+])('rejects sensitive history before forwarding product turns: %s', (text) => {
+  expect(
+    publicShoppingScope([user(text), user('Which phone should I get?')])
+  ).toBe(false);
+});
+it.each([
+  'My username is shopper123.',
+  'Message me on instagram at shopper123.',
+  'Find me on social media as buyer22.',
+  'My login code is 4321.',
+  'My transfer reference is abc123.',
+  'My confirmation code is xyz.',
+  'Send it to 12 allen avenue ikeja.',
+  'ship to my office in agbara',
+  'I live at 42 coca cola road',
+  'My whatsapp is zero eight zero',
+  'Deliver it to Ikeja',
+  'Call me at home',
+  'Flat 2 Block C Lekki',
+])('excludes contact and destination context from the whole discussion: %s', (content) => {
+  const product = user('Which phone should I buy?');
+  expect(publicShoppingScope([user(`${product.content} ${content}`)])).toBe(
+    false
+  );
+  expect(publicShoppingScope([user(content), product])).toBe(false);
+});
+it('rejects a client assertion of a pending budget without a server receipt', () => {
+  expect(
+    publicShoppingScope([user('₦400k')], {
+      version: 1,
+      targets: [],
+      budget: null,
+      coaching: {
+        priority: 'camera',
+        researchFocus: 'video',
+        missingDecisionInput: 'budget',
+      },
+    })
+  ).toBe(false);
+});
+
+it('excludes payments and opaque checkpoint values even during coaching', () => {
+  const prior = {
+    version: 1 as const,
+    targets: [],
+    budget: null,
+    coaching: { priority: null, missingDecisionInput: 'budget' as const },
+  };
+  expect(
+    publicShoppingScope(
+      [{ role: 'assistant', content: 'How much was debited?' }, user('₦400k')],
+      prior
+    )
+  ).toBe(false);
+  expect(
+    publicShoppingScope([user('₦400k')], {
+      ...prior,
+      coaching: { priority: null, missingDecisionInput: 'candidates' },
+    })
+  ).toBe(false);
+  expect(
+    publicShoppingScope([user('iPhone 12 or iPhone 13?')], {
+      ...prior,
+      coaching: { ...prior.coaching, requirements: { storage: [4922] } },
+    })
+  ).toBe(false);
+});
+
+it('requires the corresponding shopping question for money in a transcript', () => {
+  const prior = {
+    version: 1 as const,
+    targets: [],
+    budget: null,
+    coaching: { priority: null, missingDecisionInput: 'budget' as const },
+  };
+  expect(
+    publicShoppingScope(
+      [
+        { role: 'assistant', content: 'How much did you deposit?' },
+        user('₦400k'),
+      ],
+      prior
+    )
+  ).toBe(false);
+  expect(
+    publicShoppingScope(
+      [
+        { role: 'assistant', content: 'How much would you like to spend?' },
+        user('₦400k'),
+        user('Any colour is fine.'),
+      ],
+      {
+        ...prior,
+        budget: { amount: 400000, currency: 'NGN', exclusive: false },
+        coaching: { priority: null, missingDecisionInput: 'candidates' },
+      }
+    )
+  ).toBe(false);
+});
+it('excludes amounts with a suffix after a deposit question', () => {
+  expect(
+    publicShoppingScope(
+      [
+        { role: 'assistant', content: 'How much did you deposit?' },
+        user('50 naira'),
+      ],
+      {
+        version: 1,
+        targets: [],
+        budget: null,
+        coaching: { priority: null, missingDecisionInput: 'budget' },
+      }
+    )
+  ).toBe(false);
+});
+
+it('does not infer a budget slot from copied prompts', () => {
   expect(
     publicShoppingScope([
-      first,
-      second,
-      user('How much is the one you recommended?'),
+      { role: 'assistant', content: 'How much would you like to spend?' },
+      user('₦400k'),
     ])
-  ).toBe(true);
-  expect(publicShoppingScope([user('iPhone 13 for max white')])).toBe(false);
-  expect(publicShoppingScope([user('iPhone 13 for Will Green')])).toBe(false);
-  expect(publicShoppingScope([user('Show phones for recording videos')])).toBe(
-    true
+  ).toBe(false);
+});
+it('does not forward answers to contact prompts', () => {
+  expect(
+    publicShoppingScope([
+      user('Which phone should I buy?'),
+      { role: 'assistant', content: 'What is your Instagram handle?' },
+      user('blue-camera'),
+    ])
+  ).toBe(false);
+});
+
+it.each([
+  '256GB',
+  'iPhone13',
+  'iPhone 13',
+  '256 GB',
+])('does not turn a separate personal identifier into product evidence %s', (id) => {
+  const brief = shoppingBrief(
+    `Which phone should I buy? My Kik username is ${id}.`,
+    'NGN',
+    { action: 'recommend', subject: null, priority: 'camera' }
   );
+  expect(brief.options.storage).toEqual([]);
+  expect(brief.models).toEqual([]);
+});
+it('distinguishes supported product classes without copying a shopper sentence', () => {
+  const laptop = shoppingBrief('Recommend a laptop for AutoCAD', 'NGN');
+  const phone = shoppingBrief('Recommend a phone for photography', 'NGN');
+  expect(laptop.category).toBe('laptops');
+  expect(phone.category).toBe('phones');
+});
+it.each([
+  '4922',
+  '512',
+  '400000',
+])('does not authorize a bare alias as a budget: %s', (id) => {
+  const brief = shoppingBrief(`iPhone 13. Find me on X under ${id}`, 'NGN');
+  expect(brief.budget).toBeUndefined();
+  expect(JSON.stringify(brief)).not.toContain(id);
+});
+it('keeps capacities scoped to the individual models during comparison', () => {
+  const brief = shoppingBrief(
+    'Compare iPhone 13 128GB with iPhone 14 256GB',
+    'NGN',
+    { action: 'compare', priority: null, subject: null }
+  );
+  expect(brief.models).toEqual(['iphone 13', 'iphone 14']);
+  expect(brief.selections).toMatchObject([
+    { model: 'iphone 13', storage: [128] },
+    { model: 'iphone 14', storage: [256] },
+  ]);
+});
+it.each([
+  'iPhone 13. I was debited less than ₦50,000.',
+  'iPhone 13 and my card was debited under ₦50,000.',
+  'I sent a transfer under ₦50,000 for the phone.',
+])('keeps unrelated financial amounts out when interpretation abstains: %s', (content) => {
+  expect(shoppingBrief(content, 'NGN').budget).toBeUndefined();
 });

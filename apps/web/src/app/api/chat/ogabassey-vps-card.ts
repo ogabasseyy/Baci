@@ -1,3 +1,4 @@
+import { isProductStockManaged } from '@/lib/chatwoot/product-card-is-stock-managed';
 import 'server-only';
 import { projectChatwootProductCard } from '@/lib/chatwoot/product-card-projection';
 import { readStorefrontPdpCoreSnapshot } from '@/lib/storefront-pdp-core-snapshot';
@@ -149,7 +150,7 @@ export async function ogabasseyVpsCard(
     hasConditionOffers: false,
     minimumOrderQuantity: 1,
     stock: null,
-    manageStock: row.manage_stock !== false,
+    manageStock: isProductStockManaged(row),
     price,
     imageUrl: selected ? (selected.image ?? null) : (p.image ?? null),
     ...(selected ? { selection: { variant_id: selected.id } } : {}),

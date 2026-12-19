@@ -1,3 +1,10 @@
+import {
+  privateAdvice,
+  withAdvice,
+  withPrivateInterpretation,
+} from '@/lib/ekaette-shopping/private-interpretation';
+import { canInterpret } from '@/lib/ekaette-shopping/public-shopping-scope';
+import { researchChatAutoReply } from './research-chat-auto-reply';
 import 'server-only';
 
 import { stripSantaActions } from '@baci/shared/lib';
@@ -17,10 +24,7 @@ import {
 } from '@/ai/chat-santa-wish-outcome';
 import { createChatAutoReplyBudget } from '@/ai/create-chat-auto-reply-budget';
 import { createEkaetteChatwootTools } from '@/ai/ekaette-chatwoot-tools';
-import {
-  findNamedEkaetteProduct,
-  researchEkaetteProductSpecs,
-} from '@/ai/ekaette-product-research';
+import { findNamedEkaetteProduct } from '@/ai/ekaette-product-research';
 import { generateObjectWithChain } from '@/ai/generate-object-with-chain';
 import {
   AI_RATE_LIMITS,
@@ -58,7 +62,12 @@ export type { ChatAutoReplyResult } from './types/chat-auto-reply-result';
 const isWishIntent = (intent: string | undefined) => intent === 'wish';
 
 /** Drafts the assistant's answer to one customer message under per-chat/store rate limits. */
-export async function generateChatAutoReply(input: {
+export function generateChatAutoReply(
+  input: Parameters<typeof respondToTurn>[0]
+): Promise<ChatAutoReplyResult> {
+  return withPrivateInterpretation(() => respondToTurn(input));
+}
+async function respondToTurn(input: {
   merchantId: string;
   conversationId: number;
   question: string;
@@ -93,8 +102,17 @@ export async function generateChatAutoReply(input: {
     const openAIProvider = getOgabasseyPreferredProviders().find((provider) =>
       provider.name.startsWith('openai:')
     );
+    // Eligibility belongs to the original channel event. Preparing a
+    // checkout interruption may remove the preceding prompt from history.
+    const channelAllowsInterpretation = canInterpret([
+      ...input.history,
+      { role: 'user', content: input.question },
+    ]);
+    const formReply =
+      input.history.findLast((turn) => turn.role === 'assistant')
+        ?.checkoutNameRequested === true;
     const prepared = await prepareChatwootQuestion(
-      input,
+      { ...input, currencyCode: tenant.currencyCode },
       checkoutEnabled,
       openAIProvider,
       budget.generationTime()
@@ -109,8 +127,10 @@ export async function generateChatAutoReply(input: {
         santaTenantMerchantId: tenant.merchantId,
       });
     let support = false;
-    {
+    if (!formReply) {
       const phone = await tryChatwootPhoneShopping({
+        channelAllowsInterpretation:
+          !prepared.receiptOnly && channelAllowsInterpretation,
         conversationId: input.conversationId,
         tenant,
         history,
@@ -128,7 +148,8 @@ export async function generateChatAutoReply(input: {
           : phone;
       }
     }
-    if (!openAIProvider) return { ok: false, reason: 'unavailable' };
+    if (prepared.receiptOnly || !openAIProvider)
+      return { ok: false, reason: 'unavailable' };
     // A failed or stalled search throws: an outage must never reach the model
     // as "no matching products", so the caller hands over instead.
     const [search, currency] = await budget.lookup(
@@ -152,8 +173,22 @@ export async function generateChatAutoReply(input: {
       currency?.currency ?? '',
       shoppingEnabled
     ).trim();
+    const advice =
+      !channelAllowsInterpretation || formReply || support || santa
+        ? undefined
+        : await privateAdvice(
+            tenant.merchantId,
+            [...history, { role: 'user', content: shoppingQuestion }],
+            AbortSignal.timeout(Math.max(1, budget.generationTime()))
+          );
+    if (advice?.action === 'handoff')
+      return {
+        ok: true,
+        reply: { reply: '', needsHuman: true, confidence: 1 },
+      };
     const question = sanitizePromptInput(
-      shoppingQuestion,
+      withAdvice([{ role: 'user', content: shoppingQuestion }], advice)[0]
+        .content,
       CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH
     ).value;
     const namedProduct = shoppingEnabled
@@ -224,38 +259,15 @@ export async function generateChatAutoReply(input: {
       });
       if (wish) return santaWishOutcome(object, wish, tenant.merchantSlug);
     }
-    const researchTopic = object.researchTopic;
-    if (
-      shoppingEnabled &&
-      namedProduct &&
-      object.intent === 'details' &&
-      !object.needsHuman &&
-      researchTopic &&
-      collector.specHighlights.length === 0
-    ) {
-      const spec = await budget
-        .request((abortSignal) =>
-          researchEkaetteProductSpecs({
-            model: modelId,
-            topic: researchTopic,
-            product: namedProduct,
-            abortSignal,
-          })
-        )
-        .catch(() => null);
-      if (spec) {
-        return {
-          ok: true,
-          reply: {
-            reply: `${spec.summary}\nSource: ${spec.source}`,
-            confidence: 0.9,
-            needsHuman: false,
-            intent: 'details',
-          },
-          specHighlights: [spec],
-        };
-      }
-    }
+    const researched = await researchChatAutoReply({
+      budget,
+      modelId,
+      namedProduct,
+      object,
+      shoppingEnabled,
+      hasSpecs: collector.specHighlights.length > 0,
+    });
+    if (researched) return researched;
     const outcome = await buildShoppingAutoReplyOutcome({
       object,
       search,

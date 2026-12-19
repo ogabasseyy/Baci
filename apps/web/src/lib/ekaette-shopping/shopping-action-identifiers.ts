@@ -31,6 +31,7 @@ export function identifiers(text: string, targets: ShoppingAction['targets']) {
   for (const { start, end } of models.toReversed())
     rest = `${rest.slice(0, start)} ${rest.slice(end)}`;
   const scalars = normalizePhoneStorageUnits(rest)
+    .replace(/(\d\s*[gt]b)[-‐‑–](?=\p{L})/giu, '$1 ')
     .replace(/(\d)-(?=[gt]b\b)/giu, '$1')
     .split(/[\s/]+/u)
     .map((word) => word.replace(/^[,!?;:(]+|[.,;!?:)]+$/gu, ''));

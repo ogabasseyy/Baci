@@ -68,6 +68,9 @@ function createProduct(
 
   const product = parsed.data;
   const candidate = {
+    ...(product.variant_id
+      ? { selection: { variant_id: product.variant_id } }
+      : {}),
     ...(product.condition !== undefined
       ? { condition: product.condition }
       : {}),
@@ -139,7 +142,17 @@ function createEvent(
 /** Collects bounded, deduplicated UI events from server-owned tool results. */
 export function createChatPresentationEventCollector() {
   const events: StorefrontAgentUiEvent[] = [];
-  const signatures = new Set<string>();
+  // A cart action addresses a specific SKU and quantity. Repeated
+  // discoveries refresh the same visible slots, including price and stock.
+  const identity = (event: StorefrontAgentUiEvent) =>
+    JSON.stringify([
+      event.intent,
+      event.products.map((p) =>
+        event.intent === 'add_to_cart'
+          ? [p.id, p.selection?.variant_id, p.quantity]
+          : p.id
+      ),
+    ]);
 
   return {
     capture(
@@ -158,10 +171,26 @@ export function createChatPresentationEventCollector() {
       );
       if (!event) return false;
 
-      const signature = `${event.type}:${event.intent}:${event.products
-        .map((product) => `${product.id}:${product.quantity ?? ''}`)
-        .join(',')}`;
-      if (signatures.has(signature)) return false;
+      const signature = identity(event);
+      const index = events.findIndex((entry) => identity(entry) === signature);
+      if (index >= 0) {
+        if (event.intent === 'add_to_cart') return false;
+        const overlaps = events
+          .slice(index + 1)
+          .some((later) =>
+            later.products.some((p) =>
+              event.products.some((current) => current.id === p.id)
+            )
+          );
+        if (
+          !overlaps &&
+          JSON.stringify(events[index]) === JSON.stringify(event)
+        )
+          return false;
+        // Recency must follow the tool call even when the same search
+        // was previously shown before a different quote or a cart action.
+        events.splice(index, 1);
+      }
 
       if (events.length >= storefrontAgentUiContract.maxEvents) {
         if (event.intent !== 'add_to_cart') return false;
@@ -172,7 +201,6 @@ export function createChatPresentationEventCollector() {
         events.splice(discoveryIndex, 1);
       }
 
-      signatures.add(signature);
       events.push(event);
       return true;
     },

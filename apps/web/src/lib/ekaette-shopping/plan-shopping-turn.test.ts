@@ -1,14 +1,5 @@
-import { expect, it, vi } from 'vitest';
-import { planShoppingTurn } from './plan-shopping-turn';
-
-const mock = vi.hoisted(() => ({ generate: vi.fn(), providers: vi.fn() }));
-vi.mock('@/ai/generate-object-with-chain', () => ({
-  generateObjectWithChain: mock.generate,
-}));
-vi.mock('@/app/api/chat/ogabassey-model-providers', () => ({
-  OGABASSEY_MODEL_PROVIDER_OPTIONS: {},
-  getOgabasseyPreferredProviders: mock.providers,
-}));
+import { expect, it } from 'vitest';
+import { mock, planShoppingTurn } from './plan-shopping-turn.test-support';
 
 it('asks the model to update a bounded shopping state and excludes an earlier personal turn', async () => {
   const state = {
@@ -215,81 +206,4 @@ it('gives the planner the active selection independently of comparison order', a
   expect(JSON.parse(mock.generate.mock.lastCall?.[0].prompt).previous).toEqual(
     prior
   );
-});
-
-it.each([
-  [1, 4800],
-  [2, 2500],
-])('reserves time for other providers only when needed with %i configured', async (count, limit) => {
-  mock.providers.mockReturnValue(
-    Array.from({ length: count }, (_, i) => ({ name: `provider-${i}` }))
-  );
-  mock.generate.mockResolvedValue({
-    object: { intent: 'clarify', targets: [], budget: null, priority: null },
-  });
-  await planShoppingTurn({
-    currency: 'NGN',
-    messages: [
-      {
-        role: 'user',
-        content: 'I have ₦400k. Compare iPhone 12 and iPhone 13.',
-      },
-    ],
-    timeoutMs: 4800,
-  });
-  expect(mock.generate.mock.lastCall?.[0]).toMatchObject({
-    overallTimeoutMs: 4800,
-    perProviderTimeoutMs: limit,
-  });
-});
-
-it('sends the latest question separately with one addressable recommendation and no private IDs', async () => {
-  mock.providers.mockReturnValue([{ name: 'openai:test' }]);
-  mock.generate.mockResolvedValue({ object: { intent: 'other' } });
-  const next = 'Have you got your pick in blue?';
-  await planShoppingTurn({
-    currency: 'NGN',
-    messages: [
-      { role: 'user', content: 'Pick a camera phone' },
-      { role: 'assistant', content: 'The first one.' },
-      { role: 'user', content: next },
-    ],
-    prior: {
-      version: 1,
-      targets: ['iphone 12', 'iphone 13'].map((model) => ({
-        model,
-        storage: [],
-        conditions: [],
-        colors: [],
-      })),
-      suggestion: { index: 1, gb: 256, condition: 'used' },
-      budget: null,
-      productIds: ['hidden', 'hidden'],
-    },
-    timeoutMs: 3600,
-  });
-  const request = JSON.parse(mock.generate.mock.lastCall?.[0].prompt);
-  expect(request.question).toBe(next);
-  expect(request.recommendation).toMatchObject({
-    model: 'iphone 13',
-    storage: [256],
-    conditions: ['used'],
-    reference: 1,
-  });
-  expect(JSON.stringify(request)).not.toContain('hidden');
-  expect(JSON.stringify(request.turns)).not.toContain(next);
-});
-
-it('does not spend the failover allowance on a lone provider', async () => {
-  mock.providers.mockReturnValue([{ name: 'openai:test' }]);
-  mock.generate.mockResolvedValue({ object: { intent: 'other' } });
-  await planShoppingTurn({
-    currency: 'NGN',
-    messages: [{ role: 'user', content: 'Show the first one' }],
-    timeoutMs: 6000,
-  });
-  expect(mock.generate.mock.lastCall?.[0]).toMatchObject({
-    overallTimeoutMs: 4800,
-    perProviderTimeoutMs: 4800,
-  });
 });

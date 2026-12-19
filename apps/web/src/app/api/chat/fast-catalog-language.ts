@@ -61,12 +61,13 @@ export function resolveCatalogCategory<T extends { slug: string }>(
         )
       : undefined;
   }
-  const aliases = PHONE_SIGNAL.test(text)
-    ? ['smartphones', 'mobile-phones', 'phones']
+  // A product family can disambiguate a brand shared across families.
+  const aliases = TABLET_SIGNAL.test(text)
+    ? ['tablets']
     : LAPTOP_SIGNAL.test(text)
       ? ['laptops', 'notebooks']
-      : TABLET_SIGNAL.test(text)
-        ? ['tablets']
+      : PHONE_SIGNAL.test(text)
+        ? ['smartphones', 'mobile-phones', 'phones']
         : [];
   return categories.find((category) =>
     aliases.includes(category.slug.toLowerCase())
@@ -219,17 +220,23 @@ export function stripRelativePricePhrases(text: string): string {
   );
 }
 
-export function resolveWifiOnly(text: string): {
-  wifiOnly: boolean;
-  otherNegation: boolean;
-} {
+// An omitted preference must remain distinct from a negative directive
+// until the selected inventory record, if any, has been reloaded.
+export function catalogConnectivity(text: string) {
   const directive =
     /(?:\b(?:not|no|without|avoid|exclude|except|never|don['’]?t)\s+(?:an?\s+)?)?\bwi[\s-]*fi[\s-]*only\b/gi;
   const last = [...text.matchAll(directive)].at(-1)?.[0] ?? '';
+  const operand = text.replace(directive, ' ');
   return {
-    wifiOnly: Boolean(last) && !optionNegation.test(last),
-    otherNegation: optionNegation.test(text.replace(directive, ' ')),
+    wifiOnly: last ? !optionNegation.test(last) : undefined,
+    operand,
+    otherNegation: optionNegation.test(operand),
   };
+}
+
+export function resolveWifiOnly(text: string) {
+  const { wifiOnly, otherNegation } = catalogConnectivity(text);
+  return { wifiOnly: wifiOnly ?? false, otherNegation };
 }
 
 /** Strip only recognized recommendation phrases; keep model and option terms. */

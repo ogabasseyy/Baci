@@ -22,15 +22,13 @@ const responseEvent = {
   title: 'Products I found',
   type: 'present_products' as const,
 };
-
-describe('requestOgabasseyChatReply', () => {
-  beforeEach(() => {
+beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
     global.fetch = vi.fn();
   });
 
-  it.each(['other-store', undefined])('rejects product cards for an unverified storefront: %s', async (slug) => {
+it.each(['other-store', undefined])('rejects product cards for an unverified storefront: %s', async (slug) => {
     vi.mocked(global.fetch).mockResolvedValueOnce(new Response(
       JSON.stringify({version: 1, events: [responseEvent], text: 'A phone from another store.'}),
       { headers: {
@@ -63,6 +61,16 @@ describe('requestOgabasseyChatReply', () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  it('preserves option identity for stores outside the direct chat pilot', async () => {
+    vi.mocked(global.fetch).mockResolvedValueOnce(new Response('Available', {
+      headers: { 'x-baci-santa-merchant-slug': 'shoe-store' },
+    }));
+    await requestOgabasseyChatReply(false, [], 'Show me shoes', 'shoe-store');
+    expect(vi.mocked(global.fetch).mock.calls[0]?.[1]?.headers).toMatchObject({
+      [storefrontAgentUiContract.productSelectionHeader]: '1',
+    });
   });
 
   it('opts the standard widget into the agent UI response contract', async () => {
@@ -217,77 +225,3 @@ describe('requestOgabasseyChatReply', () => {
       requestOgabasseyChatReply(false, [], 'Show me phones')
     ).rejects.toThrow('invalid agent UI response');
   });
-
-  it('keeps Santa on its existing text transport', async () => {
-    vi.mocked(global.fetch).mockResolvedValueOnce(
-      new Response('Ho ho ho!', {
-        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-      })
-    );
-
-    await expect(
-      requestOgabasseyChatReply(true, [], 'I want a gift', 'ogabassey')
-    ).resolves.toEqual({ events: [], text: 'Ho ho ho!' });
-
-    const request = vi.mocked(global.fetch).mock.calls[0]?.[1];
-    expect(request?.headers).not.toMatchObject({
-      Accept: storefrontAgentUiContract.mediaType,
-    });
-    expect(request?.headers).toMatchObject({
-      'x-baci-storefront-slug': 'ogabassey',
-    });
-    expect(JSON.parse(String(request?.body))).not.toHaveProperty('sessionId');
-  });
-
-  it('returns the attested tenant slug when the response carries one', async () => {
-    vi.mocked(global.fetch).mockResolvedValueOnce(
-      new Response('Ho ho ho!', {
-        headers: {
-          'Content-Type': 'text/plain; charset=utf-8',
-          'x-baci-santa-merchant-slug': 'winter-store',
-        },
-      })
-    );
-
-    await expect(
-      requestOgabasseyChatReply(true, [], 'I want a gift', 'winter-store')
-    ).resolves.toEqual({
-      events: [],
-      text: 'Ho ho ho!',
-      merchantSlug: 'winter-store',
-    });
-  });
-
-  it('omits the tenant slug when the response carries none', async () => {
-    vi.mocked(global.fetch).mockResolvedValueOnce(
-      new Response('Ho ho ho!', {
-        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-      })
-    );
-
-    await expect(
-      requestOgabasseyChatReply(true, [], 'I want a gift', 'ogabassey')
-    ).resolves.toEqual({ events: [], text: 'Ho ho ho!' });
-  });
-  it.each([true, false])('passes the opaque shopping checkpoint back only for the attested store (Santa %s)', async (santa) => {
-    const checkpoint = 'ek1.02020202-2222-4444-8888-123456789012';
-    vi.mocked(global.fetch).mockImplementation(async () =>
-      new Response('Here are your choices.', {
-        headers: {
-          'x-baci-santa-merchant-slug': 'ogabassey',
-          'x-baci-shopping-state': checkpoint,
-        },
-      })
-    );
-    const first = await requestOgabasseyChatReply(
-      santa, [], 'Show me an iPhone 15', 'ogabassey'
-    );
-    expect(first.shoppingState).toBe(checkpoint);
-    await requestOgabasseyChatReply(
-      santa, [{ ...first, role: 'model' }], 'How much?', 'ogabassey'
-    );
-    expect(vi.mocked(global.fetch).mock.lastCall?.[1]?.headers).toMatchObject({
-      'x-baci-shopping-state': checkpoint,
-    });
-  });
-});

@@ -6,6 +6,7 @@ import type { ComponentProps } from 'react';
 type IoniconsName = ComponentProps<typeof Ionicons>['name'];
 
 export interface ChatMessage {
+  endsService?: boolean;
   supportOnly?: boolean;
   id: string;
   role: 'user' | 'model';
@@ -30,6 +31,7 @@ export interface ChatSuggestion {
    * sending the label as a chat message.
    */
   route?: Href;
+  destination?: 'staff';
 }
 
 export const SUGGESTIONS: ChatSuggestion[] = [
@@ -37,7 +39,7 @@ export const SUGGESTIONS: ChatSuggestion[] = [
   { label: 'Best gaming phones', icon: 'flash-outline' },
   { label: "I've sent my payment", icon: 'card-outline' },
   { label: 'Repair quote', icon: 'construct-outline', route: '/repairs' },
-  { label: 'Contact support', icon: 'headset-outline' },
+  { label: 'Contact support', icon: 'headset-outline', destination: 'staff' },
 ];
 
 /**

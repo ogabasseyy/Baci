@@ -1,3 +1,4 @@
+import { catalogConnectivity } from './fast-catalog-language';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { parsePhoneOptions } from './ogabassey-phone-options';
 import { omitPhoneOptions } from './omit-phone-options';
@@ -38,4 +39,10 @@ export function catalogPhoneTitle(name: string) {
       return;
   }
   return { model: models[0].model, suffix };
+}
+
+// Call after connectivity verification. A title qualifier is not a model
+// suffix, and cannot be removed from the actual listing presented to users.
+export function verifiedOfferModel(name: string) {
+  return catalogPhoneTitle(catalogConnectivity(name).operand.trim())?.model;
 }

@@ -38,6 +38,7 @@ function boundedShoppingState(state: string | null) {
 
 type RequestChatReplyArgs = {
   support?: HumanChat;
+  destination?: 'staff';
   allowSantaLetter?: boolean;
   createMessageId: (prefix: 'ai' | 'error') => string;
   history: ChatMessage[];
@@ -51,6 +52,7 @@ type RequestChatReplyArgs = {
 
 export async function requestChatReply({
   support,
+  destination,
   allowSantaLetter,
   createMessageId,
   history,
@@ -62,7 +64,8 @@ export async function requestChatReply({
   setMessages,
 }: RequestChatReplyArgs): Promise<void> {
   try {
-    const forStaff = support?.active();
+    if (destination && !support) throw new Error('Support unavailable');
+    const forStaff = destination === 'staff' || support?.active();
     const expectedMerchantSlug = CONFIG.MERCHANT_SLUG.trim();
     const letterEnabled =
       allowSantaLetter && !santaMode && expectedMerchantSlug === 'ogabassey';
@@ -108,7 +111,11 @@ export async function requestChatReply({
           });
 
         const response = support
-          ? await support.request(ai, supportHistory(history, messageText))
+          ? await support.request(
+              ai,
+              supportHistory(history, messageText),
+              destination
+            )
           : await ai();
         if (!response.ok) {
           if (santaMode && response.status === 409) {
@@ -173,6 +180,8 @@ export async function requestChatReply({
             response.headers.get('x-baci-chat-fallback') ===
               'catalog_unavailable',
           merchantSlug,
+          endsService:
+            response.headers.get('x-baci-chat-boundary') === 'service-complete',
           santaHelp: letterEnabled && santaHelp,
           offers: [],
           shoppingState: boundedShoppingState(
@@ -224,6 +233,9 @@ export async function requestChatReply({
         !chatReply.catalogUnavailable &&
         displayText.trim()
           ? { santaHelp: true }
+          : {}),
+        ...('endsService' in chatReply && chatReply.endsService
+          ? { endsService: true }
           : {}),
         ...(chatReply.shoppingState
           ? { shoppingState: chatReply.shoppingState }

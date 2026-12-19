@@ -1,21 +1,10 @@
-import { expect, it, vi } from 'vitest';
-import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
-import { tryChatwootPhoneShopping } from './try-chatwoot-phone-shopping';
-
-const mock = vi.hoisted(() => ({ run: vi.fn() }));
-vi.mock('./orchestrate-shopping-turn', () => ({
-  orchestrateShoppingTurn: mock.run,
-}));
-const tenant = {
-  merchantId: 'merchant-1',
-  merchantSlug: 'ogabassey',
-  currencyCode: 'NGN',
-} as AgenticChatTenant;
-const state = {
-  version: 1 as const,
-  targets: [{ model: 'iphone 15', storage: [256], colors: [], conditions: [] }],
-  budget: null,
-};
+import { expect, it } from 'vitest';
+import {
+  mock,
+  state,
+  tenant,
+  tryChatwootPhoneShopping,
+} from './try-chatwoot-phone-shopping.test-support';
 
 it('returns the common answer, checked card, and shopping state through Chatwoot', async () => {
   mock.run.mockResolvedValue({
@@ -236,78 +225,4 @@ it('keeps an active phone choice when the catalog is explicitly unavailable', as
     shoppingState: requested,
     reply: { reply: expect.stringContaining('couldn’t check') },
   });
-});
-
-it('hands off when the catalog was unavailable to the shopping turn', async () => {
-  mock.run.mockResolvedValueOnce({
-    reply: {
-      text: 'The catalog is unavailable.',
-      events: [],
-      catalogChecked: false,
-    },
-  });
-  await expect(
-    tryChatwootPhoneShopping({
-      tenant,
-      history: [],
-      question: 'Is the iPhone 15 in stock?',
-      deadlineMs: Date.now() + 15000,
-    })
-  ).resolves.toEqual({ ok: false, reason: 'unavailable' });
-});
-
-it('skips the engine when the deadline expired or the shop is outside the rollout', async () => {
-  mock.run.mockClear();
-  const input = {
-    tenant,
-    history: [],
-    question: 'How much is the iPhone 15?',
-    deadlineMs: Date.now() + 15000,
-  };
-  await expect(
-    tryChatwootPhoneShopping({ ...input, deadlineMs: 0 })
-  ).resolves.toBeNull();
-  await expect(
-    tryChatwootPhoneShopping({
-      ...input,
-      tenant: { ...tenant, merchantSlug: 'another-shop' },
-    })
-  ).resolves.toBeNull();
-  expect(mock.run).not.toHaveBeenCalled();
-});
-
-it.each([
-  'Can I get that with 128GB and a charger?',
-  'Do you have that in 128GB under $100?',
-])('preserves general handling when shopping defers %s', async (question) => {
-  mock.run.mockResolvedValueOnce(null);
-  await expect(
-    tryChatwootPhoneShopping({
-      tenant,
-      history: [
-        {
-          role: 'assistant',
-          content: 'Here is the iPhone 15.',
-          shoppingState: state,
-        },
-      ],
-      question,
-      deadlineMs: Date.now() + 15_000,
-    })
-  ).resolves.toBeNull();
-});
-
-it('hands a planner failure with retained choices to staff', async () => {
-  mock.run.mockResolvedValueOnce({
-    state,
-    reply: { text: 'Offline', events: [], unavailable: true },
-  });
-  await expect(
-    tryChatwootPhoneShopping({
-      tenant,
-      history: [],
-      question: 'Is it available?',
-      deadlineMs: Date.now() + 15000,
-    })
-  ).resolves.toEqual({ ok: false, reason: 'unavailable' });
 });

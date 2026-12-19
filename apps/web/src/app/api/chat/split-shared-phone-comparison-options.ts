@@ -1,7 +1,7 @@
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 
 const SHARED_CLAUSE =
-  /\b(?:both|each)\s+[^,;.!?]+?(?=\s+(?:and|but|while)\s+(?:the\s+)?(?:first|second|former|latter)\b|[,;.!?]|$)/gi;
+  /\b(?:both|each)\s+(?:[^,;.!?]|[,.](?=\d))+?(?=\s+(?:and|but|while)\s+(?:the\s+)?(?:first|second|former|latter)\b|[;!?]|[,.](?!\d)|$)/gi;
 
 export function splitSharedPhoneComparisonOptions(text: string) {
   const shared: string[] = [];

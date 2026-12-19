@@ -5,10 +5,7 @@ import {
 } from '@baci/shared/lib';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CHAT_PRODUCT_PROJECTION } from '@/ai/chat-product-projection';
-import {
-  type ChatProductResult,
-  createChatProductResult,
-} from '@/ai/chat-product-result';
+import type { ChatProductResult } from '@/ai/chat-product-result';
 import {
   type AgenticChatTenant,
   resolveAgenticChatTenant,
@@ -16,12 +13,14 @@ import {
 import { sanitizeSearchQuery } from '@/lib/sanitize-core';
 import { searchStorefrontProducts } from '@/lib/storefront-search';
 import { createPublicClient } from '@/lib/supabase/public';
+import { readChatCatalogInventory } from './chat-catalog-inventory';
 import type {
   GetProductDetailsParams,
   GetRecommendationsParams,
   SearchProductsParams,
 } from './chat-tools';
 
+const TOOL_PROJECTION = `${CHAT_PRODUCT_PROJECTION},product_key_specs(sim_type)`;
 type ChatToolSupabaseClient = Pick<SupabaseClient, 'from' | 'rpc'>;
 
 async function resolveChatCatalogTenant(): Promise<AgenticChatTenant | null> {
@@ -73,6 +72,15 @@ export async function handleSearchProducts(
   const supabase = createChatCatalogSupabaseClient(signal);
   const merchantId = tenant.merchantId;
   const searchText = buildChatSearchText(params);
+  // The option-aware search RPC requires a searchable operand. A
+  // parent-only price scan cannot establish an affordable variant.
+  if (
+    priceSource === 'ranked-option-price' &&
+    !/[\p{L}\p{N}]/u.test(searchText)
+  )
+    throw new Error(
+      'Specify a product or category to search available options'
+    );
   let ranked: Pick<
     Awaited<ReturnType<typeof searchStorefrontProducts>>,
     'productIds' | 'count'
@@ -117,7 +125,7 @@ export async function handleSearchProducts(
 
   let query = supabase
     .from('products')
-    .select(CHAT_PRODUCT_PROJECTION)
+    .select(TOOL_PROJECTION)
     .eq('merchant_id', merchantId)
     .eq('status', 'active')
     .order('price', { ascending: false })
@@ -132,7 +140,7 @@ export async function handleSearchProducts(
 
   // Phone shopping rechecks the matching option on the product page. The
   // parent price can be higher or lower than the ranked variant/offer price.
-  if (!ranked || priceSource === 'parent-price') {
+  if (priceSource === 'parent-price') {
     if (params.maxPrice !== undefined) {
       query = query.lte('price', params.maxPrice);
     }
@@ -148,7 +156,11 @@ export async function handleSearchProducts(
     throw new Error('Catalog search temporarily unavailable');
   }
 
-  const mappedProducts = (data || []).map(createChatProductResult);
+  const mappedProducts = await readChatCatalogInventory(
+    supabase,
+    merchantId,
+    data ?? []
+  );
   const products = ranked
     ? orderProductsByRankedIds(mappedProducts, ranked.productIds)
     : mappedProducts;
@@ -163,7 +175,8 @@ export async function handleSearchProducts(
 export async function handleGetProductDetails(
   params: GetProductDetailsParams,
   resolvedTenant?: Pick<AgenticChatTenant, 'merchantId'>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onFailure: 'throw' | 'null' = 'null'
 ): Promise<ChatProductResult | null> {
   const tenant = resolvedTenant ?? (await resolveChatCatalogTenant());
   if (!tenant) return null;
@@ -174,22 +187,21 @@ export async function handleGetProductDetails(
   try {
     const { data, error } = await supabase
       .from('products')
-      .select(CHAT_PRODUCT_PROJECTION)
+      .select(TOOL_PROJECTION)
       .eq('id', params.productId)
       .eq('merchant_id', merchantId)
       .eq('status', 'active')
-      .single();
+      .maybeSingle();
 
-    if (error || !data) {
-      if (error) {
-        console.error('[Chat Tools] Product detail error:', error);
-      }
-      return null;
-    }
-
-    return createChatProductResult(data);
-  } catch (err) {
-    console.error('[Chat Tools] Product detail error:', err);
+    if (error) throw error;
+    if (!data) return null;
+    const [item] = await readChatCatalogInventory(supabase, merchantId, [data]);
+    return item ?? null;
+  } catch {
+    // Legacy tool callers accept null. Interactive recovery must distinguish
+    // a withdrawn listing from an outage so that support remains available.
+    if (onFailure === 'throw')
+      throw new Error('Catalog detail temporarily unavailable');
     return null;
   }
 }
@@ -201,7 +213,8 @@ export async function handleGetProductDetails(
 export async function handleGetRecommendations(
   params: GetRecommendationsParams,
   resolvedTenant?: Pick<AgenticChatTenant, 'merchantId'>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onFailure: 'throw' | 'empty' = 'empty'
 ): Promise<ChatProductResult[]> {
   const tenant = resolvedTenant ?? (await resolveChatCatalogTenant());
   if (!tenant) return [];
@@ -219,15 +232,12 @@ export async function handleGetRecommendations(
       .eq('status', 'active')
       .maybeSingle();
 
-    if (sourceError || !sourceProduct) {
-      if (sourceError)
-        console.error('[Chat Tools] Source product error:', sourceError);
-      return [];
-    }
+    if (sourceError) throw sourceError;
+    if (!sourceProduct) return [];
 
     let query = supabase
       .from('products')
-      .select(CHAT_PRODUCT_PROJECTION)
+      .select(TOOL_PROJECTION)
       .eq('merchant_id', merchantId)
       .eq('status', 'active')
       .neq('id', params.productId)
@@ -258,14 +268,14 @@ export async function handleGetRecommendations(
 
     const { data, error: recError } = await query;
 
-    if (recError) {
-      console.error('[Chat Tools] Recommendations error:', recError);
-      return [];
-    }
+    if (recError) throw recError;
 
-    return (data || []).map(createChatProductResult);
-  } catch (err) {
-    console.error('[Chat Tools] Recommendations error:', err);
+    return await readChatCatalogInventory(supabase, merchantId, data ?? []);
+  } catch {
+    // Missing products are valid empty results. An incomplete read must
+    // never be presented to the recovery planner as verified inventory.
+    if (onFailure === 'throw')
+      throw new Error('Catalog recommendations temporarily unavailable');
     return [];
   }
 }

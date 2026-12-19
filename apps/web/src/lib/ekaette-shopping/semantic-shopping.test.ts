@@ -4,6 +4,7 @@ import { shoppingTurnFixture } from './orchestrate-shopping-turn.test-support';
 
 const { mock, orchestrateShoppingTurn, options, user, plan, prior, target } =
   shoppingTurnFixture;
+
 it('reaches the merchant catalog without passing an AI decision to the legacy language parser', async () => {
   const legacy = await import('./ground-phone-shopping-plan');
   const spy = vi.spyOn(legacy, 'groundPhoneShoppingPlan');

@@ -20,3 +20,11 @@ it.each([
     question.replace(shared, ' '.repeat(shared.length))
   );
 });
+
+it('does not end a shared operand at a numeric separator', () => {
+  const text = 'iPhone 13 vs iPhone 14 both under ₦500,000.50, in blue';
+  const result = splitSharedPhoneComparisonOptions(text);
+  expect(result.shared).toBe('both under ₦500,000.50');
+  expect(result.scoped.endsWith(', in blue')).toBe(true);
+  expect(result.scoped).toHaveLength(text.length);
+});

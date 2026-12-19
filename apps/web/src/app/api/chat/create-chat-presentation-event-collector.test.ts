@@ -161,3 +161,86 @@ describe('createChatPresentationEventCollector', () => {
     ]);
   });
 });
+
+it('keeps the newest quoted option and current stock for repeated discovery', () => {
+  const collector = createChatPresentationEventCollector();
+  const first = {
+    ...product(1),
+    has_variants: true,
+    variant_id: crypto.randomUUID(),
+  };
+  const second = {
+    ...first,
+    variant_id: crypto.randomUUID(),
+    price: 47000,
+    stock: 1,
+  };
+  const offer = (sku: typeof first) =>
+    collector.capture('searchProducts', { products: [sku] });
+  expect(offer(first)).toBe(true);
+  expect(offer(second)).toBe(true);
+  expect(offer(second)).toBe(false);
+  expect(offer({ ...second, price: 48000, stock: 2 })).toBe(true);
+  expect(collector.getEvents()).toMatchObject([
+    {
+      products: [
+        {
+          selection: { variant_id: second.variant_id },
+          price: 48000,
+          stock: 2,
+        },
+      ],
+    },
+  ]);
+});
+it('keeps distinct cart requests for two variants of one listing', () => {
+  const collector = createChatPresentationEventCollector();
+  for (const id of [crypto.randomUUID(), crypto.randomUUID()]) {
+    expect(
+      collector.capture(
+        'addToCart',
+        { ...product(1), has_variants: true, variant_id: id },
+        { quantity: 1 }
+      )
+    ).toBe(true);
+  }
+  expect(collector.getEvents()).toHaveLength(2);
+});
+it.each([
+  true,
+  false,
+])('reconciles repeated offers across intents without changing a cart request, original SKU %s', (repeatOriginal) => {
+  const collector = createChatPresentationEventCollector();
+  const listing = (price: number) => ({
+    ...product(1),
+    price,
+    has_variants: true,
+    variant_id: crypto.randomUUID(),
+  });
+  const a = listing(100);
+  const b = listing(200);
+  const c = repeatOriginal ? a : listing(300);
+  collector.capture('searchProducts', { products: [a, product(2)] });
+  collector.capture('addToCart', a, { quantity: 2 });
+  collector.capture('getProductDetails', b);
+  expect(
+    collector.capture('searchProducts', { products: [c, product(2)] })
+  ).toBe(true);
+  const events = collector.getEvents();
+  expect(events).toHaveLength(3);
+  const repeated = events
+    .filter((e) => e.intent !== 'add_to_cart')
+    .flatMap((e) => e.products)
+    .filter((p) => p.id === a.id);
+  expect(repeated.at(-1)).toMatchObject({
+    price: c.price,
+    selection: { variant_id: c.variant_id },
+  });
+  expect(
+    events.find((e) => e.intent === 'add_to_cart')?.products[0]
+  ).toMatchObject({
+    price: a.price,
+    quantity: 2,
+    selection: { variant_id: a.variant_id },
+  });
+});

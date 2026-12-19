@@ -234,7 +234,7 @@ describe('ogabassey-catalog-agent-budget', () => {
     ).toEqual({
       query: 'MacBook',
       minPrice: 2_500_000,
-      maxPrice: 2_000_000,
+      maxPrice: 2_000_000 * (1 - Number.EPSILON),
     });
 
     expect(
@@ -255,4 +255,21 @@ describe('ogabassey-catalog-agent-budget', () => {
       JSON.parse(filterSerializedDetailsResultByBudget('bad-json', budget))
     ).toEqual({ available: false });
   });
+});
+it('uses the same minimum purchase cost for serialized search and detail cards', () => {
+  const limit = { amount: 76000, exclusive: true };
+  const row = { price: 38000, minimum_order_quantity: 2 };
+  expect(
+    JSON.parse(
+      filterSerializedSearchResultByBudget(
+        JSON.stringify({ products: [row] }),
+        limit
+      )
+    )
+  ).toEqual({ products: [], total: 0 });
+  expect(
+    JSON.parse(
+      filterSerializedDetailsResultByBudget(JSON.stringify(row), limit)
+    )
+  ).toEqual({ available: false });
 });

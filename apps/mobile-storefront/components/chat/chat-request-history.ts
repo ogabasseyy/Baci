@@ -1,19 +1,34 @@
 import {
   appendStorefrontChatCardContext,
-  isStorefrontShoppingAcknowledgement,
   retainStorefrontShoppingRationale,
   storefrontChatCardContext,
+  storefrontConversation,
 } from '@baci/shared/storefront';
 import { getChatDisplayProducts } from './get-chat-display-products';
 import type { ChatMessage } from './types';
+
+// Both assistant recall and human handover need the same offer identity.
+// The server resolves all price, availability and option facts again.
+function cardReferences(events: NonNullable<ChatMessage['events']>) {
+  return getChatDisplayProducts(events).map(({ id, name, selection }) => ({
+    id,
+    name,
+    ...(selection?.variant_id ? { variantId: selection.variant_id } : {}),
+  }));
+}
 export function chatRequestHistory(
   history: ChatMessage[],
   messageText: string
 ) {
   const { maxMessageLength } = storefrontChatCardContext;
+  const { previous, transcript } = storefrontConversation(
+    history,
+    (message) => message.id.startsWith('error-'),
+    (message) => !!message.events?.length
+  );
   const requestBody = {
     messages: [
-      ...history
+      ...transcript
         .filter(
           (m) => m.text && m.id !== 'welcome' && !m.id.startsWith('error-')
         )
@@ -27,11 +42,9 @@ export function chatRequestHistory(
                     ? retainStorefrontShoppingRationale(m.text) ||
                         'Catalog options were shown.'
                     : m.text,
-                  [
-                    getChatDisplayProducts(m.events ?? []).map(
-                      ({ id, name }) => ({ id, name })
-                    ),
-                  ].filter((group) => group.length)
+                  [cardReferences(m.events ?? [])].filter(
+                    (group) => group.length
+                  )
                 )
               : m.text.slice(0, maxMessageLength),
         })),
@@ -39,34 +52,27 @@ export function chatRequestHistory(
     ],
   };
 
-  const previous = history.findLast((message, index) => {
-    if (message.role !== 'model') return false;
-    // A catalog outage can still acknowledge an updated selection.
-    if (message.shoppingState) return true;
-    if (message.id.startsWith('error-')) return false;
-    const preceding = history[index - 1];
-    return Boolean(
-      message.events?.length ||
-        preceding?.role !== 'user' ||
-        !isStorefrontShoppingAcknowledgement(preceding.text)
-    );
-  })?.shoppingState;
-
-  return { requestBody, previous };
+  return { requestBody, previous: previous?.shoppingState };
 }
 export function supportHistory(history: ChatMessage[], messageText: string) {
+  const { transcript } = storefrontConversation(
+    history,
+    () => false,
+    () => false
+  );
   return [
-    ...history
-      .filter((m) => m.text && m.id !== 'welcome' && !m.id.startsWith('error-'))
+    ...transcript
+      .filter(
+        (m) =>
+          !m.supportOnly &&
+          m.text &&
+          m.id !== 'welcome' &&
+          !m.id.startsWith('error-')
+      )
       .map((m) => ({
         role: m.role === 'model' ? 'assistant' : 'user',
         content: m.events?.length
-          ? appendStorefrontChatCardContext(m.text, [
-              getChatDisplayProducts(m.events).map(({ id, name }) => ({
-                id,
-                name,
-              })),
-            ])
+          ? appendStorefrontChatCardContext(m.text, [cardReferences(m.events)])
           : m.text.slice(0, 10000),
       })),
     { role: 'user', content: messageText.slice(0, 10000) },

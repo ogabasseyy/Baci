@@ -1,4 +1,5 @@
 import { PRODUCT_CARD_READ_BUDGET_MS } from '@/config/product-card-read-budget';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import 'server-only';
 
 import { generateChatAutoReply } from '@/ai/chat-auto-reply';
@@ -48,8 +49,7 @@ export type ChatAutoReplyOutcome =
 const HISTORY_DEADLINE_MS = 6_000;
 const GENERATION_WINDOW_MS = 25_000;
 // The freshness check reads conversation ownership, then the current messages.
-const POST_GENERATION_WINDOW_MS =
-  PRODUCT_CARD_READ_BUDGET_MS + 2 * MERCHANT_INBOX_REQUEST_TIMEOUT_MS + 500;
+const FRESHNESS_WINDOW_MS = 2 * MERCHANT_INBOX_REQUEST_TIMEOUT_MS + 500;
 function needsHandover(draft: ChatAutoReply): string | null {
   if (draft.needsHuman) return 'the question needs a person';
   if (draft.confidence < CHAT_AUTO_REPLY_MIN_CONFIDENCE) {
@@ -60,14 +60,16 @@ function needsHandover(draft: ChatAutoReply): string | null {
 function handOver(
   binding: ChatAutoReplyBinding,
   event: ChatWebhookMessageCreated,
-  reason: string
+  reason: string,
+  shoppingState?: ShoppingState
 ): Promise<ChatAutoReplyOutcome> {
   return transferToStaff(
     binding,
     event.conversation.id,
     reason,
     `chat-handover-${event.account.id}-${event.id}`,
-    event.sender?.name
+    event.sender?.name,
+    shoppingState
   );
 }
 
@@ -98,7 +100,10 @@ export async function runChatAutoReply(
         HISTORY_DEADLINE_MS,
         null
       );
-      const history = loaded ?? [];
+      // No history is different from a confirmed first turn. A failed read
+      // cannot authorize processing what may be a private form response.
+      if (loaded === null) return null;
+      const history = loaded;
       const last = history.at(-1);
       const collecting =
         last?.role === 'assistant' &&
@@ -160,31 +165,35 @@ export async function runChatAutoReply(
               generated.storeSlug
             )
           : [];
-      const latest = await isLatestChatMessage(
-        binding,
-        conversationId,
-        event.id
-      );
-      return { generated, latest, cards, shared };
+      return { generated, cards, shared };
     })().catch(() => null),
-    GENERATION_WINDOW_MS + POST_GENERATION_WINDOW_MS,
+    GENERATION_WINDOW_MS + PRODUCT_CARD_READ_BUDGET_MS,
     null
   );
-  if (!work) return handOver(binding, event, 'the assistant took too long');
-  const { generated: result, latest, cards } = work;
+  // Run the ownership check once, after work has finished or timed out.
+  // Failed history reads never reach the assistant. A newer message
+  // supersedes the old event even when no draft was produced.
+  const latest = await withChatDeadline(
+    isLatestChatMessage(binding, conversationId, event.id).catch(() => null),
+    FRESHNESS_WINDOW_MS,
+    null
+  );
   if (latest === false) return 'skipped';
   if (latest === null)
     return handOver(binding, event, 'the chat could not be read');
+  if (!work) return handOver(binding, event, 'the assistant took too long');
+  const { generated: result, cards } = work;
   if (!result.ok || (result.cards?.length && !result.storeSlug))
     return handOver(binding, event, 'the assistant was unavailable');
   const reason = needsHandover(result.reply);
-  if (reason) return handOver(binding, event, reason);
+  if (reason) return handOver(binding, event, reason, result.shoppingState);
   const partialCards = cards.length < (result.cards?.length ?? 0);
   if (
     (partialCards &&
       (!cards.length ||
         result.shoppingState?.targets.length ||
-        result.shoppingState?.displayed?.length)) ||
+        result.shoppingState?.displayed?.length ||
+        result.shoppingState?.catalogue?.slots.length)) ||
     (result.santaOffers?.length &&
       (partialCards || cards.some((card) => card.storefrontOnly)))
   )

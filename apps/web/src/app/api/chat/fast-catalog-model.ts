@@ -53,6 +53,9 @@ export function catalogMatchesModel(
 ): boolean {
   const words = (value: string) =>
     normalizeCatalogSearchNouns(normalizeCatalogModelPunctuation(value))
+      // Search sanitization joins the sides of an apostrophe. Normalize
+      // both the query and original merchant title before tokenization.
+      .replace(/(?<=[\p{L}\p{N}])['’](?=[\p{L}\p{N}])/gu, '')
       .toLowerCase()
       .replace(
         /(?<![\p{L}\p{N}])([\p{L}\p{N}]{0,11}\d[\p{L}\p{N}]{0,11})\+/gu,

@@ -1,4 +1,5 @@
 import z from 'zod';
+import { technicalTopic } from './ekaette-technical-topic';
 
 const budget = z.strictObject({
   currency: z.string().regex(/^[A-Z]{3}$/),
@@ -61,6 +62,19 @@ export const shoppingPlanSchema = z.strictObject({
   // A soft preference from the planner, never a customer-selected option.
   // Soft preference between the requested models, never a SKU or permission to act.
   modelPreference: z.union([z.literal(0), z.literal(1), z.null()]).optional(),
+  requirements: target
+    .pick({ storage: true, colors: true, conditions: true })
+    .partial()
+    .optional(),
+  clearRequirements: z
+    .array(z.enum(['storage', 'colors', 'conditions']))
+    .max(3)
+    .optional(),
+  continuesDecision: z.boolean().optional(),
+  missingDecisionInput: z
+    .enum(['candidates', 'budget', 'use', 'priority'])
+    .optional(),
+  technicalTopic: technicalTopic.optional(),
   technicalDiscussion: z.boolean().optional(),
   decisionNeed: z.string().trim().min(1).max(300).optional(),
   researchFocus: z

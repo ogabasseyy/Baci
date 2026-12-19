@@ -1,3 +1,4 @@
+import { prepareChatTurn } from './prepare-chat-turn';
 /**
  * Agentic Chat API Route
  *
@@ -22,7 +23,6 @@ import { headers } from 'next/headers';
 import { checkRateLimit } from '@/ai/provider';
 import { withChatTenantHeader } from '@/app/api/chat/chat-tenant';
 import { negotiateChatAgentUiResponse } from '@/app/api/chat/negotiate-chat-agent-ui-response';
-import { tryOgabasseyPreferredResponse } from '@/app/api/chat/ogabassey-preferred-response';
 import { executeAgenticChatToolForOllama } from '@/app/api/chat/ollama-chat-tool-runtime';
 import {
   bufferTextResponse,
@@ -30,16 +30,12 @@ import {
   CUSTOMER_CHAT_TIMEOUT_MS,
   createClientClosedRequestResponse,
   createRouteDeadline,
-  createStaticChatFallbackResponse,
   generateChatSessionId,
   getSafeChatBackendErrorMessage,
   isChatAbortError,
   withTimeout,
 } from '@/app/api/chat/route-helpers';
-import {
-  GEMINI_PROVIDER_TIMEOUT_MS,
-  runChatProviderChain,
-} from '@/app/api/chat/run-chat-provider-chain';
+import { GEMINI_PROVIDER_TIMEOUT_MS } from '@/app/api/chat/run-chat-provider-chain';
 import { runOllamaChat } from '@/app/api/chat/run-ollama-chat';
 import {
   getAiChatModel,
@@ -52,15 +48,20 @@ import {
 } from '@/env';
 import { resolveAgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { getCurrencyConfig } from '@/lib/currency';
+import { withPrivateInterpretation } from '@/lib/ekaette-shopping/private-interpretation';
 import { createLlmChatResponse } from '@/lib/llm-chat';
 import { sanitizeHtml } from '@/lib/sanitize';
 import { agenticChatRequestSchema } from '@/schemas/agentic-chat-request';
 import { storefrontAgentUiContract } from '@/schemas/storefront-agent-ui-contract';
 import { catalogOnlyResponse } from './catalog-only-response';
+import { finishChatTurn } from './finish-chat-turn';
 
 export const maxDuration = 120; // VPS-hosted Gemma can be slower on cold starts
 
-export async function POST(req: Request) {
+export function POST(req: Request) {
+  return withPrivateInterpretation(() => respondToTurn(req));
+}
+async function respondToTurn(req: Request) {
   try {
     const remainingRouteMs = createRouteDeadline(CUSTOMER_CHAT_TIMEOUT_MS);
     // Hold back one chain attempt for the Gemini fallback: without a
@@ -150,21 +151,24 @@ export async function POST(req: Request) {
       );
     }
 
-    const fastResponse = await tryOgabasseyPreferredResponse(
+    const prepared = await prepareChatTurn(
       req,
-      sanitizedMessages,
       tenant,
+      sanitizedMessages,
+      sessionId,
       chatProvider,
       remainingRouteMs
     );
-    if (fastResponse)
-      return withChatTenantHeader(fastResponse, tenant.merchantSlug);
-    const shouldTryLlm = chatProvider === 'auto' || chatProvider === 'llm';
+    if (prepared instanceof Response) return prepared;
+    const { providerMessages, privateOnly, ...turn } = prepared;
+    const shouldTryLlm =
+      !privateOnly && (chatProvider === 'auto' || chatProvider === 'llm');
     const shouldTryOllama =
-      chatProvider === 'auto' || chatProvider === 'ollama';
+      !privateOnly && (chatProvider === 'auto' || chatProvider === 'ollama');
     const llmServerUrl = shouldTryLlm ? getLlmServerUrl() : undefined;
     const triedLlmServer = Boolean(llmServerUrl);
 
+    let primaryFailed = false;
     if (llmServerUrl) {
       // Resolve static config OUTSIDE the try so a misconfigured deployment
       // (blank LLM_CHAT_MODEL, env-validation bypass, etc.) surfaces as a 500
@@ -180,7 +184,7 @@ export async function POST(req: Request) {
           baseUrl: llmServerUrl,
           bearer,
           model: chatModel,
-          messages: buildChatMessages(sanitizedMessages, chatModel, {
+          messages: buildChatMessages(providerMessages, chatModel, {
             checkoutEnabled: tenant.agenticCheckoutEnabled,
             cartCardsEnabled,
             currency: getCurrencyConfig(undefined, tenant.currencyCode),
@@ -203,6 +207,7 @@ export async function POST(req: Request) {
           );
         }
 
+        primaryFailed = true;
         console.warn(
           '[Agentic Chat] LLM server request failed; falling back to Gemini:',
           getSafeChatBackendErrorMessage(error)
@@ -213,7 +218,7 @@ export async function POST(req: Request) {
     if (!triedLlmServer && shouldTryOllama) {
       const ollamaBaseUrl = getOllamaBaseUrl();
       if (ollamaBaseUrl) {
-        const response = await runOllamaChat(req, sanitizedMessages, {
+        const response = await runOllamaChat(req, providerMessages, {
           agenticCheckoutEnabled: tenant.agenticCheckoutEnabled,
           cartCardsEnabled,
           baseUrl: ollamaBaseUrl,
@@ -233,52 +238,16 @@ export async function POST(req: Request) {
         if (response) {
           return withChatTenantHeader(response, tenant.merchantSlug);
         }
+        primaryFailed = true;
       }
     }
 
-    let result: Awaited<ReturnType<typeof runChatProviderChain>> | null = null;
-    try {
-      result = await runChatProviderChain({
-        messages: sanitizedMessages,
-        abortSignal: req.signal,
-        agenticCheckoutEnabled: tenant.agenticCheckoutEnabled,
-        cartCardsEnabled,
-        currency: getCurrencyConfig(undefined, tenant.currencyCode),
-        merchantName: tenant.businessName,
-        sessionId,
-        timeoutMs: remainingRouteMs(),
-      });
-    } catch (error) {
-      if (isChatAbortError(error, req.signal)) {
-        throw error;
-      }
-
-      console.error(
-        '[Agentic Chat] Cloud provider fallback failed; returning static response:',
-        getSafeChatBackendErrorMessage(error)
-      );
-    }
-
-    if (!result?.text.trim()) {
-      return withChatTenantHeader(
-        await negotiateChatAgentUiResponse(
-          req,
-          createStaticChatFallbackResponse(tenant.chatFallbackCopy)
-        ),
-        tenant.merchantSlug
-      );
-    }
-
-    return withChatTenantHeader(
-      await negotiateChatAgentUiResponse(
-        req,
-        new Response(result.text, {
-          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-        }),
-        result.events
-      ),
-      tenant.merchantSlug
-    );
+    return await finishChatTurn({
+      req,
+      tenant,
+      primaryFailed,
+      ...turn,
+    });
   } catch (error) {
     if (isChatAbortError(error, req.signal)) {
       return createClientClosedRequestResponse();

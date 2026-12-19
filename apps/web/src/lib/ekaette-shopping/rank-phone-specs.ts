@@ -7,8 +7,10 @@ import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-
 import { ekaettePhoneRankingSchema } from '@/schemas/ekaette-phone-ranking';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import { ekaetteTechnicalSchema } from '@/schemas/ekaette-technical';
+
 import { shoppingModels } from './shopping-model-chain';
 import { shoppingModelOptions } from './shopping-model-options';
+import { shoppingProvider } from './shopping-provider';
 
 export type DecisionEvidence = {
   productName: string;
@@ -55,6 +57,7 @@ export async function rankPhoneSpecs(
   const incomplete = evidence.some((item) => !item.summary?.trim());
   // Only the independently screened shopper question can reach public
   // recovery. The planner's free-form brief can contain earlier context.
+  const advice = shoppingProvider.advice();
   const makePrompt = (restricted: boolean) =>
     JSON.stringify({
       ...(technical && incomplete
@@ -77,12 +80,18 @@ export async function rankPhoneSpecs(
               goal: context.goal,
               previousPick: context.previousPick,
             }),
-            question: sanitizePromptInput(
-              incomplete
-                ? workload(restricted ? context.question : context.need)
-                : context.question,
-              700
-            ).value,
+            ...(advice ? { suggestedPriority: advice.priority } : {}),
+            question: restricted
+              ? {
+                  action: advice?.action,
+                  topic: advice?.topic,
+                  priority: advice?.priority,
+                  subject: advice?.subject,
+                }
+              : sanitizePromptInput(
+                  incomplete ? workload(context.need) : context.question,
+                  700
+                ).value,
           }
         : {}),
     });
@@ -101,6 +110,17 @@ export async function rankPhoneSpecs(
       providerOptions: shoppingModelOptions(),
       abortSignal: signal,
       overallTimeoutMs: timeoutMs,
+      // Stalled providers cannot spend the next provider's time. The last
+      // attempt can reclaim any time saved by fast failures.
+      ...(chain.length > 1
+        ? {
+            perProviderTimeoutMs: Math.max(
+              1,
+              Math.floor(timeoutMs / chain.length) - 50
+            ),
+            shareRemainingTimeWithLastProvider: true,
+          }
+        : {}),
       maxOutputTokens: context ? 200 : 50,
     });
     const preferred =

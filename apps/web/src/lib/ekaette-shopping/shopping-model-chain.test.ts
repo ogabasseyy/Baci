@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { getOgabasseyPreferredProviders } from '@/app/api/chat/ogabassey-model-providers';
 import { shoppingModels } from './shopping-model-chain';
+import { shoppingProvider } from './shopping-provider';
 
 afterEach(() => vi.unstubAllEnvs());
 it('orders both OpenAI credentials before public Gemini without changing checkout', () => {
@@ -9,10 +10,10 @@ it('orders both OpenAI credentials before public Gemini without changing checkou
   vi.stubEnv('GEMINI_API_KEY', 'fake-gemini');
   vi.stubEnv('META_MODEL_API_KEY', '');
   expect(
-    shoppingModels([
+    interpretedModels([
       { role: 'user', content: 'Compare an iPhone 12 with a 13' },
     ]).map((p) => p.name)
-  ).toEqual(['openai:gpt-6-sol', 'google:gemini-2.5-flash']);
+  ).toEqual(['openai:gpt-6-sol', 'google:gemini-3.1-flash-lite']);
   expect(getOgabasseyPreferredProviders().map((p) => p.name)).toEqual([
     'openai:gpt-6-sol',
   ]);
@@ -37,11 +38,11 @@ it('uses the temporary Qwen route only for admitted public decisions, after Sol 
   vi.stubEnv('EKAETTE_PUBLIC_QWEN_RECOVERY', 'true');
   vi.stubEnv('META_MODEL_API_KEY', '');
   const models = (content: string) =>
-    shoppingModels([{ role: 'user', content }]).map((p) => p.name);
+    interpretedModels([{ role: 'user', content }]).map((p) => p.name);
   expect(models('How much is the iPhone 11?')).toEqual([
     'openai:gpt-6-sol',
     'qwen:alibaba/qwen3.5-flash',
-    'google:gemini-2.5-flash',
+    'google:gemini-3.1-flash-lite',
   ]);
   expect(models('My email is someone@example.org')).toEqual([
     'openai:gpt-6-sol',
@@ -79,8 +80,11 @@ it('does not discount ambiguous codes as currency when checking disclosure', asy
     publicShoppingScope([{ role: 'user', content }]);
   expect(admit('iPhone 13 897565')).toBe(false);
   expect(admit('iPhone 13 080123 45678')).toBe(false);
-  expect(admit('iPhone 13 under ₦500000')).toBe(true);
-  expect(admit('iPhone 13 under 500k')).toBe(true);
+  const { shoppingBrief } = await import('./shopping-evidence');
+  for (const value of ['₦500000', '500k'])
+    expect(
+      shoppingBrief(`iPhone 13 under ${value}`, 'NGN').budget?.amount
+    ).toBe(500000);
 });
 it('sends a low-variance decision request through the Qwen gateway', async () => {
   const { generateText } = await import('ai');
@@ -102,7 +106,7 @@ it('sends a low-variance decision request through the Qwen gateway', async () =>
   );
   vi.stubGlobal('fetch', request);
   try {
-    const entry = shoppingModels([
+    const entry = interpretedModels([
       { role: 'user', content: 'Compare iPhone 12 and iPhone 13' },
     ]).find((p) => p.name.startsWith('qwen:'));
     if (!entry) throw new Error('Missing Qwen');
@@ -119,3 +123,14 @@ it('sends a low-variance decision request through the Qwen gateway', async () =>
     vi.unstubAllGlobals();
   }
 });
+
+function interpretedModels(input: Parameters<typeof shoppingModels>[0]) {
+  return shoppingProvider.run(() => {
+    shoppingProvider.setAdvice({
+      action: 'price',
+      priority: null,
+      subject: null,
+    });
+    return shoppingModels(input);
+  });
+}

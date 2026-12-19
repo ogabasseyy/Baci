@@ -84,3 +84,37 @@ describe('tryFastCatalogResponse', () => {
     );
   });
 });
+
+it('does not transfer a completed free-text catalogue search with zero matches', async () => {
+  mocks.fast.mockResolvedValue({
+    text: 'empty',
+    catalogChecked: true,
+    events: [],
+  });
+  const response = await tryFastCatalogResponse(
+    new Request('https://ogabassey.com/api/chat'),
+    messages,
+    tenant,
+    'auto'
+  );
+  expect(response?.headers.has('x-baci-chat-fallback')).toBe(false);
+  expect(await response?.text()).toContain('empty');
+});
+
+it('preserves a checked category search with zero products during a planner outage', async () => {
+  mocks.fast.mockResolvedValue({
+    text: 'No matching stock',
+    events: [],
+    catalogChecked: true,
+    searchScope: 'category',
+  });
+  const response = await tryFastCatalogResponse(
+    new Request('https://ogabassey.com/api/chat'),
+    messages,
+    tenant,
+    'auto'
+  );
+  expect(response?.headers.get('x-baci-chat-catalog')).toBe('checked');
+  expect(response?.headers.has('x-baci-chat-fallback')).toBe(false);
+  expect(await response?.text()).toContain('No matching stock');
+});

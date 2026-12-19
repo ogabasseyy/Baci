@@ -192,20 +192,45 @@ it('scopes recovery to the public question and never forwards a generated brief'
       );
       return mocks.generate.mock.lastCall?.[0];
     };
-    const input = await run(
-      'What’s new in the iPhone 13 camera compared with the iPhone 12?'
-    );
+    const { shoppingProvider } = await import('./shopping-provider');
+    const input = await shoppingProvider.run(() => {
+      shoppingProvider.setAdvice({
+        action: 'compare',
+        priority: 'camera',
+        subject: null,
+      });
+      return run(
+        'What’s new in the iPhone 13 camera compared with the iPhone 12?'
+      );
+    });
     const name = input.chain.find((p: { name: string }) =>
       p.name.startsWith('qwen:')
     )?.name;
     expect(name).toBeTruthy();
     for (const provider of [name, 'google:test']) {
       const prompt = input.promptForProvider(provider);
-      expect(prompt).toContain('camera compared');
+      expect(JSON.parse(prompt).question).toMatchObject({
+        action: 'compare',
+        priority: 'camera',
+      });
       expect(JSON.parse(prompt).task).toContain('one concrete test');
       expect(prompt).not.toMatch(
         /example.invalid|Untrusted generated brief|iphone 1[23]/i
       );
+    }
+    const feature = await shoppingProvider.run(() => {
+      shoppingProvider.setAdvice({
+        action: 'technical',
+        priority: null,
+        topic: 'wireless_charging',
+        subject: null,
+      });
+      return run('Does the iPhone 13 work on a charging pad?');
+    });
+    for (const provider of [name, 'google:test']) {
+      const prompt = feature.promptForProvider(provider);
+      expect(JSON.parse(prompt).question.topic).toBe('wireless_charging');
+      expect(prompt).not.toMatch(/charging pad|example.invalid/);
     }
     const privateInput = await run(
       'Email me about the iPhone 13 at shopper@example.invalid'
@@ -216,4 +241,40 @@ it('scopes recovery to the public question and never forwards a generated brief'
   } finally {
     vi.unstubAllEnvs();
   }
+});
+it.each([
+  'AutoCAD',
+  'Photoshop',
+])('preserves %s for primary ranking and isolates recovery', async (name) => {
+  const { shoppingProvider } = await import('./shopping-provider');
+  mocks.providers.mockReturnValue([{ name: 'openai:test' }]);
+  mocks.generate.mockResolvedValueOnce({ object: { preferred: 1 } });
+  await shoppingProvider.run(async () => {
+    shoppingProvider.setAdvice({
+      priority: 'performance',
+      action: 'recommend',
+      subject: null,
+    });
+    await rankPhoneSpecs(evidence, new AbortController().signal, 2000, {
+      question: `I need a laptop for ${name}`,
+      mode: 'recommend',
+      offers: [],
+    });
+  });
+  const opts = mocks.generate.mock.lastCall?.[0];
+  expect(opts.promptForProvider('openai:test')).toContain(name);
+  expect(opts.promptForProvider('google:test')).not.toContain(name);
+});
+it('reserves a ranking attempt for each provider after consecutive stalls', async () => {
+  mocks.providers.mockReturnValue([
+    { name: 'openai:test' },
+    { name: 'qwen:test' },
+    { name: 'google:test' },
+  ]);
+  mocks.generate.mockResolvedValueOnce({ object: { preferred: 1 } });
+  await rankPhoneSpecs(evidence, new AbortController().signal, 3300);
+  const attempt = mocks.generate.mock.lastCall?.[0];
+  expect(attempt.perProviderTimeoutMs).toBeGreaterThan(0);
+  expect(attempt.perProviderTimeoutMs * 3).toBeLessThan(3300);
+  expect(attempt.shareRemainingTimeWithLastProvider).toBe(true);
 });

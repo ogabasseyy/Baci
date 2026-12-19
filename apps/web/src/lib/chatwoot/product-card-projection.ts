@@ -2,6 +2,7 @@ import { isProductVariantPurchasable } from '@baci/shared/lib/is-product-variant
 import { catalogSelectionImage } from '@/lib/catalog-selection-image';
 import { isPurchasableProduct } from './product-card-is-purchasable-product';
 import { isRecord } from './product-card-is-record';
+import { isProductStockManaged } from './product-card-is-stock-managed';
 import { toCardName } from './product-card-name';
 import { normalizedCondition } from './product-card-normalized-condition';
 import { numericStock } from './product-card-numeric-stock';
@@ -104,38 +105,33 @@ export function projectChatwootProductCard(input: {
       const available =
         product.variant_model === 'sku_matrix'
           ? skuInventory(product, candidate).available
-          : isProductVariantPurchasable(
-              typeof product.manage_stock === 'boolean'
-                ? product.manage_stock
-                : true,
-              {
-                in_stock:
-                  typeof candidate.in_stock === 'boolean'
-                    ? candidate.in_stock
-                    : undefined,
-                is_purchasable:
-                  typeof candidate.is_purchasable === 'boolean'
-                    ? candidate.is_purchasable
-                    : undefined,
-                available_units:
-                  typeof candidate.available_units === 'number'
-                    ? candidate.available_units
-                    : undefined,
-                effective_policy:
-                  typeof candidate.effective_policy === 'string'
-                    ? candidate.effective_policy
-                    : undefined,
-                inventory_tracking_policy:
-                  typeof candidate.inventory_tracking_policy === 'string'
-                    ? candidate.inventory_tracking_policy
-                    : undefined,
-                stock_quantity:
-                  numericStock(candidate.stock_quantity) ??
-                  (typeof candidate.in_stock === 'boolean'
-                    ? undefined
-                    : parentEffectiveStock(product)),
-              }
-            );
+          : isProductVariantPurchasable(isProductStockManaged(product), {
+              in_stock:
+                typeof candidate.in_stock === 'boolean'
+                  ? candidate.in_stock
+                  : undefined,
+              is_purchasable:
+                typeof candidate.is_purchasable === 'boolean'
+                  ? candidate.is_purchasable
+                  : undefined,
+              available_units:
+                typeof candidate.available_units === 'number'
+                  ? candidate.available_units
+                  : undefined,
+              effective_policy:
+                typeof candidate.effective_policy === 'string'
+                  ? candidate.effective_policy
+                  : undefined,
+              inventory_tracking_policy:
+                typeof candidate.inventory_tracking_policy === 'string'
+                  ? candidate.inventory_tracking_policy
+                  : undefined,
+              stock_quantity:
+                numericStock(candidate.stock_quantity) ??
+                (typeof candidate.in_stock === 'boolean'
+                  ? undefined
+                  : parentEffectiveStock(product)),
+            });
       const rawVariantCondition =
         typeof candidate.condition === 'string'
           ? candidate.condition.trim()

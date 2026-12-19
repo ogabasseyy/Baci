@@ -23,7 +23,8 @@ function hasUnverifiedNetworkSelection(text: string) {
 
 export function hasUnsupportedPhoneSelection(
   text: string,
-  topic?: EkaetteProductSpecResult['topic']
+  topic?: EkaetteProductSpecResult['topic'],
+  checkListing = requestsPhoneListingFacts(text)
 ) {
   const requirement = text.replace(CLEAR_SHOPPING_BUDGET, '');
   return (
@@ -37,10 +38,9 @@ export function hasUnsupportedPhoneSelection(
       requirement
     ) ||
     (/\bwithout\b/i.test(requirement) &&
-      (requestsPhoneListingFacts(requirement) ||
-        !CAPABILITY_WITHOUT.test(requirement))) ||
+      (checkListing || !CAPABILITY_WITHOUT.test(requirement))) ||
     hasNegatedPhoneSelection(text) ||
-    (requestsPhoneListingFacts(text) &&
+    (checkListing &&
       (/\b(?:\d+\s*gb\s*(?:of\s+)?ram|(?:[1-9]|[12]\d|3[0-2])\s*gb\s*(?:of\s+)?memory)\b/i.test(
         text
       ) ||

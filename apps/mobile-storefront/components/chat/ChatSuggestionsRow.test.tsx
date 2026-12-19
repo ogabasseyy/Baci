@@ -50,3 +50,17 @@ describe('ChatSuggestionsRow', () => {
     expect(screen.queryByLabelText('Suggestion: Track my order')).toBeNull();
   });
 });
+it('keeps only the explicit staff action available during an active AI conversation', () => {
+  const onSuggestionPress = jest.fn();
+  render(
+    <ChatSuggestionsRow
+      colors={{ border: '#111', text: '#000' }}
+      messagesCount={8}
+      isLoading={false}
+      onSuggestionPress={onSuggestionPress}
+    />
+  );
+  fireEvent.press(screen.getByLabelText('Suggestion: Contact support'));
+  expect(onSuggestionPress).toHaveBeenCalledWith('Contact support');
+  expect(screen.queryByLabelText('Suggestion: Track my order')).toBeNull();
+});

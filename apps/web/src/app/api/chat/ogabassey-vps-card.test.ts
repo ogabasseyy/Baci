@@ -212,6 +212,19 @@ it.each([
     price: 320000,
   });
 });
+it('preserves unmanaged legacy stock on the visible card', async () => {
+  setup({
+    manage_stock: null,
+    product_variants: [unknownYellow],
+    stock_quantity: 0,
+    stock: 0,
+  });
+  expect(await ogabasseyVpsCard(merchantId, ref)).toMatchObject({
+    price: 320000,
+    manageStock: false,
+    stock: null,
+  });
+});
 it('respects inherited strict serialized units even when the parent is unmanaged', async () => {
   setup({
     manage_stock: false,

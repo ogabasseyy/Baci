@@ -1,50 +1,154 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-const mocks = vi.hoisted(() => ({
-  createAgenticScopedSupabaseClient: vi.fn(),
-  createPublicClient: vi.fn(),
-  resolveAgenticChatTenant: vi.fn(),
-  searchStorefrontProducts: vi.fn(),
-}));
-
-vi.mock('@/lib/agentic/scoped-supabase', () => ({
-  createAgenticScopedSupabaseClient: mocks.createAgenticScopedSupabaseClient,
-}));
-vi.mock('@/lib/supabase/public', () => ({
-  createPublicClient: mocks.createPublicClient,
-}));
-vi.mock('@/lib/agentic/agentic-chat-tenant', () => ({
-  resolveAgenticChatTenant: mocks.resolveAgenticChatTenant,
-}));
-vi.mock('@/lib/storefront-search', () => ({
-  searchStorefrontProducts: mocks.searchStorefrontProducts,
-}));
-
+import { describe, expect, it, vi } from 'vitest';
 import {
   createQueryMock,
-  OGABASSEY_MERCHANT_ID,
-} from '../../tests/ai/chat-tool-handlers.test-support';
-import {
   handleGetProductDetails,
   handleGetRecommendations,
   handleSearchProducts,
-} from './chat-catalog-handlers';
+  mocks,
+  OGABASSEY_MERCHANT_ID,
+} from './chat-catalog-handlers.test-support';
 
 describe('read-only catalog handlers', () => {
-  beforeEach(() => {
-    vi.resetAllMocks();
-    mocks.resolveAgenticChatTenant.mockResolvedValue({
-      agenticCheckoutEnabled: true,
-      businessName: 'Ogabassey',
-      currencyCode: 'NGN',
-      merchantId: OGABASSEY_MERCHANT_ID,
-      merchantSlug: 'ogabassey',
-      priceNegotiationEnabled: true,
+  it.each([
+    'search',
+    'detail',
+    'recommend',
+  ] as const)('resolves strict and unlimited inventory on %s with this merchant', async (tool) => {
+    const row = {
+      id: 'item',
+      price: 100,
+      stock: 9,
+      stock_quantity: 9,
+      manage_stock: false,
+      has_variants: false,
+      status: 'active',
+      name: 'Dress',
+      brand: 'Sky',
+      images: [],
+    };
+    const query = createQueryMock({ data: [row], error: null });
+    query.maybeSingle.mockResolvedValue({ data: row, error: null });
+    query.single.mockResolvedValue({ data: row, error: null });
+    const rpc = vi.fn();
+    mocks.createPublicClient.mockReturnValue({ from: () => query, rpc });
+    for (const effective_policy of [
+      'serialized_strict',
+      'serialized_then_unlimited',
+    ]) {
+      rpc.mockResolvedValue({
+        data: [{ product_id: 'ITEM', effective_policy, available_units: 0 }],
+        error: null,
+      });
+      const result =
+        tool === 'detail'
+          ? await handleGetProductDetails({ productId: 'item' })
+          : tool === 'search'
+            ? (await handleSearchProducts({ query: '' })).products[0]
+            : (
+                await handleGetRecommendations({
+                  productId: 'another',
+                  type: 'accessories',
+                })
+              )[0];
+      expect(rpc).toHaveBeenCalledWith(
+        'get_mcp_search_serialized_anchor_policies',
+        { p_merchant_id: OGABASSEY_MERCHANT_ID, p_product_ids: ['item'] }
+      );
+      if (effective_policy === 'serialized_strict')
+        expect(result).toMatchObject({ manage_stock: true, stock: 0 });
+      else expect(result).toMatchObject({ manage_stock: false, stock: null });
+    }
+  });
+  it.each([
+    'source',
+    'results',
+    'inventory',
+  ] as const)('propagates %s outages only to strict recommendation callers', async (stage) => {
+    const error = new Error('unavailable');
+    const product = {
+      id: 'item',
+      price: 10,
+      category: 'Dresses',
+      has_variants: false,
+    };
+    const query = createQueryMock({
+      data: [product],
+      error: stage === 'results' ? error : null,
     });
+    query.maybeSingle.mockResolvedValue({
+      data: product,
+      error: stage === 'source' ? error : null,
+    });
+    const rpc = vi.fn().mockResolvedValue({ data: null, error });
+    mocks.createPublicClient.mockReturnValue({ from: () => query, rpc });
+    const params = { productId: 'another', type: 'upsell' } as const;
+    await expect(
+      handleGetRecommendations(
+        params,
+        { merchantId: OGABASSEY_MERCHANT_ID },
+        undefined,
+        'throw'
+      )
+    ).rejects.toThrow('Catalog recommendations temporarily unavailable');
+    await expect(handleGetRecommendations(params)).resolves.toEqual([]);
+    query.maybeSingle.mockResolvedValue({ data: null, error: null });
+    await expect(
+      handleGetRecommendations(
+        params,
+        { merchantId: OGABASSEY_MERCHANT_ID },
+        undefined,
+        'throw'
+      )
+    ).resolves.toEqual([]);
   });
 
-  afterEach(() => {
-    expect(mocks.createAgenticScopedSupabaseClient).not.toHaveBeenCalled();
+  it('keeps missing, failed and unverified inventory reads distinct for recovery', async () => {
+    const query = createQueryMock();
+    const rpc = vi
+      .fn()
+      .mockResolvedValue({ error: new Error('temporary'), data: null });
+    mocks.createPublicClient.mockReturnValue({ from: () => query, rpc });
+    const read = () =>
+      handleGetProductDetails(
+        { productId: 'item' },
+        { merchantId: OGABASSEY_MERCHANT_ID },
+        undefined,
+        'throw'
+      );
+    await expect(read()).resolves.toBeNull();
+    query.maybeSingle.mockResolvedValueOnce({
+      data: null,
+      error: new Error('temporary'),
+    });
+    await expect(read()).rejects.toThrow(
+      'Catalog detail temporarily unavailable'
+    );
+    query.maybeSingle.mockResolvedValueOnce({
+      data: { id: 'item', has_variants: false, manage_stock: false },
+      error: null,
+    });
+    await expect(read()).rejects.toThrow(
+      'Catalog detail temporarily unavailable'
+    );
+  });
+
+  it.each([
+    '',
+    '  ',
+    '...',
+  ])('requires a searchable operand before ranking options for %s', async (query) => {
+    const from = vi.fn(() => createQueryMock());
+    mocks.createPublicClient.mockReturnValue({ from });
+    await expect(
+      handleSearchProducts(
+        { query, maxPrice: 80000 },
+        { merchantId: OGABASSEY_MERCHANT_ID },
+        undefined,
+        'ranked-option-price'
+      )
+    ).rejects.toThrow('product or category');
+    expect(from).not.toHaveBeenCalled();
+    expect(mocks.searchStorefrontProducts).not.toHaveBeenCalled();
   });
 
   it('uses a public RLS client for catalog search rather than minting a checkout JWT', async () => {
@@ -142,6 +246,7 @@ describe('read-only catalog handlers', () => {
           brand: 'Samsung',
           category: 'Smartphones',
           images: [{ url: 'https://cdn.example.com/galaxy.jpg' }],
+          stock_quantity: 4,
           stock: 4,
           status: 'active',
         },
@@ -152,7 +257,10 @@ describe('read-only catalog handlers', () => {
       .fn()
       .mockReturnValueOnce(sourceQuery)
       .mockReturnValueOnce(recommendationQuery);
-    mocks.createPublicClient.mockReturnValue({ from });
+    mocks.createPublicClient.mockReturnValue({
+      from,
+      rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
+    });
 
     const result = await handleGetRecommendations({
       productId: 'source-product',
@@ -188,43 +296,4 @@ describe('read-only catalog handlers', () => {
       },
     ]);
   });
-});
-
-it('keeps a higher parent price eligible for separate option verification', async () => {
-  const query = createQueryMock({
-    data: [
-      { id: 'phone', name: 'iPhone 16', price: 550000, has_variants: true },
-    ],
-    error: null,
-  });
-  const rpc = vi.fn().mockResolvedValue({
-    data: [
-      {
-        product_id: 'phone',
-        total_count: 1,
-        effective_price: 500000,
-        matched_variant_id: 'option',
-      },
-    ],
-    error: null,
-  });
-  mocks.createPublicClient.mockReturnValue({ from: vi.fn(() => query), rpc });
-
-  const result = await handleSearchProducts(
-    { query: 'iphone 16', maxPrice: 500000 },
-    { merchantId: OGABASSEY_MERCHANT_ID },
-    undefined,
-    'ranked-option-price'
-  );
-
-  expect(rpc).toHaveBeenCalledWith(
-    'search_storefront_products_refined',
-    expect.objectContaining({
-      search_query: 'iphone 16',
-      max_price_filter: 500000,
-      merchant_id_param: OGABASSEY_MERCHANT_ID,
-    })
-  );
-  expect(query.lte).not.toHaveBeenCalled();
-  expect(result.products).toMatchObject([{ id: 'phone', price: 550000 }]);
 });

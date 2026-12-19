@@ -3,9 +3,6 @@ import {
   handleAddToCart,
   handleCheckPaymentStatus,
   handleCreateVirtualAccount,
-  handleGetProductDetails,
-  handleGetRecommendations,
-  handleSearchProducts,
 } from '@/ai/chat-tool-handlers';
 import {
   type AddToCartParams,
@@ -20,12 +17,15 @@ import {
   createVirtualAccountSchema,
   type GetProductDetailsParams,
   type GetRecommendationsParams,
-  getProductDetailsSchema,
-  getRecommendationsSchema,
+  type getProductDetailsSchema,
+  type getRecommendationsSchema,
   type SearchProductsParams,
-  searchProductsSchema,
+  type searchProductsSchema,
   TOOL_DESCRIPTIONS,
 } from '@/ai/chat-tools';
+import type { CatalogFamily } from '@/lib/ekaette-shopping/catalogue-operands';
+import { createRecoveryCatalogTools } from './create-recovery-catalog-tools';
+import type { CatalogBudgetLimit } from './ogabassey-catalog-agent-budget';
 
 function didAiSdkToolCreateSideEffect(
   toolName: string,
@@ -66,6 +66,13 @@ function didAiSdkToolCreateSideEffect(
 }
 
 export interface CreateAiSdkAgenticChatToolsOptions {
+  category?: CatalogFamily;
+  wifiOnly?: boolean;
+  catalogTenant?: { merchantId: string };
+  abortSignal?: AbortSignal;
+  limit?: CatalogBudgetLimit;
+  models?: string[];
+  selection?: { storage: number[]; colors: string[]; conditions: string[] };
   agenticCheckoutEnabled?: boolean;
   onSideEffect?: (toolName: string) => void;
   onToolResult?: (
@@ -174,24 +181,7 @@ export function createAiSdkAgenticChatTools(
   };
 
   const tools: AgenticChatToolMap = {
-    searchProducts: {
-      description: TOOL_DESCRIPTIONS.searchProducts,
-      inputSchema: searchProductsSchema,
-      execute: async (params: SearchProductsParams) => {
-        const result = await handleSearchProducts(params);
-        options.onToolResult?.('searchProducts', result);
-        return JSON.stringify(result);
-      },
-    },
-    getProductDetails: {
-      description: TOOL_DESCRIPTIONS.getProductDetails,
-      inputSchema: getProductDetailsSchema,
-      execute: async (params: GetProductDetailsParams) => {
-        const result = await handleGetProductDetails(params);
-        options.onToolResult?.('getProductDetails', result);
-        return JSON.stringify(result);
-      },
-    },
+    ...createRecoveryCatalogTools(options),
     createVirtualAccount: {
       description: TOOL_DESCRIPTIONS.createVirtualAccount,
       inputSchema: createVirtualAccountSchema,
@@ -239,15 +229,6 @@ export function createAiSdkAgenticChatTools(
           }
           return result;
         }),
-    },
-    getRecommendations: {
-      description: TOOL_DESCRIPTIONS.getRecommendations,
-      inputSchema: getRecommendationsSchema,
-      execute: async (params: GetRecommendationsParams) => {
-        const result = await handleGetRecommendations(params);
-        options.onToolResult?.('getRecommendations', result);
-        return JSON.stringify(result);
-      },
     },
     addToCart: {
       description: TOOL_DESCRIPTIONS.addToCart,

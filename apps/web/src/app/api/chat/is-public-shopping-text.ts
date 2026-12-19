@@ -1,6 +1,9 @@
 // Data minimisation for the initial phone pilot. This set controls which
 // vocabulary may leave Baci. Common words can still be names. It never selects an SKU, intent or response.
 // Other language stays with Baci's full conversational assistant.
+const finishes = `black white red yellow green
+pink purple blue silver gold midnight starlight graphite titanium natural desert deep
+space gray grey light dark orange coral lavender mint`;
 const publicWords = new Set(
   `
 a about actually again all also am an and any are as at be between both but by can
@@ -18,9 +21,7 @@ variant change switch different vs versus compare difference differences better 
 recommend pick choose buy buying under below over budget cheapest cheaper affordable
 price prices pricing costs cost starts naira ngn stock available availability sold out
 online listed brand new used condition open box uk refurbished storage capacity space
-ram gb tb sim dual esim colour colours color colors finish black white red yellow green
-pink purple blue silver gold midnight starlight graphite titanium natural desert deep
-space gray grey light dark orange coral lavender mint camera cameras photo photos video
+ram gb tb sim dual esim colour colours color colors finish ${finishes} camera cameras photo photos video
 battery health screen display performance gaming flags check avoid advice downsides
 `
     .trim()
@@ -33,10 +34,9 @@ const catalogueNames = new Set(
     ' '
   )
 );
-export function isPublicShoppingText(
-  text: string,
-  additional?: ReadonlySet<string>
-): boolean {
+// This check concerns ambiguous product names only. The recovery
+// path already validates numeric context and never uses pilot vocabulary.
+function isUnambiguousProductText(text: string) {
   // Exempt known brand pairs, never a lone brand next to an unknown
   // capitalised word. Lookahead checks overlapping pairs in longer names.
   // Protect recognised model phrases as a unit before checking for names.
@@ -49,6 +49,25 @@ export function isPublicShoppingText(
   for (const [, first, second] of pairs) {
     if (!catalogueNames.has(first) || !catalogueNames.has(second)) return false;
   }
+  const value = text.toLowerCase().trim();
+  if (!value || /[^a-z0-9\s.,?!'’-]/u.test(value)) return false;
+  // A model suffix outside a model reference can be a personal name.
+  // Keep ambiguous fragments local even if their component terms are public.
+  const tokens = value.split(/[\s.,?!'-]+/).filter(Boolean);
+  if (
+    tokens.some(
+      (token, index) =>
+        token === 'max' && !/^(?:pro|xs|\d{1,2})$/.test(tokens[index - 1] ?? '')
+    )
+  )
+    return false;
+  return true;
+}
+export function isPublicShoppingText(
+  text: string,
+  additional?: ReadonlySet<string>
+): boolean {
+  if (!isUnambiguousProductText(text)) return false;
   const value = text
     .toLowerCase()
     .trim()
@@ -73,7 +92,6 @@ export function isPublicShoppingText(
     /\b(?:to|at|from|by)[\s.,?!'-]+(?!(?:buy|choose|pick|avoid|look|check|get|see|the|an?)\b)[a-z]/u.test(
       value
     ) ||
-    /[^a-z0-9\s.,?!'-]/.test(value) ||
     // Check the complete digit run before discounting labelled capacities.
     // Never hide a split phone number behind a trailing storage unit.
     /\d(?:[\s.,?!'-]*\d){8}/u.test(value) ||
@@ -82,16 +100,7 @@ export function isPublicShoppingText(
       .replace(/\D/g, '').length > 8
   )
     return false;
-  // A model suffix outside a model reference can be a personal name.
-  // Keep ambiguous fragments local even if their component terms are public.
   const tokens = value.split(/[\s.,?!'-]+/).filter(Boolean);
-  if (
-    tokens.some(
-      (token, index) =>
-        token === 'max' && !/^(?:pro|xs|\d{1,2})$/.test(tokens[index - 1] ?? '')
-    )
-  )
-    return false;
   const galaxy = /\b(?:samsung|galaxy)\b/u.test(value);
   return tokens.every(
     (token) =>

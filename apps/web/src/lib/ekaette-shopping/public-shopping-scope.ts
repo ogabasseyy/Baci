@@ -1,54 +1,71 @@
-import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
-import { hasCatalogProductCue } from '@/app/api/chat/fast-catalog-language';
-import { isPublicShoppingText } from '@/app/api/chat/is-public-shopping-text';
+import {
+  classifyOgabasseyChatTurn,
+  type OgabasseyChatTurn,
+} from '@/app/api/chat/classify-ogabassey-chat-turn';
+import { resolveOgabasseyCommerceContext } from '@/app/api/chat/ogabassey-commerce-context';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { canonicalPhoneModel } from './canonical-phone-model';
+import { pendingContact } from './pending-contact';
+import {
+  capacity,
+  isCatalogueSelection,
+  validFinish,
+} from './shopping-evidence';
+import { shoppingProvider } from './shopping-provider';
 
-// A disclosure boundary only. It never chooses an action, brand, filter or
-// answer. Keep unknown vocabulary on the primary provider. Never forward
-// free-form assistant replies as evidence that a shopper turn is public.
-const vocabulary = new Set(
-  `
-sizes size capacities finishes colours configurations chosen variants availability
-compare compared comparing comparison comparisons recommend recommendation recommended tradeoffs decide deciding
-family dad mum parent everyday kids school pictures taking shooting monochrome
-photography pictures photos videos record recording edit editing locally local
-offline cloud files lots lot games game play long sessions storage camera display
-cheaper cheapest savings borrow borrowing credit today alternatives save saving
-aside money put shopping before after spend limit per less than needs help works
-worth unboxed sealed secondhand look watch for same still care matters down
-remaining within pay afford enough changed dropped prefer only later take well
-dey make abeg fit wan wey na be small`
-    .trim()
-    .split(/\s+/)
-);
-function publicText(text: string) {
-  // Normalize explicit currency tokens and formatted large prices only for
-  // the privacy vocabulary check. The decision sees the original question.
-  const visible = text.replace(
-    /(?:(?:₦|\bNGN)\s*\d{5,8}|(?:₦|\bNGN\s*)?\b(?:\d{1,3}(?:,\d{3}){1,2}|\d{1,6}(?:\.\d{1,2})?[km]))\b/giu,
-    ' budget '
-  );
-  return isPublicShoppingText(visible, vocabulary);
+// A prompt that collects a private field owns every reply through the
+// next assistant turn. Do this before trimming the exchange for planning.
+export function turnBoundary(messages: readonly OgabasseyChatTurn[]) {
+  const last = messages.at(-1);
+  if (last?.role !== 'user' || pendingContact(messages)) return 'workflow';
+  const context = resolveOgabasseyCommerceContext([...messages]);
+  if (!context.guarded) return 'conversation';
+  // A contact detail in a new free-form question can be interpreted
+  // privately. It cannot grant a conversational provider access to prose.
+  // Existing service workflows retain ownership of their replies.
+  if (
+    context.explicitPersonal &&
+    !context.isolateHistory &&
+    !classifyOgabasseyChatTurn(last).currentCommerce
+  )
+    return 'private';
+  return 'workflow';
 }
+export function protectedExchange(messages: readonly OgabasseyChatTurn[]) {
+  return turnBoundary(messages) !== 'conversation';
+}
+
+// Free-form chat is classified inside the isolated worker, before we know
+// its topic. This route never authorizes a public model to read a turn.
+export function canInterpret(messages: readonly OgabasseyChatTurn[]) {
+  return turnBoundary(messages) !== 'workflow';
+}
+
+export function safeShoppingState(prior?: ShoppingState) {
+  if (!prior) return true;
+  const options = [...prior.targets, prior.coaching?.requirements];
+  return (
+    options.every(
+      (o) =>
+        !o?.storage?.some((n) => !capacity(n)) &&
+        !o?.colors?.some((f) => !validFinish(f))
+    ) &&
+    (!prior.suggestion || capacity(prior.suggestion.gb)) &&
+    prior.targets.every((t) => !!canonicalPhoneModel(t.model)) &&
+    !prior.displayed?.some((t) => t && !canonicalPhoneModel(t.model))
+  );
+}
+
+// A receipt can authorize its own typed answer locally. Only current
+// shopping evidence can admit a new turn to an advisory provider.
 export function publicShoppingScope(
   messages: readonly OgabasseyChatTurn[],
   prior?: ShoppingState
 ) {
-  const users = messages.filter((t) => t.role === 'user');
-  if (!users.length || users.some((t) => !publicText(t.content))) return false;
-  if (
-    prior?.targets.some(
-      (t) =>
-        !canonicalPhoneModel(t.model) || t.colors.some((f) => !publicText(f))
-    )
-  )
-    return false;
-  if (prior?.displayed?.some((t) => t && !canonicalPhoneModel(t.model)))
-    return false;
+  if (!safeShoppingState(prior) || protectedExchange(messages)) return false;
+  const current = messages.at(-1);
+  if (current?.role !== 'user') return false;
   return (
-    !!prior?.targets.length ||
-    !!prior?.displayed?.length ||
-    users.some((t) => hasCatalogProductCue(t.content))
+    !!shoppingProvider.advice() || isCatalogueSelection(current.content, true)
   );
 }

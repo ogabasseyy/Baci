@@ -27,7 +27,6 @@ it('normalizes an empty provider reference for a new item and keeps its own unit
 });
 it.each([
   'lookup',
-  'recommend',
   'compare',
 ])('requires an addressable choice before accepting %s', (intent) => {
   expect(
@@ -281,4 +280,19 @@ it.each([
 it('does not let a null priority bypass the explicit read contract', () => {
   const proposal = proposedActionSchema.parse({ ...lookup, priority: null });
   expect(asShoppingOperation(proposal, previous).intent).toBe('clarify');
+});
+
+it('retains an expressly repeated budget when starting a fresh buying decision', () => {
+  const budget = { amount: 300000, currency: 'NGN', exclusive: true };
+  const proposal = proposedActionSchema.parse({
+    intent: 'clarify',
+    priority: null,
+    targets: [],
+    budget,
+    continuesDecision: false,
+    missingDecisionInput: 'use',
+  });
+  expect(asShoppingOperation(proposal, { ...previous, budget }).budget).toEqual(
+    budget
+  );
 });

@@ -1,4 +1,5 @@
 import type { ChatProductResult } from '@/ai/chat-product-result';
+import { canonicalPhoneModel } from '@/lib/ekaette-shopping/canonical-phone-model';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import type { StorefrontAgentUiEvent } from '@/schemas/storefront-agent-ui-contract';
 import { createChatPresentationEventCollector } from './create-chat-presentation-event-collector';
@@ -15,6 +16,7 @@ export interface FastCatalogReply {
   unavailable?: boolean;
   unavailableConfiguration?: boolean;
   catalogChecked?: boolean;
+  searchScope?: 'category' | 'model';
   verifiedSources?: string[];
   targetProductIds?: string[];
   suggestion?: ShoppingState['suggestion'];
@@ -25,12 +27,20 @@ export async function buildFastCatalogReply(
   userMessages: string[],
   categories: FastCatalogCategory[],
   load: (intent: SearchIntent) => Promise<ChatProductResult[]>,
-  currencyCode?: string
+  currencyCode?: string,
+  continuingBudget?: ShoppingState['budget']
 ): Promise<FastCatalogReply | null> {
   const intent = interpretFastCatalogIntent(
     userMessages,
     categories,
-    currencyCode
+    currencyCode,
+    {
+      savedLimit:
+        continuingBudget &&
+        continuingBudget.currency === (currencyCode ?? 'NGN')
+          ? continuingBudget
+          : undefined,
+    }
   );
   if (!intent) return null;
   if (intent.kind === 'clarify') {
@@ -59,6 +69,27 @@ export async function buildFastCatalogReply(
     };
   }
 
+  // Use one resolved search for the query, visible cards and saved checkpoint.
+  // Null explicitly withdraws a ceiling, including one found in older messages.
+  if (continuingBudget === null) {
+    delete intent.maxPrice;
+    delete intent.exclusiveMaxPrice;
+  } else if (
+    continuingBudget &&
+    continuingBudget.currency !== (currencyCode ?? 'NGN')
+  )
+    return null;
+  // A budget describes the search request even if no products are returned.
+  const searchContext =
+    intent.maxPrice !== undefined
+      ? {
+          searchBudget: {
+            amount: intent.maxPrice,
+            exclusive: intent.exclusiveMaxPrice === true,
+            currency: currencyCode ?? 'NGN',
+          },
+        }
+      : {};
   try {
     const products = await load(intent);
     const collector = createChatPresentationEventCollector();
@@ -69,6 +100,12 @@ export async function buildFastCatalogReply(
     if (!events.length) {
       return {
         events: [],
+        ...searchContext,
+        ...(intent.categoryId
+          ? { searchScope: 'category' as const }
+          : canonicalPhoneModel(intent.query)
+            ? { searchScope: 'model' as const }
+            : {}),
         catalogChecked: true,
         text: 'I couldn’t confirm a matching option in the items I checked. Try a different search or browse the store.',
       };
@@ -90,21 +127,14 @@ export async function buildFastCatalogReply(
       : '';
     return {
       events,
-      ...(intent.maxPrice !== undefined
-        ? {
-            searchBudget: {
-              amount: intent.maxPrice,
-              exclusive: intent.exclusiveMaxPrice === true,
-              currency: currencyCode ?? 'NGN',
-            },
-          }
-        : {}),
+      ...searchContext,
       catalogChecked: true,
       text: `Here are options from our catalog: ${names.join(', ')}.${note} Choose an option to check its current price and availability.${compatibility}`,
     };
   } catch {
     return {
       events: [],
+      ...searchContext,
       text: 'I couldn’t check the catalog right now. Please try again or browse the store.',
       unavailable: true,
     };

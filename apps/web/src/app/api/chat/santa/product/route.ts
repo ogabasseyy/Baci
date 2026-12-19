@@ -7,6 +7,7 @@ import { loadSantaProductTerms } from '@/ai/chat-santa-offers';
 import { getCachedSantaProductList } from '@/ai/santa-data';
 import { resolveAgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { SANTA_MERCHANT_SLUG_HEADER } from '@/lib/agentic/santa-merchant-slug-header';
+import { isProductStockManaged } from '@/lib/chatwoot/product-card-is-stock-managed';
 import { logger } from '@/lib/logger';
 import { getEffectiveStock } from '@/lib/product-stock';
 import { sanitizeForLog } from '@/lib/sanitize-core';
@@ -109,10 +110,10 @@ async function handleProductLookup(
       return NextResponse.json({ product: null }, { headers: responseHeaders });
     }
 
-    const stock =
-      product.manage_stock === false
-        ? UNLIMITED_STOCK_QUANTITY
-        : getEffectiveStock(product);
+    const managed = isProductStockManaged(product);
+    const stock = !managed
+      ? UNLIMITED_STOCK_QUANTITY
+      : getEffectiveStock(product);
     let maxDiscount = legacyMatch?.max_discount_percentage ?? 0;
     if (grant && productId) {
       if (stock <= 0) {
@@ -172,7 +173,7 @@ async function handleProductLookup(
           status: product.status,
           merchant_id: product.merchant_id,
           stock,
-          manage_stock: product.manage_stock ?? true,
+          manage_stock: managed,
           ...(productId
             ? {
                 has_variants: product.has_variants ?? false,

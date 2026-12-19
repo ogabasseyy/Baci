@@ -17,7 +17,6 @@ type MockFlashListProps = {
   renderItem: (info: { item: ChatMessage }) => ReactNode;
   ListFooterComponent?: ReactNode;
 };
-
 const mockUseKeyboard = jest.fn(() => ({
   dismissKeyboard: jest.fn(),
   isKeyboardVisible: false,
@@ -32,12 +31,10 @@ const mockUseSafeAreaInsets = jest.fn(() => ({
   top: 0,
 }));
 const mockUseSafeAreaInsetsProviderState = jest.fn();
-
 jest.mock('@shopify/flash-list', () => {
   const React = jest.requireActual('react') as typeof import('react');
   const { View } =
     jest.requireActual<typeof import('react-native')>('react-native');
-
   return {
     FlashList: ({
       data,
@@ -54,7 +51,6 @@ jest.mock('@shopify/flash-list', () => {
       ),
   };
 });
-
 jest.mock('@/components/useColorScheme', () => ({
   useColorScheme: () => 'dark',
 }));
@@ -295,4 +291,9 @@ describe('ChatModal', () => {
     expect(headerAvatar).toHaveProp('accessible', false);
     expect(headerAvatar).toHaveStyle({ width: 40, height: 40 });
   });
+});
+it('does not offer a second handover while the team owns the chat', () => {
+  renderChatModal({ supportActive: true });
+  expect(screen.queryByLabelText('Suggestion: Contact support')).toBeNull();
+  expect(screen.getByLabelText('Chat message input')).toBeOnTheScreen();
 });

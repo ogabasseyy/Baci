@@ -1,4 +1,5 @@
 import { merchantShopping } from './merchant-shopping';
+import { tryMerchantListingTurn } from './try-merchant-listing-turn';
 import 'server-only';
 
 import { requiresProductSelection } from '@baci/shared/lib';
@@ -16,11 +17,14 @@ import { orchestrateEkaetteTurn } from '@/lib/ekaette-shopping/orchestrate-ekaet
 import { getStorefrontProductHref } from '@/lib/storefront-product-href';
 import type { orchestrateShoppingTurn } from './orchestrate-shopping-turn';
 import { pendingContact } from './pending-contact';
+import { canInterpret } from './public-shopping-scope';
 import { rechecksCurrentPhoneChoice } from './rechecks-current-phone-choice';
+import { shoppingTurnContext } from './shopping-turn-context';
 
 export async function tryChatwootPhoneShopping(input: {
   tenant: AgenticChatTenant;
   history: readonly ChatAutoReplyTurn[];
+  channelAllowsInterpretation?: boolean;
   question: string;
   deadlineMs: number;
   viewOnly?: boolean;
@@ -28,7 +32,6 @@ export async function tryChatwootPhoneShopping(input: {
   onDecision?: Parameters<typeof orchestrateShoppingTurn>[0]['onDecision'];
   conversationId?: number;
 }): Promise<ChatAutoReplyResult | null> {
-  if (!merchantShopping(input.tenant)) return null;
   if (pendingContact(input.history)) return null;
   const left = input.deadlineMs - Date.now();
   if (left <= 0) return null;
@@ -83,7 +86,21 @@ export async function tryChatwootPhoneShopping(input: {
   const signal = AbortSignal.timeout(left);
   let turn: Awaited<ReturnType<typeof orchestrateShoppingTurn>>;
   try {
-    turn = await orchestrateEkaetteTurn({
+    if (input.channelAllowsInterpretation !== false) {
+      turn =
+        (await tryMerchantListingTurn({
+          tenant: input.tenant,
+          messages: [
+            ...input.history,
+            { role: 'user', content: input.question },
+          ],
+          conversationId: input.conversationId,
+          checkpoint: prior?.checkpoint,
+          signal,
+        })) ?? null;
+    } else turn = null;
+    if (!turn && !merchantShopping(input.tenant)) return null;
+    turn ??= await orchestrateEkaetteTurn({
       kind: 'chat',
       tenant: input.tenant,
       onDecision(intent) {
@@ -91,6 +108,16 @@ export async function tryChatwootPhoneShopping(input: {
         input.onDecision?.(intent);
       },
       messages,
+      channelAllowsInterpretation:
+        input.channelAllowsInterpretation !== false &&
+        canInterpret([
+          ...input.history,
+          { role: 'user', content: input.question },
+        ]),
+      channelExchange: shoppingTurnContext([
+        ...input.history,
+        { role: 'user', content: input.question },
+      ]).exchange,
       deadlineMs: input.deadlineMs,
       signal,
       prior,
@@ -101,15 +128,29 @@ export async function tryChatwootPhoneShopping(input: {
     return fallback();
   }
   if (!turn) return signal.aborted ? fallback() : null;
-  if (turn.reply.unavailable) return { ok: false, reason: 'unavailable' };
-  if (turn.reply.catalogChecked === false) {
-    const failure = fallback();
-    return failure
-      ? { ...failure, shoppingState: turn.state ?? prior }
-      : { ok: false, reason: 'unavailable' };
+  // Transfer one coherent snapshot. A checkpoint belongs only to the
+  // state returned with it, never to an earlier configuration.
+  if (
+    turn.service === 'handoff' ||
+    turn.reply.unavailable ||
+    turn.reply.catalogChecked === false
+  ) {
+    const updated =
+      turn.state && turn.checkpoint
+        ? { ...turn.state, checkpoint: turn.checkpoint }
+        : undefined;
+    const failure = turn.reply.catalogChecked === false ? fallback() : null;
+    if (failure)
+      return { ...failure, shoppingState: updated ?? turn.state ?? prior };
+    if (!updated && turn.service !== 'handoff')
+      return { ok: false, reason: 'unavailable' };
+    const retained = updated ?? (prior?.checkpoint ? prior : undefined);
+    return {
+      ok: true,
+      reply: { reply: '', needsHuman: true, confidence: 1 },
+      ...(retained ? { shoppingState: retained } : {}),
+    };
   }
-  if (turn.service === 'handoff')
-    return { ok: true, reply: { reply: '', needsHuman: true, confidence: 1 } };
   const navigation =
     input.checkoutEnabled &&
     (turn.service === 'checkout' || turn.service === 'orders');

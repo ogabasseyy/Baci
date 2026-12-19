@@ -29,6 +29,8 @@ export const fastCatalogVariantRowSchema = z
   .object({
     id: z.string().min(1),
     product_id: z.string().min(1),
+    primary_image: z.string().nullable().optional().catch(null),
+    images: z.unknown().optional(),
     attributes: z.record(z.string(), z.unknown()).nullable().optional(),
     price_override: z
       .union([z.number().finite(), z.string()])

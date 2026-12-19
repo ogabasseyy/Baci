@@ -4,7 +4,7 @@ import { actionSchema } from './ekaette-shopping-action';
 // The model always proposes an editable target. A bare read is an internal
 // optimization. A model cannot select a path which discards option edits.
 export const proposedActionSchema = actionSchema
-  .omit({ readAnchor: true, selectionIndex: true })
+  .omit({ readAnchor: true, selectionIndex: true, technicalTopic: true })
   .extend({
     // Google accepts string enums only. Express the same two numeric slots
     // with bounds on the wire and preserve the narrow index type in code.
@@ -32,12 +32,10 @@ export const proposedActionSchema = actionSchema
   })
   .refine(
     (action) => {
+      // A recommendation may still need a shortlist. The planner converts
+      // unbound decisions to guidance before any catalog action can run.
       if (action.intent === 'compare') return action.targets.length === 2;
-      return (
-        !['lookup', 'recommend'].includes(action.intent) ||
-        action.targets.length > 0 ||
-        (action.intent === 'recommend' && action.buyingGoal?.explain === true)
-      );
+      return action.intent !== 'lookup' || action.targets.length > 0;
     },
     { message: 'Shopping decisions require explicit targets' }
   );

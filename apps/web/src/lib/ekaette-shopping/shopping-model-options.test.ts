@@ -8,6 +8,6 @@ it('keeps public shopping requests low latency and requests zero data retention'
       reasoning: { effort: 'none' },
       providerOptions: { gateway: { zeroDataRetention: true } },
     },
-    google: { thinkingConfig: { thinkingBudget: 0 } },
+    google: { thinkingConfig: { thinkingLevel: 'minimal' } },
   });
 });

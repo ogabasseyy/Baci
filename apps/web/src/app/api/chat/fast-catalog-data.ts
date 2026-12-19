@@ -1,19 +1,14 @@
-import { CHAT_PRODUCT_PROJECTION } from '@/ai/chat-product-projection';
 import {
-  type ChatProductResult,
-  createChatProductResult,
-} from '@/ai/chat-product-result';
-import { resolveSerializedAnchorStock } from '@/lib/serialized-anchor-stock';
+  hasVariantInventory,
+  readChatCatalogInventory,
+} from '@/ai/chat-catalog-inventory';
+import { CHAT_PRODUCT_PROJECTION } from '@/ai/chat-product-projection';
+import type { ChatProductResult } from '@/ai/chat-product-result';
+import { isProductStockManaged } from '@/lib/chatwoot/product-card-is-stock-managed';
 import { searchStorefrontProducts } from '@/lib/storefront-search';
 import { createPublicClient } from '@/lib/supabase/public';
-import {
-  fastCatalogProductRowSchema,
-  fastCatalogVariantRowSchema,
-} from '@/schemas/fast-catalog';
-import {
-  type FastCatalogVariant,
-  selectFastCatalogProducts,
-} from './fast-catalog-eligibility';
+import { fastCatalogProductRowSchema } from '@/schemas/fast-catalog';
+import { selectFastCatalogProducts } from './fast-catalog-eligibility';
 import type {
   FastCatalogCategory,
   FastCatalogIntent,
@@ -23,7 +18,7 @@ import {
   catalogSearchQueries,
   catalogSymbolModelLookup,
 } from './fast-catalog-model';
-import { isWifiOnlyConnectivity } from './fast-catalog-wifi';
+import { readChatCatalogVariants } from './read-chat-catalog-variants';
 
 type SearchIntent = Extract<FastCatalogIntent, { kind: 'search' }>;
 
@@ -157,7 +152,7 @@ export async function loadFastCatalogProducts(
       ? [
           {
             ...parsed.data,
-            manage_stock: parsed.data.manage_stock ?? true,
+            manage_stock: isProductStockManaged(parsed.data),
             has_variants: parsed.data.has_variants ?? false,
             has_condition_offers: parsed.data.has_condition_offers ?? false,
             variant_model: parsed.data.variant_model ?? 'legacy',
@@ -182,88 +177,23 @@ export async function loadFastCatalogProducts(
       (!intent.preference ||
         catalogMatchesPreference(row.product_key_specs, intent.preference))
   );
-  const variantIds = rows
-    .filter(
-      (product) =>
-        product.has_variants || product.variant_model === 'sku_matrix'
-    )
-    .map((product) => product.id);
-  const variantIdSet = new Set(variantIds);
-  const simpleIds = rows
-    .filter((product) => !variantIdSet.has(product.id))
-    .map((product) => product.id);
-  const anchorBatches = [];
-  for (let index = 0; index < simpleIds.length; index += 100) {
-    anchorBatches.push(simpleIds.slice(index, index + 100));
-  }
-  const [anchorResults, variantResult] = await Promise.all([
-    Promise.all(
-      anchorBatches.map((productIds) =>
-        resolveSerializedAnchorStock({ supabase, merchantId, productIds })
-      )
-    ),
-    variantIds.length
-      ? supabase.rpc('get_storefront_product_variants', {
-          p_product_ids: variantIds,
-        })
-      : null,
+  const variantIds = rows.filter(hasVariantInventory).map((row) => row.id);
+  const [products, variants] = await Promise.all([
+    readChatCatalogInventory(supabase, merchantId, rows),
+    readChatCatalogVariants(supabase, variantIds),
   ]);
-  if (anchorResults.some((result) => result.failed))
-    throw new Error('Catalog availability unavailable');
-  const anchors = new Map(
-    anchorResults.flatMap((result) => [...result.projections])
-  );
-  const products = rows.map((row) => {
-    if (variantIdSet.has(row.id)) return createChatProductResult(row);
-    const anchor = anchors.get(row.id.toLowerCase());
-    // Cart-link transfer and order creation enforce stock_quantity. A missing
-    // or zero scalar must not make a managed product look purchasable.
-    const stock = anchor?.stockQuantity ?? row.stock_quantity ?? 0;
-    return createChatProductResult({
-      ...row,
-      manage_stock: anchor?.manageStock ?? row.manage_stock,
-      stock,
-      stock_quantity: stock,
-    });
-  });
   if (ranked) {
     const order = new Map(ranked.productIds.map((id, index) => [id, index]));
     products.sort((a, b) => (order.get(a.id) ?? 50) - (order.get(b.id) ?? 50));
-  }
-  let variants: FastCatalogVariant[] = [];
-  if (variantResult) {
-    if (variantResult.error || !Array.isArray(variantResult.data))
-      throw new Error('Catalog options unavailable');
-    variants = variantResult.data.flatMap((row) => {
-      const parsed = fastCatalogVariantRowSchema.safeParse(row);
-      return parsed.success ? [parsed.data] : [];
-    });
-    if (variantResult.data.length > 0 && variants.length === 0)
-      throw new Error('Catalog options invalid');
   }
   const phoneProductIds = new Set(
     rows
       .filter((row) => intent.phoneCategoryIds?.includes(row.category_id ?? ''))
       .map((row) => row.id)
   );
-  const parentWifiOnlyIds = new Set(
-    rows
-      .filter((row) => {
-        const specs = Array.isArray(row.product_key_specs)
-          ? row.product_key_specs[0]
-          : row.product_key_specs;
-        return (
-          !!specs &&
-          typeof specs === 'object' &&
-          isWifiOnlyConnectivity(specs as Record<string, unknown>)
-        );
-      })
-      .map((row) => row.id)
-  );
   return selectFastCatalogProducts(products, variants, {
     ...intent,
     phoneProductIds,
-    parentWifiOnlyIds,
   }).slice(0, 6);
 }
 

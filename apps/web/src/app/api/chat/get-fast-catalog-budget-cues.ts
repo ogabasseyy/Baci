@@ -12,6 +12,16 @@ const BUDGET_CUE = new RegExp(
 const NON_MONETARY_LIMIT =
   /^\s*(?:all\s+)?(?:top\s+\d{1,3}\s+(?:models?|options?|products?|phones?|laptops?|tablets?|choices?|results?|picks?)\b|[2-5]g\b|(?:19|20)\d{2}\s+models?\b|(?:\d{1,2}(?:\.\d+)?k|\d{3,4}p)\s+(?:display|screen|panel|resolution|monitor|(?:am)?oled|qled|hdr|uhd|lcd)\b|\d+(?:\.\d+)?\s*[-–—]?\s*(?:[%"”″]|(?:percent|[gt]i?b|gigabytes?|terabytes?|mah|mp|megapixels?|hz|watts?|inch(?:es)?|cm|mm|centimet(?:er|re)s?|millimet(?:er|re)s?|cores?|threads?|(?:e-?)?sims?(?:\s+slots?)?|(?:(?:front|rear|main|selfie)\s+)?cameras?|lenses|(?:battery\s+)?cycles?)\b))/i;
 const BUDGET_DETERMINER = String.raw`(?:my|our|your|that|this|the(?:\s+same)?)\s+`;
+// A determiner is part of a standalone budget declaration. The rest
+// of a nonempty product or personal clause cannot be discarded.
+const budgetDeterminer = new RegExp(`^${BUDGET_DETERMINER}$`, 'iu');
+export function isBudgetRemainder(value: string) {
+  const residual = value
+    .trim()
+    .replace(/[.!?]+$/u, '')
+    .trim();
+  return !residual || budgetDeterminer.test(`${residual} `);
+}
 const ORIGINAL_REFERENCE_FORMS = String.raw`(?:within|in|fits?|meets?|up\s+to|at\s+most|(?:no|not)\s+more\s+than)`;
 const ORIGINAL_REFERENCE = new RegExp(`^${ORIGINAL_REFERENCE_FORMS}\\b`, 'i');
 const NEGATED_PREFIX =
@@ -60,6 +70,8 @@ export function getFastCatalogBudgetCues(text: string) {
       cues: [
         {
           phrase: '',
+          between: false,
+          label: false,
           start: 0,
           exclusive: false,
           amountSpan: () => ({ start: 0, end: text.length }),
@@ -109,14 +121,18 @@ export function getFastCatalogBudgetCues(text: string) {
     const tail = text.slice(amountStart);
     if (NON_MONETARY_LIMIT.test(tail)) return [];
     // A comparison has no monetary range unless the lower bound starts here.
-    if (cue.toLowerCase() === 'between' && !startsBudgetAmount(tail)) return [];
+    const between = cue.toLowerCase() === 'between';
+    if (between && !startsBudgetAmount(tail)) return [];
+    const label = /^budget\b/i.test(phrase);
     return [
       {
         phrase,
         start,
+        label,
+        between,
         exclusive:
           /^(?:under|below|less\s+than)$/i.test(phrase) ||
-          (/^budget\b/i.test(phrase) &&
+          (label &&
             STRICT_REFERENCE_PREFIX.test(
               text.slice(Math.max(0, start - 64), start)
             )),
@@ -132,5 +148,28 @@ export function getFastCatalogBudgetCues(text: string) {
       },
     ];
   });
-  return { cues, referenceSpans };
+  // A label followed immediately by a comparator describes one operand.
+  // Keep its complete span for search, and the inner comparator for price
+  // checks and currency corrections. A value between cues separates them.
+  const bounds: typeof cues = [];
+  for (const cue of cues) {
+    const previous = bounds.at(-1);
+    if (
+      previous?.label &&
+      !text.slice(previous.start + previous.phrase.length, cue.start).trim() &&
+      !cue.between
+    ) {
+      const start = previous.start;
+      bounds[bounds.length - 1] = {
+        ...cue,
+        start,
+        phrase: text.slice(start, cue.start + cue.phrase.length),
+        amountSpan: (consumed: number) => ({
+          ...cue.amountSpan(consumed),
+          start,
+        }),
+      };
+    } else bounds.push(cue);
+  }
+  return { cues: bounds, referenceSpans };
 }

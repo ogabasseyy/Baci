@@ -6,9 +6,14 @@ export function getOgabasseyComparisonClause(
   position: number
 ) {
   const between = text.slice(first.end, second.start);
-  const separator =
-    /\b(?:vs\.?|versus|against)\b/i.exec(between) ??
-    [...between.matchAll(/\b(?:and|or|with|to)\b|,(?!\d)/gi)].at(-1);
+  const separator = comparisonSeparator(between);
   const boundary = separator ? first.end + separator.index : second.start;
   return position === 0 ? text.slice(0, boundary) : text.slice(boundary);
+}
+
+export function comparisonSeparator(between: string) {
+  return (
+    /\b(?:vs\.?|versus|against)\b/i.exec(between) ??
+    [...between.matchAll(/\b(?:and|or|with|to)\b|,(?!\d)/gi)].at(-1)
+  );
 }

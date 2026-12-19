@@ -8,7 +8,10 @@ import { buildAgenticSystemPrompt } from '@/config/agentic-chat-system-prompt';
 import { buildStorefrontDisplayData } from '@/lib/agentic/storefront-display-data';
 import type { CurrencyConfig } from '@/lib/currency';
 import type { StorefrontAgentUiEvent } from '@/schemas/storefront-agent-ui-contract';
-import { createAiSdkAgenticChatTools } from './chat-tool-runtime';
+import {
+  type CreateAiSdkAgenticChatToolsOptions,
+  createAiSdkAgenticChatTools,
+} from './chat-tool-runtime';
 import { createChatPresentationEventCollector } from './create-chat-presentation-event-collector';
 
 const GEMINI_PROVIDER_PREFIX = 'google:';
@@ -47,6 +50,12 @@ interface AgenticChatProviderResult extends ChainTextResult {
  * Gemini quota is exhausted.
  */
 export async function runChatProviderChain({
+  catalogTenant,
+  category,
+  wifiOnly,
+  limit,
+  models,
+  selection,
   abortSignal,
   agenticCheckoutEnabled,
   cartCardsEnabled = true,
@@ -56,6 +65,12 @@ export async function runChatProviderChain({
   sessionId,
   timeoutMs,
 }: {
+  category?: CreateAiSdkAgenticChatToolsOptions['category'];
+  wifiOnly?: boolean;
+  catalogTenant?: { merchantId: string };
+  models?: string[];
+  selection?: CreateAiSdkAgenticChatToolsOptions['selection'];
+  limit?: CreateAiSdkAgenticChatToolsOptions['limit'];
   abortSignal: AbortSignal;
   agenticCheckoutEnabled: boolean;
   cartCardsEnabled?: boolean;
@@ -78,6 +93,13 @@ export async function runChatProviderChain({
     presentationCollector = collector;
     presentationProviderName = providerName;
     const tools = createAiSdkAgenticChatTools(sessionId, {
+      catalogTenant,
+      category,
+      wifiOnly,
+      abortSignal,
+      limit,
+      models,
+      selection,
       agenticCheckoutEnabled,
       onSideEffect: () => {
         sideEffectExecuted = true;

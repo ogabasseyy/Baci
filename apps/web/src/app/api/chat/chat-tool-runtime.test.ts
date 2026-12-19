@@ -1,21 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-const mocks = vi.hoisted(() => ({
-  handleSearchProducts: vi.fn(),
-  handleGetProductDetails: vi.fn(),
-  handleCreateVirtualAccount: vi.fn(),
-  handleCheckPaymentStatus: vi.fn(),
-  handleCancelOrder: vi.fn(),
-  handleGetRecommendations: vi.fn(),
-  handleAddToCart: vi.fn(),
-}));
-
-vi.mock('@/ai/chat-tool-handlers', () => mocks);
-vi.mock('@/ai/chat-order-cancellation', () => ({
-  handleCancelOrder: mocks.handleCancelOrder,
-}));
-
-import { createAiSdkAgenticChatTools } from '@/app/api/chat/chat-tool-runtime';
+import {
+  createAiSdkAgenticChatTools,
+  mocks,
+} from './chat-tool-runtime.test-support';
 
 describe('chat tool runtime', () => {
   it.each([

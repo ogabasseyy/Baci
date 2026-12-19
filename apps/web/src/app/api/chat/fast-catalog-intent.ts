@@ -1,3 +1,4 @@
+import { catalogSearchTerms } from './catalog-search-terms';
 import { isCatalogAcknowledgement } from './fast-catalog-alternative';
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import { resolveCatalogContext } from './fast-catalog-context';
@@ -49,38 +50,19 @@ const FOLLOW_UP =
   /\b(?:under|below|budget|within|up\s+to|at\s+most|maximum|max|cheaper|cheapest|less|more|instead|wifi|wi-fi|used|new|gaming|camera|battery)\b/i;
 const { PHONE_SIGNAL, LAPTOP_SIGNAL, TABLET_SIGNAL, hasAccessorySignal } =
   catalogLanguage;
-function searchText(text: string): string {
-  const catalogText = catalogLanguage.stripCatalogAvailabilityPhrases(
-    analyzeFastCatalogBudget(text).searchText
-  );
-  return catalogLanguage
-    .normalizeCatalogSearchNouns(
-      catalogLanguage.stripRelativePricePhrases(
-        catalogLanguage.normalizeUseCasePhrases(catalogText)
-      )
-    )
-    .replace(/\bi['’](?:m|d|ll|ve)\b/gi, ' ')
-    .replace(
-      /\b(?:(?:not|no|without|avoid|exclude|except|never|don'?t)\s+)?wi[\s-]*fi[\s-]*only\b/gi,
-      ' '
-    )
-    .replace(/\ball\s+(?:brands?|models?)\b/gi, ' ')
-    .replace(/\bbrands\b/gi, ' ')
-    .replace(
-      /\b(?:show|me|find|please|recommend|recommendation|suggest|looking|for|buy|order|shop|sell|carry|best|good|great|cheap|affordable|gaming|camera|with|under|actually|instead|about|smartphones?|phones?|laptops?|notebooks?|tablets?|a|an|the|my|what|which|is|am|are|available|can|i|need|want|get|got|do|does|you|have|of|and|how|much|price|cost|any|in|store|to|it|that|this)\b/gi,
-      ' '
-    )
-    .replace(/\bbattery\b(?!\s+(?:charger|case)\b)/gi, ' ')
-    .replace(/[?!.,;:]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 120);
-}
+
+export {
+  catalogSearchTerms,
+  merchantSearchTerms,
+} from './catalog-search-terms';
 export function interpretFastCatalogIntent(
   userMessages: string[],
   categories: FastCatalogCategory[],
   currencyCode?: string,
-  options: { categoriesLoaded?: boolean } = {}
+  options: {
+    categoriesLoaded?: boolean;
+    savedLimit?: { amount: number; exclusive: boolean };
+  } = {}
 ): FastCatalogIntent | null {
   const latest = userMessages.at(-1)?.trim() ?? '';
   const typeOnly = (text: string) =>
@@ -91,7 +73,7 @@ export function interpretFastCatalogIntent(
     !catalogLanguage.hasCatalogProductCue(text) &&
     !/\b(?:instead|rather\s+than|switch|change|swap)\b/i.test(text) &&
     analyzeFastCatalogBudget(text, currencyCode).hasBudget &&
-    !searchText(text);
+    !catalogSearchTerms(text);
   const previous = typeOnly(latest)
     ? [...userMessages.slice(-50, -1)].reverse().find((message) => {
         const text = message.trim();
@@ -138,7 +120,7 @@ export function interpretFastCatalogIntent(
       isShoppingRequest(value) &&
       (!isRefinement(value) ||
         catalogLanguage.hasCatalogProductCue(value) ||
-        Boolean(searchText(value))),
+        Boolean(catalogSearchTerms(value))),
     isPriceFollowUp: (value) => CONTEXTUAL_PRICE.test(value),
     isRefinement,
     isBoundary: catalogLanguage.isCatalogBoundary,
@@ -198,12 +180,21 @@ export function interpretFastCatalogIntent(
     latestBudget.referencesPriorBudget ||
     contextualBudget.referencesPriorBudget;
   const priorBudgetLimit = referencesPriorBudget
-    ? resolveConversationBudgetLimit(
+    ? ((options.savedLimit
+        ? {
+            amount: options.savedLimit.amount,
+            exclusive:
+              options.savedLimit.exclusive ||
+              (latestBudget.priorBudgetComparison ??
+                contextualBudget.priorBudgetComparison) === 'strict',
+          }
+        : undefined) ??
+      resolveConversationBudgetLimit(
         userMessages.map((content) => ({ role: 'user', content })),
         currencyCode ?? 'NGN',
         undefined,
         contextualBudget.referencesPriorBudget
-      )
+      ))
     : undefined;
   if (continuation?.kind === 'more-results')
     return referencesPriorBudget && !priorBudgetLimit
@@ -216,8 +207,13 @@ export function interpretFastCatalogIntent(
     catalogLanguage.hasCompoundPlusModel(text)
   )
     return { kind: 'clarify', reason: 'product-type' };
+  // The current amount owns the turn. A verified continuing decision
+  // supersedes any ceiling reconstructed from older customer messages.
   const priceLimit =
-    latestBudget.price ?? priorBudgetLimit ?? contextualBudget.price;
+    latestBudget.price ??
+    priorBudgetLimit ??
+    options.savedLimit ??
+    contextualBudget.price;
   if (referencesPriorBudget && !latestBudget.price && !priorBudgetLimit)
     return { kind: 'clarify' };
   const wirelessEarbudsOnly =
@@ -235,11 +231,11 @@ export function interpretFastCatalogIntent(
     : text;
   const query =
     category?.slug.toLowerCase() === 'earbuds'
-      ? searchText(searchInput)
+      ? catalogSearchTerms(searchInput)
           .replace(/\bearbud\b/gi, ' ')
           .replace(/\s+/g, ' ')
           .trim()
-      : searchText(searchInput);
+      : catalogSearchTerms(searchInput);
   if (priceFollowUp && !query) return { kind: 'clarify', reason: 'product' };
   if (!category && !query && !catalogLanguage.hasCatalogProductCue(text))
     return null;

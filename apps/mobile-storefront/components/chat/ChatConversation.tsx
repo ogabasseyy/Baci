@@ -127,6 +127,7 @@ export function ChatConversation({
       onClose={onClose}
       onSend={chat.handleSend}
       onChangeInput={chat.setInput}
+      supportActive={chat.supportActive}
       onSuggestionPress={chat.handleSuggestionPress}
       onScrollToBottom={chat.scrollToBottom}
     >

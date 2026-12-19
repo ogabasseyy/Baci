@@ -1,22 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ChatProductResult } from '@/ai/chat-product-result';
-import { buildFastCatalogReply } from './fast-catalog-reply';
-
-const categories = [{ id: 'phones', name: 'Smartphones', slug: 'smartphones' }];
-const product: ChatProductResult = {
-  brand: 'Apple',
-  category: 'Smartphones',
-  description: null,
-  has_variants: false,
-  id: 'phone-1',
-  image_url: null,
-  manage_stock: false,
-  name: 'iPhone 16',
-  price: 200_000,
-  slug: 'iphone-16',
-  status: 'active',
-  stock: 0,
-};
+import {
+  buildFastCatalogReply,
+  categories,
+  product,
+} from './fast-catalog-reply.test-support';
 
 describe('buildFastCatalogReply', () => {
   it('returns only server-owned catalog products and does not claim an unverified gaming ranking', async () => {
@@ -210,23 +197,5 @@ describe('buildFastCatalogReply', () => {
     );
     expect(result?.text).toMatch(/which product/i);
     expect(result?.events).toEqual([]);
-  });
-});
-
-it('binds the verified search ceiling and comparator to visible cards', async () => {
-  const { discoveryChoices } = await import(
-    '@/lib/ekaette-shopping/discovery-choices'
-  );
-  const reply = await buildFastCatalogReply(
-    ['Show me phones under ₦400,000'],
-    categories,
-    async () => [{ ...product, id: '22222222-2222-4222-8222-222222222222' }],
-    'NGN'
-  );
-  if (!reply) throw Error('missing cards');
-  expect(discoveryChoices(reply)?.budget).toEqual({
-    amount: 400000,
-    currency: 'NGN',
-    exclusive: true,
   });
 });

@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { planShoppingTurn } from './plan-shopping-turn';
+import { planShoppingTurn as plan } from './plan-shopping-turn';
+import { shoppingProvider } from './shopping-provider';
 
 const generate = vi.hoisted(() => vi.fn());
 vi.mock('@/ai/generate-object-with-chain', () => ({
@@ -16,14 +17,14 @@ const decision = {
   budget: null,
 };
 it.each([
-  503, 429, 400,
-])('uses remaining time for one Flash-Lite fallback on temporary overload only (%i)', async (statusCode) => {
+  503, 404, 429, 400,
+])('uses remaining time for one Flash-Lite fallback on overload or model retirement (%i)', async (statusCode) => {
   vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake-google');
   vi.stubEnv('OPENAI_API_KEY', 'fake-openai');
   generate
     .mockImplementationOnce(async (options) => {
       options.onProviderError?.(
-        'google:gemini-2.5-flash',
+        'google:gemini-3.1-flash-lite',
         { statusCode },
         true
       );
@@ -35,12 +36,12 @@ it.each([
     messages: [{ role: 'user', content: 'Which iPhone is better for video?' }],
     timeoutMs: 3600,
   });
-  if (statusCode === 503) {
+  if (statusCode === 503 || statusCode === 404) {
     expect(result).toEqual(decision);
     expect(generate).toHaveBeenCalledTimes(2);
     const second = generate.mock.calls[1][0];
     expect(second.chain.map((p: { name: string }) => p.name)).toEqual([
-      'google:gemini-2.5-flash-lite',
+      'google:gemini-3.5-flash-lite',
     ]);
     expect(second.overallTimeoutMs).toBeLessThanOrEqual(3600);
   } else {
@@ -78,5 +79,94 @@ it('reserves standby time for a stalled Flash without attempting another primary
   );
   expect(
     generate.mock.lastCall?.[0].chain.map((p: { name: string }) => p.name)
-  ).toEqual(['google:gemini-2.5-flash-lite']);
+  ).toEqual(['google:gemini-3.5-flash-lite']);
+});
+
+it('accepts a complete structured decision from standby without a third call', async () => {
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake-google');
+  const clarify = { ...decision, missingDecisionInput: 'candidates' };
+  generate
+    .mockImplementationOnce(async (options) => {
+      options.onProviderError(
+        'google:gemini-3.1-flash-lite',
+        { statusCode: 404 },
+        true
+      );
+      throw Error('retired');
+    })
+    .mockResolvedValueOnce({
+      object: clarify,
+      providerName: 'google:gemini-3.5-flash-lite',
+    });
+  const answer = await planShoppingTurn({
+    currency: 'NGN',
+    messages: [
+      { role: 'user', content: 'I am comparing two phones for battery life.' },
+    ],
+    timeoutMs: 4800,
+  });
+  expect(answer).toMatchObject({ ...clarify, priority: 'battery' });
+  expect(generate).toHaveBeenCalledTimes(2);
+});
+
+function planShoppingTurn(input: Parameters<typeof plan>[0]) {
+  return shoppingProvider.run(() => {
+    shoppingProvider.setAdvice({
+      action: 'recommend',
+      priority: 'battery',
+      subject: null,
+    });
+    return plan(input);
+  });
+}
+it('reserves time for Gemini when both preceding providers stall', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'test-primary');
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'test-standby');
+  vi.stubEnv('VERCEL_OIDC_TOKEN', 'test-token');
+  vi.stubEnv('EKAETTE_PUBLIC_QWEN_RECOVERY', 'true');
+  generate.mockResolvedValue({ object: decision });
+  await shoppingProvider.run(async () => {
+    shoppingProvider.setAdvice({
+      action: 'compare',
+      priority: 'camera',
+      subject: null,
+    });
+    await plan({
+      currency: 'NGN',
+      messages: [{ role: 'user', content: 'Compare iPhone 12 and iPhone 13' }],
+      timeoutMs: 6000,
+    });
+  });
+  const opts = generate.mock.calls[0][0];
+  expect(opts.chain.map((p: { name: string }) => p.name.split(':')[0])).toEqual(
+    ['openai', 'qwen', 'google']
+  );
+  expect(
+    opts.overallTimeoutMs - 2 * opts.perProviderTimeoutMs
+  ).toBeGreaterThanOrEqual(1600);
+});
+it('keeps time for standby after quick failures and a long Flash attempt', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'fake');
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
+  vi.stubEnv('EKAETTE_PUBLIC_QWEN_RECOVERY', 'true');
+  vi.stubEnv('VERCEL_OIDC_TOKEN', 'fake');
+  generate.mockResolvedValue({ object: decision });
+  await shoppingProvider.run(async () => {
+    shoppingProvider.setAdvice({
+      action: 'recommend',
+      priority: 'battery',
+      subject: null,
+    });
+    await plan({
+      currency: 'NGN',
+      messages: [{ role: 'user', content: 'Which phone will last all day?' }],
+      timeoutMs: 6000,
+    });
+  });
+  const attempt = generate.mock.calls[0][0];
+  expect(attempt.chain.at(-1).name).toContain('google:gemini');
+  expect(attempt.shareRemainingTimeWithLastProvider).toBe(false);
+  expect(
+    attempt.overallTimeoutMs - attempt.perProviderTimeoutMs
+  ).toBeGreaterThanOrEqual(1200);
 });

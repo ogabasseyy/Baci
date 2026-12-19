@@ -14,6 +14,7 @@ export async function recheckShoppingSelection(
   input: Parameters<typeof executePhoneShopping>[0] & {
     prior?: ShoppingState;
     plan: ShoppingAction;
+    requiredProductId?: string;
   }
 ) {
   if (input.signal.aborted || Date.now() >= input.deadlineMs) return null;
@@ -76,7 +77,8 @@ export async function recheckShoppingSelection(
   // listing identity on changed options, but these options came from that
   // listing, and the checks above prevent overriding shopper constraints.
   const listing =
-    suggested && pick ? prior.productIds?.[pick.index] : undefined;
+    input.requiredProductId ??
+    (suggested && pick ? prior.productIds?.[pick.index] : undefined);
   const checked = await executePhoneShopping(
     input,
     listing ? { ...intent, productIdFor: () => listing } : intent

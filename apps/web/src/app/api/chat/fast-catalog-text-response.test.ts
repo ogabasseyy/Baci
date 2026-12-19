@@ -108,8 +108,7 @@ describe('tryFastCatalogResponse', () => {
 
   it('marks an actual catalog lookup in the response headers', async () => {
     mocks.tryFastCatalogChat.mockResolvedValue({
-      text: 'No matches',
-      events: [],
+      ...reply,
       catalogChecked: true,
     });
     const response = await tryFastCatalogResponse(

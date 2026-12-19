@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { phoneShoppingFixture } from './run-phone-shopping-history.test-support';
 
@@ -50,4 +50,26 @@ it('leaves room for two failed credentials and a recovery attempt within the rou
     messages: [user('Compare iPhone 12 and iPhone 13')],
   });
   expect(mock.plan.mock.lastCall?.[0].timeoutMs).toBeLessThanOrEqual(3500);
+});
+
+it.each([
+  'coming',
+  'wishes',
+] as const)('a seasonal storefront still honours the private transfer decision during %s', async (santaPhase) => {
+  const interpreter = await import('./private-interpretation');
+  const classify = vi
+    .spyOn(interpreter, 'privateAdvice')
+    .mockResolvedValue({ action: 'handoff', priority: null, subject: null });
+  try {
+    const result = await requestShoppingDecision({
+      ...options(),
+      santaPhase,
+      messages: [user('Can I speak to a human please')],
+    });
+    expect(result.plan?.intent).toBe('handoff');
+    expect(classify).toHaveBeenCalledOnce();
+    expect(mock.plan).not.toHaveBeenCalled();
+  } finally {
+    classify.mockRestore();
+  }
 });

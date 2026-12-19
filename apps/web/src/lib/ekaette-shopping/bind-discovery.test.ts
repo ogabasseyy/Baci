@@ -25,6 +25,14 @@ it('binds the displayed slot, skipping gaps while preserving the budget', () => 
     priority: null,
   };
   const bound = bindDiscovery(plan, state);
+  const continuation = bindDiscovery(
+    { ...plan, continuesDecision: true },
+    {
+      ...state,
+      coaching: { priority: 'battery', requirements: { storage: [256] } },
+    }
+  );
+  expect(continuation?.prior?.targets[0]?.storage).toEqual([256]);
   expect(bound?.prior?.productIds).toEqual([id]);
   expect(bound?.prior?.targets[0]?.storage).toEqual([]);
   expect(bound?.prior?.budget?.exclusive).toBe(true);

@@ -1,12 +1,17 @@
-import { analyzeFastCatalogBudget } from './fast-catalog-budget';
+import {
+  analyzeFastCatalogBudget,
+  numericFeature,
+} from './fast-catalog-budget';
 import { hasOgabasseyTransactionalIntent } from './has-ogabassey-transactional-intent';
 import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context';
 
 const WARRANTY_POLICY = /\bwarrant(?:y|ies)\b/i;
 // Older channels have no typed checkout step. Recognize a direct request
 // for a contact field, never a pair of disconnected words in a reply.
-const CONTACT_REQUEST =
-  /\b(?:provide|send|share|enter|give|tell|confirm|collect|(?:can|could|may) (?:i|we) (?:have|get)|what(?:['’]s| is| are)|who(?:['’]s| is)|(?:i|we) need)\s+(?:(?:me|us|with us)\s+)?(?:your|the)\s+(?:(?:full|first|last|delivery|recipient|contact|billing|shipping|home)\s+){0,2}(?:name(?!\s+of\b)|surname|address|email|(?:phone|mobile)(?: number|(?=\s*(?:[.,?!:]|$)))|number|recipient|beneficiary|contact details)\b/iu;
+const FIELD_REQUEST =
+  /\b(?:provide|send|share|enter|give|tell|confirm|collect|(?:can|could|may) (?:i|we) (?:have|get)|what(?:['’]s| is| are)|who(?:['’]s| is)|(?:i|we) need)\s+(?:(?:me|us|with us)\s+)?(?:your|the)\s+/giu;
+const CONTACT_VALUE =
+  /^(?:(?:full|first|last|delivery|recipient|contact|billing|shipping|home)\s+){0,2}(?:name(?!\s+of\b)|surname|address|email|(?:phone|mobile)(?: number|(?=\s*(?:[.,?!:]|$)))|number|recipient|beneficiary|contact details)\b/iu;
 const CONTACT_FIELD =
   /\b(?:phone number|email address|delivery address|full name|first name|last name|recipient|beneficiary)\b[^.!?\n]*\?/iu;
 const LIKELY_PERSONAL =
@@ -34,6 +39,38 @@ function containsEmail(text: string): boolean {
   return false;
 }
 
+// Recognize pasted postal fields by structure, independently of language,
+// merchant, or shopping intent. A price or a model number embedded in a
+// sentence is not a civic number at the start of a separate address field.
+export function containsPostalField(text: string): boolean {
+  // A locality cannot come from a different sentence. Keep numeric
+  // grouping intact so that a price suffix cannot become a house number.
+  return text
+    .normalize('NFKC')
+    .split(/[!?]+|\.\s+/u)
+    .some((sentence) =>
+      postalFields(
+        sentence.split(/[;:\n\r]+|(?<!\p{Nd}),|,(?!\p{Nd}{3}(?!\p{Nd}))/u)
+      )
+    );
+}
+function postalFields(fields: string[]) {
+  for (let index = 0; index + 1 < fields.length; index++) {
+    const line = fields[index].trim().split(/\s+/u);
+    if (
+      line.length < 3 ||
+      line.length > 10 ||
+      numericFeature(line[0], line[1]) ||
+      !/^\p{Nd}{1,6}(?:[-/]\p{Nd}{1,6})?\p{L}?$/u.test(line[0])
+    )
+      continue;
+    if (!/^\p{L}/u.test(fields[index + 1].trimStart())) continue;
+    if (line.slice(1).every((word) => /^[\p{L}\p{M}.'’-]+$/u.test(word)))
+      return true;
+  }
+  return false;
+}
+
 function isLikelyPersonal(text: string): boolean {
   if (LIKELY_PERSONAL.test(text) || containsEmail(text)) return true;
   if (!LONG_NUMBER.test(text)) return false;
@@ -51,6 +88,7 @@ function isSensitiveAssistantText(text: string): boolean {
     ASSISTANT_PHONE_DECLARATION.test(text) ||
     STANDALONE_PHONE.test(text.trim()) ||
     EXPLICIT_PROFILE.test(text) ||
+    containsPostalField(text) ||
     containsEmail(text)
   );
 }
@@ -68,14 +106,17 @@ export function classifyOgabasseyChatTurn({
 }: OgabasseyChatTurn) {
   if (role === 'user') {
     const commerce = hasOgabasseyTransactionalIntent(content);
-    const personal = isLikelyPersonal(content);
+    const postal = containsPostalField(content);
+    const personal = postal || isLikelyPersonal(content);
     return {
       collectsContact: false,
+      workflowPrompt: false,
       sensitiveContext: commerce,
       isolatesShoppingHistory: commerce || personal,
       currentCommerce: commerce || WARRANTY_POLICY.test(content),
       currentPersonal: personal,
       explicitPersonal:
+        postal ||
         EXPLICIT_PHONE.test(content) ||
         EXPLICIT_PROFILE.test(content) ||
         STANDALONE_PHONE.test(content.trim()) ||
@@ -84,16 +125,19 @@ export function classifyOgabasseyChatTurn({
   }
   const text = role === 'assistant' ? assistantText(content) : '';
   const commerce = hasOgabasseyTransactionalIntent(text);
+  const fields = [...text.matchAll(FIELD_REQUEST)];
   const collectsContact =
     checkoutNameRequested === true ||
-    CONTACT_REQUEST.test(text) ||
+    fields.some((request) =>
+      CONTACT_VALUE.test(text.slice(request.index + request[0].length))
+    ) ||
     CONTACT_FIELD.test(text);
-  const sensitiveContext =
-    collectsContact ||
-    isSensitiveAssistantText(text) ||
-    (commerce && text.includes('?'));
+  const workflowPrompt =
+    collectsContact || (commerce && (fields.length > 0 || text.includes('?')));
+  const sensitiveContext = workflowPrompt || isSensitiveAssistantText(text);
   return {
     collectsContact,
+    workflowPrompt,
     sensitiveContext,
     isolatesShoppingHistory: sensitiveContext || commerce,
     currentCommerce: false,

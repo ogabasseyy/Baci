@@ -179,7 +179,11 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
         queued.length = 0;
         release();
       }),
-    request(ai: () => Promise<Response>, history: Turn[]) {
+    request(
+      ai: () => Promise<Response>,
+      history: Turn[],
+      destination?: 'staff'
+    ) {
       // Capture the destination before an in-flight poll can close the session.
       const forStaff = !!active();
       return serialize(async () => {
@@ -210,6 +214,9 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
             );
           }
         }
+        // An explicit support control already establishes consent. It
+        // must work even when this store has no conversational provider.
+        if (destination === 'staff') return start(history);
         let response: Response | undefined;
         try {
           response = await ai();
@@ -229,7 +236,21 @@ export function humanChat({ slug, load, save, uuid, send }: Options) {
         )
           return response;
         try {
-          return await start(history);
+          const acknowledgement = await start(history);
+          // Only pass through a same-store, opaque checkpoint to the caller.
+          // It never enters the staff transcript or support request.
+          const checkpoint =
+            response?.ok && response.headers.get(tenantHeader) === slug
+              ? response.headers.get('x-baci-shopping-state')
+              : null;
+          if (
+            checkpoint &&
+            /^ek1\.[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u.test(
+              checkpoint
+            )
+          )
+            acknowledgement.headers.set('x-baci-shopping-state', checkpoint);
+          return acknowledgement;
         } catch (error) {
           if (response?.ok) return response;
           throw error;
@@ -269,3 +290,5 @@ export function storefrontSupport(
       }),
   });
 }
+
+export { storefrontConversation } from './storefront-conversation';

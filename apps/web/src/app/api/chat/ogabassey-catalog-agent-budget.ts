@@ -1,5 +1,10 @@
 import { CLEAR_SHOPPING_BUDGET } from '@/config/clear-shopping-budget-pattern';
 import { CONTEXTUAL_ATTRIBUTE } from '@/config/contextual-product-attribute';
+import {
+  type CatalogBudgetLimit,
+  isProductWithinBudget,
+  minimumPurchaseCost,
+} from './catalog-budget-limit';
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import { hasNegatedBudget, isCatalogBoundary } from './fast-catalog-language';
 import { isIndependentTopic } from './is-ogabassey-independent-topic';
@@ -8,10 +13,12 @@ import { resolvePhoneIntent } from './ogabassey-phone-intent';
 import { requestsPhoneListingFacts } from './requests-phone-listing-facts';
 import { startsFreshCatalogSearch } from './starts-fresh-catalog-search';
 
-export interface CatalogBudgetLimit {
-  amount: number;
-  exclusive: boolean;
-}
+export {
+  type CatalogBudgetLimit,
+  constrainSearchParamsWithBudget,
+  isProductWithinBudget,
+  minimumPurchaseCost,
+} from './catalog-budget-limit';
 
 export type CatalogChatMessage = {
   role: 'user' | 'assistant' | 'system';
@@ -197,32 +204,6 @@ export function resolveConversationBudgetLimit(
   return undefined;
 }
 
-export function isProductWithinBudget(
-  price: unknown,
-  budget: CatalogBudgetLimit | undefined
-): boolean {
-  if (!budget) return true;
-  if (typeof price !== 'number' || !Number.isFinite(price)) return false;
-  return budget.exclusive ? price < budget.amount : price <= budget.amount;
-}
-
-export function constrainSearchParamsWithBudget<
-  T extends { maxPrice?: number; minPrice?: number },
->(params: T, budget: CatalogBudgetLimit | undefined): T {
-  if (!budget) return params;
-  const maxPrice =
-    typeof params.maxPrice === 'number' && Number.isFinite(params.maxPrice)
-      ? Math.min(params.maxPrice, budget.amount)
-      : budget.amount;
-
-  // Keep any caller/model minPrice intact instead of widening downward when
-  // minPrice > maxPrice so contradictory ranges fail closed as empty results.
-  return {
-    ...params,
-    maxPrice,
-  };
-}
-
 export function filterToolResultByBudget(
   toolName: string,
   result: unknown,
@@ -237,7 +218,7 @@ export function filterToolResultByBudget(
     if (!Array.isArray(record.products)) return result;
     const filteredProducts = record.products.filter((item) => {
       if (typeof item !== 'object' || item === null) return false;
-      return isProductWithinBudget((item as { price?: unknown }).price, budget);
+      return isProductWithinBudget(minimumPurchaseCost(item), budget);
     });
     return {
       ...record,
@@ -251,7 +232,7 @@ export function filterToolResultByBudget(
     if (typeof record.error === 'string' && record.price === undefined) {
       return result;
     }
-    if (!isProductWithinBudget(record.price, budget)) {
+    if (!isProductWithinBudget(minimumPurchaseCost(record), budget)) {
       return null;
     }
   }

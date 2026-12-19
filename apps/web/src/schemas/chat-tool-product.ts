@@ -7,6 +7,7 @@ export const chatToolProductSchema = z
     minimum_order_quantity: z.number().int().positive().nullable().optional(),
     available_conditions: z.array(z.string()).nullable().optional(),
     has_condition_offers: z.boolean().nullable().optional(),
+    variant_id: z.guid().optional(),
     variant_model: z.string().nullable().optional(),
     brand: z.string().nullable(),
     category: z.string().nullable(),

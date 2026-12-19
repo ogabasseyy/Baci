@@ -62,3 +62,8 @@ describe('types constants', () => {
     });
   });
 });
+it('marks the support control as a staff action', () => {
+  expect(
+    SUGGESTIONS.find((item) => item.label === 'Contact support')
+  ).toMatchObject({ destination: 'staff' });
+});

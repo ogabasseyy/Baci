@@ -14,3 +14,7 @@ export const serviceGuidance = {
   handoff:
     'You can reach the Ogabassey team here: https://ogabassey.com/contact',
 };
+
+// Clients replace this fallback only after the staff inbox accepts a session.
+export const supportUnavailable =
+  'I couldn’t start a support chat. Please try again here or use the store’s Contact page. Keep payment details out of chat.';

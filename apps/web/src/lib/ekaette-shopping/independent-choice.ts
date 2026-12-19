@@ -12,6 +12,8 @@ export function independentChoice(
   if (
     saved?.targets.length !== 2 ||
     ids?.length !== 2 ||
+    !ids[0] ||
+    !ids[1] ||
     ids[0] === ids[1] ||
     !previous
   )

@@ -1,16 +1,42 @@
 import { FAST_CATALOG_AMOUNT } from '@/config/fast-catalog-amount';
 import { getFastCatalogBudgetCues } from './get-fast-catalog-budget-cues';
+import {
+  normalizeBudgetGroups,
+  numericFeature,
+} from './normalize-budget-groups';
+import { NUMERIC_FEATURE_TOKEN } from './ogabassey-catalog-agent-grounding-tokens';
 import { readFastCatalogCurrencySuffix } from './read-fast-catalog-currency-suffix';
 import { readFastCatalogCurrencyToken as currencyToken } from './read-fast-catalog-currency-token';
 
 type CurrencyToken = NonNullable<ReturnType<typeof currencyToken>>;
 
-function startsBudgetRange(text: string): boolean {
-  const separator = /^\s{0,64}(?:[-–—]|to\b)\s{0,64}/iu.exec(text);
-  if (!separator) return false;
-  const upper = text.slice(separator[0].length);
-  const currency = currencyToken(upper, true);
-  return /^\s{0,64}\d/u.test(upper.slice(currency?.length ?? 0));
+// Return the complete upper operand length, zero for an ambiguous range,
+// and undefined when there is no range. Only a receipt-backed replacement
+// may discard both bounds. Ordinary searches must retain the lower limit.
+function rangeLength(text: string, between: boolean) {
+  const separator = (
+    between
+      ? /^\s{0,64}(?:and\b|[-–—]|to\b)\s{0,64}/iu
+      : /^\s{0,64}(?:[-–—]|to\b)\s{0,64}/iu
+  ).exec(text);
+  if (!separator) return;
+  const end = separator[0].length;
+  const upper = normalizeBudgetGroups(text, [{ start: end, phrase: '' }]).slice(
+    end
+  );
+  const prefix = currencyToken(upper, true)?.length ?? 0;
+  const tail = upper.slice(prefix);
+  if (!/^\s{0,64}\d/u.test(tail)) return;
+  const amount = FAST_CATALOG_AMOUNT.exec(tail);
+  if (!amount) return 0;
+  const after = tail.slice(amount[0].length);
+  if (ambiguousContinuation(after, amount)) return 0;
+  return (
+    end +
+    prefix +
+    amount[0].length +
+    readFastCatalogCurrencySuffix(after).length
+  );
 }
 
 function hasAttachedAmbiguousCode(rawAmount: string | undefined): boolean {
@@ -41,33 +67,84 @@ function isProductModelMax(text: string, index: number): boolean {
   );
 }
 
+// The same cue classification applies before and after a currency
+// clarification. A product edition cannot introduce a second ceiling.
+function modelNameBudgetCue(
+  text: string,
+  cue: { phrase: string; start: number }
+) {
+  return /^max\b/i.test(cue.phrase) && isProductModelMax(text, cue.start);
+}
+
+export {
+  normalizeBudgetGroups,
+  numericFeature,
+} from './normalize-budget-groups';
+
+// Reject a numeric continuation unless the next operand carries its
+// own unit. A detached unit can qualify a second operand only after a
+// complete amount (a magnitude, currency suffix or non-groupable number).
+function ambiguousContinuation(after: string, amount: RegExpExecArray) {
+  if (!/^\s+\d/u.test(after)) return false;
+  const [first, unit] = after.trimStart().split(/[\s,?!]+/u, 2);
+  if (NUMERIC_FEATURE_TOKEN.test(first)) return false;
+  const complete = amount[3] || amount[4] || !/^\d{1,3}$/u.test(amount[2]);
+  return !(complete && numericFeature(first, unit));
+}
+
 /** Parse and remove only complete budget spans; unknown currencies fail closed. */
 export function analyzeFastCatalogBudget(
   text: string,
-  currencyCode?: string
+  currencyCode?: string,
+  source: 'query' | 'operand' | 'corrected' = 'query'
 ): {
   price?: { amount: number; exclusive: boolean };
+  priceStart?: number;
+  singleStrictBound?: true;
   searchText: string;
   hasBudget: boolean;
   referencesPriorBudget: boolean;
   priorBudgetComparison?: 'strict' | 'original';
+  unresolvedRange?: boolean;
   invalid: boolean;
   ambiguousMax: boolean;
   ambiguousCurrency: boolean;
   unsupportedCurrency: boolean;
 } {
-  const { cues, referenceSpans } = getFastCatalogBudgetCues(text);
+  // A verified pending question already supplies the role of this
+  // operand. Keep every unconsumed character visible to the caller.
+  const { cues, referenceSpans }: ReturnType<typeof getFastCatalogBudgetCues> =
+    source === 'operand'
+      ? {
+          cues: [
+            {
+              start: 0,
+              phrase: '',
+              between: false,
+              label: false,
+              exclusive: false,
+              amountSpan: (end: number) => ({ start: 0, end }),
+            },
+          ],
+          referenceSpans: [],
+        }
+      : getFastCatalogBudgetCues(text);
+  const operands = normalizeBudgetGroups(text, cues);
   const spans: { start: number; end: number }[] = [...referenceSpans];
   let price: { amount: number; exclusive: boolean } | undefined;
+  let priceStart: number | undefined;
+  let monetarySpans = 0;
+  let strictBound = false;
   let hasBudget = false;
   let invalid = false;
   let hasRange = false;
+  let unresolvedRange = false;
   let ambiguousMax = false;
   let ambiguousCurrency = false;
   let unsupportedCurrency = false;
 
-  for (const { amountSpan, phrase, start, exclusive } of cues) {
-    const tail = text.slice(start + phrase.length);
+  for (const { amountSpan, phrase, start, exclusive, between } of cues) {
+    const tail = operands.slice(start + phrase.length);
     const prefixCurrency = currencyToken(tail);
     const amountTail = tail.slice(prefixCurrency?.length ?? 0);
     const amount = FAST_CATALOG_AMOUNT.exec(amountTail);
@@ -75,9 +152,13 @@ export function analyzeFastCatalogBudget(
     const suffix = amount
       ? readFastCatalogCurrencySuffix(afterAmount)
       : undefined;
-    const range = (suffix?.boundaries ?? [0]).some((boundary) =>
-      startsBudgetRange(afterAmount.slice(boundary))
-    );
+    const upper = (suffix?.boundaries ?? [0])
+      .map((boundary) => {
+        const length = rangeLength(afterAmount.slice(boundary), between);
+        return length ? boundary + length : length;
+      })
+      .find((length) => length !== undefined);
+    const range = upper !== undefined;
     if (range) hasRange = true;
     const malformedMultiplier = amount
       ? /^\s*(?:million|thousand)[\p{L}\p{N}_]+/iu.exec(afterAmount)
@@ -97,7 +178,7 @@ export function analyzeFastCatalogBudget(
         malformedMultiplier?.[0].length ||
         rawSuffixCurrency?.length ||
         0);
-    const modelMax = /^max\b/i.test(phrase) && isProductModelMax(text, start);
+    const modelMax = modelNameBudgetCue(text, { phrase, start });
     if (modelMax) {
       if (
         amount &&
@@ -111,6 +192,9 @@ export function analyzeFastCatalogBudget(
         ambiguousMax = true;
       continue;
     }
+    monetarySpans++;
+    strictBound = exclusive;
+    priceStart = start;
     hasBudget = true;
     // A later stated amount supersedes an incomplete budget.
     price = undefined;
@@ -136,17 +220,25 @@ export function analyzeFastCatalogBudget(
     );
     if (wrongCurrency) unsupportedCurrency = true;
     if (
-      /^between\b/i.test(phrase) ||
+      between ||
       range ||
       !amount ||
       wrongCurrency ||
+      ambiguousContinuation(afterAmount, amount) ||
       malformedMultiplier
     ) {
       invalid = true;
       // Keep a range in the query so its lower bound cannot be discarded by a
       // later maximum. Other incomplete cues can be superseded by an answer.
-      if (!/^between\b/i.test(phrase) && !range)
+      if (!between && !range) {
         spans.push({ start, end: start + phrase.length + consumed });
+      } else if (source === 'corrected') {
+        if (!upper || !amount) unresolvedRange = true;
+        else
+          spans.push(
+            amountSpan((prefixCurrency?.length ?? 0) + amount[0].length + upper)
+          );
+      }
       continue;
     }
     const value = Number(amount[2].replaceAll(',', ''));
@@ -171,18 +263,23 @@ export function analyzeFastCatalogBudget(
   const fragments: string[] = [];
   let end = 0;
   for (const span of spans.toSorted((a, b) => a.start - b.start)) {
-    fragments.push(text.slice(end, span.start), ' ');
-    end = span.end;
+    if (span.start >= end) fragments.push(text.slice(end, span.start), ' ');
+    end = Math.max(end, span.end);
   }
   fragments.push(text.slice(end));
   return {
     price,
+    ...(price && monetarySpans === 1 ? { priceStart } : {}),
+    ...(strictBound && monetarySpans === 1 && !hasRange
+      ? { singleStrictBound: true }
+      : {}),
     searchText: fragments.join(''),
     hasBudget,
     referencesPriorBudget: referenceSpans.length > 0,
     priorBudgetComparison: referenceSpans.findLast(
       ({ comparison }) => comparison
     )?.comparison,
+    ...(unresolvedRange ? { unresolvedRange: true } : {}),
     invalid: invalid || hasRange,
     ambiguousMax,
     ambiguousCurrency,

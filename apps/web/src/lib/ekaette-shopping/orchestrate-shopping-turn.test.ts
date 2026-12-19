@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { shoppingTurnFixture } from './orchestrate-shopping-turn.test-support';
 
 const {
@@ -13,6 +13,7 @@ const {
   request,
   target,
 } = shoppingTurnFixture;
+
 it.each([
   'Any red flags when buying it secondhand?',
   'What would make you walk away?',

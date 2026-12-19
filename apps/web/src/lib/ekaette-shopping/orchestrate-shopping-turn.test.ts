@@ -672,3 +672,51 @@ it('does not substitute another listing for a saved recommendation while collect
   expect(resumed?.reply.text).toMatch(/original listing/i);
   expect(mock.plan).toHaveBeenCalledTimes(1);
 });
+
+it.each([
+  ['Compare the first one with iPhone 14 under USD 500', 0],
+  ['Compare iPhone 14 with the first one under USD 500', 1],
+] as const)('keeps the listing slot through a currency correction for %s', async (question, index) => {
+  const { shoppingProvider } = await import('./shopping-provider');
+  const missing = 'eeeeeeee-1111-4111-8111-111111111111';
+  mock.plan.mockResolvedValueOnce({
+    intent: 'clarify',
+    targets: [],
+    priority: null,
+    budget: null,
+    needsBudget: true,
+    missingDecisionInput: 'budget',
+  });
+  const pending = await shoppingProvider.run(() => {
+    shoppingProvider.setAdvice({
+      action: 'compare',
+      subject: 'first',
+      priority: null,
+    });
+    return orchestrateShoppingTurn({
+      ...request(question),
+      prior: {
+        version: 1,
+        targets: [],
+        budget: null,
+        displayed: [{ model: 'iphone 15', productId: missing }],
+      },
+    });
+  });
+  expect(pending?.state?.coaching?.pendingLookup).toBe('compare');
+  expect(pending?.state?.productIds).toEqual(
+    index === 0 ? [missing, null] : [null, missing]
+  );
+  if (!pending?.checkpoint) throw Error('No receipt');
+  const resumed = await orchestrateShoppingTurn({
+    ...options(),
+    checkpoint: pending.checkpoint,
+    messages: [
+      { role: 'assistant', content: pending.reply.text },
+      user('500000'),
+    ],
+  });
+  expect(resumed?.reply.events).toEqual([]);
+  expect(resumed?.state?.productIds?.[index]).toBe(missing);
+  expect(mock.plan).toHaveBeenCalledTimes(1);
+});

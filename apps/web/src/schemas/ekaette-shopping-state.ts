@@ -83,7 +83,8 @@ export const shoppingStateSchema = z.strictObject({
     )
     .max(2)
     .optional(),
-  productIds: z.array(z.guid()).max(2).optional(),
+  // Preserve target order when only one operand is bound to a listing.
+  productIds: z.array(z.guid().nullable()).max(2).optional(),
 });
 
 export type ShoppingState = z.infer<typeof shoppingStateSchema>;

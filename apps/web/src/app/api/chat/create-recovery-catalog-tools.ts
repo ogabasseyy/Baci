@@ -12,8 +12,8 @@ import {
   searchProductsSchema,
   TOOL_DESCRIPTIONS,
 } from '@/ai/chat-tools';
+import { catalogPhoneTitle } from './catalog-phone-title';
 import type { CreateAiSdkAgenticChatToolsOptions } from './chat-tool-runtime';
-import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { resolveMerchantOffers } from './merchant-offer';
 import { constrainSearchParamsWithBudget } from './ogabassey-catalog-agent-budget';
 
@@ -28,7 +28,7 @@ function orderForComparison<T extends { name: string }>(
   const leading = new Set<T>();
   for (const model of models) {
     const first = products.find(
-      (product) => matchOgabasseyPhoneModels(product.name)[0]?.model === model
+      (product) => catalogPhoneTitle(product.name)?.model === model
     );
     if (first) leading.add(first);
   }

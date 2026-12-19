@@ -47,9 +47,7 @@ export function compileResolvedAction(
   const savedPins = semantic
     ? selectionPins(plan, prior, saved, true).pins
     : pins;
-  const pinnedProducts = savedPins.flatMap((pin) =>
-    pin ? [pin.productId] : []
-  );
+  const pinnedProducts = savedPins.map((pin) => pin?.productId ?? null);
   const state: ShoppingState =
     clarify && prior
       ? prior
@@ -58,7 +56,7 @@ export function compileResolvedAction(
           targets: saved,
           budget: plan.budget,
           ...(savedPins.some(Boolean) ? { selectedSkus: savedPins } : {}),
-          ...(pinnedProducts.length && pinnedProducts.length === targets.length
+          ...(pinnedProducts.some(Boolean)
             ? { productIds: pinnedProducts }
             : {}),
         };
@@ -111,7 +109,7 @@ export function compileResolvedAction(
         !sameBudget(prior?.budget, plan.budget)
       )
         return undefined;
-      return prior?.productIds?.[reference];
+      return prior?.productIds?.[reference] ?? undefined;
     },
     unsupportedSelection: plan.unverifiedRequirements === true,
     compareWithMissingReference: clarify,

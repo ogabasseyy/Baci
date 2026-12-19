@@ -118,7 +118,14 @@ export async function orchestrateShoppingTurn(input: {
             coaching: undefined,
           };
           const result = await executeShoppingAction(
-            { tenant, deadlineMs, signal, messages: [last], prior: resolved },
+            {
+              tenant,
+              deadlineMs,
+              signal,
+              messages: [last],
+              prior: resolved,
+              requireListingIds: true,
+            },
             {
               intent: priority,
               priority: saved.coaching.priority,

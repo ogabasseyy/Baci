@@ -80,14 +80,14 @@ export function suspendCatalogueAction(
       resolved.query,
       true
     );
-    const ids = priorIndices.map((slot, i) =>
-      slot === undefined
-        ? undefined
-        : (pins[i]?.productId ?? bound?.productIds?.[slot])
+    const ids = priorIndices.map(
+      (slot, i) =>
+        pins[i]?.productId ??
+        (slot === undefined ? null : (bound?.productIds?.[slot] ?? null))
     );
     state.targets = resolved.query;
     state.selectedSkus = pins;
-    state.productIds = ids.every((id) => id !== undefined) ? ids : undefined;
+    state.productIds = ids.some(Boolean) ? ids : undefined;
     state.coaching.pendingLookup = task;
     delete state.displayed;
     delete state.suggestion;

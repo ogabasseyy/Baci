@@ -37,3 +37,17 @@ it.each([
     false
   );
 });
+
+it.each([
+  [id, null],
+  [null, id],
+])('round trips partial listing identity in slot order %s, %s', (first, second) => {
+  const productIds = [first, second];
+  expect(
+    shoppingStateSchema.parse({
+      ...state,
+      targets: [state.targets[0], state.targets[0]],
+      productIds,
+    }).productIds
+  ).toEqual(productIds);
+});

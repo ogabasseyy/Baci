@@ -370,6 +370,9 @@ it('binds a private candidate to the matching merchant catalogue search and resu
     phone,
     { ...phone, id: 'other', name: 'iPhone 13 Pro' },
     { ...phone, id: 'case', name: 'iPhone 13 case' },
+    { ...phone, id: 'spares', name: 'Replacement Battery for iPhone 13' },
+    { ...phone, id: 'screen', name: 'iPhone 13 Replacement Screen' },
+    { ...phone, id: 'label', name: 'iPhone 13', category: 'Accessories' },
   ];
   mocks.handleSearchProducts.mockResolvedValueOnce({
     products,

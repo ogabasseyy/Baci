@@ -3,8 +3,8 @@ import {
   requiresProductSelection,
 } from '@baci/shared/lib';
 import type { ChatProductResult } from '@/ai/chat-product-result';
+import { catalogPhoneTitle } from './catalog-phone-title';
 import { hasAccessorySignal } from './fast-catalog-language';
-import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import {
   type CatalogBudgetLimit,
   isProductWithinBudget,
@@ -28,11 +28,13 @@ export function eligibleListing(options: {
     if (!isProductWithinBudget(minimumPurchaseCost(item), options.limit))
       return false;
     if (models.length) {
-      const matches = matchOgabasseyPhoneModels(item.name);
+      const phone = catalogPhoneTitle(item.name);
+      const category = item.category?.trim().toLowerCase() ?? '';
       if (
-        matches.length !== 1 ||
-        !models.includes(matches[0].model) ||
-        hasAccessorySignal(item.name)
+        !phone ||
+        !models.includes(phone.model) ||
+        category === 'accessories' ||
+        hasAccessorySignal(category)
       )
         return false;
     }

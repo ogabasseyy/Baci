@@ -4,6 +4,7 @@ import type { ShoppingAction } from '@/schemas/ekaette-shopping-action';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { advanceCoaching } from './advance-coaching';
 import { budgetClarification, decisionGuidance } from './decision-guidance';
+import { pendingBudgetExclusive } from './read-shopping-amounts';
 import type { shoppingCheckpoint } from './shopping-checkpoint';
 import { decisionEvidence, shoppingBrief } from './shopping-evidence';
 import { shoppingProvider } from './shopping-provider';
@@ -53,6 +54,8 @@ export async function prepareCoachingQuestion(input: {
     evidence
   );
   if (brief && question === 'budget' && state.coaching) {
+    if (pendingBudgetExclusive(last.content))
+      state.coaching.pendingExclusive = true;
     suspendCatalogueAction(
       state,
       brief,

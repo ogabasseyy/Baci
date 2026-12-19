@@ -151,12 +151,7 @@ export async function finishChatTurn({
     const prompt = budgetClarification(tenant.currencyCode);
     const objective = catalogueAction
       ? { action: catalogueAction, priority: null, subject: null }
-      : advice &&
-          (advice.action === 'recommend' ||
-            advice.action === 'compare' ||
-            advice.action === 'stock')
-        ? advice
-        : undefined;
+      : advice;
     const pending =
       boundary === 'conversation' &&
       latest?.role === 'user' &&

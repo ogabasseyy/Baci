@@ -961,8 +961,11 @@ describe('POST /api/chat', () => {
             );
           expect.soft(handleSearchProducts, question).not.toHaveBeenCalled();
         }
-        for (const [question, ok] of [
+        for (const [question, ok, correction] of [
           ['Do you have it in size 42?', true],
+          ['Do you have it in size 42 under USD 500?', false, '₦47,000'],
+          ['Do you have it in size 42 under USD 500?', true, 'up to ₦47,000'],
+          ['Do you have it in size 42 up to USD 500?', false, 'under ₦47,000'],
           ['Do you have it in size 42 under USD 500?', true],
           ['Do you have it in black size 42?', true],
           ['Is the first one available in size 42?', true],
@@ -1021,7 +1024,7 @@ describe('POST /api/chat', () => {
               messages: [
                 original,
                 { role: 'assistant', content: await result.text() },
-                { role: 'user', content: '500 thousand' },
+                { role: 'user', content: correction ?? '500 thousand' },
               ],
             });
             next.headers.set(
@@ -1797,9 +1800,10 @@ describe('POST /api/chat', () => {
   });
   it.each([
     ['Does the iPhone 13 support NFC?', 'nfc'],
+    ['Does the iPhone 13 support NFC under USD 500?', 'nfc', '₦400,000'],
     ['Does the iPhone 13 charge on a wireless pad?', 'wireless_charging'],
     ['Does the iPhone 13 support this particular connection?', undefined],
-  ] as const)('keeps a validated feature or asks rather than guessing: %s', async (content, topic) => {
+  ] as const)('keeps a validated feature or asks rather than guessing: %s', async (content, topic, correction) => {
     chatProvider = 'gemini';
     if (!mockTenant) throw new Error('Missing tenant fixture');
     mockTenant.merchantId = crypto.randomUUID();
@@ -1821,9 +1825,24 @@ describe('POST /api/chat', () => {
       )
     );
     try {
-      const result = await POST(
-        makeRequest({ messages: [{ role: 'user', content }] })
-      );
+      const original = { role: 'user', content };
+      let result = await POST(makeRequest({ messages: [original] }));
+      if (correction) {
+        const receipt = result.headers.get('x-baci-shopping-state');
+        expect(receipt).toMatch(/^ek1/);
+        const continuation = makeRequest({
+          messages: [
+            original,
+            { role: 'assistant', content: await result.text() },
+            { role: 'user', content: correction },
+          ],
+        });
+        continuation.headers.set('x-baci-shopping-state', String(receipt));
+        result = await POST(continuation);
+        expect(
+          JSON.stringify(vi.mocked(generateText).mock.calls)
+        ).not.toContain(correction);
+      }
       expect(result.status).toBe(200);
       if (!topic) {
         expect(generateText).not.toHaveBeenCalled();

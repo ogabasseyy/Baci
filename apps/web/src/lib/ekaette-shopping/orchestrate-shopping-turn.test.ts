@@ -349,7 +349,7 @@ it('records an unresolved currency question and accepts its next numeric answer'
   expect(next?.state?.budget).toEqual({
     currency: 'NGN',
     amount: 500000,
-    exclusive: false,
+    exclusive: true,
   });
 });
 it.each([
@@ -441,7 +441,7 @@ it.each([
   expect(subject ? savedSelection?.budget : next?.state?.budget).toEqual({
     currency: 'NGN',
     amount: 500000,
-    exclusive: false,
+    exclusive: true,
   });
 });
 it('asks about an unverifiable requirement without guessing a new spending limit', async () => {
@@ -718,6 +718,10 @@ it.each([
   });
   expect(resumed?.reply.events).toEqual([]);
   expect(resumed?.state?.productIds?.[index]).toBe(missing);
+  expect(resumed?.state?.budget).toMatchObject({
+    amount: 500000,
+    exclusive: true,
+  });
   expect(mock.plan).toHaveBeenCalledTimes(1);
 });
 

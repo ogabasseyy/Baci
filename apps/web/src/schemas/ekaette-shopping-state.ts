@@ -40,6 +40,7 @@ export const shoppingStateSchema = z.strictObject({
       missingDecisionInput: true,
     })
     .extend({
+      pendingExclusive: z.literal(true).optional(),
       pendingProductId: z.guid().optional(),
       pendingLookup: z
         .enum(['price', 'stock', 'recommend', 'compare'])

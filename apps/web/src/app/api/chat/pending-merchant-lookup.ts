@@ -1,5 +1,8 @@
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
-import { spendingAnswer } from '@/lib/ekaette-shopping/read-shopping-amounts';
+import {
+  pendingBudgetExclusive,
+  spendingAnswer,
+} from '@/lib/ekaette-shopping/read-shopping-amounts';
 import type { Advice } from '@/lib/ekaette-shopping/shopping-advice';
 import { turnReceipt } from '@/lib/ekaette-shopping/shopping-checkpoint';
 import { shoppingBrief } from '@/lib/ekaette-shopping/shopping-evidence';
@@ -96,41 +99,38 @@ export function pendingMerchantLookup(
         answer?.role !== 'user'
       )
         return;
-      const budget = spendingAnswer(answer.content, tenant.currencyCode);
-      if (!budget) return;
       const saved = await receipt.read(
         token,
         identity(original.content, prompt.content)
       );
       if (!saved) return;
-      const brief = shoppingBrief(
-        original.content,
+      // Only the authenticated original owns the previous bound and task.
+      // A corrected amount changes neither the subject nor the operation.
+      const budget = spendingAnswer(
+        answer.content,
         tenant.currencyCode,
-        saved.objective
+        pendingBudgetExclusive(original.content)
       );
+      if (!budget) return;
+      const brief = {
+        ...shoppingBrief(
+          original.content,
+          tenant.currencyCode,
+          saved.objective
+        ),
+        budget,
+        requiresBudgetClarification: undefined,
+      };
+      // Local stock and price lookups can also be bound to a displayed SKU.
+      // Keep all other typed advice on the advisory path, including its topic.
       if (
         saved.objective &&
-        (brief.action === 'compare' ||
-          (brief.action === 'recommend' && !usesMerchantLookup(brief)))
+        brief.action !== 'price' &&
+        brief.action !== 'stock' &&
+        !usesMerchantLookup(brief)
       )
-        return {
-          decision: {
-            ...brief,
-            budget,
-            requiresBudgetClarification: undefined,
-          },
-        };
-      return resolve(
-        request,
-        original.content,
-        {
-          ...brief,
-          budget,
-          requiresBudgetClarification: undefined,
-        },
-        undefined,
-        saved
-      );
+        return { decision: brief };
+      return resolve(request, original.content, brief, undefined, saved);
     },
   };
 }

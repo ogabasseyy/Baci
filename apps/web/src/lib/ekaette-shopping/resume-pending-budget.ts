@@ -27,7 +27,11 @@ export async function resumePendingBudget(input: {
     !hasPendingReceipt(saved)
   )
     return;
-  const amount = spendingAnswer(last.content, tenant.currencyCode);
+  const amount = spendingAnswer(
+    last.content,
+    tenant.currencyCode,
+    saved.coaching.pendingExclusive
+  );
   if (!amount) return;
   if (saved.coaching.pendingLookup && saved.targets[saved.focusedIndex ?? 0]) {
     const priority = saved.coaching.pendingLookup;

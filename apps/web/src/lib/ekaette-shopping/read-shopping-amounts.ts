@@ -170,13 +170,27 @@ export function verifiedBudget(
   return undefined;
 }
 
+// A currency mismatch invalidates the amount, not the comparison.
+// Keep a single bound only. A range or competing amounts need a new one.
+export function pendingBudgetExclusive(text: string) {
+  const { cues } = getFastCatalogBudgetCues(text);
+  return cues.length === 1 && cues[0].exclusive;
+}
+
 // Call only in a verified spending slot. The money parser must account
 // for the entire answer before it can advance a decision on its own.
-export function spendingAnswer(text: string, currency: string) {
+export function spendingAnswer(
+  text: string,
+  currency: string,
+  pendingExclusive = false
+) {
   const amount = verifiedBudget(text, currency, true);
   if (!amount) return;
   const { cues } = getFastCatalogBudgetCues(text);
-  if (!cues.length) return amount;
+  // A bare number and a currency-prefixed scalar have no comparator.
+  // A complete new ceiling, including an inclusive one, supersedes it.
+  if (!cues.length || (cues.length === 1 && !cues[0].phrase))
+    return { ...amount, exclusive: pendingExclusive };
   if (
     cues.length === 1 &&
     isBudgetRemainder(analyzeFastCatalogBudget(text, currency).searchText)

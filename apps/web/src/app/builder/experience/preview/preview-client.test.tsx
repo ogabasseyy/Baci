@@ -269,3 +269,31 @@ it('offers explicit owner sign-in after a denied pilot launch without replaying 
   expect(screen.getByText('Sign in to preview')).toBeTruthy();
   expect(apiPost).toHaveBeenCalledOnce();
 });
+
+it('bounds a stalled launch and offers retry without replaying POST or suggesting login', async () => {
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ csrf: 'one' }))
+    .mockImplementationOnce((_url, options) => {
+      expect(options.signal).toBeInstanceOf(AbortSignal);
+      return Promise.reject(new DOMException('Timeout', 'TimeoutError'));
+    });
+  vi.stubGlobal('fetch', request);
+  render(<PreviewClient merchantId="m" buildId="b" signInFallback="/login" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Open private preview' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Try again');
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole('link')).toBeNull();
+});
+
+it('offers retry for a throttled session probe without attempting launch', async () => {
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(null, { status: 429 }));
+  vi.stubGlobal('fetch', request);
+  render(<PreviewClient merchantId="m" buildId="b" signInFallback="/login" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Open private preview' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Try again');
+  expect(request).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('link')).toBeNull();
+});

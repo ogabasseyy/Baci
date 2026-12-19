@@ -397,3 +397,39 @@ it('measures a canonical categorized PDP while rejecting its noncanonical alias'
     'not-measured'
   );
 });
+
+it.each([
+  [{ contentVisible: false }, 1],
+  [{ hostLcpMs: 2200 }, 2],
+  [{ frameCls: 0.2 }, 1],
+] as const)('stops redundant cold samples after a decisive failure %j', async (extra, count) => {
+  const execute = vi.fn(async (_kind: string, input: unknown) => ({
+    jobId: 'job',
+    wallMs: 1,
+    output: output(input, extra),
+  }));
+  const result = await measureCandidatePerformance({
+    ...makeInput(execute),
+    execute,
+    assets: [],
+    bootstrap: async (view) => {
+      if (view !== 'home' && view !== 'product')
+        throw Error('Unexpected route');
+      const data = routeBootstrap(view);
+      return {
+        ...data,
+        route: {
+          ...data.route,
+          params:
+            view === 'home'
+              ? ({} as Record<string, string>)
+              : { handle: 'sample-item' },
+        },
+      };
+    },
+    stopOnFailure: true,
+  });
+  expect(result.status).toBe('failed');
+  expect(result.report?.samples).toHaveLength(count);
+  expect(result.report?.releaseQualified).toBe(false);
+});

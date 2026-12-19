@@ -8,6 +8,8 @@ export const experienceHeadSummary = z.object({
   experience_artifacts: z.object({
     source_digest: experienceDigest,
     entry: experienceManifestSchema.shape.entry,
+    capabilities: experienceManifestSchema.shape.capabilities.optional(),
+    packages: experienceManifestSchema.shape.packages.optional(),
     routes: experienceManifestSchema.shape.routes,
   }),
 });

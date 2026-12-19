@@ -12,7 +12,7 @@ export async function currentDraft(ctx: ExperienceContext) {
   const head = await supabase
     .from('experience_source_heads')
     .select(
-      'artifact_id,version,experience_artifacts(source_digest,entry:manifest->>entry,routes:manifest->routes)'
+      'artifact_id,version,experience_artifacts(source_digest,entry:manifest->>entry,routes:manifest->routes,capabilities:manifest->capabilities,packages:manifest->packages)'
     )
     .eq('merchant_id', merchantId)
     .maybeSingle();
@@ -58,6 +58,8 @@ export async function currentDraft(ctx: ExperienceContext) {
     baseDigest: source.source_digest,
     entry: source.entry,
     routes: source.routes,
+    ...(source.capabilities ? { capabilities: source.capabilities } : {}),
+    ...(source.packages ? { packages: source.packages } : {}),
     latestJob: job ? { jobId: job.id, status: job.status, buildId } : null,
   };
 }

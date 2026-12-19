@@ -124,8 +124,9 @@ function buildVariantFeedItem({
     title: buildVariantTitle(product, variant),
     description: variantStorageDescription(
       buildPlainDescription(product),
-      variant.attributes?.storage || variant.attributes?.Storage
-    ).slice(0, PRODUCT_DESCRIPTION_MAX_LENGTH),
+      product.name,
+      variant
+    ),
     link: buildAgentProductUrl({ baseUrl, product }),
     condition: resolveOpenAIFeedCondition(variant.condition, product.condition),
     product_type: product.category || product.google_product_category,

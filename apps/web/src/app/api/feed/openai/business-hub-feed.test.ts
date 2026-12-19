@@ -146,8 +146,8 @@ it('uses the selected capacity before group normalization for each merchant', ()
     parseLine(line)
   );
   expect(rows.map((row) => row.description)).toEqual([
-    'Selected storage: 128GB. Includes a charger.',
-    'Selected storage: 256GB. Includes a charger.',
+    'Test Phone with 128GB storage.',
+    'Test Phone with 256GB storage.',
   ]);
   expect(model.description).toContain('64GB');
 });

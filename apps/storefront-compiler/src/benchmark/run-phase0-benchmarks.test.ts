@@ -60,7 +60,11 @@ describe('Phase 0 workerd SSR, Outbound tenant binding, and generation-churn ben
     expect(expiredRes.headers.get('x-baci-cache')).toBe('MISS');
   });
 
-  it('executes compiled Ogabassey User Worker inside workerd, enforces true 404s, and measures generation churn', async () => {
+  // Three cold CLI launches and repeated workerd runs share the CI runner
+  // with other suites. Allow startup overhead only for this integration test.
+  it('executes compiled Ogabassey User Worker inside workerd, enforces true 404s, and measures generation churn', {
+    timeout: 90_000,
+  }, async () => {
     const report = await runPhase0Benchmarks({
       warmCompileIterations: 5,
       warmSsrIterations: 6,

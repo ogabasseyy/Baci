@@ -1,0 +1,54 @@
+import type { ProductVariant } from '@/lib/products';
+import type { CategoryProductRouteSearchParams } from './critical-variant-selection';
+
+const FEED_AXES = new Set([
+  'storage',
+  'color',
+  'color_hex',
+  'ram',
+  'sim_type',
+  'processor',
+  'platform',
+  'connectivity',
+  'screen_size',
+  'graphics',
+  'display_type',
+  'pn',
+  'size',
+  'os',
+  'display',
+  'model',
+  'gpu',
+  'warranty',
+  'case_size',
+  'resolution',
+]);
+
+// Only narrow the resolver's input when every supplied axis describes the
+// named SKU. Offers, repeated parameters and conflicting attributes must
+// retain the full storefront resolution path.
+export function verifiedFeedVariantId(
+  params: CategoryProductRouteSearchParams,
+  variant: ProductVariant | undefined
+) {
+  if (
+    !variant?.id ||
+    params.variantId !== variant.id ||
+    !variant.condition ||
+    params.condition !== variant.condition
+  )
+    return undefined;
+  let axes = 0;
+  for (const [key, value] of Object.entries(params)) {
+    if (key === 'variantId' || key === 'condition') continue;
+    if (
+      !FEED_AXES.has(key) ||
+      typeof value !== 'string' ||
+      !value.trim() ||
+      variant.attributes?.[key] !== value
+    )
+      return undefined;
+    axes++;
+  }
+  return axes ? variant.id : undefined;
+}

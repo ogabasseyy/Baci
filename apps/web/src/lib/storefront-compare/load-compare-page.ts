@@ -52,7 +52,7 @@ import {
   logCompareRouteMiss,
   logNonCuratedCompareFallback,
 } from './compare-route-logging';
-import { parseCompareSlug } from './compare-slugs';
+import { parseCompareSlug, selectRelatedCompareRoutes } from './compare-slugs';
 import {
   type CompareCategoryInventoryProduct,
   getCachedCompareCategoryInventory,
@@ -244,6 +244,7 @@ interface ProductCompareOverlayContext {
   rightProduct: CompareCategoryInventoryProduct;
   leftProductSlug: string;
   rightProductSlug: string;
+  maintainedRoutes: string[];
   candidateIsIndexable: boolean;
   isMaintainedCanonicalSlug: boolean;
   guideLoadContext: BuildCommercialGuideLinksContext | null;
@@ -465,6 +466,7 @@ async function applyComparePageOverlay(
     categorySlug: overlay.categorySlug,
     categoryName: overlay.categoryName,
     products: routeApprovalProducts,
+    maintainedRoutes: overlay.maintainedRoutes,
     leftProductSlug: overlay.leftProductSlug,
     rightProductSlug: overlay.rightProductSlug,
     currentComparisonSlug: overlay.canonicalSlug,
@@ -803,6 +805,11 @@ async function getCachedComparePageModel(
         rightProduct,
         leftProductSlug: leftDetails.slug || parsed.leftKey,
         rightProductSlug: rightDetails.slug || parsed.rightKey,
+        maintainedRoutes: selectRelatedCompareRoutes(
+          approval.maintainedRoutes,
+          leftDetails.slug || parsed.leftKey,
+          rightDetails.slug || parsed.rightKey
+        ),
         candidateIsIndexable: candidate.isIndexable,
         isMaintainedCanonicalSlug: true,
         // Faithful to the pre-overlay contexts: the guide LOAD used the raw

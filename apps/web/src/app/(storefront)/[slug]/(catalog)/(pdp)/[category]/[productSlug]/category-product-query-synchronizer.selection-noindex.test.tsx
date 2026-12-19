@@ -75,6 +75,46 @@ describe('CategoryProductQuerySynchronizer selection noindex coverage', () => {
     document.head.innerHTML = '';
   });
 
+  it.each([
+    [{}, true],
+    [{ storage: '128GB' }, false],
+    [{ condition: 'new' }, false],
+    [{ color: ['Hazel', 'Black'] }, false],
+    [{ offer_id: 'missing' }, false],
+    [{ variantId: 'gone' }, false],
+    [{ utm_campaign: 'sample' }, false],
+  ] as const)('only approves feed parameters describing the resolved SKU %o', async (overrides, eligible) => {
+    const query = {
+      variantId: 'var-512',
+      condition: 'used',
+      color: 'Hazel',
+      storage: '512GB',
+      ...overrides,
+    };
+    render(
+      await CategoryProductQuerySynchronizer({
+        basePreloadImage: sampleProduct.image,
+        canonicalSelection,
+        commerceProduct: sampleProduct,
+        searchParams: Promise.resolve({
+          ...query,
+          color:
+            typeof query.color === 'string' ? query.color : [...query.color],
+        }),
+        slug: 'ogabassey.com',
+      })
+    );
+    expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute(
+      'content',
+      'noindex, follow'
+    );
+    expect(
+      document
+        .querySelector('[data-baci-variant]')
+        ?.getAttribute('data-baci-variant')
+    ).toBe(eligible ? 'var-512' : undefined);
+  });
+
   it('emits noindex, follow for condition-only and condition+attribute selection params on static OgaBassey tenants', async () => {
     const conditionOnlyElement = await CategoryProductQuerySynchronizer({
       basePreloadImage: sampleProduct.image,

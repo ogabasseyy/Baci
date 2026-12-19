@@ -18,6 +18,7 @@ import {
 } from './critical-variant-selection';
 import { hasExplicitPdpSelectionQueryParams } from './has-explicit-pdp-selection-query-params';
 import { hasExplicitVariantOrOfferQuery } from './has-explicit-variant-or-offer-query';
+import { verifiedFeedVariantId } from './verified-feed-variant-id';
 
 export interface CategoryProductQuerySynchronizerProps {
   basePreloadImage: string | null;
@@ -51,13 +52,19 @@ export async function CategoryProductQuerySynchronizer({
   }
   // Exact deep links cannot select a sibling SKU. Keep all normalization,
   // condition and stock rules in the shared resolver, but only feed it the
-  // matching row. Mixed, stale and ambiguous links retain the full resolver.
-  const exactId = exactRouteVariantId(resolvedSearchParams);
-  const matches = exactId
-    ? commerceProduct.variants?.filter((variant) => variant.id === exactId)
-    : undefined;
-  const selectionProduct =
+  // matching row. Feed links must also agree on every supplied attribute.
+  const id = resolvedSearchParams.variantId;
+  const matches =
+    typeof id === 'string' && id
+      ? commerceProduct.variants?.filter((variant) => variant.id === id)
+      : undefined;
+  const exactId =
     matches?.length === 1
+      ? (exactRouteVariantId(resolvedSearchParams) ??
+        verifiedFeedVariantId(resolvedSearchParams, matches[0]))
+      : undefined;
+  const selectionProduct =
+    exactId && matches
       ? { ...commerceProduct, variants: matches }
       : commerceProduct;
   redirectInvalidCategoryProductVariantParams(

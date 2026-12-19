@@ -3,9 +3,26 @@ import {
   buildCanonicalBrandCompareSlug,
   buildCanonicalProductCompareSlug,
   parseCompareSlug,
+  selectRelatedCompareRoutes,
 } from './compare-slugs';
 
 describe('compare slug canonicalization', () => {
+  it('selects only exact maintained neighbours including escaped product keys', () => {
+    const escaped = buildCanonicalProductCompareSlug('acme-vs-pro', 'z');
+    const paths = [
+      'a-vs-phone',
+      'a-vs-smartphone',
+      'phone-pro-vs-z',
+      escaped,
+      'phone-vs-z',
+    ];
+    expect(selectRelatedCompareRoutes(paths, 'phone', 'acme-vs-pro')).toEqual([
+      'a-vs-phone',
+      escaped,
+      'phone-vs-z',
+    ]);
+  });
+
   it('orders product pairs deterministically', () => {
     expect(
       buildCanonicalProductCompareSlug(

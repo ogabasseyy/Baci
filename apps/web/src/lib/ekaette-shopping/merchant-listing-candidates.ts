@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { ChatProductResult } from '@/ai/chat-product-result';
 import {
   handleGetProductDetails,
@@ -20,6 +21,7 @@ import { validatedOptions } from './catalogue-operands';
 import type { Advice } from './shopping-advice';
 
 type Catalogue = NonNullable<ShoppingState['catalogue']>;
+export type ListingFocus = { id: string; variantId?: unknown };
 type Slot = NonNullable<Catalogue['slots'][number]>;
 
 function positions(catalogue: Catalogue, advice: Advice) {
@@ -65,16 +67,33 @@ export async function merchantListingCandidates(input: {
   limit: ShoppingState['budget'];
   signal: AbortSignal;
   saved?: Catalogue;
+  focus?: ListingFocus;
+  focusIndex?: number;
   categoryRequest: boolean;
 }) {
   const { pair, tenant, signal, family, advice, saved, limit } = input;
   const belongs = (p: ChatProductResult) =>
     p.status === 'active' && listingFamily(p) === family;
   if (saved) {
-    const indices = positions(saved, advice);
+    const indices =
+      input.focusIndex === undefined
+        ? positions(saved, advice)
+        : [input.focusIndex];
     const slots = indices.map((i) => (i === undefined ? null : saved.slots[i]));
     if (slots.length > 2 || slots.some((slot) => !slot)) return;
     const requested = slots.filter((s): s is Slot => !!s);
+    // A focused card can change a slot's configuration, never its parent.
+    // Resolve this request through the same scoped product and SKU reads
+    // as any other edit. No client-supplied slot goes into the receipt.
+    const focus = input.focus;
+    if (focus?.variantId != null) {
+      const index = requested.findIndex((slot) => slot.productId === focus.id);
+      if (index >= 0) {
+        const variantId = z.guid().safeParse(focus.variantId).data;
+        if (!variantId) return;
+        requested[index] = { ...requested[index], variantId };
+      }
+    }
     const rows = await Promise.all(
       requested.map((slot) =>
         handleGetProductDetails(

@@ -166,6 +166,7 @@ describe('runChatAutoReply rich payload forwarding', () => {
     [true, false, false],
     [true, true, false],
     [true, false, true],
+    [true, false, 'catalogue'],
   ])('forwards only usable rich payloads (partial cards: %s, saved comparison: %s, discovery: %s)', async (partial, savedComparison, discovery) => {
     const specHighlights = [
       {
@@ -190,14 +191,24 @@ describe('runChatAutoReply rich payload forwarding', () => {
     };
     const shoppingState = {
       version: 1,
-      ...(discovery
+      ...(discovery === 'catalogue'
         ? {
-            displayed: [
-              { model: 'iphone 13', productId: 'a' },
-              { model: 'galaxy s24', productId: 'b' },
-            ],
+            catalogue: {
+              family: 'tablets',
+              slots: [
+                { productId: crypto.randomUUID() },
+                { productId: crypto.randomUUID() },
+              ],
+            },
           }
-        : {}),
+        : discovery
+          ? {
+              displayed: [
+                { model: 'iphone 13', productId: 'a' },
+                { model: 'galaxy s24', productId: 'b' },
+              ],
+            }
+          : {}),
       targets: savedComparison
         ? ['iphone 13', 'galaxy s24'].map((model) => ({
             model,

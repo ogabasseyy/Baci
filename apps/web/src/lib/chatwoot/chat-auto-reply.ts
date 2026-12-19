@@ -192,7 +192,8 @@ export async function runChatAutoReply(
     (partialCards &&
       (!cards.length ||
         result.shoppingState?.targets.length ||
-        result.shoppingState?.displayed?.length)) ||
+        result.shoppingState?.displayed?.length ||
+        result.shoppingState?.catalogue?.slots.length)) ||
     (result.santaOffers?.length &&
       (partialCards || cards.some((card) => card.storefrontOnly)))
   )

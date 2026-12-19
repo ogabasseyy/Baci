@@ -1,6 +1,8 @@
 import 'server-only';
 import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { resolveCatalogCategory } from '@/app/api/chat/fast-catalog-language';
+import { readOgabasseyChatCardContext } from '@/app/api/chat/read-ogabassey-chat-card-context';
+import { lookupIdentity } from '@/app/api/chat/recover-merchant-lookup';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { categories } from './catalogue-operands';
 import { merchantListingDecision } from './merchant-listing-decision';
@@ -47,11 +49,35 @@ export async function tryMerchantListingTurn(input: {
     prior
   );
   if (!advice) return;
+  const content =
+    conversationId === undefined && previous?.role === 'assistant'
+      ? previous.content
+      : undefined;
+  const focus = content
+    ? readOgabasseyChatCardContext(content)?.focus
+    : undefined;
+  // Use the same product address as a standalone card lookup. Retain
+  // the comparison order when a selected card is requested without a number.
+  const identity =
+    focus &&
+    !advice.subject &&
+    (advice.action === 'price' || advice.action === 'stock')
+      ? lookupIdentity(current.content, tenant.currencyCode, content)
+      : undefined;
+  const focusIndex =
+    focus && identity?.productId === focus.id && !identity.refinements
+      ? prior?.catalogue?.slots.findIndex(
+          (slot) => slot?.productId === focus.id
+        )
+      : undefined;
   const turn = await merchantListingDecision({
     tenant,
     advice,
     signal,
     text: current.content,
+    focus,
+    focusIndex:
+      focusIndex !== undefined && focusIndex >= 0 ? focusIndex : undefined,
     prior,
   });
   if (!turn || signal.aborted) return;

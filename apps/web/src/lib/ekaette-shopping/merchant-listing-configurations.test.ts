@@ -164,3 +164,26 @@ it('saves a changed SKU in place and verifies it on the next lookup', async () =
   );
   expect(lookup?.reply.events[0]?.products[0]?.price).toBe(420000);
 });
+
+it('clears the winner on a tied recheck and does not carry it into the next question', async () => {
+  const saved: ShoppingState = {
+    version: 1,
+    targets: [],
+    budget: null,
+    catalogue: { family: 'laptops', slots: ids(3, 4), recommended: 1 },
+  };
+  const comparison = await ask(
+    'Compare the two you just showed me',
+    'compare',
+    saved
+  );
+  expect(comparison?.reply.text).toContain('same minimum');
+  expect(comparison?.state?.catalogue?.recommended).toBeUndefined();
+  const next = await ask(
+    'How much is your pick?',
+    'price',
+    comparison?.state,
+    'recommendation'
+  );
+  expect(next?.reply.events[0]?.products).toHaveLength(2);
+});

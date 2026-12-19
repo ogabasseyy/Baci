@@ -8,6 +8,7 @@ import { formatCurrency } from '@/lib/currency';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { discoveryChoices } from './discovery-choices';
 import {
+  type ListingFocus,
   listingOperands,
   merchantListingCandidates,
 } from './merchant-listing-candidates';
@@ -71,6 +72,8 @@ export async function merchantListingDecision(input: {
   advice: Advice;
   text: string;
   prior?: ShoppingState;
+  focus?: ListingFocus;
+  focusIndex?: number;
   signal: AbortSignal;
 }): Promise<ShoppingReply | undefined> {
   const { tenant, text, advice, prior, signal } = input;
@@ -118,7 +121,8 @@ export async function merchantListingDecision(input: {
   if (brief.requiresBudgetClarification && !brief.offerLimit) return;
   if (
     (advice.action === 'stock' || advice.action === 'price') &&
-    !advice.subject
+    !advice.subject &&
+    input.focusIndex === undefined
   )
     return;
   if (
@@ -142,6 +146,8 @@ export async function merchantListingDecision(input: {
     family,
     limit,
     saved: continuing ? saved : undefined,
+    focus: input.focus,
+    focusIndex: input.focusIndex,
     categoryRequest,
   });
   if (!set || (advice.action === 'compare' && set.products.length !== 2)) {
@@ -218,7 +224,10 @@ export async function merchantListingDecision(input: {
         );
       slots[index] = quoted;
     }
-    state.catalogue = { ...saved, slots };
+    // A comparison replaces its entire decision, including a tie or
+    // insufficient evidence. A single price check only updates that slot.
+    state.catalogue =
+      chosen.length > 1 ? { family: saved.family, slots } : { ...saved, slots };
   }
   if (recommended !== undefined) state.catalogue.recommended = recommended;
   return { reply, state };

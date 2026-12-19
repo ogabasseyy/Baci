@@ -15,20 +15,25 @@ import {
   isValidMerchantIdentifier,
 } from '@/lib/validation';
 import Finder from './finder';
-import { type Phone, parseGB } from './match';
+import { type Phone, parseGB, resolvePair } from './match';
 export const metadata = {
   title: 'Phone finder',
   robots: { index: false, follow: false },
 };
-type Props = { params: Promise<{ slug: string }> };
-export default function Page({ params }: Props) {
+type Props = {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  params: Promise<{ slug: string }>;
+};
+export default function Page(props: Props) {
   return (
-    <Suspense fallback={<p className="p-12 text-center">Finding phones…</p>}>
-      <Catalog params={params} />
+    <Suspense
+      fallback={<div className="min-h-[82vh] bg-[#fff7eb]" aria-busy="true" />}
+    >
+      <Catalog {...props} />
     </Suspense>
   );
 }
-async function Catalog({ params }: Props) {
+async function Catalog({ params, searchParams }: Props) {
   const { slug } = await params;
   if (!isValidMerchantIdentifier(slug)) notFound();
   const merchant = await getRequestScopedMerchant(slug);
@@ -42,12 +47,25 @@ async function Catalog({ params }: Props) {
   );
   const products = readPublicListingProductRows(data.products);
   const phones: Phone[] = [];
-  for (let i = 0; i < products.length; i += 48) {
-    const batch = products.slice(i, i + 48);
-    const variants = await getPublicProductVariantsByProductIds(
-      merchant.id,
-      batch.map((p) => p.id)
-    );
+  // Keep the cached 48-product keys, with at most three reads in flight.
+  const batchSize = 48;
+  const windowSize = batchSize * 3;
+  for (let i = 0; i < products.length; i += windowSize) {
+    const batch = products.slice(i, i + windowSize);
+    const reads = [];
+    for (let start = 0; start < batch.length; start += batchSize) {
+      reads.push(
+        getPublicProductVariantsByProductIds(
+          merchant.id,
+          batch.slice(start, start + batchSize).map((p) => p.id)
+        )
+      );
+    }
+    const variants: Awaited<
+      ReturnType<typeof getPublicProductVariantsByProductIds>
+    > = {};
+    for (const result of await Promise.all(reads))
+      Object.assign(variants, result);
     for (const p of batch) {
       if (typeof p.slug !== 'string' || !p.name) continue;
       const raw = variants[p.id] ?? [];
@@ -115,5 +133,12 @@ async function Catalog({ params }: Props) {
       }
     }
   }
-  return <Finder phones={phones} />;
+  const initialPair = resolvePair(phones, (await searchParams).compare);
+  return (
+    <Finder
+      key={initialPair.map((p) => p.id).join(',')}
+      phones={phones}
+      initialPair={initialPair}
+    />
+  );
 }

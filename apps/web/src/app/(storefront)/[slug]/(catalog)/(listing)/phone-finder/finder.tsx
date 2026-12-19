@@ -17,7 +17,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { type Phone, scores, shortlist } from './match';
+import { type Phone, resolvePair, scores, shortlist } from './match';
 import { Comparison } from './pair';
 import './finder.css';
 
@@ -32,13 +32,19 @@ const icons = [
   Zap,
 ];
 const conditions = ['new', 'used', 'any'];
-export default function Finder({ phones }: { phones: Phone[] }) {
-  const [step, setStep] = useState(0);
+export default function Finder({
+  phones,
+  initialPair,
+}: {
+  phones: Phone[];
+  initialPair: Phone[];
+}) {
+  const [step, setStep] = useState(initialPair.length === 2 ? 4 : 0);
   const [budget, setBudget] = useState(450000);
   const [condition, setCondition] = useState('new');
   const [min, setMin] = useState(128);
   const [picks, setPicks] = useState<string[]>([]);
-  const [pair, setPair] = useState<Phone[]>([]);
+  const [pair, setPair] = useState<Phone[]>(initialPair);
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(6);
   const [pickerLimit, setPickerLimit] = useState(40);
@@ -48,11 +54,10 @@ export default function Finder({ phones }: { phones: Phone[] }) {
   const top = useRef<HTMLElement>(null);
   useEffect(() => {
     function openPair() {
-      const [first, second] = window.location.hash.slice(1).split(',');
-      const a = phones.find((p) => p.id === first);
-      const b = phones.find((p) => p.id === second);
-      if (a && b && a.id !== b.id) {
-        setPair([a, b]);
+      // Older preview links stored the selection in the browser fragment.
+      const legacy = resolvePair(phones, window.location.hash.slice(1));
+      if (legacy.length === 2) {
+        setPair(legacy);
         setStep(4);
       }
     }
@@ -61,25 +66,33 @@ export default function Finder({ phones }: { phones: Phone[] }) {
     return () => window.removeEventListener('hashchange', openPair);
   }, [phones]);
   useEffect(() => {
-    const hash = step === 4 ? pair.map((p) => p.id).join(',') : '';
-    if (hash) {
-      window.history.replaceState(
-        window.history.state,
-        '',
-        window.location.pathname +
-          window.location.search +
-          (hash ? `#${hash}` : '')
-      );
-    }
+    if (step !== 4) return;
+    const url = new URL(window.location.href);
+    const ids = pair.map((p) => p.id).join(',');
+    if (url.searchParams.get('compare') === ids && !url.hash.includes(','))
+      return;
+    url.searchParams.set('compare', ids);
+    if (url.hash.includes(',')) url.hash = '';
+    window.history.replaceState(window.history.state, '', url.href);
   }, [step, pair]);
-  const matches = shortlist(phones, budget, min, condition, picks);
+  const matches =
+    step === 4
+      ? []
+      : shortlist(
+          phones,
+          budget,
+          step ? min : 0,
+          step ? condition : 'any',
+          step === 3 ? picks : []
+        );
   const change = (s: number) => {
-    if (s !== 4 && window.location.hash.includes(','))
-      window.history.replaceState(
-        window.history.state,
-        '',
-        window.location.pathname + window.location.search
-      );
+    if (s !== 4) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('compare');
+      if (url.hash.includes(',')) url.hash = '';
+      if (url.href !== window.location.href)
+        window.history.replaceState(window.history.state, '', url.href);
+    }
     setStep(s);
     setLimit(6);
     top.current?.focus({ preventScroll: true });
@@ -296,16 +309,7 @@ export default function Finder({ phones }: { phones: Phone[] }) {
               </>
             )}
             <p className="pf-count" aria-live="polite">
-              {
-                shortlist(
-                  phones,
-                  budget,
-                  step ? min : 0,
-                  step ? condition : 'any',
-                  []
-                ).length
-              }{' '}
-              matching models · Up to {cash(budget)}
+              {matches.length} matching models · Up to {cash(budget)}
             </p>
             <div className="pf-between">
               {step ? (

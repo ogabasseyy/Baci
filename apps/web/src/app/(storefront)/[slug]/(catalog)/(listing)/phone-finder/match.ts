@@ -61,3 +61,15 @@ export function shortlist(
       return true;
     });
 }
+
+export function resolvePair(
+  phones: Phone[],
+  value: string | string[] | undefined
+): Phone[] {
+  if (typeof value !== 'string') return [];
+  const ids = value.split(',');
+  if (ids.length !== 2 || ids[0] === ids[1]) return [];
+  const first = phones.find((p) => p.id === ids[0]);
+  const second = phones.find((p) => p.id === ids[1]);
+  return first && second ? [first, second] : [];
+}

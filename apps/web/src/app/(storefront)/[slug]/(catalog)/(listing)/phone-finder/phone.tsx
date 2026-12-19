@@ -14,13 +14,19 @@ export const capacity = (p: Phone) =>
   ]
     .filter(Boolean)
     .join(' · ');
-export function Photo({ phone }: { phone: Phone }) {
+export function Photo({
+  phone,
+  eager = false,
+}: {
+  phone: Phone;
+  eager?: boolean;
+}) {
   return phone.image ? (
     <Image
       unoptimized
       src={phone.image}
       alt={phone.name}
-      loading="lazy"
+      loading={eager ? 'eager' : 'lazy'}
       width="220"
       height="220"
     />

@@ -60,7 +60,7 @@ export function Comparison({
       <div className="pf-duo">
         {pair.map((p, i) => (
           <div className="pf-card" key={p.id}>
-            <Photo phone={p} />
+            <Photo phone={p} eager />
             <div>
               <h3>{p.name}</h3>
               <p>{capacity(p)}</p>

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { parseGB, shortlist } from './match';
+import { parseGB, resolvePair, shortlist } from './match';
 
 const phone = {
   id: 'a',
@@ -40,4 +40,19 @@ it('handles units without mixing RAM with expansion', () => {
   expect(parseGB('1 TB')).toBe(1024);
   expect(parseGB('8GB + 8GB')).toBe(8);
   expect(parseGB(undefined)).toBe(0);
+});
+
+it('only opens a comparison for two distinct offers in the current catalogue', () => {
+  const offers = [phone, larger];
+  expect(resolvePair(offers, 'b,a')).toEqual([larger, phone]);
+  for (const value of [
+    undefined,
+    'a',
+    'a,a',
+    'a,missing',
+    'a,b,c',
+    ['a', 'b'],
+  ]) {
+    expect(resolvePair(offers, value)).toEqual([]);
+  }
 });

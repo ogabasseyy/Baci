@@ -190,6 +190,10 @@ vi.mock('@/lib/ollama-agentic-chat', () => ({
   ),
 }));
 
+const catalogRpc = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/supabase/public', () => ({
+  createPublicClient: () => ({ rpc: catalogRpc }),
+}));
 vi.mock('@/ai/chat-tool-handlers', () => ({
   handleSearchProducts: vi.fn(async () => ({ products: [] })),
   handleGetProductDetails: vi.fn(async () => ({ product: null })),
@@ -541,7 +545,8 @@ describe('POST /api/chat', () => {
       expect(handleSearchProducts).toHaveBeenCalledWith(
         { query: name, ...(suffix ? { maxPrice: 50000 } : {}) },
         expect.objectContaining({ merchantId: mockTenant.merchantId }),
-        expect.any(AbortSignal)
+        expect.any(AbortSignal),
+        'ranked-option-price'
       );
       expect(response.headers.get('x-baci-chat-catalog')).toBe('checked');
       if (name === 'linen dress' && !suffix) {
@@ -572,6 +577,18 @@ describe('POST /api/chat', () => {
               },
             ],
           });
+          catalogRpc.mockResolvedValueOnce({
+            data: [
+              {
+                id: 'shoe-variant',
+                product_id: 'eeeeeeee-3333-4333-8333-333333333333',
+                attributes: { size: '41' },
+                stock_quantity: 3,
+                price_override: 42000,
+              },
+            ],
+            error: null,
+          });
           const shoes = await POST(
             makeRequest({
               messages: [
@@ -579,7 +596,10 @@ describe('POST /api/chat', () => {
               ],
             })
           );
-          expect(await shoes.text()).toContain(title);
+          const text = await shoes.text();
+          expect(text).toContain(title);
+          expect(text).toMatch(/42,?000/);
+          expect(text).not.toMatch(/38,?000/);
         }
       }
       if (name === 'MacBook Air M2') {
@@ -896,7 +916,8 @@ describe('POST /api/chat', () => {
     expect(handleSearchProducts).toHaveBeenCalledWith(
       { query, maxPrice: 400000 },
       expect.objectContaining({ merchantId: mockTenant?.merchantId }),
-      expect.any(AbortSignal)
+      expect.any(AbortSignal),
+      'ranked-option-price'
     );
     expect(generateText).not.toHaveBeenCalled();
   });
@@ -2017,9 +2038,26 @@ describe('local merchandise identity and inventory', () => {
     status: 'active',
   };
   it.each([
-    ['Recommend a case for iPhone 13', false],
-    ['Recommend a case for iPhone 13 under USD 60', true],
-  ] as const)('binds accessory recommendations to the requested device for %s', async (content, correct) => {
+    [
+      'Recommend a case for iPhone 13',
+      false,
+      'case iPhone 13',
+      'Clear Case for iPhone 13',
+    ],
+    [
+      'Recommend a case for iPhone 13 under USD 60',
+      true,
+      'case iPhone 13',
+      'Clear Case for iPhone 13',
+    ],
+    [
+      'Recommend a MacBook Air M2',
+      false,
+      'MacBook Air M2',
+      'Apple MacBook Air M2',
+    ],
+    ['Recommend an iPad Air under USD 60', true, 'iPad Air', 'Apple iPad Air'],
+  ] as const)('keeps the merchant product identity for %s', async (content, correct, query, expected) => {
     chatProvider = 'gemini';
     rateLimitAllowed = true;
     mockTenant = {
@@ -2053,7 +2091,9 @@ describe('local merchandise identity and inventory', () => {
           'iPhone 13 Pro Case',
           'iPhone 12 Case',
           'Apple iPhone 13',
-          'Clear Case for iPhone 13',
+          'Apple MacBook Air M1',
+          'Apple iPad Pro',
+          expected,
         ].map((name, i) => ({
           ...row,
           name,
@@ -2080,13 +2120,14 @@ describe('local merchandise identity and inventory', () => {
       }
       const result = await response.text();
       expect(handleSearchProducts).toHaveBeenCalledWith(
-        expect.objectContaining({ query: 'case iPhone 13' }),
+        expect.objectContaining({ query }),
         expect.objectContaining({ merchantId: mockTenant.merchantId }),
-        expect.any(AbortSignal)
+        expect.any(AbortSignal),
+        'ranked-option-price'
       );
-      expect(result).toContain('Clear Case for iPhone 13');
+      expect(result).toContain(expected);
       expect(result).not.toMatch(
-        /13 Pro Case|12 Case|Apple iPhone 13|buy a single unit/
+        /13 Pro Case|12 Case|Apple iPhone 13|MacBook Air M1|iPad Pro|buy a single unit/
       );
     } finally {
       vi.unstubAllEnvs();
@@ -2163,7 +2204,8 @@ describe('local merchandise identity and inventory', () => {
       expect(handleSearchProducts).toHaveBeenCalledWith(
         { query: 'linen dress', ...(maxPrice ? { maxPrice } : {}) },
         expect.objectContaining({ merchantId: mockTenant.merchantId }),
-        expect.any(AbortSignal)
+        expect.any(AbortSignal),
+        'ranked-option-price'
       );
       if (sellable) expect(answer).toContain(row.name);
       else {

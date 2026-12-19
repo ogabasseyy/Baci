@@ -3,7 +3,9 @@ import { resolveSerializedAnchorStock } from '@/lib/serialized-anchor-stock';
 import { createChatProductResult } from './chat-product-result';
 
 type Row = Parameters<typeof createChatProductResult>[0];
-export function hasVariantInventory(row: Row) {
+export function hasVariantInventory(
+  row: Pick<Row, 'has_variants' | 'variant_model'>
+) {
   return row.has_variants || row.variant_model === 'sku_matrix';
 }
 

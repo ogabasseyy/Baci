@@ -78,7 +78,7 @@ export function createChatProductResult(
     id: product.id,
     image_url: getFirstImageUrl(product.images),
     ...(product.manage_stock !== undefined
-      ? { manage_stock: product.manage_stock === true }
+      ? { manage_stock: product.manage_stock !== false }
       : {}),
     name: product.name,
     price: product.price,

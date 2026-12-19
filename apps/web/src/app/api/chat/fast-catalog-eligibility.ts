@@ -23,6 +23,20 @@ export interface FastCatalogVariant {
   deleted_at?: string | null;
 }
 
+export function catalogVariantChoices(
+  product: ChatProductResult,
+  variants: FastCatalogVariant[]
+) {
+  return normalizeStorefrontProductVariants(
+    variants.filter((variant) => variant.product_id === product.id),
+    {
+      merchantId: '',
+      productId: product.id,
+      parentStock: product.stock ?? 0,
+    }
+  );
+}
+
 export function selectFastCatalogProducts(
   products: ChatProductResult[],
   variants: FastCatalogVariant[],
@@ -64,14 +78,7 @@ export function selectFastCatalogProducts(
       );
     }
 
-    const choices = normalizeStorefrontProductVariants(
-      variants.filter((variant) => variant.product_id === product.id),
-      {
-        merchantId: '',
-        productId: product.id,
-        parentStock: product.stock ?? 0,
-      }
-    );
+    const choices = catalogVariantChoices(product, variants);
     return choices.some((variant) => {
       const wifiOnlyOption =
         isWifiOnlyConnectivity(variant.attributes) ||

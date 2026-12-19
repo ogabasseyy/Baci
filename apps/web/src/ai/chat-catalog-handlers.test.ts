@@ -312,3 +312,29 @@ it('keeps a higher parent price eligible for separate option verification', asyn
   expect(query.lte).not.toHaveBeenCalled();
   expect(result.products).toMatchObject([{ id: 'phone', price: 550000 }]);
 });
+it.each([
+  false,
+  true,
+])('treats a null tracking setting as managed for variant parent %s', async (has_variants) => {
+  const row = {
+    id: 'item',
+    name: 'Dress',
+    price: 100,
+    stock: 0,
+    stock_quantity: 0,
+    manage_stock: null,
+    has_variants,
+    status: 'active',
+    images: [],
+  };
+  const query = createQueryMock({ data: [row], error: null });
+  mocks.createPublicClient.mockReturnValue({
+    from: () => query,
+    rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
+  });
+  const { products } = await handleSearchProducts(
+    { query: '' },
+    { merchantId: OGABASSEY_MERCHANT_ID }
+  );
+  expect(products[0]).toMatchObject({ manage_stock: true, stock: 0 });
+});

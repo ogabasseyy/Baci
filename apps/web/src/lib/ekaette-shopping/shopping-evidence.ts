@@ -147,8 +147,22 @@ function capacityToken(token: string) {
 type Condition = 'used' | 'new' | 'open_box';
 // Keep the complete merchant-local query whenever a category alone
 // would drop the requested product or the device it must fit.
-export function needsMerchantSubject(category?: string) {
-  return !category || category === 'accessories' || category === 'earbuds';
+function needsMerchantSubject(
+  category: string | undefined,
+  text: string,
+  currency: string
+) {
+  if (!category || category === 'accessories' || category === 'earbuds')
+    return true;
+  if (category === 'phones') return false;
+  // Category-only questions can use the planner. Retain the local product
+  // identity when the connector leaves a brand, model, or SKU in the operand.
+  const terms = merchantSearchTerms(text, currency);
+  return (
+    hasCatalogProductCue(terms) ||
+    /\p{N}/u.test(terms) ||
+    !!merchantLookupSubject(text, currency)
+  );
 }
 
 function collectEvidence(
@@ -199,13 +213,14 @@ function collectEvidence(
       : undefined;
   // The merchant's local search can own a price span even when the
   // device connector has no identifier for the requested item.
+  const namedMerchandise = needsMerchantSubject(category, text, currency);
   const merchantSubject =
     prefix &&
     !spans.length &&
     category !== 'phones' &&
     (action === 'price' ||
       action === 'stock' ||
-      (action === 'recommend' && needsMerchantSubject(category)))
+      (action === 'recommend' && namedMerchandise))
       ? action === 'recommend'
         ? merchantSearchTerms(prefix, currency)
         : merchantLookupSubject(prefix, currency)
@@ -367,6 +382,7 @@ function collectEvidence(
     requiresBudgetClarification,
     requiresShortlist,
     unresolved: requiresShortlist || unresolved || rejected,
+    namedMerchandise,
     models: spans.map(({ model }) => model),
     category,
     selections: rejected
@@ -468,9 +484,11 @@ export function shoppingBrief(
     requiresShortlist,
     unresolved,
     category,
+    namedMerchandise,
   } = collectEvidence(text, currency, prior, undefined, advice);
   return {
     category,
+    namedMerchandise,
     action:
       advice?.action ??
       (models.length &&

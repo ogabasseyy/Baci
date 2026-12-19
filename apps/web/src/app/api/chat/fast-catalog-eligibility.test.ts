@@ -235,3 +235,59 @@ describe('selectFastCatalogProducts', () => {
     ).toEqual([phone]);
   });
 });
+
+describe('merchant offer selection', () => {
+  const parent = { ...phone, manage_stock: true, price: 980000, stock: 0 };
+  const first = {
+    ...variants[0],
+    attributes: { color: 'Blue', storage: '128GB' },
+    price_override: '105000',
+    stock_quantity: 3,
+  };
+  const second = {
+    ...variants[1],
+    attributes: { color: 'Black', storage: '256GB' },
+    price_override: 80000,
+    stock_quantity: 0,
+  };
+  it('binds the card price, budget and stock to one purchasable variant', async () => {
+    const { merchantOffer } = await import('./merchant-offer');
+    const pick = (amount: number, exclusive: boolean) =>
+      merchantOffer(parent, [first, second], { limit: { amount, exclusive } });
+    expect(pick(105000, false)).toMatchObject({
+      price: 105000,
+      stock: 3,
+      has_variants: true,
+    });
+    expect(pick(105000, true)).toBeUndefined();
+    expect(pick(95000, false)).toBeUndefined();
+    expect(
+      merchantOffer({ ...parent, price: 1, stock: 100 }, [second], {})
+    ).toBeUndefined();
+    expect(
+      merchantOffer({ ...parent, minimum_order_quantity: 2 }, [first], {
+        limit: { amount: 200000, exclusive: false },
+      })
+    ).toBeUndefined();
+    expect(
+      merchantOffer({ ...parent, minimum_order_quantity: 4 }, [first], {})
+    ).toBeUndefined();
+  });
+  it('does not mix attributes, inventory or listing IDs', async () => {
+    const { merchantOffer } = await import('./merchant-offer');
+    const pick = (color: string, gb: number) =>
+      merchantOffer(
+        parent,
+        [
+          first,
+          second,
+          { ...second, product_id: 'different', stock_quantity: 3 },
+          { ...second, is_active: false, stock_quantity: 2 },
+        ],
+        { selection: { colors: [color], storage: [gb], conditions: [] } }
+      );
+    expect(pick('blue', 128)?.price).toBe(105000);
+    expect(pick('blue', 256)).toBeUndefined();
+    expect(pick('black', 256)).toBeUndefined();
+  });
+});

@@ -6,14 +6,8 @@ import { CHAT_PRODUCT_PROJECTION } from '@/ai/chat-product-projection';
 import type { ChatProductResult } from '@/ai/chat-product-result';
 import { searchStorefrontProducts } from '@/lib/storefront-search';
 import { createPublicClient } from '@/lib/supabase/public';
-import {
-  fastCatalogProductRowSchema,
-  fastCatalogVariantRowSchema,
-} from '@/schemas/fast-catalog';
-import {
-  type FastCatalogVariant,
-  selectFastCatalogProducts,
-} from './fast-catalog-eligibility';
+import { fastCatalogProductRowSchema } from '@/schemas/fast-catalog';
+import { selectFastCatalogProducts } from './fast-catalog-eligibility';
 import type {
   FastCatalogCategory,
   FastCatalogIntent,
@@ -24,6 +18,7 @@ import {
   catalogSymbolModelLookup,
 } from './fast-catalog-model';
 import { isWifiOnlyConnectivity } from './fast-catalog-wifi';
+import { readChatCatalogVariants } from './read-chat-catalog-variants';
 
 type SearchIntent = Extract<FastCatalogIntent, { kind: 'search' }>;
 
@@ -183,28 +178,13 @@ export async function loadFastCatalogProducts(
         catalogMatchesPreference(row.product_key_specs, intent.preference))
   );
   const variantIds = rows.filter(hasVariantInventory).map((row) => row.id);
-  const [products, variantResult] = await Promise.all([
+  const [products, variants] = await Promise.all([
     readChatCatalogInventory(supabase, merchantId, rows),
-    variantIds.length
-      ? supabase.rpc('get_storefront_product_variants', {
-          p_product_ids: variantIds,
-        })
-      : null,
+    readChatCatalogVariants(supabase, variantIds),
   ]);
   if (ranked) {
     const order = new Map(ranked.productIds.map((id, index) => [id, index]));
     products.sort((a, b) => (order.get(a.id) ?? 50) - (order.get(b.id) ?? 50));
-  }
-  let variants: FastCatalogVariant[] = [];
-  if (variantResult) {
-    if (variantResult.error || !Array.isArray(variantResult.data))
-      throw new Error('Catalog options unavailable');
-    variants = variantResult.data.flatMap((row) => {
-      const parsed = fastCatalogVariantRowSchema.safeParse(row);
-      return parsed.success ? [parsed.data] : [];
-    });
-    if (variantResult.data.length > 0 && variants.length === 0)
-      throw new Error('Catalog options invalid');
   }
   const phoneProductIds = new Set(
     rows

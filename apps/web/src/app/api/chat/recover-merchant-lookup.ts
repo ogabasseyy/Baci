@@ -1,21 +1,18 @@
 import { requiresProductSelection } from '@baci/shared/lib';
 import { z } from 'zod';
+import { hasVariantInventory } from '@/ai/chat-catalog-inventory';
 import {
   handleGetProductDetails,
   handleSearchProducts,
 } from '@/ai/chat-tool-handlers';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
-import { isProductStockManaged } from '@/lib/chatwoot/product-card-is-stock-managed';
 import { spendingAnswer } from '@/lib/ekaette-shopping/read-shopping-amounts';
 import type { Advice } from '@/lib/ekaette-shopping/shopping-advice';
 import { turnReceipt } from '@/lib/ekaette-shopping/shopping-checkpoint';
-import {
-  needsMerchantSubject,
-  shoppingBrief,
-} from '@/lib/ekaette-shopping/shopping-evidence';
+import { shoppingBrief } from '@/lib/ekaette-shopping/shopping-evidence';
+import { createPublicClient } from '@/lib/supabase/public';
 import type { OgabasseyChatTurn } from './classify-ogabassey-chat-turn';
 import { createChatPresentationEventCollector } from './create-chat-presentation-event-collector';
-import { eligibleListing } from './eligible-listing';
 import { catalogSearchTerms, merchantSearchTerms } from './fast-catalog-intent';
 import { catalogMatchesModel } from './fast-catalog-model';
 import { renderCatalogResponse } from './fast-catalog-response';
@@ -23,8 +20,10 @@ import { fillMissingOptions } from './fill-ogabassey-phone-options';
 import { getPhoneLookupSubject } from './get-phone-lookup-subject';
 import { readChoiceReference } from './get-phone-option-attachment';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
+import { merchantOffer } from './merchant-offer';
 import { minimumPurchaseCost } from './ogabassey-catalog-agent-budget';
 import { parsePhoneOptions } from './ogabassey-phone-options';
+import { readChatCatalogVariants } from './read-chat-catalog-variants';
 import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context';
 import { readPhoneOrdinals } from './read-phone-ordinals';
 
@@ -74,11 +73,11 @@ export function usesMerchantLookup(brief: ReturnType<typeof shoppingBrief>) {
     !brief.models.length &&
     (brief.action === 'price' ||
       brief.action === 'stock' ||
-      (brief.action === 'recommend' && needsMerchantSubject(brief.category)))
+      (brief.action === 'recommend' && brief.namedMerchandise))
   );
 }
 
-function accessoryConstraint(query: string) {
+function merchantConstraint(query: string) {
   const models = matchOgabasseyPhoneModels(query).map((m) => m.model);
   const subject = catalogSearchTerms(query) || query;
   return (item: { name: string; brand: string | null }) => {
@@ -156,24 +155,42 @@ export async function recoverMerchantLookup(
               ...(brief.budget ? { maxPrice: brief.budget.amount } : {}),
             },
             tenant,
-            request.signal
+            request.signal,
+            'ranked-option-price'
           )
         ).products;
+    const recommending = brief.action === 'recommend';
+    const checkStock = brief.action === 'stock' || recommending;
     const compatible =
       !reference &&
-      (brief.category === 'accessories' || brief.category === 'earbuds')
-        ? accessoryConstraint(query)
+      (recommending ||
+        brief.category === 'accessories' ||
+        brief.category === 'earbuds')
+        ? merchantConstraint(query)
         : undefined;
-    const matched = candidates.filter((item) => {
-      if (compatible && !compatible(item)) return false;
+    const matched = candidates.filter(
+      (item) => !compatible || compatible(item)
+    );
+    const ids = matched.filter(hasVariantInventory).map((item) => item.id);
+    const variants = ids.length
+      ? await readChatCatalogVariants(
+          createPublicClient({
+            clientInfo: 'baci-chat-catalog',
+            signal: request.signal,
+          }),
+          ids
+        )
+      : [];
+    const available = matched.flatMap((item) => {
       const titleMatch =
         !reference &&
         !brief.models.length &&
         includesIdentity(item.name, query);
       const requirements = titleMatch ? suffix : selection;
-      return eligibleListing({
+      const offer = merchantOffer(item, variants, {
         models: brief.models,
         limit: brief.budget,
+        checkStock,
         selection:
           requirements &&
           [
@@ -183,28 +200,26 @@ export async function recoverMerchantLookup(
           ].some((values) => values.length)
             ? requirements
             : undefined,
-      })(item);
+      });
+      return offer ? [offer] : [];
     });
-    const recommending = brief.action === 'recommend';
-    const checkStock = brief.action === 'stock' || recommending;
-    const available = checkStock
-      ? matched.filter(
-          (item) =>
-            !isProductStockManaged({ ...item }) ||
-            (item.stock ?? 0) >= Math.max(1, item.minimum_order_quantity ?? 1)
-        )
-      : matched;
-    // Order only by facts supplied by this merchant. Never let an
-    // unbound model query substitute items from an unrelated category.
-    const comparable = available.filter(
-      (item) => !requiresProductSelection(item) && item.price > 0
-    );
-    const cheapest = comparable.toSorted(
+    const comparable = available.toSorted(
       (a, b) => minimumPurchaseCost(a) - minimumPurchaseCost(b)
-    )[0];
-    const products =
-      recommending && available.length ? [cheapest ?? available[0]] : available;
+    );
+    const products = recommending ? comparable.slice(0, 1) : available;
     const choice = products[0];
+    const offerPrice =
+      choice && products.length === 1 && hasVariantInventory(choice)
+        ? new Intl.NumberFormat('en-NG', {
+            style: 'currency',
+            currency: tenant.currencyCode,
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 2,
+          }).format(choice.price)
+        : undefined;
+    const offerSummary = offerPrice
+      ? `I found an in-stock option at ${offerPrice}. Open the listing to choose your options.`
+      : undefined;
     const recommendation =
       choice && recommending
         ? requiresProductSelection(choice)
@@ -216,6 +231,7 @@ export async function recoverMerchantLookup(
               ? 'I’d pick this one for value. It has the lowest listed unit price among the available matches I checked.'
               : 'I’d start with this listing. It matches your search and the store shows it in stock.'
         : undefined;
+    const summary = offerSummary ?? recommendation;
     const collector = createChatPresentationEventCollector();
     if (recommending) collector.capture('getRecommendations', products);
     else collector.capture('searchProducts', { products });
@@ -226,12 +242,12 @@ export async function recoverMerchantLookup(
       events,
       catalogChecked: true,
       text:
-        !events.length && checkStock && matched.length
-          ? 'I couldn’t verify enough stock for the minimum order. Would you like to check an alternative?'
+        !events.length && checkStock && matched.length && !brief.budget
+          ? 'I couldn’t verify a matching item with enough available stock. Would you like to check an alternative?'
           : !events.length && brief.budget
             ? 'I couldn’t verify a matching item within your spending limit, including the minimum order. Would you like to try an alternative?'
-            : recommendation
-              ? recommendation
+            : summary
+              ? summary
               : events.length
                 ? 'Here are the matching items from this store. Open a product to check its available options.'
                 : 'I couldn’t verify a matching item. What product name does the store show?',

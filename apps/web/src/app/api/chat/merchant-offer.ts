@@ -1,0 +1,88 @@
+import { hasVariantInventory } from '@/ai/chat-catalog-inventory';
+import type { ChatProductResult } from '@/ai/chat-product-result';
+import { isProductStockManaged } from '@/lib/chatwoot/product-card-is-stock-managed';
+import { resolvePublicProductOption } from '@/lib/resolve-public-product-option';
+import { resolveVariantInventory } from '@/lib/resolve-variant-inventory';
+import { eligibleListing } from './eligible-listing';
+import {
+  catalogVariantChoices,
+  type FastCatalogVariant,
+} from './fast-catalog-eligibility';
+import { matchesPhoneFinish } from './matches-phone-finish';
+import { parsePhoneOptions } from './ogabassey-phone-options';
+
+type Constraints = Parameters<typeof eligibleListing>[0] & {
+  checkStock?: boolean;
+};
+
+// Never combine a parent's stock or price with a different option.
+// Keep selection required on the card even when only one offer qualifies.
+export function merchantOffer(
+  product: ChatProductResult,
+  variants: FastCatalogVariant[],
+  constraints: Constraints
+): ChatProductResult | undefined {
+  if (product.status !== 'active' || product.has_condition_offers) return;
+  const minimum = Math.max(1, product.minimum_order_quantity ?? 1);
+  if (!hasVariantInventory(product)) {
+    if (
+      !Number.isFinite(product.price) ||
+      product.price <= 0 ||
+      !eligibleListing(constraints)(product)
+    )
+      return;
+    if (
+      constraints.checkStock !== false &&
+      isProductStockManaged({ ...product }) &&
+      (product.stock ?? 0) < minimum
+    )
+      return;
+    return product;
+  }
+  const { selection, ...rest } = constraints;
+  const eligible = eligibleListing(rest);
+  let best: ChatProductResult | undefined;
+  for (const variant of catalogVariantChoices(product, variants)) {
+    const option = resolvePublicProductOption(product, { variant });
+    if (
+      !option.purchasable ||
+      !option.price ||
+      (best && best.price <= option.price)
+    )
+      continue;
+    const { manageStock } = resolveVariantInventory(product, variant);
+    if (manageStock && option.stockQuantity < minimum) continue;
+    const attrs = variant.attributes;
+    if (
+      selection?.colors.length &&
+      !selection.colors.some((c) =>
+        matchesPhoneFinish(attrs.color ?? attrs.colour ?? '', c)
+      )
+    )
+      continue;
+    if (selection?.storage.length) {
+      const storage = parsePhoneOptions(
+        attrs.storage ?? attrs.capacity ?? ''
+      ).storage;
+      if (storage.length !== 1 || !selection.storage.includes(storage[0]))
+        continue;
+    }
+    if (
+      selection?.conditions.length &&
+      !selection.conditions.includes(
+        variant.condition ?? product.condition ?? ''
+      )
+    )
+      continue;
+    const candidate = {
+      ...product,
+      has_variants: true,
+      price: option.price,
+      stock: option.stockQuantity,
+      manage_stock: manageStock,
+      condition: variant.condition ?? product.condition,
+    };
+    if (eligible(candidate)) best = candidate;
+  }
+  return best;
+}

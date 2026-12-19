@@ -1,6 +1,4 @@
 .pf {
-  /* Use explicit colors for native controls under either browser preference. */
-  color-scheme: light;
   --ink: var(--finder-ink);
   --mint: var(--finder-mint);
   --green: var(--finder-green);

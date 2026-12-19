@@ -245,7 +245,7 @@
 }
 .pf thead {
   background: var(--finder-table);
-  color: var(--finder-toast);
+  color: var(--ink);
 }
 .pf-win {
   background: var(--mint);

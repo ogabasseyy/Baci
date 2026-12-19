@@ -319,10 +319,38 @@ async function respondToTurn(req: Request) {
         tenant.merchantSlug
       );
     }
+    // This connector can only guarantee a single, positive option set.
+    // Avoid presenting cards that silently drop a bound or mix two SKUs.
+    if (
+      brief.requiresOptionClarification ||
+      brief.selections?.some(
+        (s) => s.colors.length || s.storage.length || s.conditions.length
+      )
+    ) {
+      return withChatTenantHeader(
+        await negotiateChatAgentUiResponse(
+          req,
+          new Response(
+            'Which exact configuration should I check first? Please give me one model and the options you need.',
+            {
+              headers: {
+                'Content-Type': 'text/plain; charset=utf-8',
+                'Cache-Control': 'no-store',
+              },
+            }
+          )
+        ),
+        tenant.merchantSlug
+      );
+    }
     let result: Awaited<ReturnType<typeof runChatProviderChain>> | null = null;
     try {
       result = await runChatProviderChain({
         messages: recoveryMessages,
+        limit: brief.budget,
+        selection: Object.values(brief.options).some((values) => values.length)
+          ? brief.options
+          : undefined,
         abortSignal: req.signal,
         agenticCheckoutEnabled: false,
         cartCardsEnabled: false,

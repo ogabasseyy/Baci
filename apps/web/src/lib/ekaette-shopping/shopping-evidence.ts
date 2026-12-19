@@ -7,6 +7,7 @@ import { getFastCatalogBudgetCues } from '@/app/api/chat/get-fast-catalog-budget
 import { COMPARISON_REQUEST } from '@/app/api/chat/get-referenced-phone-comparison-clauses';
 import { hasNegatedPhoneSelection } from '@/app/api/chat/has-negated-phone-selection';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
+import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
 import { readPhoneStorageBounds } from '@/app/api/chat/read-phone-storage-bounds';
 
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
@@ -177,6 +178,16 @@ function collectEvidence(
     catalogSearchTerms(normalized.replace(/\p{Extended_Pictographic}/gu, ' '))
   );
   if (scalar) storage.add(scalar);
+  // Delegate local option attachment and synonyms to the same connector
+  // that verifies a lookup. Do not carry unattached tokens across products.
+  if (!unresolved && spans.length === 1 && isCatalogueSelection(input)) {
+    const attached = parsePhoneOptions(input, true);
+    for (const c of attached.colors) if (finishes.has(c)) colors.add(c);
+    for (const value of attached.storage)
+      if (capacity(value)) storage.add(value);
+    for (const c of attached.conditions)
+      if (c === 'used' || c === 'new' || c === 'open_box') conditions.add(c);
+  }
   const tokens = normalized.split(/\s+/u);
   const rows = tokens.map((token) =>
     token.replace(/^[(!,]+|[.,!?;:)]+$/gu, '')

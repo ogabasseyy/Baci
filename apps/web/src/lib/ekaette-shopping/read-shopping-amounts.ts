@@ -126,8 +126,14 @@ export function verifiedBudget(
           token.toUpperCase() === currency ||
           /^[₦]?\d[\d,.]*[km]?$/iu.test(token)
       );
-  const candidates = readShoppingAmounts(text, currency, standalone);
   const limit = analyzeFastCatalogBudget(text, currency);
+  // A numeric operand inside the catalogue's explicit price span already
+  // has a unit. A free-standing number still requires a pending question.
+  const candidates = readShoppingAmounts(
+    text,
+    currency,
+    standalone || !!limit.price
+  );
   if (
     !limit.invalid &&
     !limit.ambiguousCurrency &&

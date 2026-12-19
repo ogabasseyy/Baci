@@ -290,3 +290,17 @@ it('resolves a reference to a saved limit without needing the previous transcrip
   );
   expect(result?.searchBudget).toEqual(budget);
 });
+it('honours a stricter reference against a saved inclusive cap', async () => {
+  const load = vi.fn(async () => [product]);
+  const result = await buildFastCatalogReply(
+    ['Show me phones under my budget'],
+    categories,
+    load,
+    'NGN',
+    { amount: 300000, currency: 'NGN', exclusive: false }
+  );
+  expect(result?.searchBudget).toMatchObject({
+    amount: 300000,
+    exclusive: true,
+  });
+});

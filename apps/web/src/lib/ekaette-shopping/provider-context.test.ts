@@ -989,3 +989,62 @@ it('preserves both named operands and the comparison operation independently of 
   expect(result?.targets[0].clear).toBeUndefined();
   expect(result?.targets[0].unverifiedRequirements).not.toBe(false);
 });
+it('resets saved phones when the shopper starts a laptop purchase', async () => {
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'test');
+  run.mockResolvedValueOnce({
+    providerName: 'google:test',
+    object: {
+      intent: 'recommend',
+      targets: [],
+      priority: 'performance',
+      budget: null,
+      continuesDecision: false,
+    },
+  });
+  const answer = await providers.run(() => {
+    providers.setAdvice({
+      action: 'recommend',
+      priority: 'performance',
+      subject: null,
+    });
+    return planShoppingTurn({
+      currency: 'NGN',
+      timeoutMs: 4800,
+      messages: [{ role: 'user', content: 'Recommend a laptop for AutoCAD' }],
+      prior: {
+        version: 1,
+        budget: null,
+        targets: ['iphone 12', 'iphone 13'].map((model) => ({
+          model,
+          storage: [],
+          colors: [],
+          conditions: [],
+        })),
+        coaching: { priority: 'battery', missingDecisionInput: 'budget' },
+      },
+    });
+  });
+  expect(answer?.targets).toEqual([]);
+  expect(answer?.continuesDecision).not.toBe(true);
+});
+it('gives an authorized primary provider consistent instructions and primary input on a mixed chain', async () => {
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'test');
+  vi.stubEnv('META_MODEL_API_KEY', 'test');
+  run.mockResolvedValueOnce({
+    object: { intent: 'other', targets: [], priority: null, budget: null },
+  });
+  await interpreted({
+    currency: 'NGN',
+    messages: [
+      { role: 'user', content: 'My long trips need a phone that lasts' },
+    ],
+    timeoutMs: 4800,
+  });
+  const req = run.mock.lastCall?.[0];
+  expect(req.promptForProvider('meta:test')).toBe(
+    req.promptForProvider('openai:test')
+  );
+  expect(req.systemForProvider('meta:test')).toBe(
+    req.systemForProvider('openai:test')
+  );
+});

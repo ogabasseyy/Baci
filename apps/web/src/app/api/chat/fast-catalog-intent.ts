@@ -201,7 +201,15 @@ export function interpretFastCatalogIntent(
     latestBudget.referencesPriorBudget ||
     contextualBudget.referencesPriorBudget;
   const priorBudgetLimit = referencesPriorBudget
-    ? (options.savedLimit ??
+    ? ((options.savedLimit
+        ? {
+            amount: options.savedLimit.amount,
+            exclusive:
+              options.savedLimit.exclusive ||
+              (latestBudget.priorBudgetComparison ??
+                contextualBudget.priorBudgetComparison) === 'strict',
+          }
+        : undefined) ??
       resolveConversationBudgetLimit(
         userMessages.map((content) => ({ role: 'user', content })),
         currencyCode ?? 'NGN',

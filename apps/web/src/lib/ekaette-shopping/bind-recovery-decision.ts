@@ -62,7 +62,16 @@ export function bindRecoveryDecision(
   brief: Brief,
   prior?: ShoppingState
 ): Proposal {
-  const targets = candidates(brief, prior);
+  // Slot references are usable only inside their own product family.
+  // An explicit reset takes precedence over a pending question.
+  const compatible = !brief.category || brief.category === 'phones';
+  const continuing =
+    compatible &&
+    proposal.continuesDecision !== false &&
+    (proposal.continuesDecision === true ||
+      !!brief.subject ||
+      !!prior?.coaching?.missingDecisionInput);
+  const targets = candidates(brief, continuing ? prior : undefined);
   const budget = brief.budget ?? null;
   const priority =
     brief.action === 'price' || brief.action === 'stock'
@@ -70,11 +79,7 @@ export function bindRecoveryDecision(
       : brief.priority === 'value'
         ? 'price'
         : (brief.priority ?? proposal.priority);
-  const continuesDecision =
-    !!prior?.coaching &&
-    (proposal.continuesDecision === true ||
-      !!prior.coaching.missingDecisionInput ||
-      !!brief.subject);
+  const continuesDecision = !!prior?.coaching && continuing;
   const context = {
     priority,
     budget,
@@ -105,7 +110,8 @@ export function bindRecoveryDecision(
       return {
         intent: 'clarify',
         targets: [],
-        priority: proposal.priority,
+        priority,
+        researchFocus: proposal.researchFocus,
         budget: null,
         missingDecisionInput: proposal.missingDecisionInput,
         ...(Object.values(brief.options).some((o) => o.length)
@@ -121,7 +127,7 @@ export function bindRecoveryDecision(
         brief.subject || brief.action === 'compare'
           ? 'candidates'
           : budget || (continuesDecision && prior?.budget)
-            ? priority || prior?.coaching?.priority
+            ? priority || (continuesDecision && prior?.coaching?.priority)
               ? 'candidates'
               : 'priority'
             : 'budget',

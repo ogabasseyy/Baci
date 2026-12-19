@@ -105,7 +105,7 @@ it('accepts a complete structured decision from standby without a third call', a
     ],
     timeoutMs: 4800,
   });
-  expect(answer).toEqual(clarify);
+  expect(answer).toMatchObject({ ...clarify, priority: 'battery' });
   expect(generate).toHaveBeenCalledTimes(2);
 });
 
@@ -113,7 +113,7 @@ function planShoppingTurn(input: Parameters<typeof plan>[0]) {
   return shoppingProvider.run(() => {
     shoppingProvider.setAdvice({
       action: 'recommend',
-      priority: 'camera',
+      priority: 'battery',
       subject: null,
     });
     return plan(input);

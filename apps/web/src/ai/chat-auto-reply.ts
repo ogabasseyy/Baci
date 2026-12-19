@@ -103,6 +103,11 @@ async function respondToTurn(input: {
     const openAIProvider = getOgabasseyPreferredProviders().find((provider) =>
       provider.name.startsWith('openai:')
     );
+    // Eligibility belongs to the original channel event. Preparing a
+    // checkout interruption may remove the preceding prompt from history.
+    const formReply =
+      input.history.findLast((turn) => turn.role === 'assistant')
+        ?.checkoutNameRequested === true;
     const prepared = await prepareChatwootQuestion(
       input,
       checkoutEnabled,
@@ -119,7 +124,7 @@ async function respondToTurn(input: {
         santaTenantMerchantId: tenant.merchantId,
       });
     let support = false;
-    {
+    if (!formReply) {
       const phone = await tryChatwootPhoneShopping({
         conversationId: input.conversationId,
         tenant,
@@ -163,7 +168,7 @@ async function respondToTurn(input: {
       shoppingEnabled
     ).trim();
     const advice =
-      support || santa
+      formReply || support || santa
         ? undefined
         : await privateAdvice(
             tenant.merchantId,

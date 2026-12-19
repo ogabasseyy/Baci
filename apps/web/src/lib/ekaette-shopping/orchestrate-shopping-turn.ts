@@ -298,6 +298,16 @@ export async function orchestrateShoppingTurn(input: {
           missingDecisionInput: undefined,
         },
       };
+      if (!reply) {
+        return {
+          state,
+          checkpoint: await store.write(state),
+          reply: {
+            events: [],
+            text: 'Which product or model should I look for? I’ve kept your shopping preferences.',
+          },
+        };
+      }
       return {
         state,
         checkpoint: await store.write(state),

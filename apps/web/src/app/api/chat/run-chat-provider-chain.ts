@@ -47,6 +47,8 @@ interface AgenticChatProviderResult extends ChainTextResult {
  * Gemini quota is exhausted.
  */
 export async function runChatProviderChain({
+  limit,
+  selection,
   abortSignal,
   agenticCheckoutEnabled,
   cartCardsEnabled = true,
@@ -56,6 +58,8 @@ export async function runChatProviderChain({
   sessionId,
   timeoutMs,
 }: {
+  selection?: import('./chat-tool-runtime').CreateAiSdkAgenticChatToolsOptions['selection'];
+  limit?: import('./ogabassey-catalog-agent-budget').CatalogBudgetLimit;
   abortSignal: AbortSignal;
   agenticCheckoutEnabled: boolean;
   cartCardsEnabled?: boolean;
@@ -78,6 +82,8 @@ export async function runChatProviderChain({
     presentationCollector = collector;
     presentationProviderName = providerName;
     const tools = createAiSdkAgenticChatTools(sessionId, {
+      limit,
+      selection,
       agenticCheckoutEnabled,
       onSideEffect: () => {
         sideEffectExecuted = true;

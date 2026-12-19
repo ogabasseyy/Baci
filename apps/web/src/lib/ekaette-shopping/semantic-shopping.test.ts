@@ -1326,7 +1326,8 @@ it.each([
       priority: 'battery',
       researchFocus: 'endurance',
     });
-    if (mode !== 'cards') expect(result?.reply.unavailable).toBe(true);
+    if (mode === 'offline') expect(result?.reply.unavailable).toBe(true);
+    if (mode === 'no-match') expect(result?.reply.unavailable).not.toBe(true);
   } finally {
     catalog.mockRestore();
   }

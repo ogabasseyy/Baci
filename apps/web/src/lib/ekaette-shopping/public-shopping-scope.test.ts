@@ -316,3 +316,19 @@ it('keeps options from unrelated clauses out of the brief even when they include
   );
   expect(brief.options.colors).toEqual([]);
 });
+it('accepts a numeric ceiling only inside an explicit catalogue budget expression', () => {
+  expect(shoppingBrief('Show me phones under 300000', 'NGN').budget).toEqual({
+    currency: 'NGN',
+    amount: 300000,
+    exclusive: true,
+  });
+  expect(
+    shoppingBrief('iPhone 13. My ID is 300000', 'NGN').budget
+  ).toBeUndefined();
+});
+it('uses locally attached colour and capacity after intervening words', () => {
+  expect(
+    shoppingBrief('How much is the iPhone 13 in blue with 256GB?', 'NGN')
+      .options
+  ).toMatchObject({ colors: ['blue'], storage: [256] });
+});

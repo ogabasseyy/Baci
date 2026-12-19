@@ -295,7 +295,7 @@ export async function planShoppingTurn(input: {
             systemForProvider: (name: string) =>
               restrictedProvider(name) ? recoverySystem : primarySystem,
             promptForProvider: (name: string) =>
-              makePrompt(!name.startsWith('openai:')),
+              makePrompt(restrictedProvider(name)),
           }
         : {}),
       overallTimeoutMs: timeoutMs,

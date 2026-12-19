@@ -1,4 +1,6 @@
+import { requiresProductSelection } from '@baci/shared/lib';
 import { handleCancelOrder } from '@/ai/chat-order-cancellation';
+import type { ChatProductResult } from '@/ai/chat-product-result';
 import {
   handleAddToCart,
   handleCheckPaymentStatus,
@@ -26,6 +28,12 @@ import {
   searchProductsSchema,
   TOOL_DESCRIPTIONS,
 } from '@/ai/chat-tools';
+import {
+  type CatalogBudgetLimit,
+  constrainSearchParamsWithBudget,
+  isProductWithinBudget,
+} from './ogabassey-catalog-agent-budget';
+import { parsePhoneOptions } from './ogabassey-phone-options';
 
 function didAiSdkToolCreateSideEffect(
   toolName: string,
@@ -66,6 +74,8 @@ function didAiSdkToolCreateSideEffect(
 }
 
 export interface CreateAiSdkAgenticChatToolsOptions {
+  limit?: CatalogBudgetLimit;
+  selection?: { storage: number[]; colors: string[]; conditions: string[] };
   agenticCheckoutEnabled?: boolean;
   onSideEffect?: (toolName: string) => void;
   onToolResult?: (
@@ -173,12 +183,38 @@ export function createAiSdkAgenticChatTools(
     return pending;
   };
 
+  // Enforce the same local requirements before presenting a card or
+  // returning a tool result. A configurable parent cannot prove its SKU.
+  const selected = options.selection;
+  const constrained = !!options.limit || !!selected;
+  const eligible = (item: ChatProductResult) => {
+    if (!isProductWithinBudget(item.price, options.limit)) return false;
+    if (!selected) return true;
+    if (requiresProductSelection(item)) return false;
+    const facts = parsePhoneOptions(item.name);
+    return (
+      (!selected.colors.length ||
+        selected.colors.some((color) => facts.colors.includes(color))) &&
+      (!selected.storage.length ||
+        selected.storage.some((gb) => facts.storage.includes(gb))) &&
+      (!selected.conditions.length ||
+        (!!item.condition && selected.conditions.includes(item.condition)))
+    );
+  };
   const tools: AgenticChatToolMap = {
     searchProducts: {
       description: TOOL_DESCRIPTIONS.searchProducts,
       inputSchema: searchProductsSchema,
       execute: async (params: SearchProductsParams) => {
-        const result = await handleSearchProducts(params);
+        const found = await handleSearchProducts(
+          constrainSearchParamsWithBudget(params, options.limit)
+        );
+        const products = constrained
+          ? found.products.filter(eligible)
+          : found.products;
+        const result = constrained
+          ? { products, total: products.length }
+          : found;
         options.onToolResult?.('searchProducts', result);
         return JSON.stringify(result);
       },
@@ -187,7 +223,8 @@ export function createAiSdkAgenticChatTools(
       description: TOOL_DESCRIPTIONS.getProductDetails,
       inputSchema: getProductDetailsSchema,
       execute: async (params: GetProductDetailsParams) => {
-        const result = await handleGetProductDetails(params);
+        const item = await handleGetProductDetails(params);
+        const result = constrained && item && !eligible(item) ? null : item;
         options.onToolResult?.('getProductDetails', result);
         return JSON.stringify(result);
       },
@@ -244,7 +281,8 @@ export function createAiSdkAgenticChatTools(
       description: TOOL_DESCRIPTIONS.getRecommendations,
       inputSchema: getRecommendationsSchema,
       execute: async (params: GetRecommendationsParams) => {
-        const result = await handleGetRecommendations(params);
+        const items = await handleGetRecommendations(params);
+        const result = constrained ? items.filter(eligible) : items;
         options.onToolResult?.('getRecommendations', result);
         return JSON.stringify(result);
       },

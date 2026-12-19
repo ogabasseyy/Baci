@@ -281,3 +281,68 @@ describe('chat tool runtime', () => {
     expect(tools).toHaveProperty('getProductDetails');
   });
 });
+it('enforces a local ceiling before the model and cards see any catalog tool output', async () => {
+  const onToolResult = vi.fn();
+  const tools = createAiSdkAgenticChatTools('local', {
+    onToolResult,
+    limit: { amount: 300000, exclusive: true },
+  });
+  const products = [
+    { id: 'inside', price: 200000 },
+    { id: 'outside', price: 300000 },
+  ];
+  mocks.handleSearchProducts.mockResolvedValueOnce({ products, total: 2 });
+  mocks.handleGetProductDetails.mockResolvedValueOnce(products[1]);
+  mocks.handleGetRecommendations.mockResolvedValueOnce(products);
+  const result = await tools.searchProducts.execute({
+    query: 'phone',
+    maxPrice: 600000,
+  });
+  expect(JSON.parse(result)).toEqual({ products: [products[0]], total: 1 });
+  expect(mocks.handleSearchProducts).toHaveBeenCalledWith({
+    query: 'phone',
+    maxPrice: 300000,
+  });
+  expect(
+    await tools.getProductDetails.execute({ productId: 'outside' })
+  ).not.toContain('outside');
+  expect(
+    JSON.parse(
+      await tools.getRecommendations.execute({
+        type: 'upsell',
+        productId: 'inside',
+      })
+    )
+  ).toEqual([products[0]]);
+  expect(JSON.stringify(onToolResult.mock.calls)).not.toContain('outside');
+});
+it('does not present a different configuration or a variant parent as an exact offer', async () => {
+  const onToolResult = vi.fn();
+  const tools = createAiSdkAgenticChatTools('local', {
+    onToolResult,
+    selection: { colors: ['blue'], conditions: ['used'], storage: [256] },
+  });
+  const item = {
+    id: 'ok',
+    name: 'iPhone 13 Blue 256GB',
+    price: 100,
+    condition: 'used',
+  };
+  const products = [
+    item,
+    { ...item, id: 'red', name: 'iPhone 13 Red 256GB' },
+    { ...item, id: 'small', name: 'iPhone 13 Blue 128GB' },
+    { ...item, id: 'wrong', condition: 'new' },
+    { ...item, id: 'parent', has_variants: true },
+  ];
+  mocks.handleSearchProducts.mockResolvedValueOnce({
+    products,
+    total: products.length,
+  });
+  const result = await tools.searchProducts.execute({ query: 'phone' });
+  expect(JSON.parse(result)).toEqual({ products: [item], total: 1 });
+  expect(onToolResult).toHaveBeenCalledWith('searchProducts', {
+    products: [item],
+    total: 1,
+  });
+});

@@ -133,3 +133,21 @@ it('keeps storage and RAM aliases equivalent to canonical axes', () => {
   expect(canonical).toHaveLength(2);
   expect(rows('storage_capacity', 'ram_options')).toEqual(canonical);
 });
+it('uses the selected capacity before group normalization for each merchant', () => {
+  const model = {
+    ...phone,
+    description: 'A phone with 64GB storage. Includes a charger.',
+    variants: [
+      { id: 'one', attributes: { Storage: '128GB' }, stock_quantity: 1 },
+      { id: 'two', attributes: { Storage: '256GB' }, stock_quantity: 1 },
+    ],
+  };
+  const rows = generateBusinessHubFeed([model], shop, base).map((line) =>
+    parseLine(line)
+  );
+  expect(rows.map((row) => row.description)).toEqual([
+    'Selected storage: 128GB. Includes a charger.',
+    'Selected storage: 256GB. Includes a charger.',
+  ]);
+  expect(model.description).toContain('64GB');
+});

@@ -173,6 +173,8 @@ export async function requestChatReply({
             response.headers.get('x-baci-chat-fallback') ===
               'catalog_unavailable',
           merchantSlug,
+          endsService:
+            response.headers.get('x-baci-chat-boundary') === 'service-complete',
           santaHelp: letterEnabled && santaHelp,
           offers: [],
           shoppingState: boundedShoppingState(
@@ -224,6 +226,9 @@ export async function requestChatReply({
         !chatReply.catalogUnavailable &&
         displayText.trim()
           ? { santaHelp: true }
+          : {}),
+        ...('endsService' in chatReply && chatReply.endsService
+          ? { endsService: true }
           : {}),
         ...(chatReply.shoppingState
           ? { shoppingState: chatReply.shoppingState }

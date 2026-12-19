@@ -60,3 +60,12 @@ export function getPhoneOptionAttachment(
     );
   };
 }
+
+// A reference without a product name is an index into existing choices.
+// Reuse the connector's reference grammar for both listing and budget slots.
+export function isChoiceReference(text: string) {
+  const refs = Array.from(text.matchAll(REFERENCE));
+  return (
+    refs.length === 1 && isPhoneOptionOnlyText(text.replace(REFERENCE, ' '))
+  );
+}

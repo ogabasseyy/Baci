@@ -292,6 +292,7 @@ export function storefrontConversation<
   T extends {
     role: string;
     text: string;
+    endsService?: boolean;
     supportOnly?: boolean;
     shoppingState?: string;
   },
@@ -303,6 +304,16 @@ export function storefrontConversation<
   const transcript: T[] = [];
   let previous: T | undefined;
   for (const turn of history) {
+    if (
+      turn.role === 'model' &&
+      turn.endsService &&
+      !turn.supportOnly &&
+      !failed(turn)
+    ) {
+      transcript.length = 0;
+      previous = undefined;
+      continue;
+    }
     if (turn.role === 'model' && turn.shoppingState) previous = turn;
     if (turn.supportOnly) continue;
     const before = transcript[transcript.length - 1];

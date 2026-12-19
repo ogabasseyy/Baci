@@ -312,10 +312,11 @@ it('records an unresolved currency question and accepts its next numeric answer'
   });
   const before = {
     ...prior,
+    targets: [{ ...target, model: 'iphone 12' }],
     budget: { currency: 'NGN', amount: 300000, exclusive: false },
   };
   const first = await orchestrateShoppingTurn({
-    ...request('How much is the iPhone 13 under USD 500?'),
+    ...request('How much is the iPhone 15 under USD 500?'),
     prior: before,
   });
   expect(first?.state?.budget).toBeNull();
@@ -339,12 +340,15 @@ it('records an unresolved currency question and accepts its next numeric answer'
     checkpoint: first.checkpoint,
     messages: [
       { role: 'assistant', content: first.reply.text },
-      user('400000'),
+      user('500000'),
     ],
   });
+  expect(next?.state?.targets[0].model).toBe('iphone 15');
+  expect(mock.snapshot).toHaveBeenCalled();
+  expect(mock.plan).toHaveBeenCalledTimes(1);
   expect(next?.state?.budget).toEqual({
     currency: 'NGN',
-    amount: 400000,
+    amount: 500000,
     exclusive: false,
   });
 });

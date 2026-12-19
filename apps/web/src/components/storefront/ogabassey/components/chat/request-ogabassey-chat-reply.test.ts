@@ -306,4 +306,19 @@ describe('requestOgabasseyChatReply', () => {
     expect(init?.headers).toMatchObject({'x-baci-shopping-state':token});
     expect(init?.body).not.toMatch(/Staff|Private/);
   });
+
+  it('carries the typed end of service across more than one shopping question', async()=>{
+    const answer=(end=false)=>new Response(end?'Open Orders':'A laptop',{headers:{
+      'x-baci-santa-merchant-slug':'ogabassey',
+      ...(end?{'x-baci-chat-boundary':'service-complete'}:{})
+    }});
+    vi.mocked(global.fetch).mockResolvedValueOnce(answer(true)).mockResolvedValueOnce(answer()).mockResolvedValueOnce(answer());
+    const end=await requestOgabasseyChatReply(false,[],'Where is my order?','ogabassey');
+    const history=[{role:'user' as const,text:'Where is my order?'},{...end,role:'model' as const}];
+    const product=await requestOgabasseyChatReply(false,history,'Gaming laptop','ogabassey');
+    await requestOgabasseyChatReply(false,[...history,{role:'user',text:'Gaming laptop'},{...product,role:'model'}],'Is it in stock?','ogabassey');
+    const body=vi.mocked(global.fetch).mock.lastCall?.[1]?.body;
+    expect(body).not.toMatch(/order/i);
+    expect(body).toContain('Gaming laptop');
+  });
 });

@@ -1,4 +1,8 @@
-import { handleSearchProducts } from '@/ai/chat-tool-handlers';
+import { z } from 'zod';
+import {
+  handleGetProductDetails,
+  handleSearchProducts,
+} from '@/ai/chat-tool-handlers';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { spendingAnswer } from '@/lib/ekaette-shopping/read-shopping-amounts';
 import { turnReceipt } from '@/lib/ekaette-shopping/shopping-checkpoint';
@@ -13,7 +17,9 @@ import {
   getPhoneLookupSubject,
   merchantLookupSubject,
 } from './get-phone-lookup-subject';
+import { isChoiceReference } from './get-phone-option-attachment';
 import { parsePhoneOptions } from './ogabassey-phone-options';
+import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context';
 
 // A general merchant has no closed vocabulary of product names. Resolve
 // the subject inside the merchant catalogue and render verified rows
@@ -22,7 +28,8 @@ export async function recoverMerchantLookup(
   request: Request,
   tenant: AgenticChatTenant,
   text: string,
-  brief: ReturnType<typeof shoppingBrief>
+  brief: ReturnType<typeof shoppingBrief>,
+  previous?: string
 ) {
   // Keep the entire product phrase local. Resolve modifiers on either
   // side of an availability predicate using the same connector as cards.
@@ -44,18 +51,40 @@ export async function recoverMerchantLookup(
   const query =
     merchantLookupSubject(text, tenant.currencyCode) ??
     catalogSearchTerms(text);
-  if (!query || brief.requiresOptionClarification || brief.selections?.length)
+  const reference = !!query && isChoiceReference(query);
+  const cards =
+    reference && previous ? readOgabasseyChatCardContext(previous) : null;
+  const selected =
+    cards?.focus ?? (cards?.cards.length === 1 ? cards.cards[0] : undefined);
+  const productId = z.guid().safeParse(selected?.id).data;
+  if (
+    !query ||
+    (reference && !productId) ||
+    brief.requiresOptionClarification ||
+    brief.selections?.length
+  )
     return renderCatalogResponse(request, tenant, {
       events: [],
       text: 'Which item should I check? Please share its product name or the link from this store.',
     });
   try {
-    const result = await handleSearchProducts(
-      { query, ...(brief.budget ? { maxPrice: brief.budget.amount } : {}) },
-      tenant,
-      request.signal
-    );
-    const products = result.products.filter(
+    // The selected ID is only a hint. Re-read the active listing using
+    // the server-resolved store and discard all client-supplied facts.
+    const candidates = productId
+      ? [
+          await handleGetProductDetails({ productId }, tenant, request.signal),
+        ].filter((p) => p !== null)
+      : (
+          await handleSearchProducts(
+            {
+              query,
+              ...(brief.budget ? { maxPrice: brief.budget.amount } : {}),
+            },
+            tenant,
+            request.signal
+          )
+        ).products;
+    const products = candidates.filter(
       eligibleListing({
         models: brief.models,
         limit: brief.budget,

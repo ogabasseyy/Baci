@@ -195,3 +195,36 @@ it('resumes the handover checkpoint while excluding every staff-only turn from r
     /Staff|Private/
   );
 });
+
+it('resets the next request after a verified service boundary', async () => {
+  const headers = new Headers({
+    'x-baci-santa-merchant-slug': 'ogabassey',
+    'x-baci-chat-boundary': 'service-complete',
+  });
+  const send = jest.fn().mockResolvedValue({
+    ok: true,
+    status: 200,
+    headers,
+    text: async () => 'Open Orders',
+  });
+  global.fetch = send;
+  let history: ChatMessage[] = [];
+  const ask = (messageText: string) =>
+    requestChatReply({
+      createMessageId: (prefix) => prefix,
+      history,
+      messageText,
+      onReply: jest.fn(),
+      santaMode: false,
+      scrollToBottom: jest.fn(),
+      setIsLoading: jest.fn(),
+      setMessages: (update) => {
+        history = typeof update === 'function' ? update(history) : update;
+      },
+    });
+  await ask('Where is my order?');
+  await ask('Show me laptops');
+  expect(JSON.parse(send.mock.calls[1][1].body).messages).toEqual([
+    { role: 'user', content: 'Show me laptops' },
+  ]);
+});

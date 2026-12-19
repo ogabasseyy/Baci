@@ -1,7 +1,7 @@
 import { advanceCoaching } from './advance-coaching';
 import { executeShoppingAction } from './execute-shopping-action';
 import { decisionCriteria } from './resolve-shopping-action';
-import { decisionEvidence } from './shopping-evidence';
+import { decisionEvidence, shoppingBrief } from './shopping-evidence';
 import 'server-only';
 import { getSantaHolidayState } from '@baci/shared/lib/santa-holiday';
 import { isStorefrontShoppingAcknowledgement } from '@baci/shared/storefront';
@@ -104,6 +104,45 @@ export async function orchestrateShoppingTurn(input: {
   ) {
     const amount = spendingAnswer(last.content, tenant.currencyCode);
     if (amount) {
+      if (saved.coaching.pendingLookup && saved.targets.length === 1) {
+        const priority = saved.coaching.pendingLookup;
+        const resolved: ShoppingState = {
+          ...saved,
+          budget: amount,
+          coaching: undefined,
+        };
+        input.onDecision?.('recheck');
+        const checked = await recheckShoppingSelection({
+          tenant,
+          deadlineMs,
+          signal,
+          messages: [last],
+          prior: resolved,
+          plan: {
+            intent: 'recheck',
+            readAnchor: 'saved',
+            selectionIndex: 0,
+            priority,
+            targets: [],
+            budget: null,
+          },
+        });
+        if (signal.aborted) return null;
+        const state: ShoppingState = {
+          ...(checked?.state ?? resolved),
+          budget: amount,
+          journey: resolved.journey,
+        };
+        return {
+          state,
+          checkpoint: await store.write(state),
+          reply: checked?.reply ?? {
+            events: [],
+            unavailable: true,
+            text: 'I couldn’t verify that item just now. Your choice and spending limit are saved.',
+          },
+        };
+      }
       const plan = {
         intent: 'clarify' as const,
         priority: null,
@@ -227,6 +266,33 @@ export async function orchestrateShoppingTurn(input: {
         prior,
         evidence
       );
+      // Save only locally validated catalogue identifiers. An answer to
+      // this specific question can resume the lookup without another model.
+      if (replacingLimit && question === 'budget' && state.coaching) {
+        const brief = shoppingBrief(
+          last.content,
+          tenant.currencyCode,
+          shoppingProvider.advice(),
+          prior
+        );
+        if (
+          brief.models.length === 1 &&
+          !brief.requiresOptionClarification &&
+          (brief.action === 'price' ||
+            brief.action === 'lookup' ||
+            brief.action === 'stock')
+        ) {
+          state.targets = [{ model: brief.models[0], ...brief.options }];
+          state.coaching.pendingLookup =
+            brief.action === 'stock' ? 'stock' : 'price';
+          delete state.displayed;
+          delete state.productIds;
+          delete state.selectedSkus;
+          delete state.suggestion;
+          delete state.focusedIndex;
+          delete state.lowerStartingPriceIndex;
+        }
+      }
       const text = replacingLimit
         ? budgetClarification(tenant.currencyCode)
         : decisionGuidance({ ...plan, ...criteria }, question);

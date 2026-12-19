@@ -20,6 +20,7 @@ interface OgabasseyChatReply {
   text: string;
   /** Server-attested tenant slug, when the response carried a valid one. */
   merchantSlug?: string;
+  endsService?: boolean;
   shoppingState?: string;
 }
 
@@ -128,6 +129,8 @@ export async function requestOgabasseyChatReply(
   if (!isSanta && expectedSlug && merchantSlug !== expectedSlug) {
     throw new Error('Chat storefront could not be verified');
   }
+  const endsService = !isSanta && merchantSlug===expectedSlug && !!expectedSlug &&
+    response.headers.get('x-baci-chat-boundary')==='service-complete';
   const stateHeader = useShoppingState && merchantSlug === expectedSlug ? response.headers.get(SHOPPING_STATE_HEADER) : null;
   const shoppingState =
     stateHeader &&
@@ -144,6 +147,7 @@ export async function requestOgabasseyChatReply(
       text: responseText,
       ...(merchantSlug ? { merchantSlug } : {}),
       ...(action ? { action } : {}),
+      ...(endsService ? { endsService:true } : {}),
       ...(shoppingState ? { shoppingState } : {}),
     };
   }
@@ -165,6 +169,7 @@ export async function requestOgabasseyChatReply(
     text: parsed.data.text,
     ...(merchantSlug ? { merchantSlug } : {}),
     ...(action ? { action } : {}),
-    ...(shoppingState ? { shoppingState } : {}),
+    ...(endsService ? { endsService:true } : {}),
+      ...(shoppingState ? { shoppingState } : {}),
   };
 }

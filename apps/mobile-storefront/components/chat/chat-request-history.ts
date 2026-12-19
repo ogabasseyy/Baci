@@ -47,8 +47,13 @@ export function chatRequestHistory(
   return { requestBody, previous: previous?.shoppingState };
 }
 export function supportHistory(history: ChatMessage[], messageText: string) {
+  const { transcript } = storefrontConversation(
+    history,
+    () => false,
+    () => false
+  );
   return [
-    ...history
+    ...transcript
       .filter(
         (m) =>
           !m.supportOnly &&

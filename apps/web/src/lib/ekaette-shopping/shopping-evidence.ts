@@ -8,6 +8,7 @@ import { getOgabasseyComparisonBudgets } from '@/app/api/chat/get-ogabassey-comp
 import { getOgabasseyComparisonClause } from '@/app/api/chat/get-ogabassey-comparison-clause';
 import { getOgabasseyComparisonOptions } from '@/app/api/chat/get-ogabassey-comparison-options';
 import { merchantLookupSubject } from '@/app/api/chat/get-phone-lookup-subject';
+import { isChoiceReference } from '@/app/api/chat/get-phone-option-attachment';
 import {
   COMPARISON_REQUEST,
   getReferencedPhoneComparisonClauses,
@@ -269,6 +270,8 @@ function collectEvidence(
         .slice(0, span.priceStart)
         .replace(COMPARISON_REQUEST, ' ')
         .trim();
+      if (references && i === (referenceFirst ? 0 : 1))
+        return !!advice?.subject && isChoiceReference(prefix);
       return isCatalogueSelection(prefix, true);
     });
   const targetBudgets = verified

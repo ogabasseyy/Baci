@@ -136,6 +136,7 @@ export function useOgabasseyChat({
           ...(newMessage.supportOnly || channel?.active() ? { supportOnly: true } : {}),
           ...(aiReply.events.length > 0 ? { uiEvents: aiReply.events } : {}),
           ...(aiReply.action ? { orderAction: aiReply.action } : {}),
+          ...(aiReply.endsService ? {endsService:true} : {}),
           ...(aiReply.shoppingState ? { shoppingState: aiReply.shoppingState } : {}),
           ...(aiReply.merchantSlug
             ? { merchantSlug: aiReply.merchantSlug }

@@ -6,6 +6,7 @@ import type { ComponentProps } from 'react';
 type IoniconsName = ComponentProps<typeof Ionicons>['name'];
 
 export interface ChatMessage {
+  endsService?: boolean;
   supportOnly?: boolean;
   id: string;
   role: 'user' | 'model';

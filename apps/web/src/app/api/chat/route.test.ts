@@ -539,6 +539,39 @@ describe('POST /api/chat', () => {
       );
       expect(response.headers.get('x-baci-chat-catalog')).toBe('checked');
       if (name === 'MacBook Air M2') {
+        const { appendStorefrontChatCardContext } = await import(
+          '@baci/shared/storefront'
+        );
+        const { handleGetProductDetails } = await import(
+          '@/ai/chat-tool-handlers'
+        );
+        const id = 'eeeeeeee-1111-4111-8111-111111111111';
+        vi.mocked(fetch).mockResolvedValueOnce(
+          Response.json({ action: 'stock', priority: null, subject: null })
+        );
+        vi.mocked(handleGetProductDetails).mockResolvedValueOnce(null);
+        vi.mocked(handleSearchProducts).mockClear();
+        await POST(
+          makeRequest({
+            messages: [
+              {
+                role: 'assistant',
+                content: appendStorefrontChatCardContext('Your selection', [
+                  [{ id, name }],
+                ]),
+              },
+              { role: 'user', content: 'Is it available?' },
+            ],
+          })
+        );
+        expect(handleGetProductDetails).toHaveBeenCalledWith(
+          { productId: id },
+          expect.objectContaining({ merchantId: mockTenant.merchantId }),
+          expect.any(AbortSignal)
+        );
+        expect(handleSearchProducts).not.toHaveBeenCalled();
+      }
+      if (name === 'MacBook Air M2') {
         vi.mocked(fetch).mockResolvedValueOnce(
           Response.json({ action: 'stock', priority: null, subject: null })
         );

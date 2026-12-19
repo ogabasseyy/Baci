@@ -39,6 +39,7 @@ export const shoppingStateSchema = z.strictObject({
       missingDecisionInput: true,
     })
     .extend({
+      pendingLookup: z.enum(['price', 'stock']).optional(),
       objective: z.enum(['recommend', 'compare', 'discover']).optional(),
       category: z
         .enum(['phones', 'laptops', 'tablets', 'accessories', 'earbuds'])

@@ -382,6 +382,9 @@ async function respondToTurn(req: Request) {
           : undefined;
       const support = new Response(message, {
         headers: {
+          ...(boundary === 'workflow' && !offline && !primaryFailed
+            ? { 'x-baci-chat-boundary': 'service-complete' }
+            : {}),
           ...(receipt ? { 'x-baci-shopping-state': receipt } : {}),
           'Content-Type': 'text/plain; charset=utf-8',
           'Cache-Control': 'no-store',
@@ -430,7 +433,10 @@ async function respondToTurn(req: Request) {
         req,
         tenant,
         privateOnly ? '' : latest.content,
-        brief
+        brief,
+        !privateOnly && previous?.role === 'assistant'
+          ? previous.content
+          : undefined
       );
     }
     let result: Awaited<ReturnType<typeof runChatProviderChain>> | null = null;

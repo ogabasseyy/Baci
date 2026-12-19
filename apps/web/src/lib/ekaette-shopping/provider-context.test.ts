@@ -1503,6 +1503,11 @@ it.each([
 });
 
 it.each([
+  [
+    'Compare iPhone 14 under ₦400k with the first one under ₦350k',
+    400000,
+    350000,
+  ],
   ['iPhone 12 under ₦400k vs iPhone 14', 400000, undefined],
   ['Compare iPhone 12 under ₦400k with iPhone 14 under ₦550k', 400000, 550000],
   ['iPhone 14 under ₦400k vs the first one', 400000, undefined],

@@ -383,3 +383,26 @@ it('keeps decisions separate from support-only text even after an acknowledgemen
     'welcome',
   ]);
 });
+
+it('keeps a completed service exchange out of subsequent conversations', () => {
+  const result = storefrontConversation(
+    [
+      { role: 'user', text: 'Where is my order?' },
+      {
+        role: 'model',
+        text: 'Open Orders',
+        endsService: true,
+        shoppingState: 'finished',
+      },
+      { role: 'user', text: 'Gaming laptop' },
+      { role: 'model', text: 'One item shown', shoppingState: 'catalogue' },
+    ],
+    () => false,
+    () => false
+  );
+  expect(result.transcript.map((t) => t.text)).toEqual([
+    'Gaming laptop',
+    'One item shown',
+  ]);
+  expect(result.previous?.shoppingState).toBe('catalogue');
+});

@@ -1,18 +1,21 @@
 'use client';
 
+import { MessageSquareQuote } from 'lucide-react';
 import Image from 'next/image';
 import { useEffect, useId, useState } from 'react';
 import type { GooglePlacesReviewsResponse } from '@/lib/google-places-reviews';
 
-export function AccessStoreReviews({ placeId }: { placeId: string }) {
-  return <StoreReviews key={placeId} placeId={placeId} />;
+type ReviewProps = { placeId: string; stamp?: boolean };
+
+export function AccessStoreReviews({ placeId, stamp }: ReviewProps) {
+  return <StoreReviews key={placeId} placeId={placeId} stamp={stamp} />;
 }
 
 type ReviewsState =
   | { status: 'idle' | 'loading' | 'error' }
   | { status: 'ready'; data: GooglePlacesReviewsResponse };
 
-function StoreReviews({ placeId }: { placeId: string }) {
+function StoreReviews({ placeId, stamp }: ReviewProps) {
   const panelId = useId();
   const [expanded, setExpanded] = useState(false);
   const [state, setState] = useState<ReviewsState>({ status: 'idle' });
@@ -53,8 +56,8 @@ function StoreReviews({ placeId }: { placeId: string }) {
       className="oa-store-reviews"
       aria-label="Store reviews from Google"
     >
-      <p className="oa-footer-kicker">The people have their say</p>
-      <h2>Reviews don’t lie.</h2>
+      <p className="oa-footer-kicker">{stamp ? <><MessageSquareQuote size={17} aria-hidden="true" /> Google reviews</> : 'The people have their say'}</p>
+      <h2>{stamp ? 'What shoppers say.' : 'Reviews don’t lie.'}</h2>
       <p>Real experiences with our store. Straight from Google Maps.</p>
       <div className="oa-review-actions">
         <button

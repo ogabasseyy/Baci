@@ -1,8 +1,10 @@
+import '@/app/(storefront)/ogabassey/footer-stamp.css';
 import { Mail, MapPin, Phone } from 'lucide-react';
 import Link from 'next/link';
 import type React from 'react';
 import {
   OGABASSEY_BRAND_NAME,
+  OGABASSEY_MERCHANT_ID,
   OGABASSEY_SUPPORT_EMAIL,
 } from '@/config/ogabassey';
 import type { MerchantData } from '@/hooks/merchant/types';
@@ -63,6 +65,7 @@ export const Footer: React.FC<FooterProps> = ({
   navigationCategories,
   storeSlug,
 }) => {
+  const stamp = merchant?.id === OGABASSEY_MERCHANT_ID;
   const basePath = normalizeStoreSlug(storeSlug);
   const businessName =
     firstNonEmptyTrimmed(merchant?.business_name) ?? OGABASSEY_BRAND_NAME;
@@ -100,12 +103,21 @@ export const Footer: React.FC<FooterProps> = ({
   ].filter((link): link is FooterLink => link !== null);
 
   return (
-    <footer className="ogabassey-footer relative overflow-hidden border-store-border/40 border-t pt-10 pb-16 font-sans md:pb-10">
-      <AccessFooterIntro merchant={merchant} basePath={basePath} />
+    <footer
+      data-ogabassey-stamp={stamp || undefined}
+      className="ogabassey-footer relative overflow-hidden border-store-border/40 border-t pt-10 pb-16 font-sans md:pb-10"
+    >
+      {stamp ? (
+        <div className="oga-stamps">
+          <AccessFooterIntro merchant={merchant} basePath={basePath} stamp />
+        </div>
+      ) : (
+        <AccessFooterIntro merchant={merchant} basePath={basePath} />
+      )}
       <h2 className="sr-only">{businessName} footer</h2>
-      <GadgetPattern className="ogabassey-footer__pattern" opacity={0.1} />
+      <GadgetPattern className="ogabassey-footer__pattern" opacity={stamp ? 0.045 : 0.1} />
 
-      <div className="relative z-10 px-4 md:px-6">
+      <div className={`${stamp ? 'oga-directory' : ''} relative z-10 px-4 md:px-6`}>
         <FooterCategoryNav
           merchantId={merchant?.id}
           basePath={basePath}
@@ -114,7 +126,7 @@ export const Footer: React.FC<FooterProps> = ({
           navigationCategories={navigationCategories}
         />
 
-        <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-4 lg:gap-6">
+        <div className={`${stamp ? 'oga-columns' : ''} grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-4 lg:gap-6`}>
           {/* Column 1: Brand Info (Compact) */}
           <div className="space-y-4">
             <Link
@@ -125,10 +137,11 @@ export const Footer: React.FC<FooterProps> = ({
               <Logo className="h-8 w-auto" />
             </Link>
             <p className="max-w-xs text-current/65 text-xs leading-relaxed">
-              Making smartphones, laptops and gadgets more accessible. Learn,
-              create and earn. Your way.
+              {stamp
+                ? 'Good Tech. Great Value.'
+                : 'Making smartphones, laptops and gadgets more accessible. Learn, create and earn. Your way.'}
             </p>
-            <div className="flex flex-wrap items-center gap-4">
+            <div className={`${stamp ? 'oga-social' : ''} flex flex-wrap items-center gap-4`}>
               {SOCIAL_ITEMS.map(({ key, label, Icon }) => {
                 const url = normalizeSocialUrl(socialLinks[key], key);
                 if (!url) return null;

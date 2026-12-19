@@ -21,9 +21,8 @@ export function StorefrontSemanticFooterFallback({
 }: StorefrontSemanticFooterFallbackProps) {
   const normalizedBasePath = basePath.trim().replace(/\/+$/g, '');
   const hasCategories = categoryLinks.length > 0;
-  // Reserves the Ogabassey `<Footer />` height below the pre-footer ad wrapper
-  // (`900/560/420px` baseline; `+68px` when the Shop Categories bar is rendered
-  // so deferred footer hydration on scroll never shifts document height).
+  // Keep the shared template baseline. The Ogabassey stamp variant uses
+  // measured directory heights from storefront-footer-targets.css.
   const minHeightClasses = hasCategories
     ? 'min-h-[968px] md:min-h-[628px] lg:min-h-[488px]'
     : 'min-h-[900px] md:min-h-[560px] lg:min-h-[420px]';
@@ -42,6 +41,7 @@ export function StorefrontSemanticFooterFallback({
       )}
       <footer
         ref={footerRef}
+        data-ogabassey-stamp={showAppBadges || undefined}
         aria-label="Semantic storefront footer"
         className={`${minHeightClasses} border-store-border border-t bg-store-background px-4 py-8 text-store-background-text`}
       >

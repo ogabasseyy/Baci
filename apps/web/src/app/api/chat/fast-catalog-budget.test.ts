@@ -315,3 +315,15 @@ it.each([
   expect(result.invalid).toBe(true);
   expect(result.price).toBeUndefined();
 });
+
+it.each([
+  '₦500k 128GB',
+  '₦500k 128 GB',
+  '₦500,000 128GB',
+  'NGN 500000 128GB',
+])('retains complete monetary and specification operands for %s', (input) => {
+  const result = analyzeFastCatalogBudget(`iPhone 15 under ${input}`, 'NGN');
+  expect(result.invalid).toBe(false);
+  expect(result.price).toEqual({ amount: 500000, exclusive: true });
+  expect(result.searchText.trim()).toContain('128');
+});

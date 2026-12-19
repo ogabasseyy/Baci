@@ -77,6 +77,17 @@ export function normalizeBudgetGroups(
   return normalized;
 }
 
+// Reject a numeric continuation unless the next operand carries its
+// own unit. A detached unit can qualify a second operand only after a
+// complete amount (a magnitude, currency suffix or non-groupable number).
+function ambiguousContinuation(after: string, amount: RegExpExecArray) {
+  if (!/^\s+\d/u.test(after)) return false;
+  const [first, unit] = after.trimStart().split(/[\s,?!]+/u, 2);
+  if (NUMERIC_FEATURE_TOKEN.test(first)) return false;
+  const complete = amount[3] || amount[4] || !/^\d{1,3}$/u.test(amount[2]);
+  return !(complete && unit && NUMERIC_FEATURE_TOKEN.test(first + unit));
+}
+
 /** Parse and remove only complete budget spans; unknown currencies fail closed. */
 export function analyzeFastCatalogBudget(
   text: string,
@@ -182,7 +193,7 @@ export function analyzeFastCatalogBudget(
       range ||
       !amount ||
       wrongCurrency ||
-      /^\s+\d/u.test(afterAmount) ||
+      ambiguousContinuation(afterAmount, amount) ||
       malformedMultiplier
     ) {
       invalid = true;

@@ -18,7 +18,6 @@ import { merchantLookupSubject } from './get-phone-lookup-subject';
 import { negotiateChatAgentUiResponse } from './negotiate-chat-agent-ui-response';
 import {
   type pendingMerchantLookup,
-  recoverMerchantLookup,
   usesMerchantLookup,
 } from './recover-merchant-lookup';
 
@@ -184,9 +183,8 @@ export async function finishChatTurn({
   if (privateOnly && brief.action === 'recommend' && brief.category)
     return recover(brief);
   if (latest?.role === 'user' && usesMerchantLookup(brief)) {
-    return recoverMerchantLookup(
+    return lookup.resolve(
       req,
-      tenant,
       privateOnly ? '' : latest.content,
       brief,
       !privateOnly && previous?.role === 'assistant'

@@ -28,7 +28,7 @@ export async function prepareChatTurn(
     sessionId,
     remainingRouteMs
   );
-  const lookup = pendingMerchantLookup(tenant);
+  const lookup = pendingMerchantLookup(tenant, remainingRouteMs);
   const resumed = await lookup.resume(req, sanitizedMessages);
   if (resumed)
     return 'decision' in resumed ? await recover(resumed.decision) : resumed;

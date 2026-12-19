@@ -6,12 +6,33 @@ import { readFastCatalogCurrencyToken as currencyToken } from './read-fast-catal
 
 type CurrencyToken = NonNullable<ReturnType<typeof currencyToken>>;
 
-function startsBudgetRange(text: string): boolean {
-  const separator = /^\s{0,64}(?:[-–—]|to\b)\s{0,64}/iu.exec(text);
-  if (!separator) return false;
-  const upper = text.slice(separator[0].length);
-  const currency = currencyToken(upper, true);
-  return /^\s{0,64}\d/u.test(upper.slice(currency?.length ?? 0));
+// Return the complete upper operand length, zero for an ambiguous range,
+// and undefined when there is no range. Only a receipt-backed replacement
+// may discard both bounds. Ordinary searches must retain the lower limit.
+function rangeLength(text: string, between: boolean) {
+  const separator = (
+    between
+      ? /^\s{0,64}(?:and\b|[-–—]|to\b)\s{0,64}/iu
+      : /^\s{0,64}(?:[-–—]|to\b)\s{0,64}/iu
+  ).exec(text);
+  if (!separator) return;
+  const end = separator[0].length;
+  const upper = normalizeBudgetGroups(text, [{ start: end, phrase: '' }]).slice(
+    end
+  );
+  const prefix = currencyToken(upper, true)?.length ?? 0;
+  const tail = upper.slice(prefix);
+  if (!/^\s{0,64}\d/u.test(tail)) return;
+  const amount = FAST_CATALOG_AMOUNT.exec(tail);
+  if (!amount) return 0;
+  const after = tail.slice(amount[0].length);
+  if (ambiguousContinuation(after, amount)) return 0;
+  return (
+    end +
+    prefix +
+    amount[0].length +
+    readFastCatalogCurrencySuffix(after).length
+  );
 }
 
 function hasAttachedAmbiguousCode(rawAmount: string | undefined): boolean {
@@ -114,7 +135,7 @@ function ambiguousContinuation(after: string, amount: RegExpExecArray) {
 export function analyzeFastCatalogBudget(
   text: string,
   currencyCode?: string,
-  source: 'query' | 'operand' = 'query'
+  source: 'query' | 'operand' | 'corrected' = 'query'
 ): {
   price?: { amount: number; exclusive: boolean };
   priceStart?: number;
@@ -122,6 +143,7 @@ export function analyzeFastCatalogBudget(
   hasBudget: boolean;
   referencesPriorBudget: boolean;
   priorBudgetComparison?: 'strict' | 'original';
+  unresolvedRange?: boolean;
   invalid: boolean;
   ambiguousMax: boolean;
   ambiguousCurrency: boolean;
@@ -151,6 +173,7 @@ export function analyzeFastCatalogBudget(
   let hasBudget = false;
   let invalid = false;
   let hasRange = false;
+  let unresolvedRange = false;
   let ambiguousMax = false;
   let ambiguousCurrency = false;
   let unsupportedCurrency = false;
@@ -164,9 +187,14 @@ export function analyzeFastCatalogBudget(
     const suffix = amount
       ? readFastCatalogCurrencySuffix(afterAmount)
       : undefined;
-    const range = (suffix?.boundaries ?? [0]).some((boundary) =>
-      startsBudgetRange(afterAmount.slice(boundary))
-    );
+    const between = /^between\b/i.test(phrase);
+    const upper = (suffix?.boundaries ?? [0])
+      .map((boundary) => {
+        const length = rangeLength(afterAmount.slice(boundary), between);
+        return length ? boundary + length : length;
+      })
+      .find((length) => length !== undefined);
+    const range = upper !== undefined;
     if (range) hasRange = true;
     const malformedMultiplier = amount
       ? /^\s*(?:million|thousand)[\p{L}\p{N}_]+/iu.exec(afterAmount)
@@ -227,7 +255,7 @@ export function analyzeFastCatalogBudget(
     );
     if (wrongCurrency) unsupportedCurrency = true;
     if (
-      /^between\b/i.test(phrase) ||
+      between ||
       range ||
       !amount ||
       wrongCurrency ||
@@ -237,8 +265,15 @@ export function analyzeFastCatalogBudget(
       invalid = true;
       // Keep a range in the query so its lower bound cannot be discarded by a
       // later maximum. Other incomplete cues can be superseded by an answer.
-      if (!/^between\b/i.test(phrase) && !range)
+      if (!between && !range) {
         spans.push({ start, end: start + phrase.length + consumed });
+      } else if (source === 'corrected') {
+        if (!upper || !amount) unresolvedRange = true;
+        else
+          spans.push(
+            amountSpan((prefixCurrency?.length ?? 0) + amount[0].length + upper)
+          );
+      }
       continue;
     }
     const value = Number(amount[2].replaceAll(',', ''));
@@ -263,8 +298,8 @@ export function analyzeFastCatalogBudget(
   const fragments: string[] = [];
   let end = 0;
   for (const span of spans.toSorted((a, b) => a.start - b.start)) {
-    fragments.push(text.slice(end, span.start), ' ');
-    end = span.end;
+    if (span.start >= end) fragments.push(text.slice(end, span.start), ' ');
+    end = Math.max(end, span.end);
   }
   fragments.push(text.slice(end));
   return {
@@ -276,6 +311,7 @@ export function analyzeFastCatalogBudget(
     priorBudgetComparison: referenceSpans.findLast(
       ({ comparison }) => comparison
     )?.comparison,
+    ...(unresolvedRange ? { unresolvedRange: true } : {}),
     invalid: invalid || hasRange,
     ambiguousMax,
     ambiguousCurrency,

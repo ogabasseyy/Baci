@@ -11,7 +11,7 @@ describe('merchant catalogue constraints', () => {
       matches({
         brand: null,
         category: 'Accessories',
-        name: 'iPhone 13 replacement screen',
+        name: 'OEM iPhone 13 replacement screen',
       })
     ).toBe(true);
   });

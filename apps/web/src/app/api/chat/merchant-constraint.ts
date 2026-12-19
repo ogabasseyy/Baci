@@ -121,11 +121,13 @@ export function merchantConstraint(query: string) {
     },
     attributes?: Record<string, string>
   ) => {
+    // A compound article still has to satisfy the full query below.
+    // Listing descriptors are evidence, never extra query requirements.
     const offered = listingFamily(item);
     if (
       device &&
       (offered === 'accessories' || offered === 'earbuds') &&
-      !(compoundTitle && catalogMatchesModel(item.name, query, item.brand))
+      !compoundTitle
     )
       return false;
     const operand = attributes

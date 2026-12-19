@@ -1774,15 +1774,30 @@ describe('POST /api/chat', () => {
     }
   });
   it.each([
-    ['iPhone 13', 'iPhone 13', '₦400,000', 400000],
-    ['iPhone 13', 'iPhone 13', '1 million', 1000000],
-    ['linen dress', 'linen dress', '₦400,000', 400000],
-    ['linen dress', 'linen dress', '500 thousand', 500000],
-  ] as const)('resumes the attested %s lookup after the shopper corrects the currency', async (name, query, reply, maxPrice) => {
+    ['iPhone 13', 'iPhone 13', '₦400,000', 400000, 'under USD 500'],
+    ['iPhone 13', 'iPhone 13', '1 million', 1000000, 'under USD 500'],
+    ['linen dress', 'linen dress', '₦400,000', 400000, 'under USD 500'],
+    ['linen dress', 'linen dress', '500 thousand', 500000, 'under USD 500'],
+    [
+      'cotton shirts',
+      'cotton shirts',
+      '₦25,000',
+      25000,
+      'between 10000 and 20000',
+    ],
+    [
+      'cotton shirts size M',
+      'cotton shirts size M',
+      '₦25,000',
+      25000,
+      'between ₦10k and ₦20k',
+    ],
+    ['cotton shirts', 'cotton shirts', '₦25,000', 25000, 'budget 10k to 20k'],
+  ] as const)('resumes the attested %s lookup after the shopper corrects the spending limit', async (name, query, reply, maxPrice, initialLimit) => {
     chatProvider = 'gemini';
     const original = {
       role: 'user',
-      content: `How much is the ${name} under USD 500?`,
+      content: `How much is the ${name} ${initialLimit}?`,
     };
     const response = await POST(makeRequest({ messages: [original] }));
     const prompt = await response.text();

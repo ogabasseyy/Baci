@@ -7,6 +7,7 @@ import type { Advice } from '@/lib/ekaette-shopping/shopping-advice';
 import { turnReceipt } from '@/lib/ekaette-shopping/shopping-checkpoint';
 import { shoppingBrief } from '@/lib/ekaette-shopping/shopping-evidence';
 import type { OgabasseyChatTurn } from './classify-ogabassey-chat-turn';
+import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import { renderCatalogResponse } from './fast-catalog-response';
 import {
   lookupIdentity,
@@ -130,7 +131,23 @@ export function pendingMerchantLookup(
         !usesMerchantLookup(brief)
       )
         return { decision: brief };
-      return resolve(request, original.content, brief, undefined, saved);
+      const corrected = analyzeFastCatalogBudget(
+        original.content,
+        tenant.currencyCode,
+        'corrected'
+      );
+      if (corrected.unresolvedRange)
+        return renderCatalogResponse(request, tenant, {
+          events: [],
+          text: 'Please send the item and your new spending limit together so I can check the right options.',
+        });
+      return resolve(
+        request,
+        corrected.searchText.trim(),
+        brief,
+        undefined,
+        saved
+      );
     },
   };
 }

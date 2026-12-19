@@ -77,6 +77,9 @@ describe('CategoryProductQuerySynchronizer selection noindex coverage', () => {
 
   it.each([
     [{}, true],
+    [{ __baci_metadata_cache_bucket: 'metadata-blocking' }, true],
+    [{ __baci_metadata_cache_bucket: 'streaming' }, true],
+    [{ __baci_metadata_cache_bucket: 'streaming', storage: '128GB' }, false],
     [{ storage: '128GB' }, false],
     [{ condition: 'new' }, false],
     [{ color: ['Hazel', 'Black'] }, false],

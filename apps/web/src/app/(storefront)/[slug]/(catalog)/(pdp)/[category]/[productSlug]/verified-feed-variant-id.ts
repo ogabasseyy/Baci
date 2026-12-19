@@ -1,3 +1,4 @@
+import { STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM } from '@/config/storefront-metadata-cache-bots';
 import type { ProductVariant } from '@/lib/products';
 import type { CategoryProductRouteSearchParams } from './critical-variant-selection';
 
@@ -41,6 +42,13 @@ export function verifiedFeedVariantId(
   let axes = 0;
   for (const [key, value] of Object.entries(params)) {
     if (key === 'variantId' || key === 'condition') continue;
+    // The domain rewrite partitions HTML by metadata mode. Neither mode
+    // selects a SKU or counts towards the required feed attributes.
+    if (
+      key === STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM &&
+      (value === 'streaming' || value === 'metadata-blocking')
+    )
+      continue;
     if (
       !FEED_AXES.has(key) ||
       typeof value !== 'string' ||

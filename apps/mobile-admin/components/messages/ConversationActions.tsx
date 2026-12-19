@@ -13,12 +13,12 @@ import {
 } from '@/constants/theme';
 import { followUpOptions, formatFollowUp } from '@/lib/merchant-inbox-format';
 import { isFollowUpDue } from '@/lib/merchant-inbox-sort';
+import { UnsentInboxReplyError } from '@/lib/unsent-inbox-reply-error';
 import type {
   InboxConversation,
   InboxPriority,
   InboxUpdate,
 } from '@/schemas/merchant-inbox';
-import { UnsentInboxReplyError } from '@/schemas/merchant-inbox';
 import { PRIORITY_LABEL } from './ConversationMeta';
 import { TagSheet } from './TagSheet';
 

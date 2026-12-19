@@ -15,27 +15,6 @@ export type UncertainReconcileResult =
   | { status: 'absent' }
   | { status: 'incomplete' };
 
-function findMatchingStoreReply(
-  messages: InboxMessage[],
-  target: UncertainReplyTarget,
-  conversationId: number,
-  deliveredServerIds: Set<string>
-): InboxMessage | undefined {
-  return messages.find((m) => {
-    if (m.sender !== 'store') return false;
-    if (m.clientMessageId) {
-      return m.clientMessageId === target.clientMessageId;
-    }
-    // Legacy fallback when the server does not echo clientMessageId:
-    // only match an unclaimed store message newer than target.lastKnownId.
-    return (
-      m.id > target.lastKnownId &&
-      m.text.trim() === target.text &&
-      !deliveredServerIds.has(`${conversationId}:${m.id}`)
-    );
-  });
-}
-
 function coversUncertainInterval(
   minVisibleId: number,
   hasOlder: boolean,
@@ -77,27 +56,43 @@ export async function reconcileUncertainReply(options: {
     deliveredServerIds,
   } = options;
 
-  const initialMatch = findMatchingStoreReply(
-    refreshedMessages,
-    target,
-    conversationId,
-    deliveredServerIds
-  );
+  // A matching text from a legacy server is enough to avoid sending
+  // twice, but it might be another operator's message. Only an exact
+  // client ID establishes delivery. Keep searching past ambiguous rows.
+  let ambiguous = false;
+  const matchPage = (messages: InboxMessage[]) => {
+    for (const m of messages) {
+      if (m.sender !== 'store') continue;
+      if (m.clientMessageId === target.clientMessageId) return m;
+      if (
+        !m.clientMessageId &&
+        m.id > target.lastKnownId &&
+        m.text.trim() === target.text &&
+        !deliveredServerIds.has(`${conversationId}:${m.id}`)
+      )
+        ambiguous = true;
+    }
+  };
+  const missing = (): UncertainReconcileResult =>
+    ambiguous ? { status: 'incomplete' } : { status: 'absent' };
+  const initialMatch = matchPage(refreshedMessages);
   if (initialMatch) {
     return { status: 'delivered', matchedId: initialMatch.id };
   }
 
   if (!cachedThread || cachedThread.pages.length === 0) {
-    return { status: 'absent' };
+    return missing();
   }
 
   const lastPage = cachedThread.pages[cachedThread.pages.length - 1];
   if (!lastPage) {
-    return { status: 'absent' };
+    return missing();
   }
 
   let cachedMinId = Number.POSITIVE_INFINITY;
   for (const page of cachedThread.pages) {
+    const exact = matchPage(page.messages);
+    if (exact) return { status: 'delivered', matchedId: exact.id };
     for (const msg of page.messages) {
       if (msg.id < cachedMinId) cachedMinId = msg.id;
     }
@@ -111,7 +106,7 @@ export async function reconcileUncertainReply(options: {
       target.lastKnownId
     )
   ) {
-    return { status: 'absent' };
+    return missing();
   }
 
   let cursor: number | null = lastPage.nextBefore ?? null;
@@ -127,12 +122,7 @@ export async function reconcileUncertainReply(options: {
       token = page.ownershipToken;
     }
 
-    const match = findMatchingStoreReply(
-      page.messages,
-      target,
-      conversationId,
-      deliveredServerIds
-    );
+    const match = matchPage(page.messages);
     if (match) {
       return { status: 'delivered', matchedId: match.id };
     }
@@ -150,7 +140,7 @@ export async function reconcileUncertainReply(options: {
         target.lastKnownId
       )
     ) {
-      return { status: 'absent' };
+      return missing();
     }
 
     if (nextCursor === null || nextCursor >= cursor) {

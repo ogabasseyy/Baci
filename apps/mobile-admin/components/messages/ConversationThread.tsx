@@ -82,6 +82,7 @@ function ThreadSession({
   // already echoed back by the server.
   const serverClientIds = new Set(
     messages
+      .filter((m) => m.sender === 'store')
       .map((m) => m.clientMessageId)
       .filter((id): id is string => Boolean(id))
   );

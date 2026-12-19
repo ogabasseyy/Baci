@@ -1,9 +1,10 @@
 {
   "mcpServers": {
-    "builder": {
+    "author": {
       "serverUrl": "https://builder-mcp.usebaci.com/builder/mcp",
       "headers": { "X-Baci-Builder-Client": "antigravity" },
       "oauth": {
+        "scopes": ["storefront.read", "storefront.write"],
         "clientId": "baci-antigravity-builder-v1"
       },
       "enabledTools": [

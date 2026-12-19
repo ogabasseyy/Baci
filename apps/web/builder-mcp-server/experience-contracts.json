@@ -73,6 +73,22 @@
               "type": "string",
               "const": "patch"
             },
+            "addCapabilities": {
+              "minItems": 1,
+              "maxItems": 16,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "catalog.read",
+                  "cart.read-public",
+                  "cart.mutate",
+                  "checkout.prepare",
+                  "checkout.open",
+                  "navigation"
+                ]
+              }
+            },
             "baseDigest": {
               "type": "string",
               "pattern": "^[a-f0-9]{64}$"

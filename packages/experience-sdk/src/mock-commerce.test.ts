@@ -84,3 +84,27 @@ it('rejects unknown variants, quantities and unsafe paths without mutating state
     value: { epoch: 2, canonicalPath: '/products/device' },
   });
 });
+
+it('matches native optional selections and charges the chosen variant price', async () => {
+  const data = structuredClone(fixtures);
+  const product = data.catalog.products[0];
+  product.requiresVariant = false;
+  product.variants[0].price = 14;
+  const { cart } = createMockCommerce(data);
+  const item = { productId: product.id, quantity: 1 };
+  await expect(cart.add(item)).resolves.toMatchObject({
+    status: 'ok',
+    value: { total: 10 },
+  });
+  await expect(cart.add({ ...item, variantId: 'blue' })).resolves.toMatchObject(
+    { status: 'ok', value: { total: 24 } }
+  );
+  product.available = false;
+  await expect(cart.add({ ...item, variantId: 'blue' })).resolves.toMatchObject(
+    { status: 'error' }
+  );
+  product.available = true;
+  product.variants = [];
+  product.requiresVariant = true;
+  await expect(cart.add(item)).resolves.toMatchObject({ status: 'error' });
+});

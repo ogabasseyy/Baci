@@ -173,7 +173,8 @@ export async function orchestrateShoppingTurn(input: {
       const evidence = decisionEvidence(
         last.content,
         tenant.currencyCode,
-        prior
+        prior,
+        plan.budget
       );
       const { state, question, criteria } = advanceCoaching(
         plan,
@@ -241,7 +242,12 @@ export async function orchestrateShoppingTurn(input: {
   if (plan.intent === 'discover') {
     // Discovery and clarification advance the same decision. Resolve
     // corrections before checking whether the connector can honor them.
-    const evidence = decisionEvidence(last.content, tenant.currencyCode, prior);
+    const evidence = decisionEvidence(
+      last.content,
+      tenant.currencyCode,
+      prior,
+      plan.budget
+    );
     const {
       state: updated,
       question,
@@ -282,7 +288,26 @@ export async function orchestrateShoppingTurn(input: {
       signal,
       cartCardsEnabled: false,
     });
-    if (!reply || reply.unavailable) return null;
+    if (!reply || reply.unavailable) {
+      // This turn owns the lookup, including a failed result. Returning
+      // null would retry through an unrelated path without the saved cap.
+      const state = {
+        ...updated,
+        coaching: updated.coaching && {
+          ...updated.coaching,
+          missingDecisionInput: undefined,
+        },
+      };
+      return {
+        state,
+        checkpoint: await store.write(state),
+        reply: {
+          unavailable: true,
+          events: [],
+          text: 'I couldn’t check those listings just now. I’ve kept your choices. Please try again.',
+        },
+      };
+    }
     // The connector only supplies the displayed products. Consume the
     // reduced requirements once, and never reconstruct them from prior.
     const continued =

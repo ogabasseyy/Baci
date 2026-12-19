@@ -1282,3 +1282,51 @@ it('applies withdrawn unverified constraints once before listing products', asyn
     catalog.mockRestore();
   }
 });
+it.each([
+  'offline',
+  'no-match',
+  'cards',
+])('keeps a bounded discovery inside the existing decision: %s', async (mode) => {
+  const catalog = vi
+    .spyOn(
+      await import('@/app/api/chat/fast-catalog-flow'),
+      'tryFastCatalogChat'
+    )
+    .mockResolvedValueOnce(
+      mode === 'no-match'
+        ? null
+        : { text: 'Checked', events: [], unavailable: mode === 'offline' }
+    );
+  try {
+    mock.plan.mockResolvedValueOnce({
+      ...plan,
+      intent: 'discover',
+      targets: [],
+      budget: null,
+      priority: null,
+      continuesDecision: true,
+    });
+    const budget = { amount: 300000, currency: 'NGN', exclusive: true };
+    const result = await orchestrateShoppingTurn({
+      ...options(),
+      prior: {
+        version: 1,
+        targets: [],
+        coaching: { priority: 'battery', researchFocus: 'endurance' },
+        budget,
+      },
+      messages: [user('Show me available phones')],
+    });
+    expect(catalog).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ continuingBudget: budget })
+    );
+    expect(result?.state?.budget).toEqual(budget);
+    expect(result?.state?.coaching).toMatchObject({
+      priority: 'battery',
+      researchFocus: 'endurance',
+    });
+    if (mode !== 'cards') expect(result?.reply.unavailable).toBe(true);
+  } finally {
+    catalog.mockRestore();
+  }
+});

@@ -322,6 +322,8 @@ describe('POST /api/chat', () => {
     );
   });
   it.each([
+    'My card was charged twice',
+    'What is my wallet balance?',
     'What are your opening hours?',
     'Where is my order?',
   ])('keeps store service requests answerable during recovery: %s', async (content) => {
@@ -1067,7 +1069,7 @@ describe('POST /api/chat', () => {
     // Act
     const response = await POST(
       makeRequest({
-        messages: [{ role: 'user', content: 'Hello' }],
+        messages: [{ role: 'user', content: 'Show me phones' }],
       })
     );
     const text = await response.text();
@@ -1090,7 +1092,7 @@ describe('POST /api/chat', () => {
 
     const response = await POST(
       makeRequest({
-        messages: [{ role: 'user', content: 'Hello' }],
+        messages: [{ role: 'user', content: 'Show me phones' }],
       })
     );
     const text = await response.text();
@@ -1114,7 +1116,7 @@ describe('POST /api/chat', () => {
 
     const response = await POST(
       makeRequest({
-        messages: [{ role: 'user', content: 'Hello' }],
+        messages: [{ role: 'user', content: 'Show me phones' }],
       })
     );
     const text = await response.text();
@@ -1134,7 +1136,7 @@ describe('POST /api/chat', () => {
 
     const response = await POST(
       makeAbortedRequest({
-        messages: [{ role: 'user', content: 'Hello' }],
+        messages: [{ role: 'user', content: 'Show me phones' }],
       })
     );
     const json = await response.json();
@@ -1217,7 +1219,7 @@ describe('POST /api/chat', () => {
 
     const response = await POST(
       makeRequest({
-        messages: [{ role: 'user', content: 'Hi' }],
+        messages: [{ role: 'user', content: 'Show me phones' }],
       })
     );
 
@@ -1235,7 +1237,7 @@ describe('POST /api/chat', () => {
 
     const response = await POST(
       makeRequest({
-        messages: [{ role: 'user', content: 'Hi' }],
+        messages: [{ role: 'user', content: 'Show me phones' }],
       })
     );
 
@@ -1256,7 +1258,7 @@ describe('POST /api/chat', () => {
 
     const response = await POST(
       makeRequest({
-        messages: [{ role: 'user', content: 'Hi' }],
+        messages: [{ role: 'user', content: 'Show me phones' }],
       })
     );
 
@@ -1280,7 +1282,7 @@ describe('POST /api/chat', () => {
 
     const response = await POST(
       makeRequest({
-        messages: [{ role: 'user', content: 'Hi' }],
+        messages: [{ role: 'user', content: 'Show me phones' }],
       })
     );
 
@@ -1304,7 +1306,7 @@ describe('POST /api/chat', () => {
 
     const response = await POST(
       makeRequest({
-        messages: [{ role: 'user', content: 'Hi' }],
+        messages: [{ role: 'user', content: 'Show me phones' }],
       })
     );
 
@@ -1328,7 +1330,7 @@ describe('POST /api/chat', () => {
 
     const response = await POST(
       makeAbortedRequest({
-        messages: [{ role: 'user', content: 'Hi' }],
+        messages: [{ role: 'user', content: 'Show me phones' }],
       })
     );
     const json = await response.json();
@@ -1351,7 +1353,7 @@ describe('POST /api/chat', () => {
 
     const response = await POST(
       makeRequest({
-        messages: [{ role: 'user', content: 'Hi' }],
+        messages: [{ role: 'user', content: 'Show me phones' }],
       })
     );
     const text = await response.text();
@@ -1378,7 +1380,7 @@ describe('POST /api/chat', () => {
 
     const response = await POST(
       makeRequest({
-        messages: [{ role: 'user', content: 'Hi' }],
+        messages: [{ role: 'user', content: 'Show me phones' }],
       })
     );
 

@@ -728,3 +728,30 @@ it('keeps a canonical model lookup available during a private service outage', a
   ).toEqual(['iphone 13']);
   expect(request.prompt).not.toContain('How much');
 });
+it('keeps an interpreted buying decision in coaching when recovery proposes a broad listing', async () => {
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'test');
+  run.mockResolvedValueOnce({
+    providerName: 'google:test',
+    object: {
+      intent: 'discover',
+      priority: 'battery',
+      budget: null,
+      targets: [],
+    },
+  });
+  const result = await interpreted({
+    currency: 'NGN',
+    messages: [
+      {
+        role: 'user',
+        content: 'Which phone can keep going without carrying a power bank?',
+      },
+    ],
+    timeoutMs: 5000,
+  });
+  expect(result).toMatchObject({
+    intent: 'clarify',
+    priority: 'battery',
+    missingDecisionInput: 'budget',
+  });
+});

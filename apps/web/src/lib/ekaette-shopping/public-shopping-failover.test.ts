@@ -145,3 +145,28 @@ it('reserves time for Gemini when both preceding providers stall', async () => {
     opts.overallTimeoutMs - 2 * opts.perProviderTimeoutMs
   ).toBeGreaterThanOrEqual(1600);
 });
+it('keeps time for standby after quick failures and a long Flash attempt', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'fake');
+  vi.stubEnv('GOOGLE_GENAI_API_KEY', 'fake');
+  vi.stubEnv('EKAETTE_PUBLIC_QWEN_RECOVERY', 'true');
+  vi.stubEnv('VERCEL_OIDC_TOKEN', 'fake');
+  generate.mockResolvedValue({ object: decision });
+  await shoppingProvider.run(async () => {
+    shoppingProvider.setAdvice({
+      action: 'recommend',
+      priority: 'battery',
+      subject: null,
+    });
+    await plan({
+      currency: 'NGN',
+      messages: [{ role: 'user', content: 'Which phone will last all day?' }],
+      timeoutMs: 6000,
+    });
+  });
+  const attempt = generate.mock.calls[0][0];
+  expect(attempt.chain.at(-1).name).toContain('google:gemini');
+  expect(attempt.shareRemainingTimeWithLastProvider).toBe(false);
+  expect(
+    attempt.overallTimeoutMs - attempt.perProviderTimeoutMs
+  ).toBeGreaterThanOrEqual(1200);
+});

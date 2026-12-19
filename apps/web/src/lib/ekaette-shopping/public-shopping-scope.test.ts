@@ -241,3 +241,15 @@ it('keeps capacities scoped to the individual models during comparison', () => {
     { model: 'iphone 14', storage: [256] },
   ]);
 });
+it.each([
+  'iPhone 13. I was debited less than ₦50,000.',
+  'iPhone 13 and my card was debited under ₦50,000.',
+  'I sent a transfer under ₦50,000 for the phone.',
+])('keeps unrelated financial amounts out when interpretation abstains: %s', (content) => {
+  expect(shoppingBrief(content, 'NGN').budget).toBeUndefined();
+});
+it('does not infer a comparison from a pair of usernames on abstention', () => {
+  const content = 'Usernames: iphone13 or iphone14';
+  expect(publicShoppingScope([user(content)])).toBe(false);
+  expect(shoppingBrief(content, 'NGN').models).toEqual([]);
+});

@@ -42,7 +42,7 @@ export function decisionCriteria(
 ) {
   const previous =
     plan.continuesDecision &&
-    ['recommend', 'compare', 'clarify'].includes(plan.intent)
+    ['recommend', 'compare', 'clarify', 'discover'].includes(plan.intent)
       ? prior?.coaching
       : undefined;
   return {

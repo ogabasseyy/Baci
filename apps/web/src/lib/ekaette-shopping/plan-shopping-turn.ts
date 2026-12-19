@@ -255,7 +255,10 @@ export async function planShoppingTurn(input: {
       // Partition the actual admitted chain. Even consecutive timeouts
       // leave a slice for the last recovery model, with dispatch overhead.
       // A fast refusal frees time for the final attempt.
-      shareRemainingTimeWithLastProvider: publicRecovery && chain.length > 1,
+      shareRemainingTimeWithLastProvider:
+        publicRecovery &&
+        chain.length > 1 &&
+        chain.at(-1)?.name !== flashProvider,
       perProviderTimeoutMs:
         chain.length === 1
           ? chain[0].name === flashProvider
@@ -292,8 +295,16 @@ export async function planShoppingTurn(input: {
         provider: providerName.split(':')[0],
       });
     }
+    // A recovery provider sees a closed frame, not the shopper's
+    // wording. It cannot downgrade an unresolved decision to a listing.
+    const needsDecision =
+      advice?.action === 'recommend' &&
+      decision.intent === 'discover' &&
+      (providerName?.startsWith('qwen:') ||
+        providerName?.startsWith('google:'));
     const object =
-      (decision.intent === 'recommend' ||
+      (needsDecision ||
+        decision.intent === 'recommend' ||
         (decision.intent === 'clarify' &&
           (decision.budget ||
             decision.clearBudget ||

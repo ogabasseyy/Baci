@@ -1,3 +1,4 @@
+import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
 import { catalogSearchTerms } from '@/app/api/chat/fast-catalog-intent';
 import {
   hasCatalogProductCue,
@@ -9,7 +10,9 @@ import { readPhoneStorageBounds } from '@/app/api/chat/read-phone-storage-bounds
 import { ekaettePhoneOptionPatterns } from '@/config/ekaette-phone-option-patterns';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import type { DecisionEvidence } from './advance-coaching';
+import type { Advice } from './private-interpretation';
 import { verifiedBudget } from './read-shopping-amounts';
+import { shoppingProvider } from './shopping-provider';
 import { expandVerifiedFamily } from './verifies-family-suffix';
 
 // Only connector identifiers can be proposed. Matching a word in a message
@@ -55,7 +58,7 @@ function optionTerms(text: string) {
         optionTerm(part) || ['or', 'vs', 'versus', 'against'].includes(part)
     );
 }
-function productSpans(text: string) {
+function productSpans(text: string, action?: Advice['action']) {
   const input = expandVerifiedFamily(catalogueInput(text));
   const detected = matchOgabasseyPhoneModels(input);
   const result: typeof detected = [];
@@ -70,6 +73,7 @@ function productSpans(text: string) {
     const prefix = input.slice(previous, start);
     const residual = catalogSearchTerms(prefix).toLowerCase();
     const pair =
+      (action === 'recommend' || action === 'compare') &&
       detected.length === 2 &&
       optionTerms(input.slice(detected[0].end, detected[1].start));
     if (
@@ -99,9 +103,11 @@ type Condition = 'used' | 'new' | 'open_box';
 function collectEvidence(
   text: string,
   currency: string,
-  prior?: ShoppingState
+  prior?: ShoppingState,
+  advice?: Advice,
+  proposal?: ShoppingState['budget']
 ) {
-  const budget = verifiedBudget(
+  const amount = verifiedBudget(
     text,
     currency,
     prior?.coaching?.missingDecisionInput === 'budget'
@@ -111,7 +117,39 @@ function collectEvidence(
   const storage = new Set<number>();
   // Bind only a contiguous product identifier and its typed options.
   // Unattached strings, even real finishes, are not option identifiers.
-  const { input, spans } = productSpans(text);
+  const { input, spans } = productSpans(text, advice?.action);
+  // The money field is owned by the same validated shopping request.
+  // Never copy a bare or free-standing amount from another sentence.
+  const pending = prior?.coaching?.missingDecisionInput === 'budget';
+  const residual =
+    amount && analyzeFastCatalogBudget(text, currency).searchText;
+  const terms = residual ? catalogSearchTerms(residual).toLowerCase() : '';
+  const direct =
+    (!terms && (pending || hasCatalogProductCue(text))) ||
+    (spans.length === 1 &&
+      matchOgabasseyPhoneModels(terms).some(
+        (t) =>
+          t.start === 0 && t.end === terms.length && t.model === spans[0].model
+      ));
+  const coherent =
+    Array.from(
+      new Intl.Segmenter('en', { granularity: 'sentence' }).segment(text)
+    ).length === 1;
+  // A primary planner with access to the turn can confirm a spending
+  // limit. A recovery caller receives no such proposal. The numeric value
+  // and currency must agree independently and belong to this single turn.
+  const confirmed =
+    proposal &&
+    amount &&
+    proposal.amount === amount.amount &&
+    proposal.currency === amount.currency;
+  const budget =
+    amount &&
+    (direct ||
+      (coherent && (advice || confirmed)) ||
+      (pending && /^\s*\d[\d,.]*\s*$/u.test(text)))
+      ? amount
+      : undefined;
   const excluded = hasNegatedPhoneSelection(text);
   const selections = spans.map(({ model }) => ({
     model,
@@ -203,9 +241,16 @@ function collectEvidence(
 export function decisionEvidence(
   text: string,
   currency: string,
-  prior?: ShoppingState
+  prior?: ShoppingState,
+  proposal?: ShoppingState['budget']
 ): DecisionEvidence {
-  const { budget, options } = collectEvidence(text, currency, prior);
+  const { budget, options } = collectEvidence(
+    text,
+    currency,
+    prior,
+    shoppingProvider.advice(),
+    proposal
+  );
   return { budget, options };
 }
 
@@ -214,13 +259,14 @@ export function decisionEvidence(
 export function shoppingBrief(
   text: string,
   currency: string,
-  advice?: import('./private-interpretation').Advice,
+  advice?: Advice,
   prior?: ShoppingState
 ) {
   const { budget, options, models, selections } = collectEvidence(
     text,
     currency,
-    prior
+    prior,
+    advice
   );
   return {
     category: models.length

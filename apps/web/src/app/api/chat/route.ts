@@ -272,13 +272,16 @@ async function respondToTurn(req: Request) {
     // handoff when the answer requires private or merchant-specific data.
     if (
       latest?.role === 'user' &&
-      (protectedExchange(sanitizedMessages) ||
+      ((!brief.category && !advice) ||
+        protectedExchange(sanitizedMessages) ||
         isBusinessFactRequest(latest.content))
     ) {
       const support = new Response(
         isBusinessFactRequest(latest.content)
           ? 'Please check the store’s contact page for current hours and locations. Store support can also confirm them.'
-          : 'For an existing order, open Orders in your account. For a new purchase, review your cart at checkout. Store support can help with other questions. Please keep payment details out of chat.',
+          : !protectedExchange(sanitizedMessages)
+            ? 'I can help you choose a product. For a charge or balance, please sign in and check your account. Store support can help with anything I can’t confirm. Keep payment details out of chat.'
+            : 'For an existing order, open Orders in your account. For a new purchase, review your cart at checkout. Store support can help with other questions. Please keep payment details out of chat.',
         {
           headers: {
             'Content-Type': 'text/plain; charset=utf-8',

@@ -180,8 +180,7 @@ export const OgabasseyV2LegalDispute: React.FC<LegalProps> = ({ merchant }) => {
             are ineligible.
           </p>
           <p>
-            Share your code with a commission disclosure. You earn 10% of the
-            qualifying unit’s margin after product, accessory and direct costs.
+            Share your code with a commission disclosure. Commission rates and minimum profit vary by product. We apply the rate in effect at checkout to the qualifying unit’s margin after product, accessory and direct costs.
             You can request payment from ₦5,000 after 14 days from confirmed
             delivery. Open returns pause payment. Cancellations and refunds
             reduce or reverse commissions.

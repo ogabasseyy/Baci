@@ -1,10 +1,10 @@
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
-import { bindDiscovery } from './bind-discovery';
+
 import { compileResolvedAction } from './compile-resolved-action';
 import { executePhoneShopping } from './execute-phone-shopping';
 import { rememberCheckedChoice } from './remember-checked-choice';
-import { resolveShoppingAction } from './resolve-shopping-action';
+import { resolveCatalogueAction } from './resolve-shopping-action';
 import { restoreUnavailableChoice } from './restore-unavailable-choice';
 import { sameOptions } from './same-options';
 import { suggestedPhoneTarget } from './suggested-phone-target';
@@ -26,33 +26,14 @@ export async function executeShoppingAction(
     state: input.prior,
   };
   const { tenant } = input;
-  const bound = bindDiscovery(proposed, input.prior);
-  if (!bound) return clarify;
-  const { prior, plan } = bound;
-  const action = resolveShoppingAction(
-    {
-      ...plan,
-      targets: plan.targets.map((item) => {
-        if ('anchor' in item) return item;
-        const { optionEvidence: _evidence, ...target } = item;
-        const reference =
-          prior?.targets.length === 1 &&
-          prior.targets[0]?.model === target.model.toLowerCase() &&
-          target.reference !== undefined
-            ? 0
-            : target.reference;
-        return {
-          ...target,
-          reference,
-          anchor: reference === undefined ? 'named' : 'saved',
-        };
-      }),
-    },
+  const resolved = resolveCatalogueAction(
+    proposed,
+    input.prior,
     latest,
-    tenant.currencyCode,
-    prior
+    tenant.currencyCode
   );
-  if (!action) return clarify;
+  if (!resolved) return clarify;
+  const { prior, plan, action } = resolved;
   const intent = compileResolvedAction(action, prior, latest);
   if (!intent) return clarify;
   const guidance = action.unitHealth

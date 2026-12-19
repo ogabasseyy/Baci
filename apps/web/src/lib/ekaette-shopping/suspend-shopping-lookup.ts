@@ -1,6 +1,8 @@
+import { merchantLookupSubject } from '@/app/api/chat/get-phone-lookup-subject';
+import { isChoiceReference } from '@/app/api/chat/get-phone-option-attachment';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
-import { recoveryCandidates } from './bind-recovery-decision';
-import { resolveShoppingAction } from './resolve-shopping-action';
+import { recoveryCandidates, recoveryScope } from './bind-recovery-decision';
+import { resolveCatalogueAction } from './resolve-shopping-action';
 import { selectionPins } from './selection-projection';
 import type { shoppingBrief } from './shopping-evidence';
 
@@ -19,10 +21,25 @@ export function suspendShoppingLookup(
     !['price', 'lookup', 'stock'].includes(brief.action)
   )
     return;
-  const targets = recoveryCandidates(brief, prior);
+  // A new merchant product must never be treated as a pronoun for an old
+  // phone, even if it belongs to an open-ended catalogue category.
+  const { compatible, previousCategory } = recoveryScope(brief, prior);
+  const scope =
+    compatible && (!previousCategory || previousCategory === 'phones')
+      ? prior
+      : undefined;
+  if (
+    !brief.models.length &&
+    (!scope ||
+      (brief.category && brief.category !== 'phones') ||
+      (!brief.subject &&
+        !isChoiceReference(merchantLookupSubject(text, currency) ?? '')))
+  )
+    return;
+  const targets = recoveryCandidates(brief, scope);
   if (targets.length !== 1) return;
   const priority = brief.action === 'stock' ? 'stock' : 'price';
-  const resolved = resolveShoppingAction(
+  const result = resolveCatalogueAction(
     {
       intent: 'lookup',
       targets,
@@ -31,28 +48,39 @@ export function suspendShoppingLookup(
       clearBudget: true,
       continuesDecision: true,
     },
+    scope,
     text,
-    currency,
-    prior
+    currency
   );
-  const selection = resolved?.query[0];
-  if (!resolved || !selection || selection.unverifiedRequirements) return;
+  if (!result) return;
+  const { action: resolved, prior: bound } = result;
+  const selection = resolved.query[0];
+  if (!selection || selection.unverifiedRequirements) return;
   const index = resolved.plan.targets[0].reference;
   state.coaching.pendingLookup = priority;
-  if (index !== undefined && prior?.targets[index]) {
+  if (index !== undefined && bound?.targets[index]) {
     // Split a shared limit before changing one side of a comparison.
-    state.targets = prior.targets.map((item, i) =>
+    state.targets = bound.targets.map((item, i) =>
       i === index
         ? selection
-        : { ...item, budget: item.budget ?? prior.budget ?? undefined }
+        : {
+            ...item,
+            budget: prior?.targets[i]?.budget ?? prior?.budget ?? undefined,
+          }
     );
     state.focusedIndex = index;
-    const { pins } = selectionPins(resolved.plan, prior, resolved.query, true);
-    state.selectedSkus = prior.selectedSkus?.map((sku, i) =>
+    const { pins } = selectionPins(resolved.plan, bound, resolved.query, true);
+    state.selectedSkus = bound.selectedSkus?.map((sku, i) =>
       i === index ? pins[0] : sku
     );
-    state.productIds = prior.productIds;
-    state.displayed = prior.displayed;
+    state.productIds = bound.productIds;
+    // Discovery and recommendation references identify a listing, not
+    // just a model. Keep the binding inside the server-issued checkpoint.
+    if (prior?.displayed || targets[0].anchor === 'recommendation' || pins[0]) {
+      state.coaching.pendingProductId =
+        bound.productIds?.[index] ?? pins[0]?.productId;
+    }
+    state.displayed = bound.displayed;
     return;
   }
   state.targets = [selection];

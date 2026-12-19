@@ -581,6 +581,7 @@ describe('POST /api/chat', () => {
           'Is this available?',
           'Is it available under USD 500?',
           'Is that available under USD 500?',
+          'How much is it in black under USD 500?',
         ]) {
           vi.mocked(fetch).mockResolvedValueOnce(
             Response.json({ action: 'stock', priority: null, subject: null })
@@ -780,7 +781,10 @@ describe('POST /api/chat', () => {
     );
     expect(generateText).not.toHaveBeenCalled();
   });
-  it('retains the human route for a general store during a private worker outage', async () => {
+  it.each([
+    'I want to speak to a human agent',
+    'I want to speak to a human agent about a charge under ₦50,000.',
+  ])('retains the human route during a private worker outage for %s', async (content) => {
     chatProvider = 'gemini';
     if (!mockTenant) throw new Error('Missing tenant fixture');
     mockTenant.merchantId = 'fceb64ff-2b81-4967-bdb3-f1211c466733';
@@ -794,9 +798,7 @@ describe('POST /api/chat', () => {
     try {
       const response = await POST(
         makeRequest({
-          messages: [
-            { role: 'user', content: 'I want to speak to a human agent' },
-          ],
+          messages: [{ role: 'user', content }],
         })
       );
       expect(response.headers.get('x-baci-chat-fallback')).toBe('handoff');

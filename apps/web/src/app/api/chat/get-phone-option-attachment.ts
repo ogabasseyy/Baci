@@ -3,6 +3,7 @@ import { getPhoneLookupSubject } from './get-phone-lookup-subject';
 import { isPhoneOptionExcluded } from './is-phone-option-excluded';
 import { isPhoneOptionOnlyText } from './is-phone-option-only-text';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
+import { omitPhoneOptions } from './omit-phone-options';
 
 const REFERENCE =
   /\b(?:it|them|they|both|each|(?:that|this|which) (?:one|phone)|(?:that|this)(?=$|\s+(?:(?:(?:currently|still)\s+)?(?:available|in stock)\s+)?(?:in|with)\b)|(?:first|second|former|latter)(?: (?:one|phone|option|model))?)\b/gi;
@@ -66,6 +67,7 @@ export function getPhoneOptionAttachment(
 export function isChoiceReference(text: string) {
   const refs = Array.from(text.matchAll(REFERENCE));
   return (
-    refs.length === 1 && isPhoneOptionOnlyText(text.replace(REFERENCE, ' '))
+    refs.length === 1 &&
+    isPhoneOptionOnlyText(omitPhoneOptions(text.replace(REFERENCE, ' ')))
   );
 }

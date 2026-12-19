@@ -89,11 +89,7 @@ function referencedCandidates(brief: Brief, prior?: ShoppingState): Target[] {
   );
 }
 
-export function bindRecoveryDecision(
-  proposal: Proposal,
-  brief: Brief,
-  prior?: ShoppingState
-): Proposal {
+export function recoveryScope(brief: Brief, prior?: ShoppingState) {
   // Slot references are usable only inside their own product family.
   // An explicit reset takes precedence over a pending question.
   const previousCategory =
@@ -101,6 +97,15 @@ export function bindRecoveryDecision(
     (prior?.targets.length || prior?.displayed?.length ? 'phones' : undefined);
   const compatible =
     !brief.category || !previousCategory || brief.category === previousCategory;
+  return { previousCategory, compatible };
+}
+
+export function bindRecoveryDecision(
+  proposal: Proposal,
+  brief: Brief,
+  prior?: ShoppingState
+): Proposal {
+  const { previousCategory, compatible } = recoveryScope(brief, prior);
   // The orchestrator strips unsigned pending questions. Answering the
   // verified open slot is stronger evidence than a planner reset guess.
   const slot = prior?.coaching?.missingDecisionInput;

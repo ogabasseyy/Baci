@@ -322,7 +322,20 @@ async function respondToTurn(req: Request) {
       }
     }
 
-    if (brief.requiresBudgetClarification) {
+    // An amount alone cannot start a shopping workflow. An outage or
+    // an abstention with no catalogue subject stays on the support path.
+    const lookupSubject =
+      latest?.role === 'user' && boundary === 'conversation'
+        ? merchantLookupSubject(latest.content, tenant.currencyCode)
+        : undefined;
+    if (
+      brief.requiresBudgetClarification &&
+      (advice ||
+        brief.models.length ||
+        (!!lookupSubject &&
+          !privateWorkerUnavailable(tenant.merchantId) &&
+          !privateWorkerAbstained(tenant.merchantId)))
+    ) {
       const prompt = budgetClarification(tenant.currencyCode);
       const pending =
         boundary === 'conversation' &&
@@ -330,7 +343,7 @@ async function respondToTurn(req: Request) {
         (brief.models.length === 1 ||
           brief.action === 'price' ||
           brief.action === 'stock' ||
-          !!merchantLookupSubject(latest.content, tenant.currencyCode))
+          !!lookupSubject)
           ? await lookup.issue(
               latest.content,
               prompt,

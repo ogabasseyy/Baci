@@ -9,6 +9,7 @@ import {
   type ShoppingState,
   shoppingStateSchema,
 } from '@/schemas/ekaette-shopping-state';
+import { bindDiscovery } from './bind-discovery';
 import { canonicalPhoneModel as canonical } from './canonical-phone-model';
 import { applyChoice } from './choice-transition';
 import { readShoppingAmounts } from './read-shopping-amounts';
@@ -373,3 +374,41 @@ export function resolveShoppingAction(
 export type ResolvedAction = NonNullable<
   ReturnType<typeof resolveShoppingAction>
 >;
+
+// A price clarification must bind discovery cards, saved comparison slots
+// and edits exactly as a direct lookup would. Resolve once, before pausing.
+export function resolveCatalogueAction(
+  proposed: ShoppingPlan & { clearBudget?: boolean },
+  previous: ShoppingState | undefined,
+  latest: string,
+  currency: string
+) {
+  const bound = bindDiscovery(proposed, previous);
+  if (!bound) return;
+  const { prior, plan } = bound;
+  const action = resolveShoppingAction(
+    {
+      ...plan,
+      targets: plan.targets.map((item) => {
+        if ('anchor' in item) return item;
+        const { optionEvidence: _evidence, ...target } = item;
+        const reference =
+          prior?.targets.length === 1 &&
+          prior.targets[0]?.model === target.model.toLowerCase() &&
+          target.reference !== undefined
+            ? 0
+            : target.reference;
+        return {
+          ...target,
+          reference,
+          anchor: reference === undefined ? 'named' : 'saved',
+        };
+      }),
+    },
+    latest,
+    currency,
+    prior
+  );
+  if (!action) return;
+  return { action, prior, plan };
+}

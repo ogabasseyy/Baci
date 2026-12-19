@@ -129,6 +129,7 @@ export async function orchestrateShoppingTurn(input: {
           signal,
           messages: [last],
           prior: resolved,
+          requiredProductId: saved.coaching.pendingProductId,
           plan: {
             intent: 'recheck',
             readAnchor: 'saved',

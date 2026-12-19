@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { createClient } from '@/lib/supabase/server';
 import { readWalletSpendableBreakdown } from '@/lib/wallet/wallet-spendable-breakdown';
 import {
@@ -10,6 +11,7 @@ import {
   type Transaction,
   type WalletData,
 } from './actions';
+import { CommissionPayouts } from './commission-payouts';
 import WalletClient from './wallet-client';
 
 export const metadata: Metadata = {
@@ -66,7 +68,7 @@ export default async function WalletPage() {
     throw new Error('Failed to load wallet data');
   }
 
-  return (
+  const wallet = (
     <WalletClient
       wallet={walletData?.wallet || null}
       pendingSettlements={walletData?.pendingSettlements || []}
@@ -83,5 +85,12 @@ export default async function WalletPage() {
           : null
       }
     />
+  );
+  if (merchant.id !== OGABASSEY_MERCHANT_ID) return wallet;
+  return (
+    <>
+      <CommissionPayouts />
+      {wallet}
+    </>
   );
 }

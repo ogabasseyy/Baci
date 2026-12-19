@@ -14,6 +14,7 @@ import { ProductRestockSheet } from '@/components/product/ProductRestockSheet';
 import { ProductStatusCard } from '@/components/product/ProductStatusCard';
 import { ProductVariantsCard } from '@/components/product/ProductVariantsCard';
 import { getCurrencySymbol } from '@/components/product/product-edit.helpers';
+import { ShareGiftSettings } from '@/components/product/ShareGiftSettings';
 import { VariantInventoryUnitsSheet } from '@/components/product/VariantInventoryUnitsSheet';
 import { AppFormScreen } from '@/components/ui/AppFormScreen';
 import { InvalidRouteScreen } from '@/components/ui/InvalidRouteScreen';
@@ -238,6 +239,18 @@ export default function ProductEditScreen() {
           </>
         )}
 
+        {controller.merchant?.slug === 'ogabassey' &&
+          (editableProductId ? (
+            <ShareGiftSettings
+              key={editableProductId}
+              productId={editableProductId}
+              colors={colors}
+            />
+          ) : (
+            <Text style={{ color: colors.textSecondary }}>
+              Save the product first to configure Share &amp; Earn.
+            </Text>
+          ))}
         {editableProductId ? (
           <ProductDeleteSection
             colors={colors}

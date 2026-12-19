@@ -10,6 +10,7 @@ import {
   Text,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { CommissionPayouts } from '@/components/payouts/CommissionPayouts';
 import { PayoutBankDetailsForm } from '@/components/payouts/PayoutBankDetailsForm';
 import { PayoutBankPickerModal } from '@/components/payouts/PayoutBankPickerModal';
 import { isStoreReadinessSetupOrigin } from '@/constants/store-readiness-routes';
@@ -186,6 +187,11 @@ export default function PayoutSettingsScreen() {
           style={styles.scrollView}
           contentContainerStyle={styles.scrollContent}
         >
+          {merchant?.id === '6b5cb8a4-5575-456c-b936-8cdfae30db74' &&
+            session?.user?.id &&
+            merchant.user_id === session.user.id && (
+              <CommissionPayouts key={session.user.id} />
+            )}
           <PayoutBankDetailsForm
             accountName={accountName}
             accountNumber={accountnumber}

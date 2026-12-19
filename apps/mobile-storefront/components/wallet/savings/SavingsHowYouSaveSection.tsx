@@ -103,7 +103,7 @@ function SavingsTerms({ colors, controller }: Props) {
     <Pressable
       accessibilityRole="checkbox"
       accessibilityState={{ checked }}
-      accessibilityLabel="Accept non-withdrawable savings terms"
+      accessibilityLabel="Accept device savings and refund terms"
       onPress={() =>
         controller.setAcceptsNonWithdrawableTerms((value) => !value)
       }
@@ -129,8 +129,8 @@ function SavingsTerms({ colors, controller }: Props) {
         style={styles.checkboxIcon}
       />
       <Text style={[styles.checkboxLabel, { color: colors.textSecondary }]}>
-        I understand this money is kept for the phone I picked and can’t be
-        withdrawn to a bank account.
+        I understand my savings are for this phone only. Bank transfers are
+        unavailable. Refund requests are subject to review.
       </Text>
     </Pressable>
   );

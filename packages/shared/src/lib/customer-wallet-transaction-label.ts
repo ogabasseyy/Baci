@@ -19,7 +19,14 @@ export function customerWalletTransactionLabel(input: {
     ? LABEL_BY_SOURCE.get(input.sourceType)
     : undefined;
   if (fixed) return fixed;
-  let cleaned = stripProviderNames(input.description ?? '');
+  const description = input.description?.trim() ?? '';
+  if (/^withdraw(?: from wallet)?$/i.test(description)) return 'Request refund';
+  // Historical transfers must retain their direction and payment status.
+  let cleaned = stripProviderNames(description)
+    .replace(/\bwithdrawals\b/gi, 'bank transfers')
+    .replace(/\bwithdrawal\b/gi, 'bank transfer')
+    .replace(/\bwithdrawn\b/gi, 'transferred')
+    .replace(/\bwithdraw\b/gi, 'request refund');
   for (const id of IDS) cleaned = cleaned.replace(id, '');
   cleaned = cleaned
     .replace(/\s{2,}/g, ' ')

@@ -47,3 +47,10 @@ feature_settings: {
     ).toBe(visible);
   });
 });
+
+it('inherits footer text while giving each review card its own foreground', () => {
+  render(<AccessFooterIntro basePath="" />);
+  const css = document.querySelector('style[data-href~="ogabassey-access-footer"]')?.textContent;
+  expect(css).toMatch(/\.oa-footer-intro,\.oa-store-reviews\{[^}]*color:inherit/);
+  expect(css).toMatch(/\.oa-store-review-list article\{[^}]*color:var\(--store-background-text/);
+});

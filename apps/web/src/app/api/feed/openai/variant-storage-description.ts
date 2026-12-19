@@ -19,7 +19,12 @@ export function variantStorageDescription(
     return description;
   const sentences = description.split(/(?<=[.!?])\s+|[\r\n]+/);
   const normalized = (text: string) => text.replace(/\s/g, '').toLowerCase();
-  const selected = normalized(value);
+  const medium = (text: string) =>
+    text.match(/\b(?:SSD|HDD|UFS|eMMC)\b/i)?.[0]?.toLowerCase();
+  const selected = value.split('+').map((part) => ({
+    size: normalized(part.match(capacity)?.[0] ?? ''),
+    medium: medium(part),
+  }));
   const remaining = sentences.flatMap((sentence) => {
     // Only change explicit storage claims. RAM, downloads, data plans and
     // other measurements may use the same units.
@@ -29,10 +34,22 @@ export function variantStorageDescription(
       )
     )
       return [sentence];
-    const sizes = sentence.match(capacity) ?? [];
+    const sizes = Array.from(sentence.matchAll(capacity));
     if (
       !sizes.length ||
-      (sizes.length === 1 && normalized(sizes[0] ?? '') === selected)
+      (sizes.length === selected.length &&
+        sizes.every((match, i) => {
+          const option = selected[i];
+          if (!option || normalized(match[0]) !== option.size) return false;
+          const suffix = sentence
+            .slice(match.index + match[0].length)
+            .match(
+              /^\s+(?:(?:NVMe|PCIe|Gen\d|M\.2)\s+)*(?:SSD|HDD|UFS|eMMC)\b/i
+            );
+          return (
+            !suffix || !option.medium || medium(suffix[0]) === option.medium
+          );
+        }))
     )
       return [sentence];
     if (

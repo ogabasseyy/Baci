@@ -56,3 +56,15 @@ it('preserves matching copy, RAM and unrelated expansion limits', () => {
     )
   ).toContain('6GB RAM, 128GB storage, 5G support.');
 });
+it.each([
+  ['Intel Core i5, 16GB RAM, 512GB SSD.', '512GB SSD'],
+  ['Intel Core i7, 512 GB NVMe SSD and 1 TB HDD.', '512GB SSD + 1TB HDD'],
+  ['Laptop with 512GB storage.', '512GB PCIe NVMe SSD'],
+])('preserves matching drive capacities in %s', (description, storage) => {
+  expect(variantStorageDescription(description, storage)).toBe(description);
+});
+it('does not retain a contradictory drive medium', () => {
+  expect(variantStorageDescription('Laptop with 512GB HDD.', '512GB SSD')).toBe(
+    'Selected storage: 512GB SSD.'
+  );
+});

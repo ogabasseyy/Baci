@@ -5,10 +5,7 @@ import {
 } from '@baci/shared/lib';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CHAT_PRODUCT_PROJECTION } from '@/ai/chat-product-projection';
-import {
-  type ChatProductResult,
-  createChatProductResult,
-} from '@/ai/chat-product-result';
+import type { ChatProductResult } from '@/ai/chat-product-result';
 import {
   type AgenticChatTenant,
   resolveAgenticChatTenant,
@@ -16,6 +13,7 @@ import {
 import { sanitizeSearchQuery } from '@/lib/sanitize-core';
 import { searchStorefrontProducts } from '@/lib/storefront-search';
 import { createPublicClient } from '@/lib/supabase/public';
+import { readChatCatalogInventory } from './chat-catalog-inventory';
 import type {
   GetProductDetailsParams,
   GetRecommendationsParams,
@@ -148,7 +146,11 @@ export async function handleSearchProducts(
     throw new Error('Catalog search temporarily unavailable');
   }
 
-  const mappedProducts = (data || []).map(createChatProductResult);
+  const mappedProducts = await readChatCatalogInventory(
+    supabase,
+    merchantId,
+    data ?? []
+  );
   const products = ranked
     ? orderProductsByRankedIds(mappedProducts, ranked.productIds)
     : mappedProducts;
@@ -163,7 +165,8 @@ export async function handleSearchProducts(
 export async function handleGetProductDetails(
   params: GetProductDetailsParams,
   resolvedTenant?: Pick<AgenticChatTenant, 'merchantId'>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onFailure: 'throw' | 'null' = 'null'
 ): Promise<ChatProductResult | null> {
   const tenant = resolvedTenant ?? (await resolveChatCatalogTenant());
   if (!tenant) return null;
@@ -178,18 +181,17 @@ export async function handleGetProductDetails(
       .eq('id', params.productId)
       .eq('merchant_id', merchantId)
       .eq('status', 'active')
-      .single();
+      .maybeSingle();
 
-    if (error || !data) {
-      if (error) {
-        console.error('[Chat Tools] Product detail error:', error);
-      }
-      return null;
-    }
-
-    return createChatProductResult(data);
-  } catch (err) {
-    console.error('[Chat Tools] Product detail error:', err);
+    if (error) throw error;
+    if (!data) return null;
+    const [item] = await readChatCatalogInventory(supabase, merchantId, [data]);
+    return item ?? null;
+  } catch {
+    // Legacy tool callers accept null. Interactive recovery must distinguish
+    // a withdrawn listing from an outage so that support remains available.
+    if (onFailure === 'throw')
+      throw new Error('Catalog detail temporarily unavailable');
     return null;
   }
 }
@@ -263,7 +265,7 @@ export async function handleGetRecommendations(
       return [];
     }
 
-    return (data || []).map(createChatProductResult);
+    return await readChatCatalogInventory(supabase, merchantId, data ?? []);
   } catch (err) {
     console.error('[Chat Tools] Recommendations error:', err);
     return [];

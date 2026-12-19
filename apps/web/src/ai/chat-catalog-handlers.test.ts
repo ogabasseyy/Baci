@@ -47,6 +47,86 @@ describe('read-only catalog handlers', () => {
     expect(mocks.createAgenticScopedSupabaseClient).not.toHaveBeenCalled();
   });
 
+  it.each([
+    'search',
+    'detail',
+    'recommend',
+  ] as const)('resolves strict and unlimited inventory on %s with this merchant', async (tool) => {
+    const row = {
+      id: 'item',
+      price: 100,
+      stock: 9,
+      stock_quantity: 9,
+      manage_stock: false,
+      has_variants: false,
+      status: 'active',
+      name: 'Dress',
+      brand: 'Sky',
+      images: [],
+    };
+    const query = createQueryMock({ data: [row], error: null });
+    query.maybeSingle.mockResolvedValue({ data: row, error: null });
+    query.single.mockResolvedValue({ data: row, error: null });
+    const rpc = vi.fn();
+    mocks.createPublicClient.mockReturnValue({ from: () => query, rpc });
+    for (const effective_policy of [
+      'serialized_strict',
+      'serialized_then_unlimited',
+    ]) {
+      rpc.mockResolvedValue({
+        data: [{ product_id: 'ITEM', effective_policy, available_units: 0 }],
+        error: null,
+      });
+      const result =
+        tool === 'detail'
+          ? await handleGetProductDetails({ productId: 'item' })
+          : tool === 'search'
+            ? (await handleSearchProducts({ query: '' })).products[0]
+            : (
+                await handleGetRecommendations({
+                  productId: 'another',
+                  type: 'accessories',
+                })
+              )[0];
+      expect(rpc).toHaveBeenCalledWith(
+        'get_mcp_search_serialized_anchor_policies',
+        { p_merchant_id: OGABASSEY_MERCHANT_ID, p_product_ids: ['item'] }
+      );
+      if (effective_policy === 'serialized_strict')
+        expect(result).toMatchObject({ manage_stock: true, stock: 0 });
+      else expect(result?.manage_stock).toBe(false);
+    }
+  });
+  it('keeps missing, failed and unverified inventory reads distinct for recovery', async () => {
+    const query = createQueryMock();
+    const rpc = vi
+      .fn()
+      .mockResolvedValue({ error: new Error('temporary'), data: null });
+    mocks.createPublicClient.mockReturnValue({ from: () => query, rpc });
+    const read = () =>
+      handleGetProductDetails(
+        { productId: 'item' },
+        { merchantId: OGABASSEY_MERCHANT_ID },
+        undefined,
+        'throw'
+      );
+    await expect(read()).resolves.toBeNull();
+    query.maybeSingle.mockResolvedValueOnce({
+      data: null,
+      error: new Error('temporary'),
+    });
+    await expect(read()).rejects.toThrow(
+      'Catalog detail temporarily unavailable'
+    );
+    query.maybeSingle.mockResolvedValueOnce({
+      data: { id: 'item', has_variants: false, manage_stock: false },
+      error: null,
+    });
+    await expect(read()).rejects.toThrow(
+      'Catalog detail temporarily unavailable'
+    );
+  });
+
   it('uses a public RLS client for catalog search rather than minting a checkout JWT', async () => {
     mocks.searchStorefrontProducts.mockResolvedValue({
       count: 0,
@@ -142,6 +222,7 @@ describe('read-only catalog handlers', () => {
           brand: 'Samsung',
           category: 'Smartphones',
           images: [{ url: 'https://cdn.example.com/galaxy.jpg' }],
+          stock_quantity: 4,
           stock: 4,
           status: 'active',
         },
@@ -152,7 +233,10 @@ describe('read-only catalog handlers', () => {
       .fn()
       .mockReturnValueOnce(sourceQuery)
       .mockReturnValueOnce(recommendationQuery);
-    mocks.createPublicClient.mockReturnValue({ from });
+    mocks.createPublicClient.mockReturnValue({
+      from,
+      rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
+    });
 
     const result = await handleGetRecommendations({
       productId: 'source-product',

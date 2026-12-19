@@ -611,7 +611,8 @@ describe('POST /api/chat', () => {
         expect(handleGetProductDetails).toHaveBeenCalledWith(
           { productId: id },
           expect.objectContaining({ merchantId: mockTenant.merchantId }),
-          expect.any(AbortSignal)
+          expect.any(AbortSignal),
+          'throw'
         );
         expect(handleSearchProducts).not.toHaveBeenCalled();
 
@@ -680,7 +681,8 @@ describe('POST /api/chat', () => {
             .toHaveBeenCalledWith(
               { productId: wanted },
               expect.objectContaining({ merchantId: mockTenant.merchantId }),
-              expect.any(AbortSignal)
+              expect.any(AbortSignal),
+              'throw'
             );
           expect.soft(handleSearchProducts, question).not.toHaveBeenCalled();
         }
@@ -2014,6 +2016,83 @@ describe('local merchandise identity and inventory', () => {
     stock: 4,
     status: 'active',
   };
+  it.each([
+    ['Recommend a case for iPhone 13', false],
+    ['Recommend a case for iPhone 13 under USD 60', true],
+  ] as const)('binds accessory recommendations to the requested device for %s', async (content, correct) => {
+    chatProvider = 'gemini';
+    rateLimitAllowed = true;
+    mockTenant = {
+      merchantId: crypto.randomUUID(),
+      agenticCheckoutEnabled: false,
+      merchantSlug: 'cases',
+      businessName: 'Cases',
+      currencyCode: 'NGN',
+      priceNegotiationEnabled: false,
+    };
+    const { generateKeyPairSync } = await import('node:crypto');
+    const { privateKey } = generateKeyPairSync('ed25519');
+    vi.stubEnv(
+      'EKAETTE_PRIVATE_SIGNING_KEY',
+      privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64')
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockImplementation(async () =>
+          Response.json({ action: 'recommend', subject: null, priority: null })
+        )
+    );
+    const { handleSearchProducts } = await import('@/ai/chat-tool-handlers');
+    vi.mocked(handleSearchProducts)
+      .mockReset()
+      .mockResolvedValue({
+        total: 4,
+        products: [
+          'iPhone 13 Pro Case',
+          'iPhone 12 Case',
+          'Apple iPhone 13',
+          'Clear Case for iPhone 13',
+        ].map((name, i) => ({
+          ...row,
+          name,
+          price: 20000 + i * 1000,
+          id: `eeeeeeee-3333-4333-8333-33333333333${i}`,
+          category: 'Accessories',
+        })),
+      });
+    try {
+      const first = { role: 'user', content };
+      let response = await POST(makeRequest({ messages: [first] }));
+      if (correct) {
+        const token = response.headers.get('x-baci-shopping-state');
+        expect(token).toMatch(/^ek1/);
+        const req = makeRequest({
+          messages: [
+            first,
+            { role: 'assistant', content: await response.text() },
+            { role: 'user', content: '₦50,000' },
+          ],
+        });
+        req.headers.set('x-baci-shopping-state', token ?? '');
+        response = await POST(req);
+      }
+      const result = await response.text();
+      expect(handleSearchProducts).toHaveBeenCalledWith(
+        expect.objectContaining({ query: 'case iPhone 13' }),
+        expect.objectContaining({ merchantId: mockTenant.merchantId }),
+        expect.any(AbortSignal)
+      );
+      expect(result).toContain('Clear Case for iPhone 13');
+      expect(result).not.toMatch(
+        /13 Pro Case|12 Case|Apple iPhone 13|buy a single unit/
+      );
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
+  });
   it.each([
     ['recommend', 'Recommend a linen dress', true, 4, true],
     [

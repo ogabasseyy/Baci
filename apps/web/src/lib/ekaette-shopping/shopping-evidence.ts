@@ -145,6 +145,12 @@ function capacityToken(token: string) {
 }
 
 type Condition = 'used' | 'new' | 'open_box';
+// Keep the complete merchant-local query whenever a category alone
+// would drop the requested product or the device it must fit.
+export function needsMerchantSubject(category?: string) {
+  return !category || category === 'accessories' || category === 'earbuds';
+}
+
 function collectEvidence(
   text: string,
   currency: string,
@@ -199,7 +205,7 @@ function collectEvidence(
     category !== 'phones' &&
     (action === 'price' ||
       action === 'stock' ||
-      (action === 'recommend' && !category))
+      (action === 'recommend' && needsMerchantSubject(category)))
       ? action === 'recommend'
         ? merchantSearchTerms(prefix, currency)
         : merchantLookupSubject(prefix, currency)

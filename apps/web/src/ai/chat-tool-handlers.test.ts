@@ -43,9 +43,10 @@ describe('chat tool handlers', () => {
       merchantSlug: 'ogabassey',
       priceNegotiationEnabled: true,
     });
-    mocks.createPublicClient.mockImplementation(() =>
-      mocks.createAgenticScopedSupabaseClient()
-    );
+    mocks.createPublicClient.mockImplementation(() => ({
+      rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
+      ...mocks.createAgenticScopedSupabaseClient(),
+    }));
     vi.clearAllMocks();
     mocks.searchStorefrontProducts.mockReset();
   });
@@ -67,6 +68,7 @@ describe('chat tool handlers', () => {
           brand: 'Apple',
           category: 'Laptops',
           images: [{ url: 'https://cdn.example.com/macbook.jpg' }],
+          stock_quantity: 3,
           stock: 3,
           status: 'active',
         },
@@ -212,7 +214,7 @@ describe('chat tool handlers', () => {
     });
     mocks.createAgenticScopedSupabaseClient.mockReturnValue({
       from: vi.fn(() => query),
-      rpc: vi.fn(),
+      rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
     });
 
     const result = await handleSearchProducts({
@@ -266,7 +268,7 @@ describe('chat tool handlers', () => {
     });
     mocks.createAgenticScopedSupabaseClient.mockReturnValue({
       from: vi.fn(() => query),
-      rpc: vi.fn(),
+      rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
     });
 
     const result = await handleSearchProducts({
@@ -295,7 +297,7 @@ describe('chat tool handlers', () => {
     const query = createQueryMock({ data: [], error: null });
     mocks.createAgenticScopedSupabaseClient.mockReturnValue({
       from: vi.fn(() => query),
-      rpc: vi.fn(),
+      rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
     });
 
     const result = await handleSearchProducts({
@@ -319,7 +321,7 @@ describe('chat tool handlers', () => {
     );
     mocks.createAgenticScopedSupabaseClient.mockReturnValue({
       from: vi.fn(),
-      rpc: vi.fn(),
+      rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
     });
 
     await expect(handleSearchProducts({ query: 'iphone' })).rejects.toThrow(
@@ -354,7 +356,7 @@ describe('chat tool handlers', () => {
 
   it('returns null when product detail lookup rejects', async () => {
     const query = createQueryMock();
-    query.single.mockRejectedValueOnce(new Error('network unavailable'));
+    query.maybeSingle.mockRejectedValueOnce(new Error('network unavailable'));
     mocks.createAgenticScopedSupabaseClient.mockReturnValue({
       from: vi.fn(() => query),
     });
@@ -558,7 +560,7 @@ describe('chat tool handlers', () => {
       variant_model: null,
     };
     const query = createQueryMock();
-    query.single.mockResolvedValue({ data: row, error: null });
+    query.maybeSingle.mockResolvedValue({ data: row, error: null });
     const from = vi.fn(() => query);
     mocks.createAgenticScopedSupabaseClient.mockReturnValue({ from });
 

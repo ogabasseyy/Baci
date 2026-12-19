@@ -77,6 +77,7 @@ import { isBusinessFactRequest } from './fast-catalog-language';
 import {
   pendingMerchantLookup,
   recoverMerchantLookup,
+  usesMerchantLookup,
 } from './recover-merchant-lookup';
 
 export const maxDuration = 120; // VPS-hosted Gemma can be slower on cold starts
@@ -511,13 +512,7 @@ async function respondToTurn(req: Request) {
         tenant.merchantSlug
       );
     }
-    if (
-      latest?.role === 'user' &&
-      !brief.models.length &&
-      (brief.action === 'price' ||
-        brief.action === 'stock' ||
-        (brief.action === 'recommend' && !brief.category))
-    ) {
+    if (latest?.role === 'user' && usesMerchantLookup(brief)) {
       return recoverMerchantLookup(
         req,
         tenant,

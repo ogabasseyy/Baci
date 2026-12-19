@@ -1484,6 +1484,99 @@ describe('POST /api/chat', () => {
       vi.unstubAllEnvs();
     }
   });
+  it.each([
+    ['Do you have a black tee in size medium?', 'Tee', 'medium', false, null],
+    [
+      'Is the New Balance 550 available in size 42.5?',
+      'New Balance 550',
+      '42.5',
+      false,
+      'New Balance',
+    ],
+    [
+      'Is the New Balance 550 available in size 42.5?',
+      'New Balance 550',
+      '42.5',
+      false,
+      null,
+    ],
+    ['Do you have a black tee in size medium?', 'Tee', 'medium', true, null],
+  ] as const)('checks option-only attributes against a parent-only search index: %s (%s %s, incomplete %s, brand %s)', async (content, name, size, broken, brand) => {
+    chatProvider = 'gemini';
+    if (!mockTenant) throw new Error('Missing tenant fixture');
+    mockTenant.merchantId = crypto.randomUUID();
+    vi.stubEnv('EKAETTE_PRIVATE_SIGNING_KEY', '');
+    const { handleSearchProducts } = await import('@/ai/chat-tool-handlers');
+    const id = crypto.randomUUID();
+    const parent = {
+      id,
+      name,
+      brand,
+      category: 'Apparel',
+      has_variants: true,
+      manage_stock: true,
+      stock: 0,
+      price: 20000,
+      slug: 'product',
+      status: 'active',
+      image_url: null,
+      description: null,
+    };
+    const sku = {
+      id: crypto.randomUUID(),
+      product_id: id,
+      attributes: { Colour: 'Black', Size: size },
+      stock_quantity: 1,
+      price_override: 47000,
+    };
+    try {
+      vi.mocked(handleSearchProducts)
+        .mockReset()
+        .mockImplementation(async ({ query }) => {
+          const products =
+            query?.trim().toLowerCase() === name.toLowerCase() ? [parent] : [];
+          return { products, total: products.length };
+        });
+      catalogRpc.mockReset().mockResolvedValue({
+        data: [
+          {
+            ...sku,
+            id: crypto.randomUUID(),
+            attributes: { Colour: 'Blue', Size: '42' },
+            price_override: 19000,
+          },
+          broken ? { ...sku, stock_quantity: 'not a quantity' } : sku,
+        ],
+        error: null,
+      });
+      const response = await POST(
+        makeRequest({ messages: [{ role: 'user', content }] })
+      );
+      const answer = await response.text();
+      expect(handleSearchProducts).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: expect.stringMatching(new RegExp(`^${name}$`, 'i')),
+        }),
+        expect.objectContaining({ merchantId: mockTenant.merchantId }),
+        expect.any(AbortSignal),
+        'ranked-option-price'
+      );
+      expect(answer).not.toMatch(/19,?000/);
+      if (broken) {
+        expect(response.headers.get('x-baci-chat-fallback')).toBe(
+          'catalog_unavailable'
+        );
+        expect(response.headers.get('x-baci-chat-catalog')).toBeNull();
+      } else {
+        expect(answer).toMatch(/47,?000/);
+        expect(response.headers.get('x-baci-chat-catalog')).toBe('checked');
+      }
+    } finally {
+      vi.unstubAllEnvs();
+      vi.mocked(handleSearchProducts).mockReset();
+      catalogRpc.mockReset();
+    }
+  });
   it('preserves handover when a store has no private signing configuration', async () => {
     chatProvider = 'gemini';
     if (!mockTenant) throw new Error('missing fixture');

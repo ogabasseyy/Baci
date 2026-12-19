@@ -12,9 +12,9 @@ import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { parsePhoneOptions } from './ogabassey-phone-options';
 import { omitPhoneOptions } from './omit-phone-options';
 
-// Only a catalogued brand can consume a modifier as part of its name.
+// Only a catalogued identity can consume a modifier as part of its name.
 // A matching parent title is never proof that a particular SKU is available.
-export function withoutCatalogBrand(query: string, brand: string | null) {
+function withoutCatalogIdentity(query: string, brand: string | null) {
   if (!brand?.trim()) return query;
   const normalized = query.normalize('NFKC').toLowerCase();
   const name = brand.trim().normalize('NFKC').toLowerCase();
@@ -28,6 +28,21 @@ export function withoutCatalogBrand(query: string, brand: string | null) {
       return `${normalized.slice(0, index)} ${normalized.slice(end)}`;
   }
   return query;
+}
+
+export function merchantOptions(
+  query: string,
+  item: { brand: string | null; name: string }
+) {
+  const options = parsePhoneOptions(withoutCatalogIdentity(query, item.brand));
+  if (item.brand?.trim() || !options.conditions.length) return options;
+  // Without brand metadata an exact title can own a condition word.
+  // Keep any separately requested condition and all other SKU dimensions.
+  return {
+    ...options,
+    conditions: parsePhoneOptions(withoutCatalogIdentity(query, item.name))
+      .conditions,
+  };
 }
 
 const canonical = (value: string) =>
@@ -49,6 +64,22 @@ function withoutVerifiedAttributes(
     operand = operand.replace(pair, ' ');
   }
   return operand.trim();
+}
+
+// A parent index need not contain its SKUs' attributes. Try a bounded
+// set of parent candidates with the option values or a trailing attribute
+// pair removed. Only the full, original operand can validate an offer.
+export function parentSearchTerms(query: string) {
+  const full = catalogSearchTerms(query, true);
+  const base = omitPhoneOptions(full).replace(/\s+/gu, ' ').trim();
+  const terms = new Set<string>();
+  for (const operand of [base, full]) {
+    const words = operand.split(' ');
+    if (words.length > 2) terms.add(words.slice(0, -2).join(' '));
+    terms.add(operand);
+  }
+  terms.delete(query);
+  return [...terms].filter((term) => /[\p{N}\p{L}]/u.test(term)).slice(0, 3);
 }
 
 export function merchantConstraint(query: string) {

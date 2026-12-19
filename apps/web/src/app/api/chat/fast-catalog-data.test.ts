@@ -135,6 +135,22 @@ describe('loadFastCatalogProducts', () => {
     expect(await loadFastCatalogProducts('merchant-1', intent)).toEqual([]);
   });
 
+  it('rejects a partially readable inventory before reporting availability', async () => {
+    mocks.query.limit.mockResolvedValue({
+      data: [{ ...row, has_variants: true, variant_model: 'sku_matrix' }],
+      error: null,
+    });
+    mocks.rpc.mockResolvedValue({
+      data: [
+        { id: 'one', product_id: 'p1', stock_quantity: 0 },
+        { id: 'two', product_id: 'p1', stock_quantity: 'broken' },
+      ],
+      error: null,
+    });
+    await expect(
+      loadFastCatalogProducts('merchant-1', intent)
+    ).rejects.toThrow();
+  });
   it('fails closed when the variant lookup fails', async () => {
     mocks.query.limit.mockResolvedValue({
       data: [{ ...row, has_variants: true, variant_model: 'sku_matrix' }],

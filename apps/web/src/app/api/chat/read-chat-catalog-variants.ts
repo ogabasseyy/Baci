@@ -15,11 +15,9 @@ export async function readChatCatalogVariants(
   );
   if (error || !Array.isArray(data))
     throw new Error('Catalog options unavailable');
-  const variants = data.flatMap((row) => {
-    const parsed = fastCatalogVariantRowSchema.safeParse(row);
-    return parsed.success ? [parsed.data] : [];
-  });
-  if (data.length && !variants.length)
-    throw new Error('Catalog options invalid');
-  return variants;
+  // Availability is an assertion about a complete inventory snapshot.
+  // Dropping even one malformed SKU can change that assertion.
+  const variants = fastCatalogVariantRowSchema.array().safeParse(data);
+  if (!variants.success) throw new Error('Catalog options invalid');
+  return variants.data;
 }

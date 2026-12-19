@@ -15,12 +15,12 @@ import { getPhoneLookupSubject } from './get-phone-lookup-subject';
 import { merchantChoiceOperand } from './get-phone-option-attachment';
 import {
   merchantConstraint,
+  merchantOptions,
   merchantRefinements,
-  withoutCatalogBrand,
+  parentSearchTerms,
 } from './merchant-constraint';
 import { resolveMerchantOffers } from './merchant-offer';
 import { minimumPurchaseCost } from './ogabassey-catalog-agent-budget';
-import { parsePhoneOptions } from './ogabassey-phone-options';
 import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context';
 import { readPhoneOrdinals } from './read-phone-ordinals';
 
@@ -121,68 +121,87 @@ export async function recoverMerchantLookup(
     });
   // The selected ID is only a hint. Re-read the active listing using
   // the server-resolved store and discard all client-supplied facts.
+  const search = async (operand: string) =>
+    (
+      await handleSearchProducts(
+        { query: operand, ...(limit ? { maxPrice: limit.amount } : {}) },
+        tenant,
+        signal,
+        'ranked-option-price'
+      )
+    ).products;
   const candidates = productId
     ? [
         await handleGetProductDetails({ productId }, tenant, signal, 'throw'),
       ].filter((p) => p !== null)
-    : (
-        await handleSearchProducts(
-          {
-            query,
-            ...(limit ? { maxPrice: limit.amount } : {}),
-          },
-          tenant,
-          signal,
-          'ranked-option-price'
-        )
-      ).products;
+    : await search(query);
   const recommending = brief.action === 'recommend';
   const checkStock = brief.action === 'stock' || recommending;
   // Ranked results are candidates, never proof of the requested identity.
   const identifies = merchantConstraint(query);
-  const matched = reference
-    ? candidates
-    : candidates.filter(
-        (item) => hasVariantInventory(item) || identifies(item)
-      );
-  const available = await resolveMerchantOffers(
-    matched,
-    (item) => {
-      const requirements = brief.models.length
-        ? brief.options
-        : fillMissingOptions(
-            suffix,
-            fillMissingOptions(
-              brief.options,
-              parsePhoneOptions(
-                withoutCatalogBrand(subject?.value ?? query, item.brand)
+  const match = (rows: typeof candidates) =>
+    reference
+      ? rows
+      : rows.filter((item) => hasVariantInventory(item) || identifies(item));
+  const verify = (matched: typeof candidates) =>
+    resolveMerchantOffers(
+      matched,
+      (item) => {
+        const requirements = brief.models.length
+          ? brief.options
+          : fillMissingOptions(
+              suffix,
+              fillMissingOptions(
+                brief.options,
+                merchantOptions(subject?.value ?? query, item)
               )
-            )
-          );
-      return {
-        models: brief.models,
-        variantId,
-        limit,
-        checkStock,
-        matchesAttributes:
-          !reference && hasVariantInventory(item)
-            ? (attrs) =>
-                identifies(item, attrs) && (matchesAttributes?.(attrs) ?? true)
-            : matchesAttributes,
-        wifiOnly: brief.wifiOnly,
-        selection:
-          requirements &&
-          [
-            requirements.colors,
-            requirements.conditions,
-            requirements.storage,
-          ].some((values) => values.length)
-            ? requirements
-            : undefined,
-      };
-    },
-    signal
-  );
+            );
+        return {
+          models: brief.models,
+          variantId,
+          limit,
+          checkStock,
+          matchesAttributes:
+            !reference && hasVariantInventory(item)
+              ? (attrs) =>
+                  identifies(item, attrs) &&
+                  (matchesAttributes?.(attrs) ?? true)
+              : matchesAttributes,
+          wifiOnly: brief.wifiOnly,
+          selection:
+            requirements &&
+            [
+              requirements.colors,
+              requirements.conditions,
+              requirements.storage,
+            ].some((values) => values.length)
+              ? requirements
+              : undefined,
+        };
+      },
+      signal
+    );
+  const matched = match(candidates);
+  let available = await verify(matched);
+  // Only widen discovery after a miss. Never broaden a saved listing,
+  // accept a different attribute or repeat the same inventory read.
+  if (!productId && !available.length && !signal.aborted) {
+    const seen = new Set(candidates.map((item) => item.id));
+    const other = (
+      await Promise.all(parentSearchTerms(query).map(search))
+    ).flat();
+    const fresh = match(
+      other.filter((item) => {
+        if (seen.has(item.id)) return false;
+        seen.add(item.id);
+        return true;
+      })
+    );
+    if (fresh.length) {
+      matched.push(...fresh);
+      available = await verify(fresh);
+    }
+  }
   const comparable = available.toSorted(
     (a, b) => minimumPurchaseCost(a) - minimumPurchaseCost(b)
   );

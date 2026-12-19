@@ -141,24 +141,9 @@ it('charges and commits the exact reservation before one GET and persists only i
   ]);
   expect(send).toHaveBeenCalledOnce();
 });
-it('denies a requested receipt whose durable R4 work belongs to another selected batch', async () => {
-  const h = fixture();
-  const source = work();
-  expect(
-    await h.run(undefined, {
-      merchantId: source.scope.merchantId,
-      batchId: source.attemptId,
-      feedId: source.feedId,
-      leaseDeadline: source.expiresAt,
-    })
-  ).toBe('held');
-  expect(send).not.toHaveBeenCalled();
-  expect(h.events).toEqual(['COMMIT:load', 'reuse']);
-});
 it('holds an expected reconciliation scope without a finite read lease', async () => {
   const h = fixture();
   const source = work();
-
   expect(
     await h.run(undefined, {
       merchantId: source.scope.merchantId,
@@ -168,6 +153,26 @@ it('holds an expected reconciliation scope without a finite read lease', async (
     })
   ).toBe('held');
   expect(h.events).toEqual([]);
+  expect(send).not.toHaveBeenCalled();
+});
+
+it.each(['batch', 'revision'])('holds mismatched %s at load', async (fault) => {
+  const credential = vi.fn((value: Credential) => Promise.resolve(value));
+  const h = fixture(undefined, credential);
+  const source = work();
+  expect(
+    await h.run(undefined, {
+      merchantId: source.scope.merchantId,
+      batchId: fault === 'batch' ? source.attemptId : source.batchId,
+      feedId: source.feedId,
+      leaseDeadline: source.expiresAt,
+      ...(fault === 'revision'
+        ? { scope: { ...source.scope, grantRevision: '8' } }
+        : {}),
+    })
+  ).toBe('held');
+  expect(h.events).toEqual(['discard']);
+  expect(credential).not.toHaveBeenCalled();
   expect(send).not.toHaveBeenCalled();
 });
 it.each([

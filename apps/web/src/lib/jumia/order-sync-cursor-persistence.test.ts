@@ -3,7 +3,6 @@ import { syncJumiaOrdersForActiveIntegrations } from '@/lib/jumia/order-sync';
 import {
   createQuery,
   createSupabaseMock,
-  getMockCallArg,
   item,
   order,
 } from '@/lib/jumia/order-sync.test-helpers';
@@ -42,7 +41,33 @@ describe('Jumia order sync cursor persistence', () => {
     vi.clearAllMocks();
   });
 
-  it('preserves full sync state when persisting the cursor initially fails', async () => {
+  it('never persists or returns raw provider listing errors', async () => {
+    const row = {
+      id: 'integration-1',
+      merchant_id: 'merchant-1',
+      shop_id: 'shop-1',
+      last_sync_at: '2026-04-25T07:00:00.000Z',
+      sync_config: { orders: true },
+    };
+    const discovery = createQuery(
+      { data: [row], error: null },
+      { terminalEqCall: 2 }
+    );
+    const stamp = createQuery({ data: { id: row.id }, error: null });
+    mocks.forIntegration.mockResolvedValue({ client: true });
+    vi.mocked(getAllOrders).mockRejectedValueOnce(
+      new Error('synthetic upstream body')
+    );
+    const result = await syncJumiaOrdersForActiveIntegrations(
+      createSupabaseMock({ marketplace_integrations: [discovery, stamp] })
+    );
+    expect(result.errors).toEqual(['merchant-1: Jumia listing failed']);
+    expect(stamp.update).toHaveBeenCalledWith({
+      sync_error: 'Jumia listing failed',
+    });
+  });
+
+  it('never retries an unacknowledged cursor write', async () => {
     // Arrange
     const marketplaceQuery = createQuery(
       {
@@ -96,7 +121,7 @@ describe('Jumia order sync cursor persistence', () => {
     const cacheQuery = createQuery({ error: null }, { terminalUpsert: true });
     const failedCursorQuery = createQuery(
       { error: { message: 'cursor write denied' } },
-      { terminalEqCall: 1 }
+      {}
     );
     const retryCursorQuery = createQuery(
       { error: null },
@@ -133,17 +158,10 @@ describe('Jumia order sync cursor persistence', () => {
     expect(result.errors).toEqual([
       'merchant-1: Failed to update Jumia sync cursor: cursor write denied',
     ]);
-    const retryPayload = getMockCallArg<Record<string, unknown>>(
-      retryCursorQuery.update,
-      0,
-      0
+    expect(failedCursorQuery.eq).toHaveBeenCalledWith(
+      'last_sync_at',
+      '2026-04-25T07:00:00.000Z'
     );
-    expect(retryPayload).toEqual(
-      expect.objectContaining({
-        last_sync_at: expect.any(String),
-        sync_error: 'Failed to update Jumia sync cursor: cursor write denied',
-        sync_config: { orders: true },
-      })
-    );
+    expect(retryCursorQuery.update).not.toHaveBeenCalled();
   });
 });

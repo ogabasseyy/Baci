@@ -10,6 +10,12 @@ export type RetainedTransportConfig = {
   retainedTransport: JumiaRetainedTransportPorts;
 };
 
+export type OrderSend = (url: string, init: RequestInit) => Promise<Response>;
+export type IntegrationOptions = {
+  credentialClient?: JumiaCredentialServiceClient;
+  vpsOrderSend?: OrderSend;
+} & ({ retainedTransport?: undefined } | RetainedTransportConfig);
+
 export type JumiaClientOptions = {
   integrationId: string;
   merchantId: string;

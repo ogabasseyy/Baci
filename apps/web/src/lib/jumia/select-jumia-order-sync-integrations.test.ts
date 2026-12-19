@@ -2,6 +2,22 @@ import { describe, expect, it } from 'vitest';
 import { selectJumiaOrderSyncIntegrations } from './select-jumia-order-sync-integrations';
 
 describe('bugfix: disabled sibling claims order-sync scope', () => {
+  it('uses a stable owner for shop-wide OAuth even when country metadata differs', () => {
+    const common = {
+      merchant_id: 'merchant',
+      shop_id: 'shop',
+      connection_method: 'oauth',
+      marketplace_key: 'oauth',
+      last_sync_at: null,
+      sync_config: { orders: true },
+    };
+    expect(
+      selectJumiaOrderSyncIntegrations([
+        { ...common, id: 'z', country_code: 'NG' },
+        { ...common, id: 'a', country_code: 'GH' },
+      ]).map((row) => row.id)
+    ).toEqual(['a']);
+  });
   it('requires VPS opt-in without dropping siblings from the shared cache scope', () => {
     const common = {
       merchant_id: 'merchant',
@@ -67,7 +83,7 @@ describe('bugfix: disabled sibling claims order-sync scope', () => {
       },
     ]);
 
-    expect(selected.map((row) => row.id)).toEqual(['enabled-first']);
+    expect(selected.map((row) => row.id)).toEqual(['enabled-duplicate']);
   });
 
   it('uses a deterministic owner and neutral cache scope for same-grant business clients', () => {

@@ -53,6 +53,8 @@ function supabaseMock(options: {
   scopeRows: Array<{ marketplace_key: string | null }>;
   scopeError?: { message: string } | null;
   upserted: Record<string, unknown>[];
+  writeError?: boolean;
+  refreshed?: Record<string, unknown>[];
   integrationUpdates?: Record<string, unknown>[];
 }) {
   const integrationUpdates = options.integrationUpdates ?? [];
@@ -62,11 +64,7 @@ function supabaseMock(options: {
         const query = scopeQuery(options.scopeRows, options.scopeError);
         query.update = vi.fn((payload: Record<string, unknown>) => {
           integrationUpdates.push(payload);
-          return {
-            eq: vi.fn(() => ({
-              eq: vi.fn(() => Promise.resolve({ error: null })),
-            })),
-          };
+          return query;
         });
         return query;
       }
@@ -74,16 +72,27 @@ function supabaseMock(options: {
         return {
           select: vi.fn().mockReturnThis(),
           eq: vi.fn().mockReturnThis(),
-          maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+          maybeSingle: vi
+            .fn()
+            .mockResolvedValue({ data: { id: 'id' }, error: null }),
           upsert: vi.fn((payload: Record<string, unknown>) => {
             options.upserted.push(payload);
-            return Promise.resolve({ error: null });
+            return {
+              select: () => ({
+                maybeSingle: async () =>
+                  options.writeError
+                    ? { data: null, error: { message: 'failed' } }
+                    : {
+                        data: options.refreshed ? null : { id: 'id' },
+                        error: null,
+                      },
+              }),
+            };
           }),
-          update: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              eq: vi.fn(() => Promise.resolve({ error: null })),
-            })),
-          })),
+          update(payload: Record<string, unknown>) {
+            options.refreshed?.push(payload);
+            return this;
+          },
         };
       }
       throw new Error(`Unexpected table: ${table}`);
@@ -125,8 +134,25 @@ describe('syncJumiaManualOrders', () => {
     expect(result).toEqual({ synced: 1, newOrders: 1 });
     expect(upserted).toHaveLength(1);
     expect(upserted[0]?.marketplace_key).toBe('Jumia Nigeria');
+    expect(upserted[0]).not.toHaveProperty('notification_sent');
+    expect(upserted[0]).toHaveProperty('manual_origin', true);
+    expect(mocks.notifyJumiaOrder).not.toHaveBeenCalled();
   });
 
+  it('refreshes a concurrent insert without rewriting origin or sent state', async () => {
+    const refreshed: Record<string, unknown>[] = [];
+    const supabase = supabaseMock({ scopeRows: [], upserted: [], refreshed });
+    const result = await syncJumiaManualOrders({
+      supabase: supabase as never,
+      merchantId: 'merchant-1',
+      integrationId: 'integration-1',
+      jumiaClient: jumiaClient as never,
+    });
+    expect(result).toEqual({ synced: 1, newOrders: 0 });
+    expect(refreshed).toHaveLength(1);
+    expect(refreshed[0]).not.toHaveProperty('manual_origin');
+    expect(refreshed[0]).not.toHaveProperty('notification_sent');
+  });
   it('keeps the neutral key when the shop scope is ambiguous', async () => {
     const upserted: Record<string, unknown>[] = [];
     const supabase = supabaseMock({
@@ -149,6 +175,32 @@ describe('syncJumiaManualOrders', () => {
     expect(upserted[0]?.marketplace_key).toBe('default');
   });
 
+  it.each([
+    'item',
+    'write',
+    'success',
+  ])('never touches scheduler state on %s', async (mode) => {
+    const integrationUpdates: Record<string, unknown>[] = [];
+    const supabase = supabaseMock({
+      scopeRows: [],
+      upserted: [],
+      integrationUpdates,
+      writeError: mode === 'write',
+    });
+    if (mode === 'item')
+      mocks.getOrderItems.mockRejectedValueOnce(new Error('failed'));
+    const request = syncJumiaManualOrders({
+      supabase: supabase as never,
+      merchantId: 'merchant-1',
+      integrationId: 'integration-1',
+      jumiaClient: jumiaClient as never,
+    });
+    if (mode === 'success')
+      await expect(request).resolves.toEqual({ synced: 1, newOrders: 1 });
+    else await expect(request).rejects.toThrow();
+    expect(integrationUpdates).toEqual([]);
+    expect(mocks.notifyJumiaOrder).not.toHaveBeenCalled();
+  });
   it('returns zeros when the provider has no orders', async () => {
     mocks.getAllOrders.mockResolvedValue([]);
     const upserted: Record<string, unknown>[] = [];
@@ -219,11 +271,7 @@ describe('syncJumiaManualOrders', () => {
 
     expect(mocks.getAllOrders).not.toHaveBeenCalled();
     expect(upserted).toHaveLength(0);
-    expect(integrationUpdates).toHaveLength(1);
-    expect(integrationUpdates[0]?.sync_error).toContain(
-      'Failed to resolve Jumia shop marketplace scope'
-    );
-    expect(integrationUpdates[0]).not.toHaveProperty('last_sync_at');
+    expect(integrationUpdates).toHaveLength(0);
   });
 
   it('keeps the shop-wide scope count for OAuth integrations', async () => {

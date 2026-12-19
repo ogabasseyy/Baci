@@ -24,19 +24,10 @@ import {
 } from './push-delivery-boundary';
 
 /**
- * Store-injected push delivery core. Everything here talks to the database
- * only through a `PushStore`, so a restricted worker can supply its own
- * store without this module ever importing a service-role client.
- */
-
-/**
- * Send push notifications to multiple tokens through an Expo client.
- *
- * - Validates tokens with `Expo.isExpoPushToken()`
- * - Chunks messages to stay within Expo API limits
- * - Returns a ticket per original message (invalid tokens get synthetic error tickets)
- * - Reports `deliveryUncertain` when a provider request threw: the
- *   outcome is unknown, never inferred from ticket error codes
+ * Use only injected stores so restricted workers need no service-role import.
+ * Validate and chunk messages, returning one ticket per input (synthetic
+ * for invalid tokens). Provider throws set deliveryUncertain; ticket error
+ * codes alone cannot prove whether a send happened.
  */
 export function sendPushNotificationsWith(
   expo: Expo,
@@ -46,14 +37,11 @@ export function sendPushNotificationsWith(
   return sendPushNotificationChunks(expo, messages, {
     onDeliveryStart: options?.onDeliveryStart,
     onDeliveryRejected: options?.onDeliveryRejected,
+    requireDefinitiveTickets: options?.requireDefinitiveTickets,
   });
 }
 
-// ── Merchant / Customer delivery ─────────────────────────────────────────────
-
-/**
- * Send notification to all active **admin** tokens for a merchant.
- */
+/** Send to active merchant admin tokens. */
 export async function notifyMerchantWithStore(
   store: PushDelivery,
   merchantId: string,
@@ -67,12 +55,26 @@ export async function notifyMerchantWithStore(
     return { sent: 0, failed: 0, errors: [] };
   }
 
-  const { data: fetchedTokens, error } = await store.fetchMerchantTokens({
-    merchantId,
-    recipientUserIds: options?.recipientUserIds,
-    requiredCapability: options?.requiredShipmentUpdateCapability,
+  const jumiaOrder = data?.source === 'jumia' && data.type === 'new_order';
+  const lookupIncomplete = () => ({
+    sent: 0,
+    failed: 0,
+    errors: ['Incomplete merchant token lookup'],
+    deliveryNotStarted: true as const,
   });
-
+  const lookup = async () =>
+    store.fetchMerchantTokens({
+      merchantId,
+      recipientUserIds: options?.recipientUserIds,
+      requiredCapability: options?.requiredShipmentUpdateCapability,
+    });
+  const response = jumiaOrder
+    ? await lookup().catch(() => null)
+    : await lookup();
+  if (response === null) return lookupIncomplete();
+  const { data: fetchedTokens, error } = response;
+  if (jumiaOrder && !error && !Array.isArray(fetchedTokens))
+    return lookupIncomplete();
   if (error) {
     console.error('Error fetching push tokens:', error);
     const result = { sent: 0, failed: 0, errors: [error.message] };
@@ -86,12 +88,14 @@ export async function notifyMerchantWithStore(
       payload: data,
       tokenCount: 0,
       result,
+    }).catch((auditError: unknown) => {
+      if (!jumiaOrder) throw auditError;
+      console.error('Failed to record Jumia push token lookup failure');
     });
-    return result;
+    return jumiaOrder ? { ...result, deliveryNotStarted: true } : result;
   }
 
-  // Retries exclude tokens an earlier partial attempt already reached, so
-  // delivered devices never get duplicates.
+  // Avoid retrying tokens reached by an earlier partial attempt.
   const tokens = excludeDeliveredTokens(
     fetchedTokens ?? [],
     options?.excludeTokens
@@ -136,6 +140,8 @@ export async function notifyMerchantWithStore(
       messages,
       {
         ...options,
+        requireDefinitiveTickets:
+          jumiaOrder || options?.requireDefinitiveTickets,
         onDeliveryStart: deliveryBoundary.markDeliveryStarted,
       }
     );

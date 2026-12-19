@@ -29,30 +29,49 @@ async function discoverLegacyIntegrations(
   const discovery = supabase
     .from('marketplace_integrations')
     .select(
-      'id, merchant_id, shop_id, country_code, marketplace_key, connection_method, jumia_authorization_id, last_sync_at, sync_config'
+      'id, merchant_id, shop_id, country_code, marketplace_key, connection_method, jumia_authorization_id, last_sync_at, sync_config',
+      { count: 'exact' }
     )
     .eq('platform', JUMIA_EXTERNAL_SOURCE)
     .eq('is_active', true);
   const result = await (signal ? discovery.abortSignal(signal) : discovery);
   if (result.error || signal?.aborted) return result;
   const rows = result.data;
+  if (!Array.isArray(rows) || result.count !== rows.length) {
+    throw new Error('Jumia integration inventory incomplete');
+  }
   const edge = new Set<string>();
+  const shops = new Set<string>();
   // Keep owner discovery bounded. The per-wire slot RPC rechecks ownership.
   for (let start = 0; start < rows.length; start += 100) {
-    const ids = rows.slice(start, start + 100).map((row) => row.id);
+    const ids = [
+      ...new Set(rows.slice(start, start + 100).map((row) => row.merchant_id)),
+    ];
     const owners = supabase
       .from('jumia_legacy_edge_owners')
-      .select('integration_id')
-      .in('integration_id', ids);
-    const { data, error } = await (signal
+      .select('integration_id, merchant_id, shop_id', { count: 'exact' })
+      .in('merchant_id', ids);
+    const { count, data, error } = await (signal
       ? owners.abortSignal(signal)
       : owners);
     if (signal?.aborted) return result;
     if (error || !Array.isArray(data))
       throw new Error('Jumia scheduler ownership unavailable');
-    for (const owner of data) edge.add(owner.integration_id);
+    if (count !== data.length)
+      throw new Error('Jumia scheduler ownership truncated');
+    for (const owner of data) {
+      edge.add(owner.integration_id);
+      shops.add(JSON.stringify([owner.merchant_id, owner.shop_id]));
+    }
   }
-  return { data: rows.filter((row) => !edge.has(row.id)), error: null };
+  return {
+    data: rows.filter(
+      (row) =>
+        !edge.has(row.id) &&
+        !shops.has(JSON.stringify([row.merchant_id, row.shop_id]))
+    ),
+    error: null,
+  };
 }
 
 /** Shared order-only engine. Each scheduler supplies provider and notification ports. */
@@ -137,28 +156,9 @@ export async function syncJumiaOrderIntegrations(
         if (!(error instanceof JumiaSyncCursorUpdateError)) {
           await ports.selected.commit(integration, { sync_error: message });
         }
-        continue;
       }
-      const syncErrorPatch =
-        error instanceof JumiaSyncCursorUpdateError
-          ? { ...error.syncUpdate, sync_error: message }
-          : { sync_error: message };
-      const { error: syncErrorUpdateError } = await supabase
-        .from('marketplace_integrations')
-        .update(syncErrorPatch)
-        .eq('id', integration.id);
-      if (syncErrorUpdateError) {
-        const syncErrorMessage = `Failed to persist Jumia sync error for ${integration.merchant_id}: ${syncErrorUpdateError.message}`;
-        result.errors.push(syncErrorMessage);
-        logger.error({
-          message: 'Failed to persist Jumia sync error',
-          error: syncErrorUpdateError,
-          integrationId: integration.id,
-          merchant_id: integration.merchant_id,
-          route: JUMIA_ORDER_SYNC_ROUTE,
-          sync_error_update_error: syncErrorUpdateError.message,
-        });
-      }
+      // A timed-out commit may have succeeded. Never replay the cursor
+      // or stamp a possibly newer run with stale failure state.
     }
   }
   return { integrations, result };

@@ -7,6 +7,7 @@ import type {
   JumiaOrderReadClient,
 } from '@/lib/jumia/orders';
 import { logger } from '@/lib/logger';
+import { listingFailure, persistCursor } from './order-sync-cursor-persistence';
 import {
   formatJumiaOrderTimestamp,
   getJumiaSyncLowerBound,
@@ -14,6 +15,7 @@ import {
   readOrderSyncEnabled,
 } from './order-sync-mappers';
 import {
+  enqueueJumiaNotification,
   getJumiaNotificationAttemptKey,
   sendJumiaOrderNotification,
 } from './order-sync-notifications';
@@ -72,13 +74,29 @@ export class JumiaSyncCursorUpdateError extends Error {
 
 export async function syncJumiaOrderIntegration(
   supabase: SupabaseClient,
-  integration: MarketplaceIntegrationRow,
+  selectedIntegration: MarketplaceIntegrationRow,
   result: JumiaOrderSyncResult,
   dependencies: SyncJumiaOrderIntegrationDependencies,
   signal?: AbortSignal
 ) {
+  let integration = selectedIntegration;
   if (signal?.aborted || !readOrderSyncEnabled(integration.sync_config)) return;
 
+  const syncStartedAt = formatJumiaOrderTimestamp(new Date());
+  const syncLowerBound = getJumiaSyncLowerBound(integration.last_sync_at);
+  if (
+    integration.last_sync_at !== null &&
+    !(Date.parse(integration.last_sync_at) <= Date.parse(syncStartedAt))
+  )
+    throw new Error('Invalid or future Jumia sync cursor');
+  // Pin the first legacy window before even token acquisition can fail.
+  if (!dependencies.commitSelectedCursor && integration.last_sync_at === null) {
+    await persistCursor(supabase, integration, {
+      last_sync_at: syncLowerBound,
+    });
+    integration = { ...integration, last_sync_at: syncLowerBound };
+    if (signal?.aborted) return;
+  }
   const client = await dependencies.createClient(
     supabase,
     integration.merchant_id,
@@ -88,21 +106,26 @@ export async function syncJumiaOrderIntegration(
   if (signal?.aborted) return;
   const orderErrorsBefore = result.orderErrors;
   let syncedAnyOrder = false;
-  let earliestFailedSyncAt: string | null = null;
-  let earliestFailedSyncMs: number | null = null;
   const attemptedNotificationKeys = new Set<string>();
-  const syncStartedAt = formatJumiaOrderTimestamp(new Date());
-  const syncLowerBound = getJumiaSyncLowerBound(integration.last_sync_at);
-  const orders = await dependencies.getAllOrders(client, {
-    updatedAfter: syncLowerBound,
-    updatedBefore: syncStartedAt,
-    size: 100,
-    ...getJumiaOrderQueryFilters({
-      shopId: integration.shop_id ?? 'oauth',
-      countryCode: integration.country_code,
-      marketplaceKey: integration.marketplace_key,
-    }),
-  });
+  let orders: Awaited<ReturnType<typeof getAllOrders>>;
+  try {
+    orders = await dependencies.getAllOrders(client, {
+      updatedAfter: syncLowerBound,
+      updatedBefore: syncStartedAt,
+      size: 100,
+      ...getJumiaOrderQueryFilters({
+        shopId: integration.shop_id ?? 'oauth',
+        countryCode: integration.country_code,
+        marketplaceKey: integration.marketplace_key,
+      }),
+    });
+  } catch (error) {
+    const message = listingFailure(error);
+    if (!signal?.aborted && !dependencies.commitSelectedCursor) {
+      await persistCursor(supabase, integration, { sync_error: message });
+    }
+    throw new Error(message);
+  }
   if (signal?.aborted) return;
 
   const existingJumiaOrders = await dependencies.loadExistingJumiaOrders(
@@ -127,9 +150,6 @@ export async function syncJumiaOrderIntegration(
         order.id
       );
       const shouldNotify =
-        // Legacy cache rows without a durable sent marker are intentionally
-        // retried. The per-run key and in-memory marker prevent duplicated
-        // Jumia API pages from sending duplicate pushes in the same run.
         existingJumia?.notification_sent !== true &&
         !attemptedNotificationKeys.has(notificationKey);
       const items = (await dependencies.getOrderItems(client, order.id)).items;
@@ -153,6 +173,16 @@ export async function syncJumiaOrderIntegration(
         existingJumia,
         canonicalOrder.id
       );
+      if (shouldNotify && (!existingJumia || existingJumia.manual_origin)) {
+        await enqueueJumiaNotification(
+          supabase,
+          integration.merchant_id,
+          integration.id,
+          cacheRow.jumia_shop_id,
+          order.id
+        );
+        if (signal?.aborted) return;
+      }
       const { error: cacheError } = await supabase
         .from('jumia_orders')
         .upsert(cacheRow, { onConflict: 'jumia_order_id' });
@@ -164,7 +194,7 @@ export async function syncJumiaOrderIntegration(
         order.id,
         dependencies.buildExistingJumiaCacheEntry(
           order.id,
-          cacheRow.notification_sent,
+          existingJumia?.notification_sent ?? false,
           canonicalOrder.id
         )
       );
@@ -176,6 +206,8 @@ export async function syncJumiaOrderIntegration(
         await sendJumiaOrderNotification(supabase, {
           merchantId: integration.merchant_id,
           integrationId: integration.id,
+          shopId: cacheRow.jumia_shop_id,
+          historical: !!existingJumia && !existingJumia.manual_origin,
           order,
           canonicalOrderId: canonicalOrder.id,
           notificationKey,
@@ -196,18 +228,6 @@ export async function syncJumiaOrderIntegration(
     } catch (error) {
       if (signal?.aborted) return;
       const message = error instanceof Error ? error.message : 'Unknown error';
-      const parsedFailedUpdatedAt = Date.parse(order.updatedAt);
-      const failedSyncMs = Number.isFinite(parsedFailedUpdatedAt)
-        ? parsedFailedUpdatedAt
-        : Date.parse(syncStartedAt);
-      const failedSyncAt = new Date(failedSyncMs).toISOString();
-      if (
-        earliestFailedSyncMs === null ||
-        failedSyncMs < earliestFailedSyncMs
-      ) {
-        earliestFailedSyncAt = failedSyncAt;
-        earliestFailedSyncMs = failedSyncMs;
-      }
       result.orderErrors += 1;
       result.errors.push(`${integration.merchant_id}/${order.id}: ${message}`);
       logger.error({
@@ -233,8 +253,7 @@ export async function syncJumiaOrderIntegration(
     };
   } else if (syncedAnyOrder) {
     syncUpdate = {
-      last_sync_at: earliestFailedSyncAt ?? syncStartedAt,
-      sync_error: `Processed with ${integrationOrderErrors} Jumia order error(s); cursor parked at earliest failed order ${earliestFailedSyncAt ?? syncStartedAt} so failed orders remain retryable`,
+      sync_error: `Processed with ${integrationOrderErrors} Jumia order error(s); cursor not advanced`,
       sync_config: clearFullFailureState(integration.sync_config),
     };
   } else {
@@ -272,14 +291,5 @@ export async function syncJumiaOrderIntegration(
     }
     return;
   }
-  const { error: syncError } = await supabase
-    .from('marketplace_integrations')
-    .update(syncUpdate)
-    .eq('id', integration.id);
-  if (syncError) {
-    throw new JumiaSyncCursorUpdateError(
-      `Failed to update Jumia sync cursor: ${syncError.message}`,
-      syncUpdate
-    );
-  }
+  await persistCursor(supabase, integration, syncUpdate);
 }

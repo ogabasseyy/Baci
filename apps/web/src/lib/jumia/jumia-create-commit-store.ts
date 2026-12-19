@@ -191,7 +191,13 @@ export function createJumiaCreateCommitStore(acquire: AcquireCreateSession) {
       );
       return frames ? { status: 'committed' as const, frames } : null;
     },
-    load(attemptId: string, signal: AbortSignal) {
+    // Loading may renew the lease, clear an expired read and increment the
+    // generation. Reject mismatched provisional work before committing it.
+    load(
+      attemptId: string,
+      signal: AbortSignal,
+      acceptsProvisional: (value: unknown) => boolean
+    ) {
       return execute(
         'SELECT jumia_create_private.load_create_settlement($1::uuid) AS receipt',
         [attemptId],
@@ -200,7 +206,8 @@ export function createJumiaCreateCommitStore(acquire: AcquireCreateSession) {
           typeof value === 'object' &&
           value !== null &&
           'attemptId' in value &&
-          value.attemptId === attemptId
+          value.attemptId === attemptId &&
+          acceptsProvisional(value) === true
       );
     },
     reserve(

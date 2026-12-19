@@ -1,10 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { notifyJumiaOrder } from '@/lib/expo-push';
 import type { JumiaClient } from '@/lib/jumia/client';
 import { getJumiaManualOrderCacheKey } from '@/lib/jumia/get-jumia-manual-order-cache-key';
-import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
 import { getJumiaOrderQueryFilters } from '@/lib/jumia/order-query-filters';
-import { formatJumiaOrderTimestamp } from '@/lib/jumia/order-sync-mappers';
 import { getAllOrders, getOrderItems } from '@/lib/jumia/orders';
 import { logger } from '@/lib/logger';
 import { sanitizeText } from '@/lib/sanitize-core';
@@ -18,7 +15,7 @@ export interface JumiaManualOrderSyncResult {
 /**
  * Runs a manual Jumia order sync for one integration: resolves whether the
  * shop scope is ambiguous, fetches the last 7 days of provider orders, and
- * upserts them into the order cache with per-row notifications.
+ * upserts them into the order cache without claiming scheduler work.
  */
 export async function syncJumiaManualOrders(args: {
   supabase: SupabaseClient;
@@ -26,7 +23,7 @@ export async function syncJumiaManualOrders(args: {
   integrationId: string;
   jumiaClient: JumiaClient;
 }): Promise<JumiaManualOrderSyncResult> {
-  const { supabase, merchantId, integrationId, jumiaClient } = args;
+  const { supabase, merchantId, jumiaClient } = args;
 
   // A shop shared by several business clients returns one unattributable
   // order set. Stamp the selected key only when the scope is unambiguous;
@@ -48,25 +45,12 @@ export async function syncJumiaManualOrders(args: {
   );
   if (!(shopMarketplaceKeys instanceof Set)) {
     // A scope lookup failure must abort the sync: continuing would stamp
-    // orders with the neutral key, clear sync_error, and report success
+    // orders with the neutral key and report success
     // while multi-marketplace rows stay hidden from scoped reads.
     logger.error({
       message: 'Failed to resolve Jumia shop marketplace scope',
       error: shopMarketplaceKeys.message,
     });
-    const { error: syncErrorUpdateError } = await supabase
-      .from('marketplace_integrations')
-      .update({
-        sync_error: `Failed to resolve Jumia shop marketplace scope: ${shopMarketplaceKeys.message}`,
-      })
-      .eq('id', integrationId)
-      .eq('merchant_id', merchantId);
-    if (syncErrorUpdateError) {
-      logger.error({
-        message: 'Failed to persist Jumia manual sync scope error',
-        error: syncErrorUpdateError,
-      });
-    }
     throw new Error(
       `Failed to resolve Jumia shop marketplace scope: ${shopMarketplaceKeys.message}`
     );
@@ -95,56 +79,14 @@ export async function syncJumiaManualOrders(args: {
         'Unknown Customer'
       : 'Unknown Customer';
 
-    const { data: existingOrder, error: existingOrderError } = await supabase
-      .from('jumia_orders')
-      .select('id, notification_sent')
-      .eq('jumia_order_id', order.id)
-      .eq('merchant_id', merchantId)
-      .maybeSingle();
-
-    if (existingOrderError) {
-      logger.error({
-        message: 'Failed to look up existing Jumia order',
-        orderId: order.id,
-        error: existingOrderError,
-      });
-      continue;
-    }
-
-    const isNewOrder = !existingOrder;
-
-    let itemsFetched = false;
-    let orderItems: Array<{
-      id: string;
-      product: { name: string; sellerSku: string; imageUrl: string };
-      status: string;
-      itemPrice: number;
-      paidPrice: number;
-    }> = [];
-    try {
-      const itemsResponse = await getOrderItems(jumiaClient, order.id);
-      orderItems = itemsResponse.items.map((item) => ({
-        id: item.id,
-        product: item.product,
-        status: item.status,
-        itemPrice: item.itemPrice,
-        paidPrice: item.paidPrice,
-      }));
-      itemsFetched = true;
-    } catch (itemError) {
-      // A metered fetch that could not complete is not an empty item list.
-      // Keep the sync timestamp untouched so missing items remain retryable.
-      if (itemError instanceof JumiaRetainedTransportError) throw itemError;
-      logger.error({
-        message: 'Failed to fetch items for Jumia order',
-        orderId: order.id,
-        error:
-          itemError instanceof Error
-            ? { message: itemError.message, stack: itemError.stack }
-            : itemError,
-      });
-    }
-
+    const itemsResponse = await getOrderItems(jumiaClient, order.id);
+    const orderItems = itemsResponse.items.map((item) => ({
+      id: item.id,
+      product: item.product,
+      status: item.status,
+      itemPrice: item.itemPrice,
+      paidPrice: item.paidPrice,
+    }));
     const shippingAddr = order.shippingAddress as
       | (Record<string, unknown> & { phone?: string })
       | undefined;
@@ -174,83 +116,42 @@ export async function syncJumiaManualOrders(args: {
       total_amount: order.totalAmount?.value ?? 0,
       currency: order.totalAmount?.currency ?? 'NGN',
       created_at_jumia: order.createdAt,
-      notification_sent: existingOrder?.notification_sent || false,
     };
 
-    if (itemsFetched) {
-      const sanitizedItems = orderItems.map((item) => ({
-        ...item,
-        product: {
-          ...item.product,
-          name: sanitizeText(item.product.name, 300),
-        },
-      }));
-      upsertPayload.items = sanitizedItems;
-    }
+    const sanitizedItems = orderItems.map((item) => ({
+      ...item,
+      product: {
+        ...item.product,
+        name: sanitizeText(item.product.name, 300),
+      },
+    }));
+    upsertPayload.items = sanitizedItems;
 
-    const { error: upsertError } = await supabase
+    // Only a winning insert can establish manual origin. A concurrent
+    // scheduler insert must retain both its origin and its delivery state.
+    const inserted = await supabase
       .from('jumia_orders')
-      .upsert(upsertPayload, { onConflict: 'jumia_order_id' });
-
-    if (upsertError) {
-      console.error('[Jumia Orders] Upsert error:', upsertError);
+      .upsert(
+        { ...upsertPayload, manual_origin: true },
+        { onConflict: 'jumia_order_id', ignoreDuplicates: true }
+      )
+      .select('id')
+      .maybeSingle();
+    if (inserted.error) throw new Error('Failed to cache Jumia order');
+    if (inserted.data?.id) {
+      newOrdersCount++;
       continue;
     }
-
-    if (isNewOrder) {
-      newOrdersCount++;
-      try {
-        await notifyJumiaOrder(
-          merchantId,
-          String(order.number),
-          sanitizedCustomerName,
-          Number(order.totalAmount?.value ?? 0),
-          order.totalAmount?.currency ?? 'NGN'
-        );
-
-        // Only mark notification_sent after successful notify
-        const { error: notifyUpdateError } = await supabase
-          .from('jumia_orders')
-          .update({ notification_sent: true })
-          .eq('jumia_order_id', order.id)
-          .eq('merchant_id', merchantId);
-        if (notifyUpdateError) {
-          logger.error({
-            message: 'Failed to update notification_sent flag',
-            orderId: order.id,
-            error: notifyUpdateError,
-          });
-        }
-      } catch (pushError) {
-        logger.error({
-          message: 'Push notification failed for Jumia order',
-          orderId: order.id,
-          orderNumber: order.number,
-          error:
-            pushError instanceof Error
-              ? { message: pushError.message, stack: pushError.stack }
-              : pushError,
-        });
-      }
-    }
+    const refreshed = await supabase
+      .from('jumia_orders')
+      .update(upsertPayload)
+      .eq('merchant_id', merchantId)
+      .eq('jumia_order_id', order.id)
+      .eq('jumia_shop_id', jumiaClient.shopId)
+      .select('id')
+      .maybeSingle();
+    if (refreshed.error || !refreshed.data?.id)
+      throw new Error('Failed to refresh Jumia order');
   }
-
-  // Update last_sync_at only on THIS integration row
-  const { error: syncUpdateError } = await supabase
-    .from('marketplace_integrations')
-    .update({
-      last_sync_at: formatJumiaOrderTimestamp(new Date()),
-      sync_error: null,
-    })
-    .eq('id', integrationId)
-    .eq('merchant_id', merchantId);
-
-  if (syncUpdateError) {
-    console.error(
-      '[Jumia Orders] Failed to update last_sync_at:',
-      syncUpdateError
-    );
-  }
-
   return { synced: jumiaOrders.length, newOrders: newOrdersCount };
 }

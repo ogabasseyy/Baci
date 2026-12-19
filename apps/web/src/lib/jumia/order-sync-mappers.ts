@@ -48,6 +48,7 @@ export interface MarketplaceIntegrationRow {
 
 export interface ExistingJumiaOrderRow {
   jumia_order_id: string;
+  manual_origin?: boolean;
   notification_sent: boolean | null;
   baci_order_id: string | null;
 }
@@ -139,7 +140,7 @@ export function buildJumiaCacheRow(
   integration: MarketplaceIntegrationRow,
   order: JumiaOrder,
   items: JumiaOrderItem[] | null,
-  existing: ExistingJumiaOrderRow | undefined,
+  _existing: ExistingJumiaOrderRow | undefined,
   baciOrderId: string
 ) {
   const { jumia_order_number, ...provider } = buildJumiaProviderCacheFrame(
@@ -154,7 +155,6 @@ export function buildJumiaCacheRow(
     marketplace_key: resolveJumiaOrderMarketplaceKey(integration),
     ...provider,
     baci_order_id: baciOrderId,
-    notification_sent: existing?.notification_sent ?? false,
   };
 }
 

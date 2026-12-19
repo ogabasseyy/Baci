@@ -57,7 +57,9 @@ export async function loadExistingJumiaOrders(
     chunkOrderIds(orderIds).map((orderIdChunk) =>
       supabase
         .from('jumia_orders')
-        .select('jumia_order_id, notification_sent, baci_order_id')
+        .select(
+          'jumia_order_id, notification_sent, baci_order_id, manual_origin'
+        )
         .eq('merchant_id', merchantId)
         .in('jumia_order_id', orderIdChunk)
         .returns<ExistingJumiaOrderRow[]>()
@@ -66,7 +68,9 @@ export async function loadExistingJumiaOrders(
 
   for (const { data, error } of results) {
     if (error) throw new Error(`Failed to load Jumia orders: ${error.message}`);
-    rows.push(...(data || []));
+    if (!Array.isArray(data))
+      throw new Error('Missing Jumia order lookup response');
+    rows.push(...data);
   }
 
   return new Map(rows.map((row) => [row.jumia_order_id, row]));
@@ -94,7 +98,9 @@ export async function loadExistingCanonicalOrders(
 
   for (const { data, error } of results) {
     if (error) throw new Error(`Failed to load Baci orders: ${error.message}`);
-    rows.push(...(data || []));
+    if (!Array.isArray(data))
+      throw new Error('Missing Jumia order lookup response');
+    rows.push(...data);
   }
 
   return new Map(
@@ -243,7 +249,7 @@ export type JumiaOrderNotifier = (
   merchantId: string,
   order: JumiaOrder,
   baciOrderId: string,
-  options?: { excludeTokens?: string[] }
+  options?: { excludeTokens?: string[]; onDeliveryRejected?: () => void }
 ) => Promise<NotificationSendResult>;
 
 export function createJumiaOrderNotifier(
@@ -267,6 +273,7 @@ export function createJumiaOrderNotifier(
       'orders',
       options
     );
-    return result ?? { sent: 0, failed: 0, errors: [] };
+    if (!result) throw new Error('Missing Jumia delivery result');
+    return result;
   };
 }

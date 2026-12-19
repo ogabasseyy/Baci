@@ -106,7 +106,7 @@ const sourcePins = new Map<string, string>([
     metadata,
     '7a0d3edb249288c2f168ec4041d9f70cf1f58a3911b3a554e51eee68f0458a20',
   ],
-  [client, 'd50991f1e0538e9d72d1a7d3f9f0f7cd29f97ebc68c6d34925dd4b3c130b7286'],
+  [client, '0cb6abe637b3af4a3a8f07fdb62d4a8ef8c2c4eb891c25942fe19bfedea7e707'],
   [
     persistence,
     '07384d9363301a3716f1a449e927a447676c1a5a862ef2b4f259505fbeec5ae7',

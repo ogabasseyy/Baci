@@ -9,6 +9,8 @@ export interface NotificationSendResult {
   errors: string[];
   /** The provider call or ticket processing may have delivered a push. */
   deliveryOutcome?: 'unknown';
+  /** Explicit evidence that a failed lookup prevented any provider dispatch. */
+  deliveryNotStarted?: true;
   /** Tokens whose ticket was accepted, for retrying only the failed subset. */
   succeededTokens?: string[];
 }

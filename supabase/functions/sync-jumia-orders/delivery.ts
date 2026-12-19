@@ -35,6 +35,27 @@ export async function enqueueNotifications(
     { onConflict: 'merchant_id,jumia_order_id', ignoreDuplicates: true }
   );
   if (error) hold();
+  const orders = [...ids];
+  for (let i = 0; i < orders.length; i += 100) {
+    const chunk = orders.slice(i, i + 100);
+    const { data, error: lookupError } = await db
+      .from(TABLE)
+      .select('jumia_order_id,integration_id,shop_id,state')
+      .eq('merchant_id', integration.merchant_id)
+      .in('jumia_order_id', chunk)
+      .limit(chunk.length);
+    if (lookupError || !Array.isArray(data) || data.length !== chunk.length)
+      hold();
+    if (
+      data.some(
+        (entry) =>
+          entry.state !== 'done' &&
+          (entry.integration_id !== integration.id ||
+            entry.shop_id !== integration.shop_id)
+      )
+    )
+      hold();
+  }
 }
 
 async function settle(
@@ -57,7 +78,7 @@ async function settle(
           : entry.attempt_id;
     let query = db
       .from(TABLE)
-      .update({ state: next, tickets, attempt_id: attempt })
+      .update({ state: next, sender: 'edge', tickets, attempt_id: attempt })
       .eq('merchant_id', merchant)
       .eq('integration_id', id)
       .eq('shop_id', shop)
@@ -65,9 +86,15 @@ async function settle(
       .eq('state', entry.state);
     if (entry.attempt_id) query = query.eq('attempt_id', entry.attempt_id);
     const { data, error } = await query
-      .select('state,attempt_id')
+      .select('state,attempt_id,sender')
       .maybeSingle();
-    if (error || data?.state !== next || data.attempt_id !== attempt) hold();
+    if (
+      error ||
+      data?.state !== next ||
+      data.attempt_id !== attempt ||
+      data.sender !== 'edge'
+    )
+      hold();
     entry.state = next;
     entry.tickets = tickets;
     entry.attempt_id = attempt;
@@ -127,15 +154,25 @@ export async function settleNotifications(
   db: SupabaseClient,
   integration: MarketplaceIntegration
 ) {
+  const detached = await db
+    .from(TABLE)
+    .select('jumia_order_id')
+    .eq('merchant_id', integration.merchant_id)
+    .eq('shop_id', integration.shop_id)
+    .neq('integration_id', integration.id)
+    .neq('state', 'done')
+    .limit(1);
+  if (detached.error || !Array.isArray(detached.data)) hold();
   const { data, error } = await db
     .from(TABLE)
-    .select('jumia_order_id,shop_id,state,attempt_id,tickets')
+    .select('jumia_order_id,integration_id,shop_id,state,attempt_id,tickets')
     .eq('merchant_id', integration.merchant_id)
+    .eq('shop_id', integration.shop_id)
     .eq('integration_id', integration.id)
     .neq('state', 'done')
     .limit(101);
   if (error || !Array.isArray(data)) hold();
-  let pending = data.length > 100;
+  let pending = detached.data.length > 0 || data.length > 100;
   for (const entry of data.slice(0, 100)) {
     try {
       await settle(db, integration, entry);

@@ -11,10 +11,12 @@ interface QueryOptions {
 }
 
 export interface QueryMock {
-  select: Mock<(_columns?: string) => QueryMock>;
+  match: Mock<(_scope: Record<string, unknown>) => QueryMock>;
+  select: Mock<(_columns?: string, options?: { count: 'exact' }) => QueryMock>;
   eq: Mock<
     (_column?: string, _value?: unknown) => QueryMock | Promise<unknown>
   >;
+  is: Mock<(_column: string, _value: null) => QueryMock>;
   neq: Mock<
     (_column?: string, _value?: unknown) => QueryMock | Promise<unknown>
   >;
@@ -51,14 +53,29 @@ export function createQuery(
   options: QueryOptions = {}
 ): QueryMock {
   let eqCalls = 0;
+  let selectOptions: { count: 'exact' } | undefined;
   const query = {} as QueryMock;
-  query.select = vi.fn((_columns?: string) => query);
+  query.match = vi.fn(() => query);
+  query.select = vi.fn((_columns?: string, options?: { count: 'exact' }) => {
+    selectOptions = options;
+    return query;
+  });
   query.eq = vi.fn((_column?: string, _value?: unknown) => {
     eqCalls += 1;
-    return options.terminalEqCall === eqCalls
-      ? Promise.resolve(response)
-      : query;
+    if (options.terminalEqCall !== eqCalls) return query;
+    if (
+      selectOptions?.count === 'exact' &&
+      response &&
+      typeof response === 'object' &&
+      !('count' in response) &&
+      'data' in response &&
+      Array.isArray(response.data)
+    ) {
+      return Promise.resolve({ ...response, count: response.data.length });
+    }
+    return Promise.resolve(response);
   });
+  query.is = vi.fn(() => query);
   query.neq = vi.fn((_column?: string, _value?: unknown) => query);
   query.in = vi.fn((_column?: string, _values?: unknown[]) =>
     options.terminalIn ? Promise.resolve(response) : query
@@ -91,8 +108,22 @@ export function createSupabaseMock(
 
   return {
     from: vi.fn((table: string) => {
+      if (table === 'jumia_edge_expo_delivery' && !tableQueries[table]) {
+        const ledger = createQuery({ error: null }, { terminalUpsert: true });
+        ledger.maybeSingle.mockImplementation(async () => ({
+          data: ledger.update.mock.calls[0]?.[0] ?? {
+            state: 'ready',
+            vps_delivered: false,
+          },
+          error: null,
+        }));
+        return ledger;
+      }
       if (table === 'jumia_legacy_edge_owners' && !tableQueries[table]) {
-        return createQuery({ data: [], error: null }, { terminalIn: true });
+        return createQuery(
+          { count: 0, data: [], error: null },
+          { terminalIn: true }
+        );
       }
       const index = tableQueryIndexes.get(table) ?? 0;
       const query = tableQueries[table]?.[index];
@@ -240,7 +271,10 @@ export function createDuplicateNotificationSyncMock({
     { error: null },
     { terminalUpsert: true }
   );
-  const syncCursorQuery = createQuery({ error: null }, { terminalEqCall: 1 });
+  const syncCursorQuery = createQuery({
+    data: { id: 'integration-1' },
+    error: null,
+  });
 
   return {
     duplicateCacheQuery,

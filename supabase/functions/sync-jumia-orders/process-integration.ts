@@ -13,6 +13,7 @@ interface ExistingOrderRow {
   jumia_order_id: string;
   id: string;
   notification_sent: boolean;
+  manual_origin: boolean;
 }
 
 export interface JumiaIntegrationProcessResult {
@@ -28,16 +29,49 @@ export async function processJumiaIntegration(args: {
   ordersConfig: JumiaOrdersConfig;
 }): Promise<JumiaIntegrationProcessResult> {
   const { supabase, integration, tokenConfig, ordersConfig } = args;
+  let cursor = integration.last_sync_at;
+  let committing = false;
+  async function persist(patch: {
+    last_sync_at?: string;
+    sync_error?: string | null;
+  }) {
+    committing = true;
+    const write = supabase
+      .from('marketplace_integrations')
+      .update(patch)
+      .eq('id', integration.id)
+      .eq('merchant_id', integration.merchant_id)
+      .eq('shop_id', integration.shop_id)
+      .eq('platform', 'jumia')
+      .eq('connection_method', 'oauth')
+      .is('jumia_authorization_id', null)
+      .eq('is_active', true)
+      .eq('sync_config', JSON.stringify(integration.sync_config));
+    const { data, error } = await (cursor === null
+      ? write.is('last_sync_at', null)
+      : write.eq('last_sync_at', cursor)
+    )
+      .select('id')
+      .maybeSingle();
+    if (error || data?.id !== integration.id)
+      throw new Error('Jumia cursor write not confirmed');
+    committing = false;
+  }
   try {
+    const syncStartedAt = formatJumiaOrderTimestamp(new Date());
+    if (cursor === null) {
+      const seed = formatJumiaOrderTimestamp(Date.now() - 24 * 60 * 60 * 1000);
+      await persist({ last_sync_at: seed });
+      cursor = seed;
+    }
+    if (!(Date.parse(cursor) <= Date.parse(syncStartedAt)))
+      throw new Error('Invalid or future Jumia sync cursor');
+    const updatedAfter = formatJumiaOrderTimestamp(cursor);
     const accessToken = await getValidJumiaToken(
       supabase,
       integration,
       tokenConfig
     );
-    const syncStartedAt = formatJumiaOrderTimestamp(new Date());
-    const updatedAfter = integration.last_sync_at
-      ? formatJumiaOrderTimestamp(integration.last_sync_at)
-      : formatJumiaOrderTimestamp(Date.now() - 24 * 60 * 60 * 1000);
     const orders = await fetchAllJumiaOrders(
       supabase,
       integration,
@@ -53,16 +87,7 @@ export async function processJumiaIntegration(args: {
     );
     if (orders.length === 0) {
       await settleNotifications(supabase, integration);
-      const { error } = await supabase
-        .from('marketplace_integrations')
-        .update({ last_sync_at: syncStartedAt, sync_error: null })
-        .eq('id', integration.id);
-      if (error) {
-        console.error(
-          `[Jumia Sync] Failed to update last_sync_at for merchant ${integration.merchant_id} (zero orders):`,
-          error.message
-        );
-      }
+      await persist({ last_sync_at: syncStartedAt, sync_error: null });
       return { synced: 0, newOrders: 0, errors: [] };
     }
 
@@ -74,14 +99,15 @@ export async function processJumiaIntegration(args: {
       const chunk = orderIds.slice(i, i + CHUNK_SIZE);
       const { data, error } = await supabase
         .from('jumia_orders')
-        .select('jumia_order_id, id, notification_sent')
+        .select('jumia_order_id, id, notification_sent, manual_origin')
         .eq('merchant_id', integration.merchant_id)
         .in('jumia_order_id', chunk);
       if (error) {
         existingOrdersError = error;
         break;
       }
-      if (data) existingOrdersData.push(...data);
+      if (!Array.isArray(data)) throw new Error('Missing Jumia order lookup');
+      existingOrdersData.push(...data);
     }
 
     if (existingOrdersError) {
@@ -102,6 +128,7 @@ export async function processJumiaIntegration(args: {
       existingOrdersData.map((row) => [row.jumia_order_id, row])
     );
     const upsertRows: Record<string, unknown>[] = [];
+    const obligations = new Set<string>();
     const newOrderIds = new Set<string>();
     for (const order of orders) {
       const customerName = order.shippingAddress
@@ -120,19 +147,14 @@ export async function processJumiaIntegration(args: {
         currency: order.totalAmount.currency,
         created_at_jumia: order.createdAt,
       };
-      upsertRows.push(
-        isNewOrder
-          ? {
-              ...baseRow,
-              customer_phone: '',
-              items: [],
-            }
-          : baseRow
-      );
+      upsertRows.push(baseRow);
+      const existing = existingOrderMap.get(order.id);
+      if (!existing || (existing.manual_origin && !existing.notification_sent))
+        obligations.add(order.id);
       if (isNewOrder) newOrderIds.add(order.id);
     }
 
-    await enqueueNotifications(supabase, integration, newOrderIds);
+    await enqueueNotifications(supabase, integration, obligations);
     const { error: upsertError } = await supabase
       .from('jumia_orders')
       .upsert(upsertRows, { onConflict: 'jumia_order_id' });
@@ -148,16 +170,7 @@ export async function processJumiaIntegration(args: {
 
     if (!upsertError) {
       await settleNotifications(supabase, integration);
-      const { error: syncUpdateError } = await supabase
-        .from('marketplace_integrations')
-        .update({ last_sync_at: syncStartedAt, sync_error: null })
-        .eq('id', integration.id);
-      if (syncUpdateError) {
-        console.error(
-          `[Jumia Sync] Failed to update last_sync_at for merchant ${integration.merchant_id}:`,
-          syncUpdateError.message
-        );
-      }
+      await persist({ last_sync_at: syncStartedAt, sync_error: null });
     }
 
     return {
@@ -176,14 +189,18 @@ export async function processJumiaIntegration(args: {
       `[Jumia Sync] Error for merchant ${integration.merchant_id}:`,
       errorMessage
     );
-    await supabase
-      .from('marketplace_integrations')
-      .update({ sync_error: errorMessage })
-      .eq('id', integration.id);
+    const errors = [`${integration.merchant_id}: ${errorMessage}`];
+    if (!committing) {
+      try {
+        await persist({ sync_error: errorMessage });
+      } catch {
+        errors.push('Jumia error stamp not confirmed');
+      }
+    }
     return {
       synced: 0,
       newOrders: 0,
-      errors: [`${integration.merchant_id}: ${errorMessage}`],
+      errors,
     };
   }
 }

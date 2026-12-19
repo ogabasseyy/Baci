@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { requestLegacyJumiaJson } from './request-legacy-jumia-json';
 
 describe('unselected historical Jumia HTTP path', () => {
@@ -39,6 +40,22 @@ describe('unselected historical Jumia HTTP path', () => {
         () => Promise.reject(new Error('did not persist'))
       )
     ).rejects.toThrow('did not persist');
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it('preserves schema errors for calls without a bound order sender', async () => {
+    const send = vi.fn(async () => Response.json({ total: 'not-a-number' }));
+    await expect(
+      requestLegacyJumiaJson(
+        'https://synthetic.invalid/legacy',
+        'POST',
+        'old',
+        z.object({ total: z.number() }),
+        { requested: true },
+        send,
+        vi.fn()
+      )
+    ).rejects.toBeInstanceOf(z.ZodError);
     expect(send).toHaveBeenCalledOnce();
   });
 });

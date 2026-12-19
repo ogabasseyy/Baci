@@ -24,16 +24,15 @@ import {
   JumiaRetainedTransportError,
 } from '@/lib/jumia/jumia-retained-transport';
 import type { JumiaCredentialServiceClient } from '@/lib/supabase/service';
-import type { JumiaShop } from '@/schemas/jumia';
-import { JumiaShopsResponseSchema } from '@/schemas/jumia';
+import { type JumiaShop, JumiaShopsResponseSchema } from '@/schemas/jumia';
 import {
   createRetainedJumiaWebTransport,
   type RetainedJumiaWebOptions,
 } from './create-retained-jumia-web-transport';
-
 import type {
+  IntegrationOptions,
   JumiaClientOptions,
-  RetainedTransportConfig,
+  OrderSend,
 } from './jumia-client-options';
 import { requestLegacyJumiaJson } from './request-legacy-jumia-json';
 
@@ -60,10 +59,8 @@ export class JumiaClient {
   private supabase: SupabaseClient | null;
   private credentialClient: JumiaCredentialServiceClient | null;
   private webRetained = false;
-  private vpsOrderSend?: (url: string, init: RequestInit) => Promise<Response>;
-  private retainedTransport:
-    | ReturnType<typeof createJumiaRetainedTransport>
-    | undefined;
+  private orderSend?: OrderSend;
+  private retainedTransport?: ReturnType<typeof createJumiaRetainedTransport>;
 
   constructor(config: JumiaClientOptions) {
     if (
@@ -103,10 +100,7 @@ export class JumiaClient {
     supabase: SupabaseClient,
     merchantId: string,
     integrationId: string,
-    options?: {
-      credentialClient?: JumiaCredentialServiceClient;
-      vpsOrderSend?: (url: string, init: RequestInit) => Promise<Response>;
-    } & ({ retainedTransport?: undefined } | RetainedTransportConfig)
+    options?: IntegrationOptions
   ): Promise<JumiaClient> {
     const config = await loadJumiaIntegrationConfig(
       supabase,
@@ -116,7 +110,7 @@ export class JumiaClient {
     );
     if (!options?.retainedTransport) {
       const client = new JumiaClient(config);
-      client.vpsOrderSend = options?.vpsOrderSend;
+      client.orderSend = options?.vpsOrderSend;
       return client;
     }
 
@@ -140,10 +134,21 @@ export class JumiaClient {
     return getJumiaBaseUrl(this.environment);
   }
 
+  bindWebOrderSend(createSend: () => OrderSend): void {
+    const alreadyBound = !!this.orderSend || !!this.retainedTransport;
+    const denied = closed('binding');
+    const reject = () => Promise.reject(denied);
+    this.orderSend = reject;
+    if (this.retainedTransport) this.retainedTransport = reject;
+    if (alreadyBound) throw denied;
+    const send = createSend();
+    if (typeof send !== 'function') throw denied;
+    this.orderSend = send;
+  }
+
   bindRetainedWebTransport(options: RetainedJumiaWebOptions): void {
-    // Even an unsuccessful opt-in must not leave this request's legacy
-    // transport usable by a caller retaining the client after a caught error.
-    const alreadyBound = !!this.retainedTransport;
+    // Failed opt-in must not leave the legacy transport usable.
+    const alreadyBound = !!this.retainedTransport || !!this.orderSend;
     this.webRetained = true;
     const denied = closed('binding');
     this.retainedTransport = () => Promise.reject(denied);
@@ -176,8 +181,7 @@ export class JumiaClient {
 
   async refreshAccessToken(): Promise<void> {
     if (this.retainedTransport) {
-      // Do not join the legacy refresh flight or replay an ambiguous refresh.
-      // Metered refresh requires a separately reviewed durable refresh fence.
+      // Never replay a metered refresh without a durable fence.
       throw closed('credential');
     }
     const updates = await refreshJumiaClientAccessToken(
@@ -201,21 +205,14 @@ export class JumiaClient {
     if (updates.accessToken !== undefined) {
       this.accessToken = updates.accessToken;
     }
-    if (updates.refreshToken !== undefined) {
-      this.refreshToken = updates.refreshToken;
-    }
-    if (updates.tokenExpiresAt !== undefined) {
+    this.refreshToken = updates.refreshToken ?? this.refreshToken;
+    if (updates.tokenExpiresAt !== undefined)
       this.tokenExpiresAt = updates.tokenExpiresAt;
-    }
-    if (updates.refreshTokenExpiresAt !== undefined) {
-      this.refreshTokenExpiresAt = updates.refreshTokenExpiresAt ?? null;
-    }
-    if (updates.clientId !== undefined) {
-      this.clientId = updates.clientId;
-    }
-    if (updates.authorizationRotationVersion !== undefined) {
-      this.authorizationRotationVersion = updates.authorizationRotationVersion;
-    }
+    if (updates.refreshTokenExpiresAt !== undefined)
+      this.refreshTokenExpiresAt = updates.refreshTokenExpiresAt;
+    this.clientId = updates.clientId ?? this.clientId;
+    this.authorizationRotationVersion =
+      updates.authorizationRotationVersion ?? this.authorizationRotationVersion;
   }
 
   async getValidToken(): Promise<string> {
@@ -234,9 +231,8 @@ export class JumiaClient {
       throw closed('credential');
     }
     if (this.needsRefresh()) await this.refreshAccessToken();
-    if (!this.accessToken) {
+    if (!this.accessToken)
       throw new JumiaApiError(401, 'No access token available');
-    }
     return this.accessToken;
   }
 
@@ -245,7 +241,7 @@ export class JumiaClient {
     init: RequestInit
   ): Promise<Response> {
     await waitForJumiaRequestSlot(this.merchantId);
-    if (this.vpsOrderSend) return this.vpsOrderSend(url, init);
+    if (this.orderSend) return this.orderSend(url, init);
     return fetch(url, init);
   }
 
@@ -281,17 +277,14 @@ export class JumiaClient {
       async () => {
         await this.refreshAccessToken();
         return this.accessToken;
-      }
+      },
+      this.orderSend !== undefined && method !== 'GET'
     );
   }
 
   async getShops(): Promise<JumiaShop[]> {
-    const response = await this.request(
-      'GET',
-      '/shops',
-      JumiaShopsResponseSchema
-    );
-    return response.shops;
+    const res = await this.request('GET', '/shops', JumiaShopsResponseSchema);
+    return res.shops;
   }
 
   getRetainedDestinationShops(

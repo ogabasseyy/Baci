@@ -19,17 +19,21 @@ it('uses structured options regardless of how the parent describes storage', () 
     'Other size in another language',
     '64GB storage.',
   ]) {
-    expect(variantStorageDescription(copy, 'Laptop', variant)).toBe(
+    expect(variantStorageDescription(copy, { name: 'Laptop' }, variant)).toBe(
       'Laptop with 512GB SSD storage. Processor: Intel Core i5. RAM: 16GB. Colour: Black.'
     );
   }
 });
 it('preserves dual drives, strips markup and does not borrow a parent specification', () => {
   expect(
-    variantStorageDescription('64GB storage. 16GB RAM.', 'Notebook', {
-      id: 'v',
-      attributes: { storage_capacity: '<b>512GB SSD + 1TB HDD</b>' },
-    })
+    variantStorageDescription(
+      '64GB storage. 16GB RAM.',
+      { name: 'Notebook' },
+      {
+        id: 'v',
+        attributes: { storage_capacity: '<b>512GB SSD + 1TB HDD</b>' },
+      }
+    )
   ).toBe('Notebook with 512GB SSD + 1TB HDD storage.');
 });
 it('preserves parent copy when no storage option is selected', () => {
@@ -40,9 +44,15 @@ it('preserves parent copy when no storage option is selected', () => {
   ];
   for (const attributes of options)
     expect(
-      variantStorageDescription('Original.', 'Phone', { id: 'v', attributes })
+      variantStorageDescription(
+        'Original.',
+        { name: 'Phone' },
+        { id: 'v', attributes }
+      )
     ).toBe('Original.');
-  expect(variantStorageDescription('Original.', 'Phone')).toBe('Original.');
+  expect(variantStorageDescription('Original.', { name: 'Phone' })).toBe(
+    'Original.'
+  );
 });
 it('also emits structured descriptions for legacy variant rows', () => {
   const { merchant, product, parseLine } = createLegacyFeedTestFixtures();
@@ -63,4 +73,23 @@ it('also emits structured descriptions for legacy variant rows', () => {
     'https://shop.example.com'
   );
   expect(parseLine(line).description).toBe('Test Phone with 128GB storage.');
+});
+it('prioritizes selected hardware and avoids defaults when another variant defines an axis', () => {
+  const one = {
+    id: 'one',
+    attributes: { storage: '1TB', processor: 'M4', ram_options: '16GB' },
+  };
+  const two = { id: 'two', attributes: { storage: '512GB' } };
+  const item = {
+    name: 'Notebook',
+    category: 'Laptops',
+    variants: [one, two],
+    product_key_specs: { chipset: 'M2', ram_gb: 8, main_camera_mp: -1 },
+  };
+  expect(variantStorageDescription('parent', item, one)).toBe(
+    'Notebook with 1TB storage. Processor: M4. RAM: 16GB.'
+  );
+  expect(variantStorageDescription('parent', item, two)).toBe(
+    'Notebook with 512GB storage.'
+  );
 });

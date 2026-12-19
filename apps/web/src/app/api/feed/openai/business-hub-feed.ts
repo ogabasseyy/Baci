@@ -200,7 +200,7 @@ export function generateBusinessHubFeed(
           title: selection
             ? [title, ...Object.values(selection)].join(' - ')
             : title,
-          description: variantStorageDescription(description, title, variant),
+          description: variantStorageDescription(description, product, variant),
           url: link.href,
           brand,
           seller_name,

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { cacheLife, cacheTag } from 'next/cache';
 import { getEligibleConditionOffers } from '@/lib/eligible-condition-offers';
+import type { ProductKeySpecs } from '@/lib/products';
 import { createAnonClient } from '@/lib/supabase/anon';
 import type { ImageManifestMap } from '../google-merchant/feed-builder';
 import { fetchActiveFeedOffers } from '../google-merchant/fetch-active-feed-offers';
@@ -13,6 +14,7 @@ const MAX_OPENAI_FEED_PRODUCTS = 10_000;
 const OPENAI_FEED_PRODUCTS_SELECT = `id, name, description, status, slug, canonical_url, price, compare_at_price, images,
        brand, gtin, mpn, sku, stock, stock_quantity, manage_stock, has_variants, inventory_tracking_policy, condition, has_condition_offers, google_product_category, category,
        weight_value, weight_unit, created_at, updated_at,
+       product_key_specs(chipset, ram_gb, screen_size_inches, main_camera_mp),
        categories:category_id(name, slug),
        product_categories(categories(name, slug)),
        variants:product_variants!product_variants_product_id_fkey(id, attributes, condition, price_override, stock_quantity, sku, primary_image, inventory_tracking_policy, is_inventory_anchor)`;
@@ -35,6 +37,10 @@ export interface OpenAIFeedProduct {
   id: string;
   name: string;
   description: string;
+  product_key_specs?: Pick<
+    ProductKeySpecs,
+    'chipset' | 'ram_gb' | 'screen_size_inches' | 'main_camera_mp'
+  > | null;
   status?: string | null;
   slug?: string;
   canonical_url?: string | null;

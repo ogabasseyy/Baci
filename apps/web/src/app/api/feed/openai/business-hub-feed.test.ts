@@ -151,3 +151,25 @@ it('uses the selected capacity before group normalization for each merchant', ()
   ]);
   expect(model.description).toContain('64GB');
 });
+it('uses shared model specs but never substitutes parent storage or a sibling option', () => {
+  const model = {
+    ...phone,
+    name: 'iPhone 12',
+    category: 'Smartphones',
+    description: '64GB storage.',
+    product_key_specs: {
+      storage_gb: 64,
+      ram_gb: 4,
+      chipset: 'A14 Bionic',
+      screen_size_inches: 6.1,
+      main_camera_mp: 12,
+    },
+    variants: [
+      { id: 'one', attributes: { storage: '128GB' }, stock_quantity: 1 },
+    ],
+  };
+  const [row] = generateBusinessHubFeed([model], shop, base);
+  expect(parseLine(row).description).toBe(
+    'iPhone 12 with 128GB storage. Processor: A14 Bionic. RAM: 4GB. Display: 6.1 inches. Main camera: 12MP.'
+  );
+});

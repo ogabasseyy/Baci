@@ -124,7 +124,7 @@ function buildVariantFeedItem({
     title: buildVariantTitle(product, variant),
     description: variantStorageDescription(
       buildPlainDescription(product),
-      product.name,
+      product,
       variant
     ),
     link: buildAgentProductUrl({ baseUrl, product }),

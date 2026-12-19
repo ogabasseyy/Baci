@@ -19,14 +19,13 @@ import type {
 } from './candidate-performance-measurement-types';
 import {
   assertCandidatePerformanceQualification,
-  EXPERIENCE_PERFORMANCE_QUALIFICATION_POLICY,
+  EXPERIENCE_PERFORMANCE_QUALIFICATION_POLICY as qualification,
 } from './candidate-performance-qualification';
+import { createSampleFailureCheck } from './candidate-sample-failure';
 import { experienceBootstrapFingerprint } from './experience-bootstrap-fingerprint';
 import { digestBytes } from './manifest-digest';
 import { validatePerformanceBootstrap } from './performance-bootstrap';
 import { createPrivatePrerenderDocument } from './private-prerender-document';
-
-const qualification = EXPERIENCE_PERFORMANCE_QUALIFICATION_POLICY;
 
 export type {
   Candidate,
@@ -183,12 +182,10 @@ export async function measureCandidatePerformance(
         );
       }
 
-      // Still validate each route's bootstrap and prerender budgets. Only the
-      // optional lab runs can stop early. Incomplete matrices never qualify.
+      // Only skip lab samples. Route budgets still apply.
       if (decisiveFailure) continue;
       for (const width of qualification.widths) {
-        let slowFrame = 0;
-        let slowHost = 0;
+        const fails = createSampleFailureCheck();
         for (
           let sampleIndex = 0;
           sampleIndex < qualification.coldSamplesPerCell;
@@ -240,25 +237,7 @@ export async function measureCandidatePerformance(
             imagesDecoded: parsed.imagesDecoded,
             consoleErrors: parsed.consoleErrors,
           });
-          if (input.stopOnFailure) {
-            const { frameLcpMs, hostLcpMs, frameCls, hostCls } = parsed;
-            if (frameLcpMs !== null && frameLcpMs > qualification.lcpTargetMs)
-              slowFrame++;
-            if (hostLcpMs !== null && hostLcpMs > qualification.lcpTargetMs)
-              slowHost++;
-            decisiveFailure =
-              !parsed.contentVisible ||
-              !parsed.imagesDecoded ||
-              parsed.consoleErrors > 0 ||
-              frameLcpMs === null ||
-              hostLcpMs === null ||
-              frameCls === null ||
-              hostCls === null ||
-              frameCls > qualification.maxCls ||
-              hostCls > qualification.maxCls ||
-              Math.max(slowFrame, slowHost) >
-                qualification.coldSamplesPerCell / 2;
-          }
+          if (input.stopOnFailure) decisiveFailure = fails(parsed);
           if (contaminated || decisiveFailure) break;
         }
         if (contaminated || decisiveFailure) break;

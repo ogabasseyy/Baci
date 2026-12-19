@@ -148,8 +148,10 @@ export const eventPipelineFrozenRoutes = {
   // notification, credential, or event-dispatch authority is added.
   // #4935 added payment_completed telemetry and order fields to the existing
   // query. No new admin client or credential path was introduced.
+  // #5006 prepares referral gifts with the checkout client and records the
+  // validated handle in order notes. Event and credential paths are unchanged.
   'apps/web/src/app/api/orders/route.ts':
-    '45fabbd06d2b0af84a2ffb91e9dcfadc3744c8b048ceac3da8c45deac418208f',
+    'a822a85182fe0776a9643dc0523b705c79b7225d725165dd29144a8c064438c6',
   // Juicyway webhook settlement changed in the merchant-wallet feature. Bind
   // reviewed bytes to a content receipt so inherited-authority checks stay
   // squash-safe after merge.
